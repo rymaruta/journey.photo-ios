@@ -13,30 +13,28 @@ struct OfflineSampleSource: Equatable {
     let licenseUrl: URL?
 }
 
-/// 保存に要る材料の取り方。**画面の側が組んで渡す**（地図の画像は MapKit、作例は台帳の本文）。
-/// 試験では差し替える
+/// 保存に要る材料の取り方。**画面の側が組んで渡す**（地図の画像は MapKit、作例は台帳の本文）。試験では差し替える
 struct OfflineTripSources {
     /// その場所の作例の候補（多めに渡してよい。先頭から `samplesPerStop` 枚まで取れたぶんを使う）
     var samples: (OfflineTripPlan.Stop) async -> [OfflineSampleSource]
     /// 画像を取る。圏外は `URLError` を投げる
     var download: (URL) async throws -> Data
-    /// その場所の周りの地図の画像（JPEG）。座標が無い（描くものが無い）ときだけ nil。
-    /// 🔴 **撮れなかったら投げる**（2026-10-09 判断）——nil と同じに扱っていた頃は、その場所を
-    /// 「地図なしで済んだ」と記録し、続きから保存しても地図を取り直さなかった
+    /// その場所の周りの地図の画像（JPEG）。座標が無い（描くものが無い）ときだけ nil。🔴 **撮れなかったら投げる**——nil
+    /// と同じに扱っていた頃は、その場所を「地図なしで済んだ」と記録し、続きから保存しても地図を取り直さなかった
     var stopMap: (OfflineTripPlan.Stop) async throws -> Data?
     /// 旅全体の地図の画像（番号の点つき）。座標のある場所が無いときだけ nil、撮れなかったら投げる
     var overviewMap: ([OfflineTripPlan.Stop]) async throws -> Data?
 }
 
-/// 端末に保存した旅の置き場（「電波なしで使える旅」・板 72〜72e・2026-10-09）。
+/// 端末に保存した旅の置き場（「電波なしで使える旅」・板 72〜72e）。
 ///
 /// 置き場は **Application Support/offline-trips/<人>/<旅>/**。iCloud のバックアップからは外す
 /// （端末で作り直せるもの。バックアップを膨らませない）。**人ごとに分ける**（同じ端末で人が変わったとき、
 /// 前の人の旅を見せない・`StoryDraftStore` と同じ理由）。
 ///
-/// 🔴 **保存はこの置き場が持つ**（画面ではない）。画面を移っても続き、アプリを閉じたら止まる。
-/// 途中のもの（`<旅>.partial/`）は次に開いたとき「続きから保存」になる（owner 2026-10-09）。
-/// 保存し直しは別の置き場に書き、書き終えてから入れ替える——途中で止まっても前の中身は残る。
+/// 🔴 **保存はこの置き場が持つ**（画面ではない）。画面を移っても続き、アプリを閉じたら止まる。途中のもの
+/// （`<旅>.partial/`）は次に開いたとき「続きから保存」になる。保存し直しは別の置き場に書き、書き終えてから入れ
+/// 替える——途中で止まっても前の中身は残る。
 @MainActor
 final class OfflineTripStore: ObservableObject {
 
@@ -47,8 +45,8 @@ final class OfflineTripStore: ObservableObject {
     private let root: URL
     private let fileManager: FileManager
     private var userDir: URL?
-    /// 走っている保存。**印（`id`）で見分ける**——消した・人が替わったあとに止まり切っていない前の保存が、
-    /// 新しく始めた保存の印や状態を書き換えないように（2026-10-09 判断）
+    /// 走っている保存。**印（`id`）で見分ける**——消した・人が替わったあとに止まり切っていない前の保存が、新しく始めた
+    /// 保存の印や状態を書き換えないように
     private var jobs: [String: Job] = [:]
 
     private struct Job {
@@ -67,7 +65,7 @@ final class OfflineTripStore: ObservableObject {
     private let defaults: UserDefaults
 
     init(root: URL? = nil, fileManager: FileManager = .default, defaults: UserDefaults = .standard) {
-        // 起動直後の停止の切り分け（UI テストのときだけ・`PerfRecorder.event`・2026-11-07 札 #435 / #429）
+        // 起動直後の停止の切り分け（UI テストのときだけ・`PerfRecorder.event`）
         defer { PerfRecorder.shared.event("OfflineTripStore.init") }   // 作り終えた時刻（始めは1つ前の出来事から読む）
         self.fileManager = fileManager
         self.defaults = defaults
@@ -95,8 +93,8 @@ final class OfflineTripStore: ObservableObject {
         manifests.values.sorted { $0.savedAt > $1.savedAt }
     }
 
-    /// 途中のもの（`<旅>.partial/`）の大きさの合計。**端末を使っている分なので数える**（2026-10-09 判断:
-    /// 保存を止めたあとプランを消すと途中のものが残り、容量にも「すべて削除」にも出なかった）
+    /// 途中のもの（`<旅>.partial/`）の大きさの合計。**端末を使っている分なので数える**（保存を止めたあとプランを消すと
+    /// 途中のものが残り、容量にも「すべて削除」にも出なかった）
     @Published private(set) var partialBytes: Int64 = 0
 
     var totalBytes: Int64 { manifests.values.reduce(0) { $0 + $1.bytes } + partialBytes }
@@ -134,9 +132,8 @@ final class OfflineTripStore: ObservableObject {
     private func switchTo(_ userId: String?) {
         let next = userId.map { root.appendingPathComponent(Self.hex($0), isDirectory: true) }
         guard next != userDir else { return }
-        // 前の人の保存を止め、**いまの保存から外す**（止まり切るまでの間に、前の人の旅の
-        // 「止まった」「失敗した」を次の人の状態に書かない。前の人の途中のものは、その人に戻ったとき
-        // 置き場から「続きから保存」で出る）
+        // 前の人の保存を止め、**いまの保存から外す**（止まり切るまでの間に、前の人の旅の「止まった」「失敗した」を次の
+        // 人の状態に書かない。前の人の途中のものは、その人に戻ったとき置き場から「続きから保存」で出る）
         for (_, job) in jobs { job.task.cancel() }
         jobs = [:]
         stopRequested = []

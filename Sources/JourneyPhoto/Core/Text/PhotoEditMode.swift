@@ -1,7 +1,6 @@
 import Foundation
 
-/// 写真の編集画面の2つの形（2026-12-29 owner 承認）。写真のすぐ下で切り替える。
-/// 直した内容は同じレシピなので、切り替えても消えない
+/// 写真の編集画面の2つの形。写真のすぐ下で切り替える。直した内容は同じレシピなので、切り替えても消えない
 enum PhotoEditMode: String, CaseIterable, Identifiable, Equatable {
     /// 「かんたん」。フィルムを選んで強さを決める。つまみは4つだけ
     case simple

@@ -83,10 +83,9 @@ struct AskConditions: Equatable, Sendable {
 
     // MARK: - 1つの質問を読む
 
-    /// 「〜が見える」と読む言い方（名前のすぐ後ろ、読点までの中）。
-    /// 2026-12-23 判断: 名前のすぐ後ろが「が」「を」のときと、「富士山の見える所」「富士山と桜が撮れる所」「富士山ビュー」だけ。
-    /// 前は助詞を省いてよく、「清水寺で紅葉は見られる？」「兼六園の雪吊りはいつ見られる？」を、清水寺や兼六園が見える所と読んでいた
-    /// 2026-12-23 判断: 「清水寺と金閣寺の紅葉が見られる時期は？」は、並べた2つの所の時期の質問。「と」の後ろが時期や「見られる？」で終われば、見える所と読まない
+    /// 「〜が見える」と読む言い方（名前のすぐ後ろ、読点までの中）。2026-12-23 判断: 名前のすぐ後ろが「が」「を」
+    /// のときと、「富士山の見える所」「富士山と桜が撮れる所」「富士山ビュー」だけ。「と」の後ろが時期や「見られる？」で
+    /// 終われば、見える所と読まない
     static let viewPattern = "^(が|を)[^、。,？?]{0,8}(見え|見られ|望め|望む|眺め|撮れ|写る|写せ|バック|背景|一緒に)"
         + "|^の(よく|きれいに|綺麗に)?(見える|望める)"
         // 「兼六園と清水寺は紅葉が見られる？」は、どちらもその所のこと
@@ -376,7 +375,7 @@ struct AskConditions: Equatable, Sendable {
             c.near = nearHit
         }
         c.namesOne = named.count == 1 && c.named == .itself
-        // 2026-12-25 判断: 「イースター島に行きたい」に、島そのものの札が無かった（同じ字の地名として読むため）。
+        // 「イースター島に行きたい」に、島そのものの札が無かった（同じ字の地名として読むため）。
         // 「メンフィスのおすすめの所は？」のように、その土地の所を探す質問には足さない
         if matches.count == 1, case .place = matches[0].hit, index.abroad.contains(String(chars[matches[0].range])), let place = c.place {
             let word = String(chars[matches[0].range]), around = String(chars[..<matches[0].range.lowerBound]) + "|" + String(chars[matches[0].range.upperBound...])
@@ -850,9 +849,9 @@ struct AskConditions: Equatable, Sendable {
             next.topics = one.topics
             return next
         }
-        // 「近くの観光スポットは？」は新しい質問。前の地名と見たいものを引き継がない（2026-12-23 判断: 答えの下に毎回出す札なのに、
-        // 京都の紅葉のあとに押すと「京都府で紅葉」を現在地の近くで探し、たいてい0件だった）。
-        // 前も「近く」の「近くでほかには？」と、短い「近くでは？」だけは続き
+        // 「近くの観光スポットは？」は新しい質問。前の地名と見たいものを引き継がない（答えの下に毎回出す札なのに、
+        // 京都の紅葉のあとに押すと「京都府で紅葉」を現在地の近くで探し、たいてい0件だった）。前も「近く」の
+        // 「近くでほかには？」と、短い「近くでは？」だけは続き
         let continues = (more || closer) && (before.near || before.named == .around)
         if near, named == nil, !continues {
             guard Self.isShortSwap(q) || closer else { return more ? excluding(before, shown, repeating: unseen) : self }

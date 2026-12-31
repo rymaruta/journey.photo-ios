@@ -6,8 +6,8 @@ import Foundation
 /// 呼べなくなる。この轍は3回目なので、最初からこちらに置く）。
 enum UploadSummary {
 
-    /// 送れなかったあとの「もう一度」の名前（2026-11-12 判断・案「投稿まわりのデザイン」02）。
-    /// 前の写真が上がっていれば「n枚目からもう一度」（どこから送り直すかを言う）、1枚目から落ちていれば「もう一度送る」
+    /// 送れなかったあとの「もう一度」の名前（案「投稿まわりのデザイン」02）。前の写真が上がっていれば「n枚目からもう
+    /// 一度」（どこから送り直すかを言う）、1枚目から落ちていれば「もう一度送る」
     ///
     /// - Parameter from: 最初に送れなかった写真の、送った束の中の番号（1 から）
     static func resendTitle(from: Int) -> String {
@@ -23,13 +23,13 @@ enum UploadSummary {
         queue.firstIndex(where: { failed.contains($0) }).map { $0 + 1 }
     }
 
-    /// 送り終えたあとに「n枚目からもう一度」を出す番号。**やめた回は出さない**（自分で止めたのに
-    /// 送り直しを勧めない・2026-11-12 確かめ役）。送れなかった写真が無ければ nil
+    /// 送り終えたあとに「n枚目からもう一度」を出す番号。**やめた回は出さない**（自分で止めたのに送り直しを勧めない）。
+    /// 送れなかった写真が無ければ nil
     static func resendAfterSubmit<ID: Equatable>(queue: [ID], failed: [ID], cancelled: Bool) -> Int? {
         cancelled ? nil : resendStart(queue: queue, failed: failed)
     }
 
-    /// この失敗で**次の写真へ進まずに止める**か（2026-12-21）。通信が届かない・時間切れのときだけ。
+    /// この失敗で**次の写真へ進まずに止める**か。通信が届かない・時間切れのときだけ。
     ///
     /// 🔴 止めずに進むと、1枚目だけ届かず2枚目から上がることがある。投稿の並びは保存した順（`createdAt`）なので、
     /// あとから送り直した1枚目が最後に回り、順番と表紙が入れ替わっていた。写真そのものの断り（言葉の判定・
@@ -52,10 +52,9 @@ enum UploadSummary {
 
     /// 結果の一言。**何枚上がって、何枚残ったか**を必ず出す。
     ///
-    /// - Parameter songFailures: 写真は上がったが**曲を付けられなかった**枚数。
-    ///   写真の投稿としては成功なので `failures` には入らない。ここを数えないと
-    ///   「全部成功」と見なされて画面が閉じ、**曲が付いていないことが
-    ///   本人に一度も伝わらない**（`UploadView` は `didPostAll` で閉じる）。
+    /// - Parameter songFailures: 写真は上がったが**曲を付けられなかった**枚数。写真の投稿としては成功なので `failures`
+    ///   には入らない。ここを数えないと「全部成功」と見なされて画面が閉じ、**曲が付いていないことが本人に一度も
+    ///   伝わらない**（`UploadView` は `didPostAll` で閉じる）。
     static func message(done: Int, failures: [String], cancelled: Bool,
                         songFailures: Int = 0) -> String? {
         if failures.isEmpty && !cancelled {
@@ -80,11 +79,9 @@ enum UploadSummary {
     ///
     /// - 読めなかったライブラリの写真が選ばれたままなら、その枚数を言う。言わないと、
     ///   その写真が抜けたまま投稿できる（写真を外しても読み直さない）
-    /// - 前の送信で曲を付けられなかったなら、それも言う。その写真はもう並びに居ない
-    ///   ので、消すと二度と伝わらない
-    /// - 「残りは投稿できていません」とその理由は引き継がない。写真を足すと送信の
-    ///   まとめが消えるのは以前から同じ（落ちた写真は並びに残るが、失敗の印は無い。
-    ///   理由まで残すなら別の作りが要る）
+    /// - 前の送信で曲を付けられなかったなら、それも言う。その写真はもう並びに居ないので、消すと二度と伝わらない
+    /// - 「残りは投稿できていません」とその理由は引き継がない。写真を足すと送信のまとめが消えるのは以前から同じ（落ちた
+    ///   写真は並びに残るが、失敗の印は無い。理由まで残すなら別の作りが要る）
     static func afterCapture(unreadable: Int, songFailures: Int) -> String? {
         var parts: [String] = []
         if unreadable > 0 {
@@ -131,9 +128,8 @@ enum UploadSummary {
                                           "The original photo couldn't be attached (it may have been made private or deleted).")
     }
 
-    /// **曲のことは、どの結末でも言う。** 先頭の分岐でしか見ていなかった頃は、
-    /// 途中でやめた回・他の写真が失敗した回に、曲が付かなかったことが
-    /// 一度も伝わらなかった。
+    /// **曲のことは、どの結末でも言う。** 先頭の分岐でしか見ていなかった頃は、途中でやめた回・他の写真が失敗した回に、
+    /// 曲が付かなかったことが一度も伝わらなかった。
     private static func songNote(_ songFailures: Int) -> String {
         guard songFailures > 0 else { return "" }
         return L("　曲は付けられませんでした。", " The song couldn't be attached.")

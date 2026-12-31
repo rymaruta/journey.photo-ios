@@ -1,6 +1,6 @@
 import Foundation
 
-/// バッジが何を数えているか・どうすればもらえるかの文（2026-12-22・棚の「まだ」のバッジと、手に取った画面）。
+/// バッジが何を数えているか・どうすればもらえるかの文（棚の「まだ」のバッジと、手に取った画面）。
 ///
 /// 段の線（10枚・30枚…）はここに書かない。サーバーの `next` だけを使う（線を2か所に持つとずれる）
 enum BadgeGuide {
@@ -18,7 +18,7 @@ enum BadgeGuide {
         case "seasons": return L("年ごとに撮った季節", "Seasons photographed each year")
         case "months": return L("同じ年に撮った月", "Months photographed in one year")
         case "place": return L("春夏秋冬を撮った観光スポット", "Spots photographed in all four seasons")
-        // 札 #572: 行った県の地図は別の記録で、この数には入らない
+        // 行った県の地図は別の記録で、この数には入らない
         case "prefectures": return L("写真の撮影地の都道府県", "Prefectures from photo locations")
         case "countries": return L("写真を撮った国と地域", "Countries photographed")
         case "ends": return L("宗谷岬、納沙布岬、佐多岬、神崎鼻", "Soya, Nosappu, Sata and Kozakibana")

@@ -25,8 +25,8 @@ struct AskBrief: Equatable, Sendable {
 
     /// 案内の文が時間内に届かなかった区分（県、国）
     var unread: Set<String> = []
-    /// 読み切れなかったので、合う所が無いとは言えない回。`relaxed`、`missing` は空にし、確かめられなかった条件を `unchecked` に置く
-    /// （2026-12-23 判断: 読み込みの途中や圏外で、「合う所はありませんでした」と事実でないことを言っていた）
+    /// 読み切れなかったので、合う所が無いとは言えない回。`relaxed`、`missing` は空にし、確かめられなかった条件を
+    /// `unchecked` に置く（読み込みの途中や圏外で、「合う所はありませんでした」と事実でないことを言っていた）
     var incomplete = false
     var unchecked: [String] = []
     /// 条件の一部に合うことだけ分かり、案内の文が届いていないので、残りに合うか分からない所（`partly` には入れない）
@@ -478,9 +478,8 @@ struct AskBrief: Equatable, Sendable {
         return L("\(place)\(cond)所はありませんでした。", "No spots \(place)\(cond)were found.")
     }
 
-    /// 現在地が要る質問か。「兼六園の近く」のように、名前の書かれた所の近くなら要らない（許可を聞かない）。
-    /// 2026-12-23 判断: 前の質問から重ねたあとの条件で決める。前は質問の字で先に切り、「近くで夕日」→「ほかには？」で現在地を取らず、
-    /// 全国から選んで「現在地が分からない」と出していた。字だけで見るのは、索引がまだ無いときだけ
+    /// 現在地が要る質問か。「兼六園の近く」のように、名前の書かれた所の近くなら要らない（許可を聞かない）。2026-12-23
+    /// 判断: 前の質問から重ねたあとの条件で決める。字だけで見るのは、索引がまだ無いときだけ
     nonisolated static func needsLocation(_ question: String, past: [AskConditions.Past]) async -> Bool {
         guard !AskQuery.asksHowToUse(question) else { return false }
         let written = AskQuery.mentionsNear(SearchSentence.fold(question).lowercased())

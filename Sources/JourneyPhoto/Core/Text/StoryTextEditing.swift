@@ -2,9 +2,8 @@ import Foundation
 
 /// ストーリーの文字を**写真の上で直接打つ**ときの決まり（`StoryTextTypingView`）。
 ///
-/// owner・2026-09-30「文字などの入力の UI や機能にまだ納得いってない・使いづらい」。
-/// 以前は「文字と札」に入る → 「文字」を押す → 下の欄を押す、の3段で、打つ欄は写真の下にあった。
-/// いまは**「Aa」を押すとすぐキーボードが出て、写真の上の真ん中に大きく打つ**（Instagram と同じ形）。
+/// owner・2026-09-30「文字などの入力の UI や機能にまだ納得いってない・使いづらい」。**「Aa」を押すとすぐキーボードが
+/// 出て、写真の上の真ん中に大きく打つ**（Instagram と同じ形）。
 ///
 ///  - 新しい文字は空で始める。**打ち終えて空なら置かない**（見えない物を焼き込まない）
 ///  - 置いた文字を押すと、同じ画面で打ち直す（時刻・日付・スタンプは打ち直せない＝開かない）
@@ -14,8 +13,8 @@ enum StoryTextEditing {
     /// 新しい文字を置く位置（真ん中より少し上。真ん中だと写真の主役に重なりやすい）
     static let newTextY = 0.35
 
-    /// 1枚に置ける数を超えたときの知らせ。作る画面（`StoryComposerView`）と並び（`StickerTray`）で同じ文
-    /// （2026-11-30 判断: 呼び名は道具の札と同じ「文字とスタンプ」にそろえた。前は「文字と札」で、英語も2通りあった）
+    /// 1枚に置ける数を超えたときの知らせ。作る画面（`StoryComposerView`）と並び（`StickerTray`）で同じ文（呼び名は
+    /// 道具の札と同じ「文字とスタンプ」にそろえた。前は「文字と札」で、英語も2通りあった）
     static var fullMessage: String {
         L("文字とスタンプは1枚に\(TextOverlay.maxCount)個までです", "Up to \(TextOverlay.maxCount) items per photo")
     }
@@ -33,12 +32,10 @@ enum StoryTextEditing {
         overlay.kind.hasTypography
     }
 
-    /// 打つ画面で、打っている文字の後ろに**明るい下敷き**を敷くか。
-    /// 打つ画面は写真を黒で暗くするので、暗い文字（黒の見た目・暗い色の縁取り）は
-    /// 背景に溶けて**打っても何も出ていないように見えた**（2026-09-30・owner
-    /// 「文字入力してるけど出てこない」。黒の見た目の白い縁は字の大きさの 1.5% しか無い）。
-    /// 暗くした写真（ほぼ黒）に対する読みやすさの比が 3 に届かない色だけ敷く。
-    /// 帯は黒い地に明るい字なので要らない。**置いたあと・焼き込みは変えない**（打っている間だけ）
+    /// 打つ画面で、打っている文字の後ろに**明るい下敷き**を敷くか。打つ画面は写真を黒で暗くするので、暗い文字（黒の見た
+    /// 目・暗い色の縁取り）は背景に溶けて**打っても何も出ていないように見えた**（owner「文字入力してるけど
+    /// 出てこない」。黒の見た目の白い縁は字の大きさの 1.5% しか無い）。暗くした写真（ほぼ黒）に対する読みやすさの比が 3
+    /// に届かない色だけ敷く。帯は黒い地に明るい字なので要らない。**置いたあと・焼き込みは変えない**（打っている間だけ）
     static func typingNeedsLightPlate(_ overlay: TextOverlay) -> Bool {
         guard overlay.style != .banner, overlay.kind.hasTypography else { return false }
         return BrandPalette.contrast(overlay.drawnHex, 0x000000) < 3
@@ -49,10 +46,9 @@ enum StoryTextEditing {
         overlays.filter { $0.id != id || !$0.isEmpty }
     }
 
-    /// 打つ画面の「キャンセル」（板 v2 `StoryComposerText` の上の段の左）。**打ち始める前に戻す**:
-    /// `original` が nil（この画面を開くときに新しく足した札）なら取り除き、
-    /// あれば打つ前の札（文字・書体・色・背景・大きさ・揃え）に戻す。
-    /// 2026-10-16 判断: 戻したあとは呼ぶ側が「完了」と同じ片付け（`finish`・曲の札の外し）を通す
+    /// 打つ画面の「キャンセル」（板 v2 `StoryComposerText` の上の段の左）。**打ち始める前に戻す**: `original` が nil
+    /// （この画面を開くときに新しく足した札）なら取り除き、あれば打つ前の札（文字・書体・色・背景・大きさ・揃え）に
+    /// 戻す。2026-10-16 判断: 戻したあとは呼ぶ側が「完了」と同じ片付け（`finish`・曲の札の外し）を通す
     static func cancel(_ overlays: [TextOverlay], id: UUID, original: TextOverlay?) -> [TextOverlay] {
         guard let original else { return overlays.filter { $0.id != id } }
         return overlays.map { $0.id == id ? original : $0 }
@@ -65,10 +61,9 @@ enum StoryTextEditing {
     ///  - 文字・札・スタンプを指で動かしている間（`draggingOverlay`）
     ///  - 投票の札を指で動かしている間（`draggingVote`）
     ///  - どちらも**2本指が入って相殺された回は出さない**（ゴミ箱と真ん中の線と同じ条件）
-    /// 文字を打つ間は出さない（2026-12-21 のレビュー）: 打つ画面の黒 55% の幕の下でほとんど見えず、打っている文字は
-    /// 置いた位置ではなく画面の真ん中に出るので、置き場所の目安にもならない。ひとことの欄を打つ間も出さない
-    /// （ひとことは決まった所に出て置き場所を選ばない）。
-    /// 書き出しはデータから描き直すので、出していても線は焼き込まれない（`ThirdsGrid` の注記）
+    /// 文字を打つ間は出さない: 打つ画面の黒 55% の幕の下でほとんど見えず、打っている文字は置いた位置ではなく画面の真ん
+    /// 中に出るので、置き場所の目安にもならない。ひとことの欄を打つ間も出さない（ひとことは決まった所に出て置き場所を
+    /// 選ばない）。書き出しはデータから描き直すので、出していても線は焼き込まれない（`ThirdsGrid` の注記）
     static func showsThirdsGrid(draggingOverlay: Bool, dragSpoiled: Bool,
                                 draggingVote: Bool, voteDragSpoiled: Bool) -> Bool {
         (draggingOverlay && !dragSpoiled) || (draggingVote && !voteDragSpoiled)
@@ -130,10 +125,9 @@ enum StoryTextEditing {
 
     // MARK: - 前の版の「ひとこと」の欄（下書き・直しに戻した投稿に残っているときだけ）
 
-    /// 欄を描くか。**書いてあるか、打っているときだけ**（空のまま打つのをやめたら消える・2026-10-29 owner
-    /// 「ひとことを書くに何も入力しなかった場合も残っちゃうの嫌だな」）。
-    /// 2026-12-22: 新しくひとことを書く入口は無い（文字の1つにまとめた）。前の版の下書きに在るひとことは、
-    /// 見た目も送り方も変えずに出し、押せば直せる
+    /// 欄を描くか。**書いてあるか、打っているときだけ**（空のまま打つのをやめたら消える・2026-10-29 owner「ひとことを
+    /// 書くに何も入力しなかった場合も残っちゃうの嫌だな」）。2026-12-22: 新しくひとことを書く入口は無い（文字の
+    /// 1つにまとめた）。前の版の下書きに在るひとことは、見た目も送り方も変えずに出し、押せば直せる
     static func showsCaptionField(caption: String, focused: Bool) -> Bool {
         !caption.isEmpty || focused
     }
@@ -166,8 +160,8 @@ enum StoryTextEditing {
     /// 2本指の操作（つまむ・回す）を離した直後に、1回押しを無視する長さ（秒）
     static let photoTapAfterTwoFingers: TimeInterval = 0.35
 
-    /// 写真の1回押しを受けるか。**2本指で操作している間と、離した直後は受けない**——指を離す順で
-    /// 1回押しに見え、写真を大きくしただけでキーボードが出るのを防ぐ（2026-10-29 のレビュー）
+    /// 写真の1回押しを受けるか。**2本指で操作している間と、離した直後は受けない**——指を離す順で1回押しに見え、写真を
+    /// 大きくしただけでキーボードが出るのを防ぐ
     static func acceptsPhotoTap(twoFingerActive: Bool, twoFingerEndedAt: Date?, now: Date = Date()) -> Bool {
         guard !twoFingerActive else { return false }
         guard let ended = twoFingerEndedAt else { return true }
@@ -183,8 +177,8 @@ enum StoryTextEditing {
     /// 端末に1回だけの印（UserDefaults）。前の案内「ひとことを書けます」を見た人には出さない（押す所は同じ）
     static let textHintShownKey = "story.captionHintShown"
 
-    /// 入口の案内を出すか。**文字がまだ無く、この端末でまだ出していないときだけ**（2026-10-29 判断:
-    /// 毎回出すと、また写真の上に何か残る、になる。見つからない人には右の「文字」がある）
+    /// 入口の案内を出すか。**文字がまだ無く、この端末でまだ出していないときだけ**（毎回出すと、また写真の上に何か残る、
+    /// になる。見つからない人には右の「文字」がある）
     static func shouldShowTextHint(hasText: Bool, defaults: UserDefaults = .standard) -> Bool {
         !hasText && !defaults.bool(forKey: textHintShownKey)
     }
@@ -225,11 +219,10 @@ enum StoryTextEditing {
     /// 打つ画面で縮めて見せる下限（これより小さいと字もキャレットも掴めない）
     static let minFitScale = 0.35
 
-    /// 打つ画面で文字を縮めて見せる倍率（`minFitScale`〜1）。**文字そのものの大きさは変えない**。
-    /// `available` は打つ画面の空き（右の縦のつまみを避けた幅・キーボードの上の高さ）で、
-    /// **写真の枠ではない**——写真からはみ出すかは `overflow` で別に見る（同じ物差しにすると、
-    /// 写真に収まる11〜14字の一言でも「写真の幅を超えています」と出た・ab63fb0 のレビュー）。
-    /// 横に流さないのは、キャレットが画面の外へ出て追えなかったから（92a38d7 のレビュー）
+    /// 打つ画面で文字を縮めて見せる倍率（`minFitScale`〜1）。**文字そのものの大きさは変えない**。`available` は打つ
+    /// 画面の空き（右の縦のつまみを避けた幅・キーボードの上の高さ）で、**写真の枠ではない**——写真からはみ出すかは
+    /// `overflow` で別に見る（同じ物差しにすると、写真に収まる11〜14字の一言でも「写真の幅を超えています」と
+    /// 出た・ab63fb0 のレビュー）。横に流さないのは、キャレットが画面の外へ出て追えなかったから（92a38d7 のレビュー）
     static func fitScale(content: CGSize, available: CGSize, minimum: Double = minFitScale) -> Double {
         guard content.width.isFinite, content.height.isFinite,
               available.width > 0, available.height > 0 else { return 1 }
@@ -247,9 +240,8 @@ enum StoryTextEditing {
         var any: Bool { width || height }
     }
 
-    /// 札の**置き場所（中心）と回しを入れて**、仕上がりが枠からはみ出すか。大きさだけで比べると、
-    /// 端に寄せた札は収まる大きさでも切れるのに断らず、縦に回した長い札は収まるのに断った
-    /// （9702932 のレビュー）。`content` は回す前の大きさ
+    /// 札の**置き場所（中心）と回しを入れて**、仕上がりが枠からはみ出すか。大きさだけで比べると、端に寄せた札は収まる
+    /// 大きさでも切れるのに断らず、縦に回した長い札は収まるのに断った（9702932 のレビュー）。`content` は回す前の大きさ
     static func overflow(content: CGSize, center: CGPoint, rotation: Double, canvas: CGSize) -> Overflow {
         guard canvas.width > 0, canvas.height > 0, content.width > 0, content.height > 0 else { return Overflow() }
         let c = abs(cos(rotation)), s = abs(sin(rotation))
@@ -329,12 +321,11 @@ enum StoryTextEditing {
         return overlay.text.hasSuffix("\n") ? overlay.text + " " : overlay.text
     }
 
-    /// 打つ欄の幅。**欄の「自然な幅」には頼らず、測った幅を渡す**——縦に伸びる欄
-    /// （`axis: .vertical`）に `fixedSize()` を付けると、実機では幅が 0 になり、打った字も
-    /// 見本も描かれなかった（2026-09-30 の owner の画面「打ったのに出てこない」）。
-    /// 測りと欄の中の組み方の差（内側の余白が左右 5pt ずつ付く組み方もある）・キャレットの分だけ足す
-    /// （足りないと全部の行が末尾の1字で折り返す）。**測れなければ nil**＝幅を渡さない
-    /// （0 を渡すと、直したかった「何も描かれない」に戻る）
+    /// 打つ欄の幅。**欄の「自然な幅」には頼らず、測った幅を渡す**——縦に伸びる欄（`axis: .vertical`）に `fixedSize()` を
+    /// 付けると、実機では幅が 0 になり、打った字も見本も描かれなかった（2026-09-30 の owner の画面「打ったのに
+    /// 出てこない」）。測りと欄の中の組み方の差（内側の余白が左右 5pt ずつ付く組み方もある）・キャレットの分だけ足す
+    /// （足りないと全部の行が末尾の1字で折り返す）。**測れなければ nil**＝幅を渡さない（0 を渡すと、直したかった「何も
+    /// 描かれない」に戻る）
     static func typingFieldWidth(measured: Double, fontSize: Double) -> Double? {
         guard measured.isFinite, fontSize.isFinite else { return nil }
         return max(0, measured) + max(14, fontSize * 0.3)
@@ -382,12 +373,11 @@ enum StoryTextEditing {
         case photo
     }
 
-    /// 2本指の操作の相手を決める。順は: もう片方の操作の相手（回すとつまむは同じ相手に・認識の時刻の
-    /// ずれで札は大きく写真は回った）→ **はっきり運んでいた札**（`carried`・24pt 以上。指を置いただけ・
-    /// 少し触れただけの札は入らないので、写真を回す指が別の札に触れても取られない・1c00a67 のレビュー）
-    /// → 2本の指の間の札 → 写真。
-    /// 運んでいた札を指の間より後にすると、小さな札を運んで回すと指の間が外れ、近くの別の札が回った
-    /// （c2554fa のレビュー）。「選んだ札」は、札を選ぶ「文字と札」モードを外したので無い
+    /// 2本指の操作の相手を決める。順は: もう片方の操作の相手（回すとつまむは同じ相手に・認識の時刻のずれで札は大きく
+    /// 写真は回った）→ **はっきり運んでいた札**（`carried`・24pt 以上。指を置いただけ・少し触れただけの札は
+    /// 入らないので、写真を回す指が別の札に触れても取られない・1c00a67 のレビュー）→ 2本の指の間の札 → 写真。運んでいた
+    /// 札を指の間より後にすると、小さな札を運んで回すと指の間が外れ、近くの別の札が回った（c2554fa のレビュー）。
+    /// 「選んだ札」は、札を選ぶ「文字と札」モードを外したので無い
     static func gestureTarget(other: GestureTarget?, under: () -> UUID?, carried: UUID?) -> GestureTarget {
         if let other { return other }
         if let id = carried ?? under() { return .overlay(id) }

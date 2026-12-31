@@ -1,7 +1,7 @@
 import Foundation
 
-/// マイページの「旅の記録」に描く、**写真をつないだ線**の形（2026-10-14 owner「妥協なしでこだわりたい」・
-/// 案 H1「星図」https://claude.ai/artifact/YR7SiY5op4gmCeQ8gxFhXZ）。
+/// マイページの「旅の記録」に描く、**写真をつないだ線**の形（owner「妥協なしでこだわりたい」・案 H1「星図」
+/// https://claude.ai/artifact/YR7SiY5op4gmCeQ8gxFhXZ）。
 ///
 /// **距離（`TravelDistance.total`）と同じ写真・同じ順**でつなぐ。線の形と数字が食い違わないように、
 /// 並べ方と選び方は `TravelDistance` のものをそのまま使う。地図は描かず、正距円筒（経度＝横・緯度＝縦）で
@@ -103,7 +103,7 @@ enum TravelRoute {
         return out
     }
 
-    /// 2点を結ぶ弧（2026-10-14 判断）。
+    /// 2点を結ぶ弧。
     ///
     /// 🔴 run 437 は直線で、日本とヨーロッパの行き来が平行な線の束に潰れた。run 438 は上へだけ少し
     /// ふくらませたが、同じ2か所の行き来が同じ弧に重なり、まだ束だった。いま:
@@ -185,10 +185,10 @@ enum TravelRoute {
 
     /// 名前の並びを1行に。3つまで、あとは「ほか N」
     ///
-    /// **2026-10-24 判断（owner の要望）: 区切りは「/」**（「フランス/スペイン/イギリス」）。
-    /// 「・」は「か国・地域」の「・」と並んで読みにくかった。英語も同じ「/」（「France/Spain/UK」）。
-    /// 前後に空きを入れない（3つで1行に収まる幅を今と変えない・はみ出したら行の末尾を省く）。
-    /// マイページと人のページは同じ部品（`TravelRecordSection` → `TravelRecordView`）なので、ここ1か所で両方が変わる
+    /// **区切りは「/」**（「フランス/スペイン/イギリス」）。「・」は「か国・地域」の「・」と並んで読みにくかった。
+    /// 英語も同じ「/」（「France/Spain/UK」）。前後に空きを入れない（3つで1行に収まる幅を今と変えない・はみ出したら行の
+    /// 末尾を省く）。マイページと人のページは同じ部品（`TravelRecordSection` → `TravelRecordView`）なので、ここ1か所で
+    /// 両方が変わる
     static let countriesSeparator = "/"
 
     static func countriesLine(_ names: [String], limit: Int = 3) -> String {

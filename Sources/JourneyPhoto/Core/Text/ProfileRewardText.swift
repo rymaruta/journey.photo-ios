@@ -1,6 +1,6 @@
 import Foundation
 
-/// 硬貨の全画面（`TrunkWelcomeView`）の言葉と目印。はじめての硬貨と、アイコン・カバーのお礼（#304・板 53）で替える
+/// 硬貨の全画面（`TrunkWelcomeView`）の言葉と目印。はじめての硬貨と、アイコン・カバーのお礼（板 53）で替える
 struct TrunkCoinNoticeCopy: Equatable {
     struct Row: Equatable {
         let symbol: String
@@ -18,10 +18,10 @@ struct TrunkCoinNoticeCopy: Equatable {
     let cappedNote: String?
     /// もらい方の行（2行目は使い道で共通）
     let firstRow: Row
-    /// 数の行ともらい方の札を出すか。かけらを硬貨に替えた知らせ（#763）は見出しと一行だけにする
+    /// 数の行ともらい方の札を出すか。かけらを硬貨に替えた知らせは見出しと一行だけにする
     var showsDetails = true
 
-    /// はじめての硬貨（2026-10-18 owner 承認）
+    /// はじめての硬貨
     static func welcome(_ grant: TrunkWelcome.Grant) -> TrunkCoinNoticeCopy {
         TrunkCoinNoticeCopy(id: "trunk.welcome", eyebrow: TrunkWelcomeText.eyebrow, title: TrunkWelcomeText.title,
                             thanks: TrunkWelcomeText.thanks, breakdown: nil,
@@ -37,7 +37,7 @@ struct TrunkCoinNoticeCopy: Equatable {
                             firstRow: Row(symbol: "person.crop.circle", text: ProfileRewardText.onceEach))
     }
 
-    /// かけらを硬貨に替えた知らせ（2026-11-29 判断（札 #763）・1回だけ・`TrunkFragmentsNotice`）
+    /// かけらを硬貨に替えた知らせ（1回だけ・`TrunkFragmentsNotice`）
     static func fragmentsConverted(_ c: TrunkFragmentsConverted) -> TrunkCoinNoticeCopy {
         TrunkCoinNoticeCopy(id: "trunk.fragmentsConverted", eyebrow: ProfileRewardText.eyebrow,
                             title: L("かけらを硬貨に替えました", "Your fragments are now coins"),
@@ -56,7 +56,7 @@ enum ProfileRewardText {
 
     static var eyebrow: String { L("旅のトランク\u{2002}硬貨", "TRAVEL TRUNK\u{2002}COINS") }
 
-    /// お礼の知らせ（札 #628・2026-11-22 判断: 全画面で割り込まず、知らせ「硬貨 3 枚が届きました　見る」に）
+    /// お礼の知らせ（全画面で割り込まず、知らせ「硬貨 3 枚が届きました　見る」に）
     static func notice(_ grant: ProfileReward.Grant) -> String {
         L("硬貨\(grant.added)枚が届きました", grant.added == 1 ? "1 coin arrived" : "\(grant.added) coins arrived")
     }

@@ -3,20 +3,16 @@ import Foundation
 import os
 #endif
 
-/// 重さを測るための印（`OSSignposter`・2026-10-31 判断・札 #429 アプリ 1）。
+/// 重さを測るための印（`OSSignposter`）。Instruments と UI テストの `XCTOSSignpostMetric` で、どこに時間を使っているかを区間で見る。
+/// 見た目も動きも変えない。
 ///
-/// **見た目も動きも変えない。** Instruments（Points of Interest・os_signpost）で、どこに時間を使っているかを
-/// 区間で見るためだけに置く。印を付けるのは次の所:
+/// - `launch`: アプリの `init` から、最初の画面が出るまで
+/// - `homeLoad`: ホームの一覧の読み込み（`GalleryViewModel.load`）
+/// - `spotMatch`: 観光スポットを語で当てる1回（`OfficialSpotIndex.matches`）。**UI テストのときだけ**
+/// - `spotIndexDecode`: 観光スポットの索引を解析する間
+/// - `launchSync` ほか: 起動後の同期の区間（ブロック、保存、いいねまで。行きたい場所と購入の送り直しは含めない）
 ///
-/// - `launch`: アプリの `init` から、最初の画面（`RootView`）が出るまで
-/// - `homeLoad`: ホームの一覧の読み込み（`GalleryViewModel.load`）の始めから終わりまで
-/// - `spotMatch`: 撮影スポットを語で当てる1回（`OfficialSpotIndex.matches`）。**UI テストのときだけ**（2026-11-13 札 #590）
-/// - `spotIndexDecode`: 撮影スポットの索引（`spot-feed/index.json`・約 1.1MB・2,853件 2026-10-31）を解析する間
-///
-/// - `launchSync` ほか: 起動後の `.task(id: auth.state)` の同期の区間（`launchSync` はブロック・保存・いいねの同期の終わりまで（ブロックは 2026-12-22 から）。行きたい場所・購入の送り直しは区間に含めない(行きたい場所と購入の送り直しは `LaunchDeferral` の待ちの後ろ)・2026-11-07。2026-11-04・札 #435 / #429。**包むだけで動作は変えない**）
-///
-/// 名前（`subsystem`・`category`・区間の名前）は UI テストの `XCTOSSignpostMetric` と Instruments で引くので、
-/// 変えるときは `PerformanceTests` も合わせる。Linux の模型（`os` が無い）では何もしない
+/// 名前を変えるときは `PerformanceTests` も合わせる。Linux（`os` が無い）では何もしない
 enum PerfSignpost {
 
     static let subsystem = "com.journeyphoto.JourneyPhoto"
@@ -42,8 +38,8 @@ enum PerfSignpost {
         case spotMatch = "SpotMatch"
     }
 
-    /// 出来事の記録（`PerfRecorder.event`）に残す区間。起動の同期の細かい 2 つ（10ms 台と取れている）は、
-    /// 40 件の枠を使わないよう残さない（2026-11-07）
+    /// 出来事の記録（`PerfRecorder.event`）に残す区間。起動の同期の細かい 2 つ（10ms 台と取れている）は、40 件の枠を
+    /// 使わないよう残さない
     static func recordsEvent(_ name: Name) -> Bool {
         name != .launchSyncSweepOrphans && name != .launchSyncDraftPrepare && name != .spotMatch
     }
@@ -62,7 +58,7 @@ enum PerfSignpost {
 
     /// 区間を始める。`OSSignposter` は名前に `StaticString` しか取らないので、名前ごとに書き分ける
     static func begin(_ name: Name) -> Interval {
-        // UI テストのときだけ、出来事の記録にも残す（`PerfRecorder.event`・2026-11-07）
+        // UI テストのときだけ、出来事の記録にも残す（`PerfRecorder.event`）
         if recordsEvent(name) { PerfRecorder.shared.event("sp.\(name.rawValue)>") }
         #if canImport(os)
         let id = signposter.makeSignpostID()

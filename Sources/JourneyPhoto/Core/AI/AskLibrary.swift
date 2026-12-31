@@ -1,7 +1,7 @@
 import Foundation
 
-/// 「AI に頼む」で**引いてよいもの**の棚（札 #652）。端末の AI の道具（`AskDeviceTools`）も、AI を使わない答え
-/// （言葉の表）も、ここから選ぶ。**選ぶのはアプリ**で、AI は場所を作れない。
+/// 「AI に頼む」で**引いてよいもの**の棚。端末の AI の道具（`AskDeviceTools`）も、AI を使わない答え（言葉の表）も、
+/// ここから選ぶ。**選ぶのはアプリ**で、AI は場所を作れない。
 ///
 /// 置くものは4つだけ（CLAUDE.md「AI はアプリの作りやセキュリティのことを答えない」の「そもそも知らない」）:
 /// - 観光スポットの台帳（公開の行だけ・下書きは外す）
@@ -53,7 +53,7 @@ struct AskLibrary {
         var distanceKm: Double?
     }
 
-    /// 頼みの文から数と月を読む（端末の AI の道具にも同じ数と月を渡す・2026-11-23 判断）
+    /// 頼みの文から数と月を読む（端末の AI の道具にも同じ数と月を渡す）
     static func requested(_ sentence: String) -> (count: Int?, month: Int?) {
         let r = SearchSentence.readByTable(sentence)
         return (r.count.map { min(max($0, 1), maxSpots) }, r.month)
@@ -67,7 +67,7 @@ struct AskLibrary {
             w = String(w.dropLast(tail.count))
             break
         }
-        // 2026-12-01 判断: 語が当たらないと札を出さないので、探す物でない言い回し（「撮影地」「見どころ」）も語にしない
+        // 語が当たらないと札を出さないので、探す物でない言い回し（「撮影地」「見どころ」）も語にしない
         let fillers: Set<String> = ["観光スポット", "スポット", "観光", "観光地", "所", "場所", "おすすめ", "オススメ", "旅行プラン", "プラン",
                                     "撮影地", "見どころ", "観光名所", "名所"]
         guard !w.isEmpty, !fillers.contains(w), !SearchSentence.fillerWords.contains(w) else { return nil }
@@ -97,8 +97,8 @@ struct AskLibrary {
         }
     }
 
-    /// その回の季節で札と AI に渡す1行（2026-11-23 判断・owner の画面写真で、11月の頼みに本土寺の概要
-    /// 「…アジサイ…」が出ていた）。季節が分かればその季節の案内、無ければ概要
+    /// その回の季節で札と AI に渡す1行（owner の画面写真で、11月の頼みに本土寺の概要「…アジサイ…」が出ていた）。季節が
+    /// 分かればその季節の案内、無ければ概要
     static func guide(for spot: OfficialSpot, season: ShootingTime.Season?) -> String? {
         if let g = ShootingTime.guide(for: spot, filter: .init(season: season)) { return g }
         if let s = spot.summary, !s.isEmpty { return s }
@@ -173,7 +173,8 @@ struct AskLibrary {
         photos.filter { passesGuard([$0.title?.resolved() ?? "", $0.location ?? ""]) }
     }
 
-    /// AI に渡してよい文か（どれも先に断る所に当たらない）。話題の組は当てない（台帳の「公園の管理者」で行を落とさない・サーバーと同じ分け方・札 #810）
+    /// AI に渡してよい文か（どれも先に断る所に当たらない）。話題の組は当てない（台帳の「公園の管理者」で行を
+    /// 落とさない・サーバーと同じ分け方）
     static func passesGuard(_ texts: [String]) -> Bool {
         !texts.contains { !$0.isEmpty && AskGuard.declinesBeforeAsking($0, asData: true) }
     }

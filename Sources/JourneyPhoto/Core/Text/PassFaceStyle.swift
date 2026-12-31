@@ -73,7 +73,7 @@ enum PassTicketFaceStyle: UInt8, CaseIterable, Identifiable, Codable {
         shown(wire: chosen, ownerIsPro: isPro)
     }
 
-    /// 選ぶ欄の1つの状態（2026-10-17）
+    /// 選ぶ欄の1つの状態
     enum Option: Equatable {
         /// 選べる
         case open
@@ -115,8 +115,8 @@ enum PassTicketFaceStyle: UInt8, CaseIterable, Identifiable, Codable {
 
 /// 傾き（と回し）から決める光の位置（モックの「マウスで傾けて見る」の x・y。0〜1・0.5 が正面）。
 ///
-/// 2026-10-17 判断: 端末の重力（CoreMotion の `gravity`）の左右（x）と、見始めた時からの前後（y）の差で動かす。
-/// 「視差効果を減らす」では動かさない（いつも正面 0.5）
+/// 端末の重力（CoreMotion の `gravity`）の左右（x）と、見始めた時からの前後（y）の差で動かす。「視差効果を減らす」では
+/// 動かさない（いつも正面 0.5）
 enum PassFaceLight {
 
     /// 正面
@@ -144,15 +144,14 @@ enum PassFaceLight {
         abs(old.x - new.x) >= minStep || abs(old.y - new.y) >= minStep
     }
 
-    /// 傾きを読むか（2026-10-17）: 画面に出ていて・見えていて（裏・全面の写真・Pro の案内の下でない）・前面で・
-    /// 光が動く券面で・「視差効果を減らす」でないときだけ。どれかが変わったら決め直す（`PassSpecialFace`）
+    /// 傾きを読むか: 画面に出ていて・見えていて（裏・全面の写真・Pro の案内の下でない）・前面で・光が動く券面で・
+    /// 「視差効果を減らす」でないときだけ。どれかが変わったら決め直す（`PassSpecialFace`）
     static func readsTilt(appeared: Bool, visible: Bool, foreground: Bool, style: PassTicketFaceStyle,
                           reduceMotion: Bool) -> Bool {
         appeared && visible && foreground && style.followsTilt && !reduceMotion
     }
 
-    /// いま描く光: 「視差効果を減らす」なら正面。指で回している間（`shine` が 0〜1）は回りに合わせ、
-    /// それ以外は傾き
+    /// いま描く光: 「視差効果を減らす」なら正面。指で回している間（`shine` が 0〜1）は回りに合わせ、それ以外は傾き
     static func resolved(tilt: Point, shine: Double?, reduceMotion: Bool) -> Point {
         if reduceMotion { return .center }
         if let shine, shine >= 0, shine <= 1 { return Point(x: shine, y: tilt.y) }
@@ -189,11 +188,11 @@ enum PassFaceLight {
 
     // MARK: 21 漆（モック `lacquer`）
 
-    /// 鏡面の光の中心。**写真の上には落とさない**（2026-10-17 判断: モックは写真の上も通るが、写真の映り込みは
-    /// 加工にあたる。写真は光の層より上に重ねる）。写真の下の漆の面（高さの 50〜90%）を走らせる
+    /// 鏡面の光の中心。**写真の上には落とさない**（モックは写真の上も通るが、写真の映り込みは加工にあたる。写真は光の
+    /// 層より上に重ねる）。写真の下の漆の面（高さの 50〜90%）を走らせる
     static func lacquerCenter(_ light: Point) -> Point { Point(x: light.x, y: 0.50 + light.y * 0.40) }
-    /// 鏡面の光のいちばん明るい所の濃さ（モック .32）。**字の下を通る**ので、ラベル（#999）が光の上でも
-    /// 4.5 を割らない濃さに下げた（`PassFacePalette.pairs` で測る）
+    /// 鏡面の光のいちばん明るい所の濃さ（モック .32）。**字の下を通る**ので、ラベルが光の上でも4.5 を割らない濃さに
+    /// 下げた（`PassFacePalette.pairs` で測る）
     static let lacquerPeak = 0.08
     /// 写真の縁の金の覆輪の光る所（モック `mkStop`・0.05〜0.95）
     static func rimStop(_ light: Point) -> Double { min(0.95, max(0.05, light.x)) }
@@ -304,7 +303,7 @@ enum PassFacePalette {
     static let leatherName: UInt32 = 0xC9B8A2
     static let leatherNumber: UInt32 = 0xD9B878
 
-    // 裏（2026-10-18・札 #306・板「すれちがい乗車券の裏面」）
+    // 裏（板「すれちがい乗車券の裏面」）
     /// 06 の裏に敷く経緯線の濃さ（表は 0.18。裏は字の下まで敷くので薄く）
     static let routeBackGridOpacity = 0.10
     /// 26 の型押しの欄・帯の沈み（革に黒をこの濃さで重ねる）
@@ -357,7 +356,7 @@ enum PassFacePalette {
             Pair(name: "26 値／革", text: leatherValue, ground: leather, required: 4.5),
             Pair(name: "26 名前／革", text: leatherName, ground: leather, required: 4.5),
             Pair(name: "26 番号／革", text: leatherNumber, ground: leather, required: 4.5),
-            // 裏（2026-10-18）。表と同じ組（墨／板・箔／綿紙・#999／漆 など）は上で測っている。ここは裏で新しく出る地
+            // 裏。表と同じ組（墨／板・箔／綿紙・#999／漆 など）は上で測っている。ここは裏で新しく出る地
             Pair(name: "裏 06 注記（#999）／経緯線の上", text: text3,
                  ground: mix(BrandPalette.accent, over: routeGround, opacity: routeBackGridOpacity), required: 4.5),
             Pair(name: "裏 06 帯の字（真鍮）／経緯線の上", text: BrandPalette.accent,

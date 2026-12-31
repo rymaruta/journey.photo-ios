@@ -11,7 +11,7 @@ enum EditPlaceRules {
         trim(openedLocation ?? "") != trim(currentLocation)
     }
 
-    /// 保存で `coords: null` を送るか（決まりは投稿・ストーリーと同じ `PlaceCoordsRule`・2026-10-07 判断）。
+    /// 保存で `coords: null` を送るか（決まりは投稿・ストーリーと同じ `PlaceCoordsRule`）。
     ///
     /// 写真の座標を残すのは、撮影地を**変えていない**（開いたときから空の写真も、題を直しただけなら
     /// 残す）か、変えた撮影地が**写真の近くの撮影スポットを指す**（「高屋神社」に「, 香川」を足した）
@@ -20,10 +20,9 @@ enum EditPlaceRules {
     ///
     /// - Parameters:
     ///   - photoCoords: 写真のいまの座標（(c) を見る）
-    ///   - spots: 撮影スポットの索引。空なら (c) は当たらない（消す側に倒れる）。
-    ///     🔴 **nil は「索引を読めなかった（時間切れ・圏外）」**——書き換えた撮影地がスポットを指すか
-    ///     分からないので**消さない**（分からないまま消すと、サーバーのピンが黙って消える・2026-10-09 のレビュー）。
-    ///     撮影地を空にした回は索引が要らないので、nil でも消す
+    ///   - spots: 撮影スポットの索引。空なら (c) は当たらない（消す側に倒れる）。🔴 **nil は「索引を読めなかった
+    ///     （時間切れ・圏外）」**——書き換えた撮影地がスポットを指すか分からないので**消さない**（分からないまま消すと、
+    ///     サーバーのピンが黙って消える）。撮影地を空にした回は索引が要らないので、nil でも消す
     static func clearsCoords(openedLocation: String?, currentLocation: String, pickedCoords: Bool,
                              photoCoords: Photo.Coords? = nil, spots: [OfficialSpot]? = []) -> Bool {
         guard !pickedCoords, changedByUser(openedLocation: openedLocation, currentLocation: currentLocation)
@@ -32,9 +31,8 @@ enum EditPlaceRules {
         return !PlaceCoordsRule.namesSpotNear(currentLocation, photo: photoCoords, spots: spots)
     }
 
-    /// 撮影スポットの紐付け（`Photo.spotId`）を外すか（2026-10-14）。**撮影地を書き換えて、
-    /// 台帳のスポットの名前を含まなくなった**とき（空にしたときも）。投稿の `UploadSpotTarget.spotIdToSend`
-    /// と同じ線（「, 香川」を足しただけなら残す）。
+    /// 撮影スポットの紐付け（`Photo.spotId`）を外すか。**撮影地を書き換えて、台帳のスポットの名前を含まなくなった**とき
+    /// （空にしたときも）。投稿の `UploadSpotTarget.spotIdToSend`と同じ線（「, 香川」を足しただけなら残す）。
     ///
     /// 🔴 **分からないときは外さない**: 索引が読めない（nil）・索引にその `spotId` が無い・撮影地を
     /// 変えていない。分からないまま外すと、スポットの頁から写真が黙って消える
@@ -75,16 +73,15 @@ enum EditPlaceRules {
             && changedByUser(openedLocation: openedLocation, currentLocation: currentLocation)
     }
 
-    /// 差し替えで新しい写真の位置を書くか。**元からピンがあった写真だけ**、
-    /// ピンを新しい写真の位置へ動かす。ピンの無い写真（Web の「地図に出さない」で
-    /// 外した・撮影地も無い）に位置を戻さない。この画面で撮影地を消した・書き換えたときも
-    /// 書かない——ただし書き換えた撮影地が新しい写真の近くのスポットを指すなら書く
-    /// （`clearsCoords` と同じ決まり・2026-10-07 判断）
+    /// 差し替えで新しい写真の位置を書くか。**元からピンがあった写真だけ**、ピンを新しい写真の位置へ動かす。ピンの無い
+    /// 写真（Web の「地図に出さない」で外した・撮影地も無い）に位置を戻さない。この画面で撮影地を消した・書き
+    /// 換えたときも書かない——ただし書き換えた撮影地が新しい写真の近くのスポットを指すなら書く（`clearsCoords` と同じ
+    /// 決まり）
     ///
     /// 🔴 **`spots` が nil（索引を読めなかった）なら、撮影地を空にした回のほかはピンを残す**
     /// （`clearsCoords` と同じ理由。分からないことを「落とす」にしない）
     ///
-    /// 2026-10-18 判断: 「撮影地の位置を付ける」（投稿と同じ人ごとの覚え・`UploadLocationPreference`）が**オフなら書かない**
+    /// 「撮影地の位置を付ける」（投稿と同じ人ごとの覚え・`UploadLocationPreference`）が**オフなら書かない**
     /// （`replace.coords` を送らない＝今のピンはそのまま）。オフの人の差し替えた写真の位置を送らない
     static func keepsCoordsOnReplace(openedLocation: String?, openedHasCoords: Bool, currentLocation: String,
                                      newPhotoCoords: Photo.Coords? = nil, spots: [OfficialSpot]? = [],
@@ -102,13 +99,11 @@ enum EditPlaceRules {
 
 /// 写真の編集で、公開（`published`）と公開範囲（`audience`）を**送るか**の決まり。
 ///
-/// 🔴 **変えたときだけ送る**（ほかの項目と同じ）。開いた値を毎回送っていたので、
-/// 公開一覧の古い写し（建て直しまで古い）から開いて題だけ直すと、別の画面で
-/// 絞った公開範囲や非公開が**黙って全体公開に戻った**。
+/// 🔴 **変えたときだけ送る**（ほかの項目と同じ）。開いた値を毎回送っていたので、公開一覧の古い写し（建て直しまで古い）
+/// から開いて題だけ直すと、別の画面で絞った公開範囲や非公開が**黙って全体公開に戻った**。
 ///
-/// 🔴 **非公開にするときは公開範囲を送らない。** 空（全体）を送っていたので、
-/// 「フォロワーのみ」の写真を非公開にすると範囲が消え、公開に戻すと全体に
-/// 公開されていた。送らなければサーバーは範囲を残す（`photoUpdate.ts`）
+/// 🔴 **非公開にするときは公開範囲を送らない。** 空（全体）を送っていたので、「フォロワーのみ」の写真を非公開にすると
+/// 範囲が消え、公開に戻すと全体に公開されていた。送らなければサーバーは範囲を残す（`photoUpdate.ts`）
 enum EditVisibilityRules {
     /// - Parameters:
     ///   - openedAudience: 開いたときの範囲。**知らない値なら nil**（送らない＝広げも狭めもしない）
@@ -126,7 +121,7 @@ enum EditVisibilityRules {
         patch.audience != nil && patch.published == nil
     }
 
-    /// 実際に送る本文。公開範囲だけを変える回は、**いま公開中の写真なら** `published: true` も添える（2026-12-25）。
+    /// 実際に送る本文。公開範囲だけを変える回は、**いま公開中の写真なら** `published: true` も添える。
     ///
     /// 🔴 サーバーは `published` が来たときだけ一覧の索引（`publicFeed`）を書き直す（`photoUpdate.ts`）。範囲だけを送ると
     /// 索引が前の範囲のまま残り、「フォロワーのみ」から全体に広げた写真が誰の一覧にも出なくなった。

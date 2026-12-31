@@ -2,10 +2,9 @@ import Foundation
 
 /// 最後に取れた公開写真の一覧を端末に残す。
 ///
-/// **圏外で「読み込めませんでした」だけを出さないため。** Web 側の
-/// Service Worker は「ページはネットワーク優先、落ちたときだけ控えを出す」
-/// という形にしてある（`public/sw.js`）。同じ考え方をアプリにも置く:
-/// 取れたら必ず上書き、取れなかったときだけ前回のぶんを出す。
+/// **圏外で「読み込めませんでした」だけを出さないため。** Web 側のService Worker は「ページはネットワーク優先、
+/// 落ちたときだけ控えを出す」という形にしてある（`public/sw.js`）。同じ考え方をアプリにも置く:取れたら必ず上書き、
+/// 取れなかったときだけ前回のぶんを出す。
 struct PhotoSnapshotStore {
 
     private let url: URL
@@ -20,10 +19,9 @@ struct PhotoSnapshotStore {
         self.validators = ValidatorStore(snapshotURL: url)
     }
 
-    /// 同じ場所に置く**別の名前の控え**（`live-` を頭に付ける）。
-    /// 2026-10-16 判断: 管理 API の `GET /photos` の答え（いまの一覧）を、静的 JSON の控えとは
-    /// 別に残すのに使う（`PublicGalleryService.liveStore`）。名前を元の控えから作るので、
-    /// 試験ごとに別の控えを使っている試験どうしで混ざらない
+    /// 同じ場所に置く**別の名前の控え**（`live-` を頭に付ける）。2026-10-16 判断: 管理 API の `GET /photos` の答え
+    /// （いまの一覧）を、静的 JSON の控えとは別に残すのに使う（`PublicGalleryService.liveStore`）。名前を元の控えから
+    /// 作るので、試験ごとに別の控えを使っている試験どうしで混ざらない
     var liveCompanion: PhotoSnapshotStore {
         PhotoSnapshotStore(fileName: "live-" + fileName)
     }
@@ -33,8 +31,7 @@ struct PhotoSnapshotStore {
         try? Data(contentsOf: url)
     }
 
-    /// 中身と、その応答の版の印を書く。**印の無い応答なら印は残さない**
-    /// （前の回の印を残すと、304 で違う中身を出す）
+    /// 中身と、その応答の版の印を書く。**印の無い応答なら印は残さない**（前の回の印を残すと、304 で違う中身を出す）
     func save(_ data: Data, validator: HTTPValidator? = nil) {
         validators.saveSnapshot(data, validator: validator)
     }

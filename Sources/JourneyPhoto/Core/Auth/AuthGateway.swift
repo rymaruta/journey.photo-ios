@@ -7,13 +7,11 @@ import AWSPluginsCore
 
 /// Cognito との入出力をここに閉じ込める。
 ///
-/// **SRP を自前で実装しない。** Web 版は `amazon-cognito-identity-js` に
-/// 任せている。iOS で同じことをするなら Amplify の Cognito プラグインが
-/// 相当品で、トークンの更新と Keychain 保存まで面倒を見る。
+/// **SRP を自前で実装しない。** Web 版は `amazon-cognito-identity-js` に任せている。iOS で同じことをするなら Amplify の
+/// Cognito プラグインが相当品で、トークンの更新と Keychain 保存まで面倒を見る。
 ///
-/// **設定ファイル（amplifyconfiguration.json）は置かない。** プール ID は
-/// ビルド構成で変わるので、JSON を1本置くと staging ビルドが本番プールを
-/// 向く。`AppConfig` の値からその場で組み立てる。
+/// **設定ファイル（amplifyconfiguration.json）は置かない。** プール ID はビルド構成で変わるので、JSON を1本置くと
+/// staging ビルドが本番プールを向く。`AppConfig` の値からその場で組み立てる。
 enum AuthGateway {
 
     /// `private` にしない: 試験が「未設定の起動」を作るため。Xcode の試験はアプリの中で
@@ -26,10 +24,9 @@ enum AuthGateway {
     }
     private static let isConfiguredBox = Locked(false)
 
-    /// 🔴 **設定に失敗した起動では Amplify を呼ばない。** `configure()` が投げても起動は
-    /// 続ける（公開の画面は出せる）が、その後 `restore()` などが Amplify を呼ぶと、
-    /// 未設定の Amplify は処理を止める（`preconditionFailure`——手元に Amplify の
-    /// ソースが無く、確かめてはいない）。ログインの口は「使えない」として返す
+    /// 🔴 **設定に失敗した起動では Amplify を呼ばない。** `configure()` が投げても起動は続ける（公開の画面は出せる）
+    /// が、その後 `restore()` などが Amplify を呼ぶと、未設定の Amplify は処理を止める（`preconditionFailure`——手元に
+    /// Amplify のソースが無く、確かめてはいない）。ログインの口は「使えない」として返す
     struct NotConfigured: LocalizedError {
         var errorDescription: String? {
             L("ログインの設定を読み込めませんでした。アプリを入れ直してください",
@@ -50,11 +47,11 @@ enum AuthGateway {
 
     /// アプリ起動時に一度だけ呼ぶ。
     ///
-    /// 🔴 **鍵束（キーチェーン）がまだ開いていない起動では、Amplify を設定しない（2026-11-15 判断・札 #617）。**
-    /// Amplify は設定のときに1回だけログインの控えを鍵束から読み、読めなければ「ログインしていない」で始めて
-    /// そのプロセスの間は読み直さない（`KeychainProbe` の注記・amplify-swift 2.63.0 のソースで確かめた）。
-    /// 鍵を開ける前に裏で起こされた起動のまま利用者が開くと、控えは残っているのにログイン画面が出ていた。
-    /// 開いていなければ設定を後に回し、`AuthStore.restore` が開くのを待ってから設定する（その間は確認中のまま）
+    /// 🔴 **鍵束（キーチェーン）がまだ開いていない起動では、Amplify を設定しない。** Amplify は設定のときに1回だけ
+    /// ログインの控えを鍵束から読み、読めなければ「ログインしていない」で始めてそのプロセスの間は読み直さない
+    /// （`KeychainProbe` の注記・amplify-swift 2.63.0 のソースで確かめた）。鍵を開ける前に裏で起こされた起動のまま
+    /// 利用者が開くと、控えは残っているのにログイン画面が出ていた。開いていなければ設定を後に回し、`AuthStore.restore`
+    /// が開くのを待ってから設定する（その間は確認中のまま）
     static func configure(keychainLocked: () -> Bool = KeychainProbe.isLocked) throws {
         guard !isConfigured else { return }
         if keychainLocked() {
@@ -112,14 +109,11 @@ enum AuthGateway {
 
     /// API Gateway に送る **ID トークン**。未ログインなら nil。
     ///
-    /// 🔴 **ログインの期限切れを「ログアウト」に倒す。** 更新トークン（本番は 2026-11-15 まで **5 日**、
-    /// その日に 3650 日へ変えた（札 #617）。変える前にパスワードで入った人の更新トークンは 5 日のまま・札 #657。
-    /// staging は 30 日）が
-    /// 切れても Amplify は `isSignedIn == true` を返し、トークンだけ
-    /// `sessionExpired` で落ちる。そのまま投げると画面は「読み込めませんでした」
-    /// を出し続け、ログイン中の見た目のまま何もできなくなっていた
-    /// （`APIError.isAuthExpired` はどこからも呼ばれていなかった）。
-    /// ここで `AuthStore` に知らせ、呼び手には「未ログイン」として nil を返す
+    /// 🔴 **ログインの期限切れを「ログアウト」に倒す。** 更新トークン（本番は 2026-11-15 まで **5 日**、その日に 3650
+    /// 日へ変えた。変える前にパスワードで入った人の更新トークンは 5 日のまま・札 #657。staging は 30 日）が切れても
+    /// Amplify は `isSignedIn == true` を返し、トークンだけ`sessionExpired` で落ちる。そのまま投げると画面は「読み
+    /// 込めませんでした」を出し続け、ログイン中の見た目のまま何もできなくなっていた（`APIError.isAuthExpired`
+    /// はどこからも呼ばれていなかった）。ここで `AuthStore` に知らせ、呼び手には「未ログイン」として nil を返す
     static func idToken() async throws -> String? {
         guard isConfigured else { return nil }
         let session: any AuthSession
@@ -130,9 +124,8 @@ enum AuthGateway {
         }
         guard session.isSignedIn else { return nil }
         guard let provider = session as? AuthCognitoTokensProvider else { return nil }
-        // **`switch` で分ける。** `do/catch … where` の catch の中で await すると、
-        // Xcode 26.3 のコンパイラが SILGenCleanup で落ちた（run 148。Linux の
-        // Swift 6.0 では通るので手元の検証では見つからない）
+        // **`switch` で分ける。** `do/catch … where` の catch の中で await すると、Xcode 26.3 のコンパイラが
+        // SILGenCleanup で落ちた（run 148。Linux のSwift 6.0 では通るので手元の検証では見つからない）
         switch provider.getCognitoTokens() {
         case .success(let tokens):
             return tokens.idToken
@@ -145,16 +138,13 @@ enum AuthGateway {
 
     /// ID トークンを取れなかった理由を、画面が読める形にする。
     ///
-    /// 🔴 **通信による失敗は `APIError.unreachable` に包む。** 圏外で
-    /// トークンを更新できない回に Amplify のエラーのまま投げていたので、
-    /// `as? APIError` で読む画面は「通信できません」ではなく汎用の
-    /// 「読み込めませんでした」を出していた。それ以外はそのまま投げる
-    /// （ログインの期限切れは呼び出し元が `notAuthorized` で見分ける）
+    /// 🔴 **通信による失敗は `APIError.unreachable` に包む。** 圏外でトークンを更新できない回に Amplify のエラーのまま
+    /// 投げていたので、`as? APIError` で読む画面は「通信できません」ではなく汎用の「読み込めませんでした」を
+    /// 出していた。それ以外はそのまま投げる（ログインの期限切れは呼び出し元が `notAuthorized` で見分ける）
     ///
-    /// 取り消し（`URLError.cancelled`）は、**呼んだ側が取り消されているときだけ**
-    /// `CancellationError` にする（画面は取り消しを失敗と言わない）。Amplify の中の
-    /// 通信は別の URLSession なので、呼び手が生きているのに `.cancelled` が来たら
-    /// 失敗として出す——黙ると「まだ写真がありません」のような空の画面になる
+    /// 取り消し（`URLError.cancelled`）は、**呼んだ側が取り消されているときだけ** `CancellationError` にする（画面は
+    /// 取り消しを失敗と言わない）。Amplify の中の通信は別の URLSession なので、呼び手が生きているのに `.cancelled` が
+    /// 来たら失敗として出す——黙ると「まだ写真がありません」のような空の画面になる
     static func tokenFailure(_ error: Error) -> Error {
         let auth = error as? AuthError
         let url = (error as? URLError) ?? (auth?.underlyingError as? URLError)
@@ -164,7 +154,7 @@ enum AuthGateway {
         return error
     }
 
-    /// 期限切れの知らせ。**どの道で切れたか**を添える（`ExitTrail.keepSignOut`・札 #617）
+    /// 期限切れの知らせ。**どの道で切れたか**を添える（`ExitTrail.keepSignOut`）
     @MainActor
     static func announceSessionExpired(cause: ExitTrail.SignOutCause, detail: String? = nil) {
         var info: [String: String] = [sessionExpiredCauseKey: cause.rawValue]
@@ -246,19 +236,16 @@ enum AuthGateway {
 
     /// 新規登録。
     ///
-    /// **ユーザー名は UUID、メールは属性として渡す。** このプールは
-    /// `AliasAttributes: email` で作られていて（作成後に変更できない）、
-    /// Web 版も同じことをしている（`lib/auth/cognito.ts` の `signUp`）。
-    /// メールをそのままユーザー名にすると、あとでメールを変えられなくなる。
+    /// **ユーザー名は UUID、メールは属性として渡す。** このプールは`AliasAttributes: email` で作られていて（作成後に
+    /// 変更できない）、Web 版も同じことをしている（`lib/auth/cognito.ts` の `signUp`）。メールをそのまま
+    /// ユーザー名にすると、あとでメールを変えられなくなる。
     ///
     /// - Returns: 確認コードの送り先を指す UUID。`confirmSignUp` に渡す。
     @discardableResult
     static func signUp(email: String, password: String) async throws -> String {
-        // **前後の空白を落とす。** スマホのキーボードは補完のあとに空白を
-        // 付けることがあり、そのまま登録すると確認コードは届くのに
-        // ログインで打ち直したメールと一致しない（Web 側で踏んだ）。
-        // 大文字小文字はここでは触らない——プールの `UsernameConfiguration`
-        // が未確認で、揃え方を間違えると既存アカウントが入れなくなる。
+        // **前後の空白を落とす。** スマホのキーボードは補完のあとに空白を付けることがあり、そのまま登録すると
+        // 確認コードは届くのにログインで打ち直したメールと一致しない（Web 側で踏んだ）。大文字小文字はここでは
+        // 触らない——プールの `UsernameConfiguration`が未確認で、揃え方を間違えると既存アカウントが入れなくなる。
         try requireConfigured()
         let trimmed = email.trimmingCharacters(in: .whitespacesAndNewlines)
         let username = UUID().uuidString
@@ -283,9 +270,8 @@ enum AuthGateway {
     /// ログイン。username にはメールアドレスを渡す（エイリアス）。
     /// - Returns: 完了したら true。未確認アカウントなどで続きが要るなら false。
     ///
-    /// 🔴 **未確認のアカウントは「投げる」に揃える。** Amplify Swift v2 は
-    /// 未確認の人に `userNotConfirmed` を投げず、`nextStep == .confirmSignUp` を
-    /// 返す。戻り値を捨てていたので、確認コードの画面へ進む分岐
+    /// 🔴 **未確認のアカウントは「投げる」に揃える。** Amplify Swift v2 は未確認の人に `userNotConfirmed` を投げず、
+    /// `nextStep == .confirmSignUp` を返す。戻り値を捨てていたので、確認コードの画面へ進む分岐
     /// （`lastFailureWasUnconfirmed`）が一度も当たらなかった
     @discardableResult
     static func signIn(email: String, password: String) async throws -> Bool {
@@ -295,10 +281,10 @@ enum AuthGateway {
         return try outcome(of: result.nextStep, isSignedIn: result.isSignedIn)
     }
 
-    /// 「Apple でサインイン」（札 #601）と「Google でログイン」（札 #715）の最後の段。サーバー（`POST /auth/apple`・`/auth/google`）が決めた Cognito の
-    /// ユーザー名に CUSTOM_AUTH（パスワード無し）でログインし、サーバーが出した使い捨ての券を問いの答えに出す。
-    /// 確かめるのは Cognito のトリガー（photo-gallery の `appleAuthTrigger.ts`。券を照らして消す）。
-    /// 出てくるのはメールのログインと同じ Cognito のトークン（API の認可・更新・退会はそのまま）
+    /// 「Apple でサインイン」と「Google でログイン」の最後の段。サーバー（`POST /auth/apple`・`/auth/google`）が決めた
+    /// Cognito のユーザー名に CUSTOM_AUTH（パスワード無し）でログインし、サーバーが出した使い捨ての券を問いの答えに
+    /// 出す。確かめるのは Cognito のトリガー（photo-gallery の `appleAuthTrigger.ts`。券を照らして消す）。出てくるのは
+    /// メールのログインと同じ Cognito のトークン（API の認可・更新・退会はそのまま）
     ///
     /// - Returns: 完了したら true
     @discardableResult
@@ -321,10 +307,9 @@ enum AuthGateway {
 
     /// ログインの答えの次の段から、結果を決める。
     ///
-    /// 🔴 **続きの段を黙って捨てない。** `.confirmSignUp` しか見ていなかったので、管理者が
-    /// パスワードを再設定した人（`.resetPassword`）やコンソールで作られた人（新しいパスワードの
-    /// 設定待ち）は、false が捨てられて「しばらくしてからもう一度」が出るだけで、待っても
-    /// 押し直しても進めなかった（Web は再設定へ案内している）
+    /// 🔴 **続きの段を黙って捨てない。** `.confirmSignUp` しか見ていなかったので、管理者がパスワードを再設定した人
+    /// （`.resetPassword`）やコンソールで作られた人（新しいパスワードの設定待ち）は、false が捨てられて
+    /// 「しばらくしてからもう一度」が出るだけで、待っても押し直しても進めなかった（Web は再設定へ案内している）
     static func outcome(of step: AuthSignInStep, isSignedIn: Bool) throws -> Bool {
         switch step {
         case .done:
@@ -340,12 +325,11 @@ enum AuthGateway {
     }
 
 
-    /// ログアウト。**結果を見る**（以前は `_ =` で捨てていた）。
+    /// ログアウト。**結果を見る**。
     ///
-    /// Amplify の `signOut` は投げずに結果を返す。Cognito では `AWSCognitoSignOutResult` で、
-    /// `.failed` は**端末の中のログイン（Keychain の控え）も消せていない**——画面だけ
-    /// ログアウトして、次の起動の `restore` で黙ってログイン中に戻っていた。
-    /// `.partial` はサーバー側の取り消しだけが落ちた回で、端末からは消えている。
+    /// Amplify の `signOut` は投げずに結果を返す。Cognito では `AWSCognitoSignOutResult` で、`.failed` は**端末の中の
+    /// ログイン（Keychain の控え）も消せていない**——画面だけログアウトして、次の起動の `restore` で黙ってログイン中に
+    /// 戻っていた。`.partial` はサーバー側の取り消しだけが落ちた回で、端末からは消えている。
     ///
     /// 消せなかったらもう一度だけ試す。それでも駄目なら `SignOutLatch` に印を残す
     /// （→ `SignOutLatch` の「2026-10-02 判断」）
@@ -385,9 +369,8 @@ enum AuthGateway {
         }
     }
 
-    /// Cognito の利用者そのものを消す。**サーバーの `DELETE /user/account` は
-    /// Cognito を消さない**（データと墓石だけ）——Web も同じく画面側で消している
-    /// （`lib/auth/cognito.ts` の `deleteAccount`）。消さないと、退会したのに
+    /// Cognito の利用者そのものを消す。**サーバーの `DELETE /user/account` はCognito を消さない**（データと
+    /// 墓石だけ）——Web も同じく画面側で消している（`lib/auth/cognito.ts` の `deleteAccount`）。消さないと、退会したのに
     /// 同じメールとパスワードでログインでき、そのメールで登録し直すこともできない
     static func deleteUser() async throws {
         try requireConfigured()
@@ -456,31 +439,17 @@ enum SignOutOutcome: Equatable {
 
 /// **端末の中のログインを消せなかった**印。
 ///
-/// 🔴 **2026-10-02 判断:** Amplify の `signOut` が2回とも `.failed`（Keychain の控えを
-/// 消せない）だったときは、**画面はログアウトの扱いのまま**にし、この印を
-/// `UserDefaults` に残す。次の起動の `AuthStore.restore` は、Amplify が「ログイン中」と
-/// 答えても印があればログイン中に戻さず、もう一度ログアウトを試してから
-/// 未ログインとして始める（本人が押したログアウトを、起動し直しただけで黙って
-/// 取り消さない）。印はログアウトが通った回・本人がログインし直せた回に外す。
+/// 🔴 Amplify の `signOut` が `.failed`（Keychain の控えを消せない）だったときは、画面はログアウトの扱いのままにして、この印を残す。
+/// 次の起動の `AuthStore.restore` は、Amplify が「ログイン中」と答えても戻さず、もう一度ログアウトを試して未ログインで始める
+/// （本人が押したログアウトを、起動し直しただけで取り消さない）。印は、ログアウトが通った回と、本人がログインし直せた回に外す。
 ///
-/// **印は消せなかった回数を数え、`limit` 回に達したら諦める（2026-10-02 判断）。**
-/// `.failed` が続く端末では、起動時の消し直しもログイン前の消し直しも落ち、Amplify は
-/// 前の人でログイン中のまま——`signIn` は「既にログイン中」（invalidState）で断るので、
-/// 印を持ち続けると**誰もログインできない抜け道の無い状態**になる。`limit` に達した
-/// 起動では印を外し、印の無かった頃と同じ挙動（Amplify の答えどおりログイン中に戻る）
-/// に倒す。本人のログアウトが1度取り消されることになるが、閉じ込めるよりはよい。
+/// **消せなかった回数を数え、`limit` 回で諦める。** 印を持ち続けると、前の人のログインが残ったまま `signIn` が断られ、
+/// 誰もログインできなくなる。諦めた起動では、Amplify の答えどおりログイン中に戻る。
 ///
-/// **ログイン前の消し直しが落ちて `signIn` が invalidState を返したときは、通さない
-/// （2026-10-02 判断）。** 残っているのは前の人のログインで、いま打たれたメールと
-/// パスワードは Cognito で確かめられていない——同じメールでも「同じ人」とは言えず、
-/// 前の人のログインをそのまま渡すと、メールを知っているだけの人が入れてしまう。
-/// 「アプリを開き直して」と案内し（`AuthFailure.alreadySignedIn`）、開き直しの消し直しで
-/// 数を進める。`limit` に達すれば上のとおり前の人のログインに戻り、そこからログアウト
-/// し直せる。
+/// 🔴 **ログイン前の消し直しが落ちて `signIn` が invalidState を返したときは、通さない。** 残っているのは前の人のログインで、
+/// いま打たれたパスワードは確かめられていない（通すと、メールを知っているだけの人が入れる）。「アプリを開き直して」と案内する。
 ///
-/// Keychain ではなく `UserDefaults` に置くのは、消せなかった相手が Keychain だから
-/// （同じ所に書けない回がある）。アプリを入れ直すと印は消えるが、そのとき Amplify の
-/// 控えがどうなるかは確かめていない
+/// Keychain ではなく `UserDefaults` に置くのは、消せなかった相手が Keychain だから。
 struct SignOutLatch: @unchecked Sendable {  // UserDefaults は複数のスレッドから読み書きしてよい
     static let key = "jp-signout-not-cleared"
     /// 消せなかった回数がこれに達したら諦める

@@ -9,7 +9,7 @@ import UIKit
 /// 見えない 1pt・押せない。識別子は `perf.probe`（UI テストは `PerfProbeSupport` で読む）
 struct PerfProbeOverlay: View {
     static let identifier = "perf.probe"
-    /// `PerfTimeline.summary()` を出す要素（UI テストは `PerfTimelineReading` で読む・2026-11-13 札 #594）
+    /// `PerfTimeline.summary()` を出す要素（UI テストは `PerfTimelineReading` で読む）
     static let timelineIdentifier = "perf.timeline"
 
     var body: some View {
@@ -20,7 +20,7 @@ struct PerfProbeOverlay: View {
                     .accessibilityLabel("perf probe")
                     .accessibilityValue(PerfRecorder.shared.summary())
                     .accessibilityIdentifier(Self.identifier)
-                // 時刻つきの通しの記録（停止の全部・メモリ・body の回数・新しい積みの見本・2026-11-13 札 #594）
+                // 時刻つきの通しの記録（停止の全部・メモリ・body の回数・新しい積みの見本）
                 Text(" ")
                     .font(.system(size: 1))
                     .accessibilityLabel("perf timeline")
@@ -50,7 +50,7 @@ final class PerfStallWatcher: NSObject {
         // **Debug のビルドだけ**（Release からは `PerfMainSampler` ごと消える＝信号の受け手も見張りのスレッドも作られない）
         #if DEBUG
         PerfMainSampler.shared.start()
-        // body を評価し直した理由（`_printChanges` の出力）を数える（2026-11-14 札 #594）
+        // body を評価し直した理由（`_printChanges` の出力）を数える
         PerfChangeLog.start()
         #endif
         let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
@@ -76,7 +76,7 @@ final class PerfStallWatcher: NSObject {
 }
 
 // **Debug のビルドだけ。** Release では丸ごと消える（`SIGUSR1` の受け手・見張りのスレッド・`backtrace` の呼び出しが
-// バイナリに入らない）。有効になる条件も `-JPPreviewPerfProbe YES`（Debug のみ true）と二重（2026-11-07 owner の確認事項）
+// バイナリに入らない）。有効になる条件も `-JPPreviewPerfProbe YES`（Debug のみ true）と二重（owner の確認事項）
 #if os(iOS) && DEBUG
 import Darwin
 
@@ -93,7 +93,7 @@ private func perfSampleHandler(_ signal: Int32) {
 }
 
 /// Swift の名前の戻し（`swift_demangle`）。`@_silgen_name` の本体なし宣言は、構文検査（tree-sitter）が読めない
-/// （`Tools/verify.sh` の NG になる）ので、実行時に `dlsym` で探す（2026-11-07）。見つからなければ nil（名前を戻さないだけ）
+/// （`Tools/verify.sh` の NG になる）ので、実行時に `dlsym` で探す。見つからなければ nil（名前を戻さないだけ）
 private typealias PerfDemangleFn = @convention(c) (UnsafePointer<CChar>?, UInt, UnsafeMutablePointer<CChar>?,
                                                     UnsafeMutablePointer<UInt>?, UInt32) -> UnsafeMutablePointer<CChar>?
 
@@ -151,9 +151,9 @@ final class PerfMainSampler: @unchecked Sendable {
     /// 積みを撮る所が2つ（停止の見張り・ファイル）あるので、信号の置き場を1つずつ使う
     private let captureLock = NSLock()
 
-    /// 0.3 秒ごとに 1 行: 起動からの ms・壁時計（UTC の `HH:mm:ss.SSS`）・主スレッドの返事の遅れ
-    /// （ms。0.3 秒で戻らなければ pending）・主スレッドの積み。書くのは 1500 行まで。
-    /// 壁時計は、UI テストのログ（行頭の UTC の時刻）の操作（要素を探す・押す）と突き合わせるため（2026-11-13 札 #590）
+    /// 0.3 秒ごとに 1 行: 起動からの ms・壁時計（UTC の `HH:mm:ss.SSS`）・主スレッドの返事の遅れ（ms。0.3 秒で
+    /// 戻らなければ pending）・主スレッドの積み。書くのは 1500 行まで。壁時計は、UI テストのログ（行頭の UTC の時刻）の
+    /// 操作（要素を探す・押す）と突き合わせるため
     private func fileLoop(path: String) {
         FileManager.default.createFile(atPath: path, contents: nil)
         guard let handle = FileHandle(forWritingAtPath: path) else { return }
@@ -174,8 +174,8 @@ final class PerfMainSampler: @unchecked Sendable {
             }
             let answered = reply.wait(timeout: .now() + 0.3) == .success
             let ping = answered ? Int(((box.value ?? sent) - sent) * 1000) : nil
-            // 行の形は `PerfMainTrace.line`（`t=` は止まりの `st=` と同じ時計・画面読みの段も残す・2026-11-14 札 #594）。
-            // `wall=` は UI テストのログの時刻と突き合わせる壁時計（札 #590）。統合の枝で両方を残した（2026-11-14 判断）
+            // 行の形は `PerfMainTrace.line`（`t=` は止まりの `st=` と同じ時計・画面読みの段も残す・2026-11-14 札
+            // #594）。`wall=` は UI テストのログの時刻と突き合わせる壁時計。統合の枝で両方を残した
             let line = PerfMainTrace.line(ms: Int((sent - origin) * 1000),
                                           timelineMs: Int(((sent - PerfRecorder.shared.origin) * 1000).rounded()),
                                           wall: sentWall,
@@ -216,10 +216,10 @@ final class PerfMainSampler: @unchecked Sendable {
 
     private func capture() {
         guard let frames = captureFrames() else { return }
-        // 新しい方から残す通しの記録にも渡す（`PerfRecorder` は最初の 16 件で尽きる・2026-11-13 札 #594）
+        // 新しい方から残す通しの記録にも渡す（`PerfRecorder` は最初の 16 件で尽きる）
         PerfTimeline.shared.recordSample(frames: frames)
-        // 浅い方の 7 段（いま実行中の処理）と、その先にある**このアプリの段**（`JourneyPhoto` の画像）を 6 段まで。
-        // 浅い方が SwiftUI の中ばかりでも、どの画面の何が呼んだかが残る（2026-11-07）
+        // 浅い方の 7 段（いま実行中の処理）と、その先にある**このアプリの段**（`JourneyPhoto` の画像）を 6 段まで。浅い
+        // 方が SwiftUI の中ばかりでも、どの画面の何が呼んだかが残る
         let top = Array(frames.prefix(7))
         let app = frames.dropFirst(7).filter { $0.hasPrefix("JourneyPhoto") }.prefix(6)
         PerfRecorder.shared.recordSample(frames: top + (app.isEmpty ? [] : ["…"]) + Array(app))

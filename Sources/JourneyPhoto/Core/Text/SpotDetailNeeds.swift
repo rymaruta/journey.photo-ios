@@ -1,6 +1,6 @@
 import Foundation
 
-/// **詳細を読む撮影スポットを選ぶ**（分けた置き場・2026-10-07・photo-gallery の `docs/spot-feed-sharding.md`）。
+/// **詳細を読む撮影スポットを選ぶ**（分けた置き場・photo-gallery の `docs/spot-feed-sharding.md`）。
 ///
 /// 索引（`spot-feed/index.json`）の行は写真・概要・季節/時間帯の文を持たない。画面は**出す行だけ**を
 /// ここで選び、`OfficialSpotService.withDetails` で詳細を重ねる。選ぶのは**まだ索引だけの行**
@@ -63,10 +63,9 @@ enum SpotDetailNeeds {
 
     /// 「AI に頼む」の答えに**出ている**観光スポット（札を横に送る・縦に積む・広い札1枚・旅行プランの流れ）。
     ///
-    /// 2026-11-22 判断（owner「画像出てこないの悲しい」）: AI の答えの札は索引の行のままで、旅行プランの流れ
-    /// （`AskPlanTimeline`）や控えから戻した会話では詳細を読み足す所が無く、写真の枠が灰色のままだった。
-    /// `shown` が true の往復（畳んでいない答え）の `spotIds` と旅行プランの日ごとの場所を、出る順に重ねずに集め、
-    /// まだ索引だけの行だけを返す（重ね済みなら空で、通信しない）
+    /// AI の答えの札は索引の行のままで、旅行プランの流れ（`AskPlanTimeline`）や控えから戻した会話では詳細を読み足す所が
+    /// 無く、写真の枠が灰色のままだった。`shown` が true の往復（畳んでいない答え）の `spotIds` と旅行プランの日ごとの
+    /// 場所を、出る順に重ねずに集め、まだ索引だけの行だけを返す（重ね済みなら空で、通信しない）
     static func asked(_ thread: [AskExchange], shown: (AskExchange) -> Bool,
                       spotsById: [String: OfficialSpot]) -> [OfficialSpot] {
         var seen = Set<String>()
@@ -98,19 +97,17 @@ enum SpotDetailNeeds {
     /// 走り直させないように、`listDepth(after: 0..)` と同じ値から始める
     static let firstDepth = listPage * 2
 
-    /// 一覧の `index` 番目（0 から）の行が見えたときの、詳細を読む深さ（頭から何行）。
-    /// **深くなるだけ**で浅くはしない（戻ったときに読み直さない）。頁ごとに上がるので、
-    /// 1行見えるたびに鍵が変わって読み直すことはない
+    /// 一覧の `index` 番目（0 から）の行が見えたときの、詳細を読む深さ（頭から何行）。**深くなるだけ**で浅くはしない
+    /// （戻ったときに読み直さない）。頁ごとに上がるので、1行見えるたびに鍵が変わって読み直すことはない
     static func listDepth(after index: Int, current: Int) -> Int {
         max(current, (max(0, index) / listPage + 2) * listPage)
     }
 
     /// 一覧の深さと、**それを測ったときの絞り込み**（語・カテゴリ）。
     ///
-    /// 絞り込みが変わったら、並びも変わるので深さは頭に戻す。`onChange` で戻すと1回遅れ
-    /// （古い深さのまま新しい並びの頭から何百行も読みに行き、区分の読み込みは取り消せない）、
-    /// その札が出ていない間は戻らない。そこで**描く回の中で**「測ったときと同じなら測った深さ、
-    /// 違えば最初の深さ」を決める（`depth(query:category:)`・2026-10-08 のレビュー）
+    /// 絞り込みが変わったら、並びも変わるので深さは頭に戻す。`onChange` で戻すと1回遅れ（古い深さのまま新しい並びの
+    /// 頭から何百行も読みに行き、区分の読み込みは取り消せない）、その札が出ていない間は戻らない。そこで**描く回の中で**
+    /// 「測ったときと同じなら測った深さ、違えば最初の深さ」を決める（`depth(query:category:)`）
     struct ListDepth: Equatable {
         var query: String = ""
         var category: String? = nil

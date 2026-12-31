@@ -1,15 +1,16 @@
 import Foundation
 
-/// UI テストで旅の記録の本棚（札 #714）を決まった中身で撮る（Debug のみ）。`-JPPreviewTripShelf empty|many|spread|states|others|lots|trace`。
+/// UI テストで旅の記録の本棚を決まった中身で撮る（Debug のみ）。
+/// `-JPPreviewTripShelf empty|many|spread|states|others|lots|trace`。
 ///
 /// - `empty`: 旅が無いとき（投稿の旅も端末の旅も出さない）。旅が無いときの1行と、頭の荷札の列を撮る
 /// - `many`: 旅が増えたとき。見本の利用者の写真から、3年に分けた14冊を作る（背の厚さ・高さ・段の折り返しを撮る）
 /// - `spread`: `many` と同じ棚で、離して開くと最初の見開きで止める（一冊の頁へ移らない・2026-12-08 写真集の棚の見開きを撮る）
-/// - `states`: 開いた一冊の状態を撮る4冊（長い題・撮影地なし・ふつう・自分だけ。札 #859）
-/// - `others`: `states` と同じ4冊を、人の棚として開く（持ち主の行・前と次の一冊は公開している一冊だけ。札 #859）
+/// - `states`: 開いた一冊の状態を撮る4冊（長い題・撮影地なし・ふつう・自分だけ。）
+/// - `others`: `states` と同じ4冊を、人の棚として開く（持ち主の行・前と次の一冊は公開している一冊だけ。）
 /// - `lots`: 80冊（16年に分けた、画面の外まで続く棚）。背の絵の控えの上限（60冊）より多い。見えている段だけ組むか、
-///   控えが上限で止まるかを数で見る（2026-12-09）
-/// - `trace`: たどった場所が4つある1冊（撮影地と撮影日時も見本）。線を指でなぞって写真をめくる（2026-12-22）
+///   控えが上限で止まるかを数で見る
+/// - `trace`: たどった場所が4つある1冊（撮影地と撮影日時も見本）。線を指でなぞって写真をめくる
 ///
 /// 入っている見本の利用者のときだけ効く。Release では必ず効かない（中身はそのまま）
 extension PreviewSession {
@@ -28,14 +29,14 @@ extension PreviewSession {
     /// 端末の旅を棚に出さない（見本の「旅が無いとき」）
     static var hidesDeviceTrips: Bool { tripShelfMode == "empty" }
 
-    /// 本棚が出た直後の主の糸の重さを分けて測るための切り替え（`-JPPreviewShelfCost nogroup|noart`・Debug のみ・Mac run 2239）。
+    /// 本棚が出た直後の主の糸の重さを分けて測るための切り替え（`-JPPreviewShelfCost nogroup|noart`・Debug のみ）。
     /// `nogroup`: 背と壁の描き置き（`drawingGroup`）を外す。`noart`: 背の絵を読まない（月の色の無地のまま）
     static var shelfCostMode: String? { PreviewSession.text("JPPreviewShelfCost")?.lowercased() }
 
     static var shelfSkipsDrawingGroup: Bool { shelfCostMode == "nogroup" }
     static var shelfSkipsArt: Bool { shelfCostMode == "noart" }
 
-    /// 自分の棚を人の棚として開く（見本の `others`・札 #859）。Release では必ず偽
+    /// 自分の棚を人の棚として開く（見本の `others`）。Release では必ず偽
     static var showsShelfAsOthers: Bool { tripShelfMode == "others" }
 
     /// 離して開くと最初の見開きで止める（見本の `spread`・`BookStageModel.open(holds:)`）。Release では必ず偽
@@ -81,10 +82,10 @@ enum PreviewTripShelf {
             let end = calendar.date(byAdding: .day, value: days - 1, to: start)!
             // 同じ写真を1冊に2度入れない（開いた一冊の並びが写真の id で決まる）
             let count = min(counts[index % counts.count], photos.count)
-            // **写真の日を旅の日に置き直す**（2026-11-23 判断・1.2.0 の統合・Mac run 1765 と 1769 の
-            // `testCapturesTripBookOpened`「左へ払っても1日目の見出しが出ない」）。前は見本の利用者の写真の撮影日のままで、
-            // 「金沢 11.03〜11.05」の一冊の日の段が「-23日目（10.10）」「-22日目」「5日目」になり、1日目が無かった
-            // （日めくりは効いていて、落ちた時の画面の木では「-23日目」の見出しが上に来ていた）。順に、旅の日数に割って置く
+            // **写真の日を旅の日に置き直す**（1.2.0 の統合・Mac run 1765 と 1769 の`testCapturesTripBookOpened`「左へ
+            // 払っても1日目の見出しが出ない」）。前は見本の利用者の写真の撮影日のままで、「金沢 11.03〜11.05」の一冊の
+            // 日の段が「-23日目（10.10）」「-22日目」「5日目」になり、1日目が無かった（日めくりは効いていて、落ちた時の
+            // 画面の木では「-23日目」の見出しが上に来ていた）。順に、旅の日数に割って置く
             let picked = (0..<count).map { offset -> Photo in
                 let photo = photos[(cursor + offset) % photos.count]
                 let day = offset * days / count
@@ -98,7 +99,8 @@ enum PreviewTripShelf {
         }
     }
 
-    /// 開いた一冊の状態の4冊（札 #859）: 長い題（括弧で折る）・撮影地なし（題は期間）・ふつう・自分だけ（人の棚では前と次に出さない）
+    /// 開いた一冊の状態の4冊: 長い題（括弧で折る）・撮影地なし（題は期間）・ふつう・自分だけ（人の棚では前と次に
+    /// 出さない）
     static func states(photos: [Photo]) -> [TripBook.Trip] {
         guard !photos.isEmpty else { return [] }
         var calendar = Calendar(identifier: .gregorian)

@@ -49,8 +49,8 @@ enum CreateFlowRules {
     /// 一覧を払ったときの行き先。**横に 40pt 以上、かつ縦より横に大きく動いたときだけ**（縦の送りを奪わない）。
     /// 左へ払う（dx < 0）とストーリー、右へ払うと投稿。同じなら nil（替えない）
     ///
-    /// 🔴 **一覧の上のチップの行で始まった指は数えない**（`startsInChips`・2026-11-18 確かめ役の指摘）。チップの行は横に送れるので、
-    /// 送っただけで投稿とストーリーが替わってしまう
+    /// 🔴 **一覧の上のチップの行で始まった指は数えない**（`startsInChips`）。チップの行は横に送れるので、送っただけで
+    /// 投稿とストーリーが替わってしまう
     static func swiped(from mode: Mode, dx: CGFloat, dy: CGFloat, startsInChips: Bool = false) -> Mode? {
         guard !startsInChips else { return nil }
         guard abs(dx) >= swipeDistance, abs(dx) > abs(dy) else { return nil }
@@ -96,9 +96,9 @@ enum CreateFlowRules {
         case drafts(Int)
     }
 
-    /// 一覧に出す旅の下書き。**一覧を開いたときに無かったら、開いている間は足さない**（次に開いたときに出す・2026-12-27 判断）。
-    /// 端末の写真や自分の写真を読み終えてから先頭にチップが入ると、押そうとしたチップが右へずれて別の物を押す。
-    /// もう出ているチップの中身は、いまの物に合わせる
+    /// 一覧に出す旅の下書き。**一覧を開いたときに無かったら、開いている間は足さない**（次に開いたときに出す）。端末の
+    /// 写真や自分の写真を読み終えてから先頭にチップが入ると、押そうとしたチップが右へずれて別の物を押す。もう出ている
+    /// チップの中身は、いまの物に合わせる
     static func tripDrafts<Draft>(shown: [Draft], latest: [Draft], opening: Bool) -> [Draft] {
         opening || !shown.isEmpty ? latest : []
     }

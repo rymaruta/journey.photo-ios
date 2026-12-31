@@ -2,19 +2,16 @@ import Foundation
 
 /// 写真の編集で、撮影日の欄に出す値と送る値。
 ///
-/// **欄は保存されている撮影日（`photo.date`）から出す。** EXIF から出して
-/// 毎回送っていたので、Web で撮影日を直した写真をアプリで開き、タグだけ
-/// 直して保存すると EXIF の日付に戻っていた。時刻付きで保存されている
-/// 写真（`2026-09-13T08:21:05`）は、保存のたびに時刻が落ちて同じ日の
-/// 並び順が崩れていた。Web の `lib/utils/dateInput.ts`
+/// **欄は保存されている撮影日（`photo.date`）から出す。** EXIF から出して毎回送っていたので、Web で撮影日を直した写真を
+/// アプリで開き、タグだけ直して保存すると EXIF の日付に戻っていた。時刻付きで保存されている写真
+/// （`2026-09-13T08:21:05`）は、保存のたびに時刻が落ちて同じ日の並び順が崩れていた。Web の `lib/utils/dateInput.ts`
 /// （`toDateInputValue` / `mergeDate`）と同じ考え。
 enum EditDay {
 
     /// 欄に出す `YYYY-MM-DD`。**保存された撮影日が無ければ空**（Web と同じ）。
     ///
-    /// EXIF に落とすと、欄に日付が見えているのに触らなければ送らないので
-    /// 保存されない。送るようにすると、カメラの日付が未設定の写真
-    /// （`1980:01:01`）で保存そのものが 400 に落ちる
+    /// EXIF に落とすと、欄に日付が見えているのに触らなければ送らないので保存されない。送るようにすると、カメラの日付が
+    /// 未設定の写真（`1980:01:01`）で保存そのものが 400 に落ちる
     static func field(date: String?) -> String {
         guard let date else { return "" }
         return leadingDay(date) ?? ""
@@ -22,11 +19,10 @@ enum EditDay {
 
     /// 送る値。**欄を触っていなければ nil**（送らない＝時刻も保つ）。
     ///
-    /// 🔴 **入っていた日付を消したら空文字を送る**（撮影日を消す）。以前は「空文字は
-    /// api-user の日付検査に落ちる」として送らなかったが、サーバーは逆で、空文字は
-    /// 「消す意図」として受け（`sanitize.ts` の `dateWasRejected("")` は false）、
-    /// `photoUpdate.ts` が属性を消す。Web の `mergeDate` も空の欄に `""` を返す。
-    /// 送らないと、カメラの時計がずれた日付を消して保存しても黙って残っていた
+    /// 🔴 **入っていた日付を消したら空文字を送る**（撮影日を消す）。以前は「空文字はapi-user の日付検査に落ちる」として
+    /// 送らなかったが、サーバーは逆で、空文字は「消す意図」として受け（`sanitize.ts` の `dateWasRejected("")` は
+    /// false）、`photoUpdate.ts` が属性を消す。Web の `mergeDate` も空の欄に `""` を返す。送らないと、カメラの
+    /// 時計がずれた日付を消して保存しても黙って残っていた
     static func toSend(opened: String, field: String) -> String? {
         let day = field.trimmingCharacters(in: .whitespaces)
         guard day != opened else { return nil }
@@ -61,8 +57,8 @@ enum EditDay {
 
     /// 選べる範囲: 1990-01-01 から**今日の終わり**まで（**明日より先は選ばせない**——サーバーが断る）。
     ///
-    /// 2026-10-11 判断: 上限を「今この瞬間」にしていたが、ピッカーの値は日の正午（`pickerDate`）なので、
-    /// 午前中は今日の正午が範囲の外になり、今日を選べない・今日の入った欄が範囲外になっていた
+    /// 上限を「今この瞬間」にしていたが、ピッカーの値は日の正午（`pickerDate`）なので、午前中は今日の正午が範囲の
+    /// 外になり、今日を選べない・今日の入った欄が範囲外になっていた
     static func pickerRange(now: Date, in zone: TimeZone) -> ClosedRange<Date> {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone

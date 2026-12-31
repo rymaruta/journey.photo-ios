@@ -95,8 +95,8 @@ enum SavedSpotsTrip {
         L("一度に選べるのは\(selectMax)か所までです", "You can select up to \(SavedSpotsTrip.selectMax) places at a time")
     }
 
-    /// 行きたい場所の一覧（マイページと、マップの下のシート）のボタンの字。場所のページの「旅行プランに入れる」と同じ言葉
-    /// （2026-12-30 owner 承認）。選んだ場所があれば、その数を添える
+    /// 行きたい場所の一覧（マイページと、マップの下のシート）のボタンの字。場所のページの「旅行プランに入れる」と同じ
+    /// 言葉。選んだ場所があれば、その数を添える
     static func addLabel(count: Int = 0) -> String {
         guard count > 0 else { return L("旅行プランに入れる", "Add to a trip") }
         return L("この\(count)か所を旅行プランに入れる",

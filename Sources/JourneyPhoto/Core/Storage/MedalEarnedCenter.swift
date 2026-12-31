@@ -1,7 +1,7 @@
 import Foundation
 import Combine
 
-/// 新しい段のメダルを受け取ったことに気づき、全画面（`MedalEarnedView`）で1度だけ見せるための控え（板 Md3New・2026-12-22）。
+/// 新しい段のメダルを受け取ったことに気づき、全画面（`MedalEarnedView`）で1度だけ見せるための控え（板 Md3New）。
 ///
 /// - 比べるのは `GET /user/badges`（サーバーが数え直した答え）だけ。前に読んだ段を人ごとに端末に覚え、上がった分を見つける
 /// - **最初の1回は覚えるだけで出さない**（アプリを新しくした直後に、前からの写真の分がまとめて付く）。サーバーが12種を
@@ -148,8 +148,8 @@ final class MedalEarnedCenter: ObservableObject {
     func present() {
         guard presented == nil, let next = pending else { return }
         pending = nil
-        // 買った直後のメダルは、**実際に出す時に**1枚ずつ覚える（待っている間にアプリが終わっても、
-        // 一度も見せないまま覚えてしまわない。Pro の章は棚の通常の道では出ない・2026-12-23）
+        // 買った直後のメダルは、**実際に出す時に**1枚ずつ覚える（待っている間にアプリが終わっても、一度も見せないまま
+        // 覚えてしまわない。Pro の章は棚の通常の道では出ない）
         if next.fromPurchase, rememberPurchased, let userId { rememberShown(next.badge.key, userId: userId) }
         presented = next
     }

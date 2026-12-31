@@ -7,9 +7,8 @@ enum PushToken {
 
     /// `Data` を16進の文字列にする。
     ///
-    /// **`description` を使わない。** iOS 15 までは `<a1b2 c3d4>` のような
-    /// 文字列が返り、それ以降は `32 bytes` に変わった——どちらもサーバーに
-    /// 送ると弾かれる（APNs のトークンは16進の文字列）。
+    /// **`description` を使わない。** iOS 15 までは `<a1b2 c3d4>` のような文字列が返り、それ以降は `32 bytes` に
+    /// 変わった——どちらもサーバーに送ると弾かれる（APNs のトークンは16進の文字列）。
     static func hex(from data: Data) -> String {
         data.map { String(format: "%02x", $0) }.joined()
     }
@@ -19,10 +18,9 @@ enum PushToken {
     static func isValid(_ token: String) -> Bool {
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (32...200).contains(trimmed.count) else { return false }
-        // **`isHexDigit` を使わない。** Swift のそれは**全角**の `ａ` や `９`
-        // も真にする（実測）。サーバーの `/^[0-9a-f]{32,200}$/i` は通さないので、
-        // 「サーバーと同じ判定」と言いながら手前で通してしまい、
-        // **通らない要求を出す**ことになる
+        // **`isHexDigit` を使わない。** Swift のそれは**全角**の `ａ` や `９`も真にする（実測）。サーバーの
+        // `/^[0-9a-f]{32,200}$/i` は通さないので、「サーバーと同じ判定」と言いながら手前で通してしまい、**通らない
+        // 要求を出す**ことになる
         return trimmed.allSatisfy { $0.isASCII && $0.isHexDigit }
     }
 }

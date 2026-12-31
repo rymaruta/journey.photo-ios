@@ -5,12 +5,9 @@ import UIKit
 
 /// 短い知らせ（トースト）。**Web の `useToast` と同じ役目。**
 ///
-/// それまでは、うまくいった操作は**何も言わなかった**
-/// （失敗だけ赤い字で出していた）。いいね・コメント・ブロックのように
-/// 画面がほとんど変わらない操作は、**押せたのかどうかが分からない**。
+/// いいね・コメント・ブロックのように画面がほとんど変わらない操作は、**押せたのかどうかが分からない**。
 ///
-/// **積まない。** Web は複数を縦に並べるが、iPhone の幅では読み切る前に
-/// 次が来る。最後の1つだけを出して、上書きする。
+/// **積まない。** Web は複数を縦に並べるが、iPhone の幅では読み切る前に次が来る。最後の1つだけを出して、上書きする。
 @MainActor
 final class ToastCenter: ObservableObject {
 
@@ -25,7 +22,7 @@ final class ToastCenter: ObservableObject {
         var action: (() -> Void)? = nil
         /// 一手が下の札を替える物か（「行きたい場所に入れました」の「見る」）。ストーリーの上のシートでは出さない（`offersAction`）
         var actionMovesTab = false
-        /// 2つ目の一手（札 #630: ログインしていない人の知らせの「ログイン」。1つ目は「新規登録」）。1つ目が無ければ出さない
+        /// 2つ目の一手（ログインしていない人の知らせの「ログイン」。1つ目は「新規登録」）。1つ目が無ければ出さない
         var secondaryTitle: String? = nil
         var secondaryAction: (() -> Void)? = nil
         /// 知らせの印（文が替わっても同じ知らせだと分かる・`dismiss(tagged:)`）。無ければ nil
@@ -45,23 +42,23 @@ final class ToastCenter: ObservableObject {
             actionTitle != nil && action != nil && (tabMoves || !actionMovesTab)
         }
 
-        /// `info`: 成功でも失敗でもない案内（届く時期など・2026-10-09）
+        /// `info`: 成功でも失敗でもない案内（届く時期など）
         enum Kind { case success, failure, info }
     }
 
-    /// 知らせの印。2026-11-23 判断（札 #710 の確かめ役の指摘）: 「投稿しました」の1行目は場所で
-    /// 「行きたい場所に行けました」などに替わるので、文で下ろすと下りない（札 #628 の決まりが崩れる）。印で合わせる
+    /// 知らせの印。2026-11-23 判断: 「投稿しました」の1行目は場所で「行きたい場所に行けました」などに替わるので、文で
+    /// 下ろすと下りない（札 #628 の決まりが崩れる）。印で合わせる
     enum Tag: Equatable {
         /// 写真の投稿が上がった知らせ（「投稿しました」と、場所で言い替えた知らせ）
         case posted
-        /// ストーリーを送っている知らせ（2行目の「2本中1本目」を替える・`StoryUploadNotice`・2026-12-22）
+        /// ストーリーを送っている知らせ（2行目の「2本中1本目」を替える・`StoryUploadNotice`）
         case storySending
     }
 
     /// 出している時間。Web と同じ 3 秒
     static let duration: TimeInterval = 3
-    /// 押せる知らせ（一手や「元に戻す」）を、VoiceOver が動いている間だけ出しておく長さ（2026-12-28 判断）。
-    /// 読み上げを聞いてから指を送ってボタンまで行くので、目で見る人の6秒では間に合わない
+    /// 押せる知らせ（一手や「元に戻す」）を、VoiceOver が動いている間だけ出しておく長さ。読み上げを聞いてから指を送って
+    /// ボタンまで行くので、目で見る人の6秒では間に合わない
     nonisolated static let voiceOverPressableSeconds: TimeInterval = 15
 
     /// 実際に出しておく長さ。押せない知らせと、VoiceOver が止まっているときは決めた長さのまま
@@ -77,8 +74,8 @@ final class ToastCenter: ObservableObject {
     /// 「元に戻す」を添えた知らせの時間（下書きの「元に戻す」と同じ約6秒・`DraftLibrary.undoSeconds`）
     static let undoDuration: TimeInterval = 6
 
-    /// 知らせに添える「元に戻す」（2026-11-12 判断・トランクの案: 押せばすぐ決まり、取り消しで戻す）。
-    /// `run` は戻せたかを返す。戻せなければ `failure` の一言を失敗の知らせで出す（黙って消さない）
+    /// 知らせに添える「元に戻す」（トランクの案: 押せばすぐ決まり、取り消しで戻す）。`run` は戻せたかを返す。
+    /// 戻せなければ `failure` の一言を失敗の知らせで出す（黙って消さない）
     struct Undo {
         let title: String
         var failure: String = L("元に戻せませんでした。電波の届く所でもう一度お試しください",
@@ -108,8 +105,9 @@ final class ToastCenter: ObservableObject {
     /// 知らせで覆ってはいけない所の上端（画面全体の座標・`ToastPlacement`）。地図の札のように、画面の下に押せる物を並べた
     /// 画面が出している間だけ置く。nil ならいつもの所（タブの上）
     ///
-    /// 2026-11-20（run 1604・1608 の `testMapSpotCardWishAndTapMapToClose`）: 地図の札の「行きたい」（y 779〜823）の上に、
-    /// 押したあとの知らせ（下から 116 の所・2行で約 780〜840）が重なり、もう一度押すと知らせを閉じるだけで「行きたい」が戻らなかった
+    /// 2026-11-20（1608 の `testMapSpotCardWishAndTapMapToClose`）: 地図の札の「行きたい」（y 779〜823）の上に、
+    /// 押したあとの知らせ（下から 116 の所・2行で約 780〜840）が重なり、もう一度押すと知らせを閉じるだけで「行きたい」
+    /// が戻らなかった
     @Published var keepClearAbove: CGFloat?
 
     /// いまの知らせを出しておく長さ（試験が見る）
@@ -143,8 +141,8 @@ final class ToastCenter: ObservableObject {
         if next != message { current = next }
     }
 
-    /// 2つの一手を付けて出す（札 #630: 「新規登録」と「ログイン」）。2つ目は1つ目と一緒のときだけ出す。
-    /// 別の口にしてあるのは、上の口を後ろの閉じ括弧（trailing closure）で呼ぶ所が2つ目の一手に結び付かないため
+    /// 2つの一手を付けて出す（「新規登録」と「ログイン」）。2つ目は1つ目と一緒のときだけ出す。別の口にしてあるのは、
+    /// 上の口を後ろの閉じ括弧（trailing closure）で呼ぶ所が2つ目の一手に結び付かないため
     func show(_ text: String, kind: Message.Kind, actionTitle: String?, action: (() -> Void)?,
               secondaryTitle: String?, secondaryAction: (() -> Void)?) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -176,7 +174,7 @@ final class ToastCenter: ObservableObject {
         announce()
     }
 
-    /// 出した知らせを VoiceOver で1回読み上げる（2026-12-28）。
+    /// 出した知らせを VoiceOver で1回読み上げる。
     ///
     /// 🔴 **送るのはここだけ。** 知らせの部品（`ToastOverlay`）はシートにも重なっていて、部品の側で送ると同じ知らせを
     /// 二度読む。`show` を呼ぶ画面も、同じ文を自分で送らない。
@@ -216,8 +214,7 @@ final class ToastCenter: ObservableObject {
         let seconds = min(undo?.limit ?? .infinity, Self.shownSeconds(base, pressable: undo != nil || current?.action != nil,
                                                             voiceOver: voice.isRunning()))
         shownSeconds = seconds
-        // **前の消し時計を止める。** 止めないと、2つ目を出した直後に
-        // 1つ目の時計が来て**すぐ消える**
+        // **前の消し時計を止める。** 止めないと、2つ目を出した直後に1つ目の時計が来て**すぐ消える**
         hideTask?.cancel()
         hideTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
@@ -257,8 +254,8 @@ final class ToastCenter: ObservableObject {
         undo = nil
     }
 
-    /// 出ている知らせがこの字のときだけ下ろす（札 #628: 「投稿しました」の1枚を出したとき、同じ投稿の知らせだけを下ろす。
-    /// 別の投稿の「送れませんでした　もう一度」などは残す）
+    /// 出ている知らせがこの字のときだけ下ろす（「投稿しました」の1枚を出したとき、同じ投稿の知らせだけを下ろす。別の
+    /// 投稿の「送れませんでした　もう一度」などは残す）
     func dismiss(ifShowing text: String) {
         guard current?.text == text else { return }
         dismiss()
@@ -270,8 +267,8 @@ final class ToastCenter: ObservableObject {
         dismiss()
     }
 
-    /// 「元に戻す」を押した。知らせを消してから戻す（続けて押しても1回だけ）。
-    /// 戻せなかったら失敗の知らせで一言（2026-11-12 判断・確かめ役の指摘: 失敗が伝わらなかった）
+    /// 「元に戻す」を押した。知らせを消してから戻す（続けて押しても1回だけ）。戻せなかったら失敗の知らせで一言（確かめ
+    /// 役の指摘: 失敗が伝わらなかった）
     func performUndo() async {
         guard let undo else { return }
         dismiss()
@@ -307,7 +304,7 @@ enum ToastPlacement {
 
 // MARK: - 知らせを出すだけの画面（見張らない）
 
-/// 知らせを**出すだけ**の画面が使う口（2026-12-13 判断・軽量化）。
+/// 知らせを**出すだけ**の画面が使う口（軽量化）。
 ///
 /// `@EnvironmentObject` で受けると、知らせが出るときと消えるときに、その画面がまるごと描き直される。
 /// 知らせの中身（`current`・`undo`・`keepClearAbove`）を画面で読むのは `ToastOverlay` と `KeepsToastsAbove` だけで、
@@ -343,10 +340,10 @@ extension EnvironmentValues {
 
 // MARK: - 知らせに覆わせない帯
 
-/// 画面の下に押せる帯を置いた画面が、知らせ（`ToastOverlay`）をその帯の上に出すための口（2026-12-16 判断・頁28 案4）。
-/// 帯の上端（画面全体の座標）を測り、出ている間だけ `ToastCenter.keepClearAbove` に置く。消えたら、自分が置いた値の
-/// ときだけ外す（地図の札など、ほかの画面が置いた値は残す）。ほかの画面が離れるときに外した値は、出ている間は置き直す。
-/// 探すの下の欄（`SearchBottomField`）と、道の駅のスタンプ帳の「スタンプを撮る」の帯が使う
+/// 画面の下に押せる帯を置いた画面が、知らせ（`ToastOverlay`）をその帯の上に出すための口（頁28 案4）。帯の上端
+/// （画面全体の座標）を測り、出ている間だけ `ToastCenter.keepClearAbove` に置く。消えたら、自分が置いた値のときだけ外す
+/// （地図の札など、ほかの画面が置いた値は残す）。ほかの画面が離れるときに外した値は、出ている間は置き直す。探すの下の欄
+/// （`SearchBottomField`）と、道の駅のスタンプ帳の「スタンプを撮る」の帯が使う
 struct KeepsToastsAbove: ViewModifier {
     @EnvironmentObject private var toasts: ToastCenter
     /// この帯が知らせの「覆わない所」に置いた上端

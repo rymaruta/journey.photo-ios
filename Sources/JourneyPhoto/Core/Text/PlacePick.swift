@@ -8,12 +8,10 @@ enum PlacePick {
 
     /// 打たれている地名に対して、手元の座標を持ち続けてよいか。
     ///
-    /// **選んだ地名から1文字でも離れたら手放す。** 持ち続けると、
-    /// 「パリ」を選んでから文字を「ロンドン」に直した回に
-    /// **パリの座標がロンドンとして保存される**。しかもサーバーは
-    /// 明示的に送られた座標を「正確」と見て `geoApprox` を外すので
-    /// （`api-user/src/photoUpdate.ts`）、**間違った場所に確定で刺さる**
-    /// ——地図にも JSON-LD にも、直しようのない嘘が載る。
+    /// **選んだ地名から1文字でも離れたら手放す。** 持ち続けると、「パリ」を選んでから文字を「ロンドン」に直した回に
+    /// **パリの座標がロンドンとして保存される**。しかもサーバーは明示的に送られた座標を「正確」と見て `geoApprox` を
+    /// 外すので（`api-user/src/photoUpdate.ts`）、**間違った場所に確定で刺さる**——地図にも JSON-LD にも、直しようのない
+    /// 嘘が載る。
     static func keepsCoords(typed: String, pickedLabel: String?) -> Bool {
         guard let pickedLabel else { return false }
         return typed == pickedLabel

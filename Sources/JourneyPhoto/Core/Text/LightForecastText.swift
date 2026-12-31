@@ -1,35 +1,14 @@
 import Foundation
 
-/// 朝焼けと夕焼けの予報（Pro・デザインの板 LightAlert・2026-10-09。2026-12-10 に「光と天気の知らせ」から「行きたい場所の光と天気」へ、
-/// 2026-12-21 に今の名前へ改めた。メニューの1行に収まるよう「行きたい場所の」は題から外し、設定の行の説明と Pro の案内の説明に入れた）の
-/// **画面に出すものを決める純粋な部分**。
-/// 通信は `LightForecastService`、画面は `LightForecastView`。
+/// 朝焼けと夕焼けの予報（Pro）の、**画面に出すものを決める純粋な部分**。通信は `LightForecastService`、画面は `LightForecastView`。
 ///
-/// ## 一覧「行きたい場所の光（今週）」の札
-///
-/// **場所ごとに1枚。** 7日 × 朝焼け・夕焼け・夜景のうち、その場所でいちばん良いもの（`best`）を出す:
-///
-///  - 左: 色の四角（見込みの種類の色・`Tone`）
-///  - 名前・いつ（「明日 · 日の出 5:42」）
-///  - 右: 天気（「晴れ」）と見込み（「朝焼け 見えそう」。低いときは板どおり「難しそう」だけ）
-///
-/// いちばん良いもの = 見込みが高い → 早い日 → 朝・夕・夜の順。**もう過ぎた時間帯は選ばない**
-/// （今日の朝焼けを夕方に勧めない）。
-///
-/// ## 並べ方（`cards`）
-///
-/// 板の並びは「明日 → 土 → 日 → 月」の**日の順**。見込みの高い順にすると、来週の「高」が明日の「中」より
-/// 上に来て、近い予定が下に沈む。だから**札の「いつ」の早い順**（同じなら朝・夕・夜の順、同じならサーバーの
-/// 順＝「行きたい」に新しく入れた方）。予報の無い場所は後ろ。
-///
-/// ## 真鍮の縁（`Card.isBest`）
-///
-/// 2026-10-09 判断: **見込み「高」のうち、いちばん早い1枚だけ。** 「高」が1つも無い週は縁を付けない
-/// ——「中」や「低」を「いちばん良い」と飾ると、良い日に見える（見込みは目安で、知らせも「高」だけで送る・
-/// サーバーの `pickAlert`）。
+/// - 札は**場所ごとに1枚**。7日 × 朝焼け、夕焼け、夜景のうち、いちばん良いもの（`best`）: 見込みが高い → 早い日 → 朝、夕、夜の順。
+///   **もう過ぎた時間帯は選ばない**
+/// - 並べ方（`cards`）は**札の「いつ」の早い順**（同じならサーバーの順）。見込みの高い順にすると、近い予定が下に沈む。予報の無い場所は後ろ
+/// - 真鍮の縁（`Card.isBest`）は、**見込み「高」のうち、いちばん早い1枚だけ**。「高」が無い週は付けない（「中」や「低」を飾ると、良い日に見える）
 enum LightForecastText {
 
-    /// 画面の題と、設定の行の名前（2026-12-10 判断: 同じ名前にそろえた。Pro の案内の特典の名前も同じ）
+    /// 画面の題と、設定の行の名前（同じ名前にそろえた。Pro の案内の特典の名前も同じ）
     static var screenTitle: String { L("朝焼けと夕焼けの予報", "Sunrise and sunset forecast") }
 
     /// 一覧の眉（Web の `/user/light` の眉と同じ）。題から外した「行きたい場所の」をここで補う（2026-12-21。前は「今週」だけ）
@@ -101,7 +80,7 @@ enum LightForecastText {
         }
     }
 
-    /// 「見えそう」「五分五分」「難しそう」（2026-12-21 owner。前は板の書き方の「見込み高／中／低」）
+    /// 「見えそう」「五分五分」「難しそう」（owner。前は板の書き方の「見込み高／中／低」）
     static func chanceWord(_ chance: LightForecast.Chance) -> String {
         switch chance {
         case .high: return L("見えそう", "Likely")
@@ -121,8 +100,7 @@ enum LightForecastText {
         return String(clock.dropFirst())
     }
 
-    /// 「今日」「明日」、それより先は曜日（「土曜」）。7日の中なので曜日だけで分かる。
-    /// 読めない日付はそのまま
+    /// 「今日」「明日」、それより先は曜日（「土曜」）。7日の中なので曜日だけで分かる。読めない日付はそのまま
     static func dayWord(_ ymd: String, today: String) -> String {
         guard let offset = dayOffset(ymd, from: today) else { return ymd }
         switch offset {
@@ -360,16 +338,16 @@ enum LightForecastText {
 
     /// 一覧の下の注記。
     ///
-    /// 2026-10-11 判断（owner「任せる」）: 見込みは Apple Weather のデータに手を加えた（value-added）もの。
-    /// WeatherKit の表示の決まり（「Apple Weather and third-party attribution」）に合わせ、出典と手を加えた旨を出す。
-    /// 2026-12-10 判断（設定の案 A）: 「外部の予報から」と「Apple Weather のデータをもとに」が重なっていたので、
-    /// 2文に縮め、サーバーの注記（`LIGHT_NOTE`・日本語だけ）ではなくこの文をいつも出す。出典の印とリンクは一覧の頭のまま
+    /// 見込みは Apple Weather のデータに手を加えた（value-added）もの。WeatherKit の表示の決まり（「Apple Weather and
+    /// third-party attribution」）に合わせ、出典と手を加えた旨を出す。2026-12-10 判断（設定の案 A）: 「外部の予報から」
+    /// と「Apple Weather のデータをもとに」が重なっていたので、2文に縮め、サーバーの注記（`LIGHT_NOTE`・日本語だけ）
+    /// ではなくこの文をいつも出す。出典の印とリンクは一覧の頭のまま
     static var note: String {
         L("Apple Weather のデータから計算した見込みです。外れることがあります。",
           "Estimates calculated from Apple Weather data. They can be wrong.")
     }
 
-    /// 天気の法的な出典のリンクの字（2026-11-25 審査 5.2.5・札 #604）。Apple Weather の印の右に置く
+    /// 天気の法的な出典のリンクの字（2026-11-25 審査 5.2.5）。Apple Weather の印の右に置く
     static var legalLink: String { L("天気データの法的な出典", "Legal attribution for weather data") }
 
     // MARK: - 空のとき
@@ -504,9 +482,8 @@ enum LightForecastText {
 
     // MARK: - 画面写真のための見本（DEBUG だけ）
 
-    /// 画面写真の試験（`ScreenshotTests`）だけが、Pro でなくても一覧を見るための鍵。
-    /// `-JPLightForecastPreview sample` で見本、`empty` で空の姿。**Release では必ず nil**
-    /// （`ComposeGuideAccess` と同じ決まり）
+    /// 画面写真の試験（`ScreenshotTests`）だけが、Pro でなくても一覧を見るための鍵。`-JPLightForecastPreview sample` で
+    /// 見本、`empty` で空の姿。**Release では必ず nil**（`ComposeGuideAccess` と同じ決まり）
     static let previewDefaultsKey = "JPLightForecastPreview"
 
     enum Preview: String { case sample, empty }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// サイト（journey-photo.com）のリンクからアプリを開く（札 #545 の第2段・デザインの頁25 案1「リンクからアプリへ」・2026-12-16）。
+/// サイト（journey-photo.com）のリンクからアプリを開く（デザインの頁25 案1「リンクからアプリへ」）。
 ///
 /// LINE やメールで届いたリンク、iPhone のカメラで読んだ QR、サイトの「アプリで開く」を押したとき、
 /// iOS はサイトの `/.well-known/apple-app-site-association`（AASA）に載った形だけをアプリへ渡す。
@@ -64,8 +64,8 @@ enum SiteLink: Equatable, Sendable {
     }
 }
 
-/// リンクで開いた写真を引き当てる（2026-12-16）。**写真1枚を読む口はサーバーに無い**ので、
-/// お知らせと同じく、取り直した一覧（公開・範囲を絞った写真）と自分の写真から探す
+/// リンクで開いた写真を引き当てる。**写真1枚を読む口はサーバーに無い**ので、お知らせと同じく、取り直した一覧
+/// （公開・範囲を絞った写真）と自分の写真から探す
 enum SiteLinkPhotoLookup {
     enum Result: Equatable {
         case found(Photo, fromPublicFeed: Bool)

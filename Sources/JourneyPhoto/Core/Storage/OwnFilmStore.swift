@@ -1,7 +1,7 @@
 import Foundation
 import Combine
 
-/// 「自分のフィルム」を端末に残す係（2026-12-29）。置き場は Application Support の `own-films/<人の id の16進>.json`。
+/// 「自分のフィルム」を端末に残す係。置き場は Application Support の `own-films/<人の id の16進>.json`。
 ///
 /// - 人ごとに分けて置く。サーバーには送らない。ログアウトでは消さない（同じ人が入り直すと戻る）。
 ///   退会でその人の分だけ消す（`AccountLocalData`）

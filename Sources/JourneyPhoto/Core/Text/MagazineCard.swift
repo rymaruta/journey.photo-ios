@@ -2,8 +2,8 @@ import Foundation
 
 /// 共有の絵「雑誌」（2026-11-18 owner 採用・模型は Artifact「共有の絵の新しい形」の「雑誌の表紙（新しい型）」8版）。
 ///
-/// - 字は4つだけ: 上の帯（「JOURNEY PHOTO」と細い線と「Vol. N」）、題（明朝）、撮影地と日付の1行、撮影の値の1行
-///   （写真の外に置けるときだけ）。副題・座標・2列は出さない（2026-11-18 owner「文字多すぎて、写真が見えない」）
+/// - 字は4つだけ: 上の帯（「JOURNEY PHOTO」と細い線と「Vol. N」）、題（明朝）、撮影地と日付の1行、撮影の値の1行（写真の
+///   外に置けるときだけ）。副題・座標・2列は出さない（owner「文字多すぎて、写真が見えない」）
 /// - **写真は切らない。** 全面に敷くのは切れる量が 8% 以下のときだけ（題は上か下の静かな端。
 ///   字の側から黒をなだらかに敷く・`Shade`）。それ以外は写真を切らずに置き、余白はその写真をぼかして埋め、字はすべて余白に置く（写真の上に字を載せない）
 /// - 字の下は、白い字が 5.5:1 になるまで地を暗くし、字には薄い影を2枚だけ置く（守る比は `requiredContrast`）
@@ -120,8 +120,8 @@ enum MagazineCard {
         static let sigmaFraction: CGFloat = 0.03
         static let workScale: CGFloat = 0.25
 
-        /// 重ねる黒の濃さ。`brightest` はぼかした写真のいちばん明るい所（相対輝度）。その上で白い字が 5.5:1、
-        /// 灰の数値が影の分を足して 4.5:1 になるまで（2026-12-29: 白い字だけで決めていて、真っ白な写真で数値が 4.46:1 だった）
+        /// 重ねる黒の濃さ。`brightest` はぼかした写真のいちばん明るい所（相対輝度）。その上で白い字が 5.5:1、灰の数値が
+        /// 影の分を足して 4.5:1 になるまで（白い字だけで決めていて、真っ白な写真で数値が 4.46:1 だった）
         static func dim(brightest: Double) -> Double {
             for percent in Int((dimRange.lowerBound * 100).rounded())..<Int((dimRange.upperBound * 100).rounded()) {
                 let alpha = Double(percent) / 100
@@ -148,7 +148,7 @@ enum MagazineCard {
 
     /// 見出しとみなす字の大きさ（点検 `ShareCardAuditTests.headlineFontSize` と同じ 48）
     static let headlineSize: CGFloat = 48
-    /// 白い字が地の上で狙う明暗の比（2026-12-29 owner 承認の寸法。大きい字の WCAG AAA は 4.5:1）
+    /// 白い字が地の上で狙う明暗の比（owner 承認の寸法。大きい字の WCAG AAA は 4.5:1）
     static let headlineContrast: Double = 5.5
     /// 上の帯を暗くするときに狙う比
     static let bandContrast: Double = 7
@@ -722,7 +722,7 @@ enum MagazineCard {
     ///   どれかの投稿に `createdAt` が無い（順が決められない）
     /// - `justPosted`: 投稿したばかりで、まだ一覧（利用者の索引・結果整合）に無い写真（`PostedPhotos` と同じ考え）
     /// - **下書きを後で公開すると番号がずれる**（並びは作った時刻 `createdAt` で、公開した時刻ではない）。直さない
-    ///   （2026-11-19 まとめ役の判断）。サーバーの `firstPublishedAt` は配らない欄なので、返すかは owner の判断待ちの札（#644）
+    ///   （2026-11-19 まとめ役の判断）。サーバーの `firstPublishedAt` は配らない欄なので、返すかは owner の判断待ちの札
     static func volume(of photoId: String?, among mine: [Photo]?, justPosted: Photo? = nil) -> Int? {
         guard let photoId, !photoId.isEmpty, var all = mine else { return nil }
         if let justPosted, justPosted.id == photoId, !all.contains(where: { $0.id == photoId }) {

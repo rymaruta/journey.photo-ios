@@ -1,20 +1,11 @@
 import Foundation
 
-/// ホームの上の札（`HomeTopCardView`）の重い計算の控え（2026-11-14 判断・札 #594「アプリ全体を軽くする」）。
-///
-/// **数（Mac run 1238・`testUsageSurveyProbe`）**: 札の body は、ホームを送る・タブを替える・別のタブにいる間にも
-/// 評価し直され（`chg.HomeTopCardView.@self`・8 段で計 70 回）、そのたびに
-/// - 札の並び（`home.topCard.choices`）70 回・合計 8,324ms（うち撮影スポットの索引の並べ替え `SpotSwipe.cover`）
-/// - 季節の段（`home.topCard.visibleShelf`）77 回・合計 830ms
-/// - 詳細を取りに行く場所（`home.topCard.detailNeeds`）77 回・合計 1,074ms
-///
-/// を主スレッドで計算していた。材料が同じなら答えも同じなので、**材料が変わったときだけ計算し直す**:
+/// ホームの上の札（`HomeTopCardView`）の重い計算の控え。札の body は、ホームを送る、タブを替えるたびに評価し直され、そのたびに
+/// 主スレッドで並べ替えていた。材料が同じなら答えも同じなので、**材料が変わったときだけ計算し直す**:
 /// - 写真の候補の並び: 索引の書き換え（`spotsRevision`）が変わったとき
-/// - 季節の段と、詳細を取りに行く場所: 今日・索引の書き換え・札の並び・今日の一問・一問の決着が変わったとき
+/// - 季節の段と、詳細を取りに行く場所: 今日、索引、札の並び、今日の一問、一問の決着が変わったとき
 ///
-/// 札の並びそのもの（旅行プラン・写真・行きたい場所などで決まる）は控えない（材料が多く、取り違えると札が古いまま残る）。
-/// 重かった並べ替えは写真の候補の並びの控えで消える。2026-11-26 から、索引から決まる2枚（`seasonCards`）と
-/// 入口の写真（`swipeCover`）も控える（並びを組む・並べるのは毎回のまま）
+/// 🔴 札の並びそのもの（旅行プラン、写真、行きたい場所などで決まる）は控えない。材料が多く、取り違えると札が古いまま残る
 final class HomeTopCardMemo {
 
     /// 季節の段と詳細の鍵（`HomeSpotShelf.visibleShelf` の材料。索引そのものの代わりに書き換えの番号）
@@ -26,9 +17,9 @@ final class HomeTopCardMemo {
         let quizSettled: Bool
     }
 
-    /// 友達の行きたい場所の札の鍵（写真、フォロー、行きたい場所の鍵、日。索引と印は書き換えの番号）。
-    /// 2026-11-23 判断（札 #710 の確かめ役の指摘）: body のたびに UserDefaults の JSON を読み、全部の写真を突き合わせていた。
-    /// 日で控えるので、7日を過ぎた写真が札から外れるのは翌日の描き直しから（1日に1枚の決まりと同じ区切り）
+    /// 友達の行きたい場所の札の鍵（写真、フォロー、行きたい場所の鍵、日。索引と印は書き換えの番号）。2026-11-23 判断:
+    /// body のたびに UserDefaults の JSON を読み、全部の写真を突き合わせていた。日で控えるので、7日を過ぎた写真が札から
+    /// 外れるのは翌日の描き直しから（1日に1枚の決まりと同じ区切り）
     struct FriendWishKey: Equatable {
         let photos: [Photo]
         let following: Set<String>
@@ -40,7 +31,7 @@ final class HomeTopCardMemo {
         let revision: Int
     }
 
-    /// 自分の写真から決まる2枚の鍵（2026-11-24・札 #594）。写真・開いた印・今日（端末の暦日）と時刻帯
+    /// 自分の写真から決まる2枚の鍵。写真・開いた印・今日（端末の暦日）と時刻帯
     struct PhotoCardsKey: Equatable {
         let myPhotos: [Photo]
         let openedBookDays: Set<String>
@@ -48,7 +39,7 @@ final class HomeTopCardMemo {
         let timeZone: TimeZone
     }
 
-    /// 索引から決まる2枚の鍵（2026-11-26・`HomeTopCard.seasonCards`）。索引そのものの代わりに書き換えの番号
+    /// 索引から決まる2枚の鍵（`HomeTopCard.seasonCards`）。索引そのものの代わりに書き換えの番号
     struct SeasonKey: Equatable {
         let today: Date
         let spotsRevision: Int
@@ -56,7 +47,7 @@ final class HomeTopCardMemo {
         let quiz: DailyQuiz?
     }
 
-    /// 入口の写真の鍵（2026-11-26・`HomeTopCard.withSwipe`）。索引の書き換えの番号・使わない場所・日
+    /// 入口の写真の鍵（`HomeTopCard.withSwipe`）。索引の書き換えの番号・使わない場所・日
     struct SwipeKey: Equatable {
         let spotsRevision: Int
         let shown: Set<String>
@@ -106,14 +97,14 @@ final class HomeTopCardMemo {
         pool.value(for: revision) { SpotSwipe.CoverPool(spots: spots) }
     }
 
-    /// 索引から決まる2枚（行きたい場所のこの季節・今日の観光スポット）。鍵が変わったときだけ計算する（2026-11-26）
+    /// 索引から決まる2枚（行きたい場所のこの季節・今日の観光スポット）。鍵が変わったときだけ計算する
     func seasonCards(_ key: SeasonKey, spots: [OfficialSpot]) -> HomeTopCard.SeasonCards {
         season.value(for: key) {
             HomeTopCard.seasonCards(today: key.today, spots: spots, wishlist: key.wishlist, quiz: key.quiz)
         }
     }
 
-    /// 撮影スポットを払う入口の写真（鍵が変わったときだけ選ぶ・2026-11-26）
+    /// 撮影スポットを払う入口の写真（鍵が変わったときだけ選ぶ）
     func swipeCover(_ key: SwipeKey, spots: [OfficialSpot]) -> OfficialSpot? {
         swipe.value(for: key) {
             coverPool(spots: spots, revision: key.spotsRevision).cover(spots: spots, excluding: key.shown, day: key.day)
@@ -135,8 +126,8 @@ final class HomeTopCardMemo {
         friendWish.value(for: key, make)
     }
 
-    /// 自分の写真から決まる2枚（一冊ができた・1年前）。写真・開いた印・今日が変わったときだけ計算する（2026-11-24・札 #594）。
-    /// 今日が決まらない（暦が作れない）回は nil（`HomeTopCard.cards` が自分で作る）
+    /// 自分の写真から決まる2枚（一冊ができた・1年前）。写真・開いた印・今日が変わったときだけ計算する。今日が決まらない
+    /// （暦が作れない）回は nil（`HomeTopCard.cards` が自分で作る）
     func photoCards(_ key: PhotoCardsKey) -> HomeTopCard.PhotoCards? {
         photo.value(for: key) {
             key.today.map { HomeTopCard.photoCards(today: $0, myPhotos: key.myPhotos, openedBookDays: key.openedBookDays,
@@ -144,7 +135,7 @@ final class HomeTopCardMemo {
         }
     }
 
-    /// 投稿した写真の日と位置（現像前の旅の札の材料・`LibraryTrips.postedShots`）。写真が変わったときだけ作る（2026-11-24・札 #594）。
+    /// 投稿した写真の日と位置（現像前の旅の札の材料・`LibraryTrips.postedShots`）。写真が変わったときだけ作る。
     /// 写真ごとに日を読み `String(format:)` で整えるので、body のたびに全部の写真で作り直していた
     func postedShots(_ myPhotos: [Photo]) -> [LibraryTrips.PostedShot] {
         posted.value(for: myPhotos) { LibraryTrips.postedShots(of: myPhotos) }

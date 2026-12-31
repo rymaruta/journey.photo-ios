@@ -3,9 +3,8 @@ import SwiftUI
 /// 写真の上に置く「ガラス」（デザインシステム・ストーリーの板）。
 ///
 /// **黒55%＋ぼかし＋白の髪線。** 板はどの画面でもこの3つを組にしている
-/// （`background: rgba(0,0,0,0.55); backdrop-filter: blur(18px);
-/// border: 1px solid rgba(255,255,255,0.10)`）。以前は `Color.black.opacity(0.55)`
-/// を直に書く所と `.ultraThinMaterial` を使う所が混ざっていた。
+/// （`background: rgba(0,0,0,0.55); backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,0.10)`）。以前は
+/// `Color.black.opacity(0.55)`を直に書く所と `.ultraThinMaterial` を使う所が混ざっていた。
 ///
 /// 写真の上の文字は白だけ（`WebTheme` の規則）。真鍮は写真の上では沈む。
 ///

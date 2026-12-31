@@ -1,8 +1,8 @@
 import Foundation
 
 #if DEBUG
-/// グループの DM の見本の答え（`-JPPreviewGroups`・UI テストだけ・Debug のみ・2026-11-20 札 #582）。
-/// 形はサーバーの `api-user/src/groups.ts`（journey.photo-web 7cc29632c）に合わせる。**サーバーには何も書かない**。
+/// グループの DM の見本の答え（`-JPPreviewGroups`・UI テストだけ・Debug のみ）。形はサーバーの `api-user/src/groups.ts`
+/// （journey.photo-web 7cc29632c）に合わせる。**サーバーには何も書かない**。
 ///
 /// はじめから在るもの:
 /// - 入っているグループ1つ（名前なし・夕焼けの人と港の写真家と自分・夕焼けの人が作った・未読1）
@@ -24,7 +24,7 @@ extension PreviewBackend {
             var muted = false
             let createdAt: String
             var read = 0
-            /// グループの写真（共同アルバム・2026-12-11）。nil はまだ作っていない（初めて「写真」を開いたときに作る）
+            /// グループの写真（共同アルバム）。nil はまだ作っていない（初めて「写真」を開いたときに作る）
             var albumPhotos: [[String: Any]]?
         }
 
@@ -51,7 +51,7 @@ extension PreviewBackend {
                 ["id": "pg-1", "n": 1, "from": a, "t": ago(60 * 3), "event": ["type": "created"]],
                 ["id": "pg-2", "n": 2, "from": a, "t": ago(60 * 2), "text": "来月の金沢、3人で行かない？"],
                 ["id": "pg-3", "n": 3, "from": me, "t": ago(60 * 1.9), "text": "行ける！"],
-                // 観光スポットの頁のリンクの1通 → 札（`DMSpotCard`・2026-12-28 札 #1108）
+                // 観光スポットの頁のリンクの1通 → 札（`DMSpotCard`）
                 ["id": "pg-4", "n": 4, "from": a, "t": ago(20), "text": "ここはどう？ https://journey-photo.com/spots/kenrokuen"],
                 ["id": "pg-5", "n": 5, "from": b, "t": ago(9), "text": "紅葉の時期がいいな"],
                 ["id": "pg-6", "n": 6, "from": b, "t": ago(8.5), "text": "兼六園は外せない"],
@@ -102,8 +102,8 @@ extension PreviewBackend {
         }
     }
 
-    /// 自分のアルバムの見本（`-JPPreviewGroups` のときだけ・2026-12-27 札 #1099）。招待リンクの無い1冊と、写真の無い1冊。
-    /// 形は本物の `GET /albums` と `GET /albums/{id}`。知らない口は nil
+    /// 自分のアルバムの見本（`-JPPreviewGroups` のときだけ）。招待リンクの無い1冊と、写真の無い1冊。形は本物の
+    /// `GET /albums` と `GET /albums/{id}`。知らない口は nil
     static func ownAlbumReply(method: String, parts: [String], photos: [[String: Any]]) -> Reply? {
         guard method == "GET", parts.first == "albums" else { return nil }
         let albums: [[String: Any]] = [

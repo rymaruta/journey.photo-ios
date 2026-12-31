@@ -5,11 +5,9 @@ import Foundation
 /// 画像の生 URL を共有すると、受け取った人には題も説明も撮影地も出ない
 /// （このサイトが読まれたい中身は全部ページ側にある）。
 ///
-/// **`/photo/<id>` は再ビルドのあとにしか無い。**
-/// サイトは静的書き出しで、投稿直後の写真の個別ページはまだ S3 に無い
-/// （`lib/routes.ts` の `hasPhotoPage`）。無いものを共有すると 404 になるので、
-/// そのときは必ず開ける `/?photo=<id>` に落とす——トップがその写真を
-/// 開いた状態で出る。
+/// **`/photo/<id>` は再ビルドのあとにしか無い。**サイトは静的書き出しで、投稿直後の写真の個別ページはまだ S3 に無い
+/// （`lib/routes.ts` の `hasPhotoPage`）。無いものを共有すると 404 になるので、そのときは必ず開ける `/?photo=<id>` に
+/// 落とす——トップがその写真を開いた状態で出る。
 enum PhotoLink {
 
     /// - Parameter isPublished: 公開の一覧（`photos.json`）に載っている写真か。
@@ -27,10 +25,9 @@ enum PhotoLink {
         return components?.url
     }
 
-    /// 短縮リンク `/?p=<ID の先頭8文字>`（SNS に載せる文の最後・owner 2026-10-02「短縮リンクは
-    /// 載せれる？」）。サイトのトップが一覧と照らして `/?photo=<id>` に置き換える
-    /// （`lib/utils/shortPhotoLink.ts`・規則は同じ）。**ID が16進で始まらないときは作らない**
-    /// （サイトが短縮と読まず、開けないリンクになる）——呼び手は長い形に落とす
+    /// 短縮リンク `/?p=<ID の先頭8文字>`（SNS に載せる文の最後・owner 2026-10-02「短縮リンクは載せれる？」）。サイトの
+    /// トップが一覧と照らして `/?photo=<id>` に置き換える（`lib/utils/shortPhotoLink.ts`・規則は同じ）。**ID が16進で
+    /// 始まらないときは作らない**（サイトが短縮と読まず、開けないリンクになる）——呼び手は長い形に落とす
     static func shortURL(photoId: String) -> URL? {
         let short = String(photoId.prefix(8)).lowercased()
         guard isShortId(short) else { return nil }

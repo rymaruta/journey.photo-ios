@@ -1,24 +1,23 @@
 import Foundation
 import Combine
 
-/// ホームの札に積む画面（「新しくなったこと」の行き先・札 #519）
+/// ホームの札に積む画面（「新しくなったこと」の行き先）
 enum HomeScreenRequest: Equatable, Sendable {
     case passBook, visitedMap
-    /// 旅行プランの一覧（「新しくなったこと」1.1.99 の「AI で旅行プラン」・札 #621）
+    /// 旅行プランの一覧（「新しくなったこと」1.1.99 の「AI で旅行プラン」）
     case tripPlans
-    /// 観光スポットの頁（見頃のお知らせを押した・`SeasonReminder.destination`・2026-11-15 札 #618）
+    /// 観光スポットの頁（見頃のお知らせを押した・`SeasonReminder.destination`）
     case officialSpot(slug: String)
-    /// 旅の知らせを押した（`TripReminder`・2026-12-30）。`back` は帰った次の日の知らせ（旅の日の写真の見直しまで開く）
+    /// 旅の知らせを押した（`TripReminder`）。`back` は帰った次の日の知らせ（旅の日の写真の見直しまで開く）
     case trip(planId: String, back: Bool)
-    /// サイトのリンクから開いた写真・人・QR・観光スポット（`SiteLink`・札 #545 の第2段・2026-12-16）
+    /// サイトのリンクから開いた写真・人・QR・観光スポット（`SiteLink`）
     case siteLink(SiteLink)
 }
 
 /// 下の札を外から切り替える道（見出しの「探す」→ 探す、メニュー → 各札）。
 ///
-/// **押した回数で伝える。** 真偽値にすると、マイページから別の札へ移って
-/// もう一度押したときに「変わっていない」と見なされて効かない
-/// （`NotificationRouter` / `MissionRouter` と同じ理由）。
+/// **押した回数で伝える。** 真偽値にすると、マイページから別の札へ移ってもう一度押したときに「変わっていない」と
+/// 見なされて効かない（`NotificationRouter` / `MissionRouter` と同じ理由）。
 @MainActor
 final class TabRouter: ObservableObject {
 
@@ -28,7 +27,7 @@ final class TabRouter: ObservableObject {
 
     func openMyPage() { myPageRequests += 1 }
 
-    /// マイページで開く札（見頃のお知らせから「行きたい場所」・2026-11-15 札 #618）。マイページが受け取ったら消す
+    /// マイページで開く札（見頃のお知らせから「行きたい場所」）。マイページが受け取ったら消す
     private(set) var pendingMyPageTab: ProfileTab?
 
     /// マイページへ移り、その札を開く
@@ -59,19 +58,19 @@ final class TabRouter: ObservableObject {
         }
     }
 
-    /// 見出しの「探す」（どのタブにも・2026-10-21）とメニューの「撮影地マップ」から
+    /// 見出しの「探す」（どのタブにも）とメニューの「撮影地マップ」から
     @Published private(set) var searchRequests = 0
     @Published private(set) var mapRequests = 0
     /// 見出しの「メニュー（≡）」（板 01d）。**シートは `RootView` が出す**
     @Published private(set) var menuRequests = 0
 
     func openSearch() { searchRequests += 1 }
-    /// 「新しくなったこと」の項目から（2026-10-04）。押した回数で伝える（上と同じ理由）
+    /// 「新しくなったこと」の項目から。押した回数で伝える（上と同じ理由）
     @Published private(set) var homeRequests = 0
     func openHome() { homeRequests += 1 }
 
-    /// ホームに積まれているかもしれない画面から、写真の並びまで戻る（フォロー中0人の「写真を見に行く」・2026-12-26）。
-    /// ふつうの `openHome` は札を替えるだけなので、ホームに積まれた画面で押すと何も起きなかった
+    /// ホームに積まれているかもしれない画面から、写真の並びまで戻る（フォロー中0人の「写真を見に行く」）。ふつうの
+    /// `openHome` は札を替えるだけなので、ホームに積まれた画面で押すと何も起きなかった
     func openHomeRoot() {
         wantsHomeRoot = true
         openHome()
@@ -84,9 +83,9 @@ final class TabRouter: ObservableObject {
         defer { wantsHomeRoot = false }
         return wantsHomeRoot && homeSelected && !covered
     }
-    /// **ホームの札に替えて、その画面を積む**（「新しくなったこと」の項目から・2026-11-10 札 #519）。
-    /// 札を替えてメニューのシートを下ろすのは `homeRequests` と同じ道（`RootView`）。積むのはホーム
-    /// （`GalleryView`）が、シートが閉じきってから受け取る（`takePendingHomeScreen`）。回数で伝えるのは上と同じ理由
+    /// **ホームの札に替えて、その画面を積む**（「新しくなったこと」の項目から）。札を替えてメニューのシートを下ろすのは
+    /// `homeRequests` と同じ道（`RootView`）。積むのはホーム（`GalleryView`）が、シートが閉じきってから受け取る
+    /// （`takePendingHomeScreen`）。回数で伝えるのは上と同じ理由
     @Published private(set) var homeScreenRequests = 0
     /// 積む画面。ホームが受け取ったら消す
     private(set) var pendingHomeScreen: HomeScreenRequest?
@@ -106,18 +105,17 @@ final class TabRouter: ObservableObject {
     /// （`takePendingMapQuery`）。渡さないと地図が空の絞りで開き、打ち直すことになる
     private(set) var pendingMapQuery: String?
 
-    /// - Parameter query: nil＝地図の絞りに触れない（メニュー・注目スポットから）。
-    ///   空の語＝**地図の前の語を消す**（タグで探した0件から。タグの語は地図で当たらないが、
-    ///   前に地図で打った語が残ると、探していたものと関係ない絞りで開く）。
-    ///   語なしで呼ばれた回は、待っていた語も捨てる（古い語で絞った地図を出さない）
+    /// - Parameter query: nil＝地図の絞りに触れない（メニュー・注目スポットから）。空の語＝**地図の前の語を消す**
+    ///   （タグで探した0件から。タグの語は地図で当たらないが、前に地図で打った語が残ると、探していたものと関係ない
+    ///   絞りで開く）。語なしで呼ばれた回は、待っていた語も捨てる（古い語で絞った地図を出さない）
     func openMap(query: String? = nil) {
         pendingMapQuery = query?.trimmingCharacters(in: .whitespacesAndNewlines)
         pendingMapPlace = nil
         mapRequests += 1
     }
 
-    /// 地図を、場所のバッジが数える所だけに絞って開く（「近くの城を地図で見る」・2026-12-22）。
-    /// 渡し方は語と同じ（根が出ているときに1度だけ受け取る）
+    /// 地図を、場所のバッジが数える所だけに絞って開く（「近くの城を地図で見る」）。渡し方は語と同じ（根が出ているときに
+    /// 1度だけ受け取る）
     private(set) var pendingMapPlace: BadgePlace?
 
     func openMap(place: BadgePlace) {
@@ -137,9 +135,8 @@ final class TabRouter: ObservableObject {
 
     /// 地図が受け取る。受け取ったら消す（戻ってくるたびに絞り直さない）。
     ///
-    /// 🔴 **地図の根（`mapRootOnScreen`）が出ていない間は渡さず残す。** 詳細を積んだまま
-    /// 絞り直すと、語が見えないうえ、押した元の `NavigationLink` が消えて詳細が黙って閉じる。
-    /// 根に戻った `onAppear` で受け取る
+    /// 🔴 **地図の根（`mapRootOnScreen`）が出ていない間は渡さず残す。** 詳細を積んだまま絞り直すと、語が見えないうえ、
+    /// 押した元の `NavigationLink` が消えて詳細が黙って閉じる。根に戻った `onAppear` で受け取る
     func takePendingMapQuery(rootOnScreen: Bool) -> String? {
         guard rootOnScreen else { return nil }
         defer { pendingMapQuery = nil }
@@ -147,16 +144,16 @@ final class TabRouter: ObservableObject {
     }
     func openMenu() { menuRequests += 1 }
 
-    /// メニューが手持ちのラベルを見たことにした回数（見出しの ≡ の点を読み直す合図・`SiteMenuDot`・2026-12-11）
+    /// メニューが手持ちのラベルを見たことにした回数（見出しの ≡ の点を読み直す合図・`SiteMenuDot`）
     @Published private(set) var menuSeenRevision = 0
     func noteMenuSeen() { menuSeenRevision += 1 }
 
-    /// 見出しの吹き出し（メッセージの受信箱・2026-11-10 札 #505）。**シートは `RootView` が出す**
+    /// 見出しの吹き出し（メッセージの受信箱）。**シートは `RootView` が出す**
     @Published private(set) var messagesRequests = 0
     func openMessages() { messagesRequests += 1 }
 
-    /// 「AI に頼む」の画面（札 #675・2026-11-21 判断）。上の帯の「✦ AI に頼む」と、探すの結果の上の1行から開く。
-    /// **全画面は `RootView` が出す**（どのタブからでも同じ画面）。`text` は欄に入れる字（送るのは送信のボタン）
+    /// 「AI に頼む」の画面。上の帯の「✦ AI に頼む」と、探すの結果の上の1行から開く。**全画面は `RootView` が出す**
+    /// （どのタブからでも同じ画面）。`text` は欄に入れる字（送るのは送信のボタン）
     @Published private(set) var askRequests = 0
     private(set) var pendingAskText: String?
     func openAsk(text: String? = nil) {
@@ -169,18 +166,17 @@ final class TabRouter: ObservableObject {
         return pendingAskText
     }
 
-    /// **地図の札の積み重ねを根まで戻すか**（2026-10-21・確かめ役の指摘）。
-    /// 地図の札の中で詳細を積んだ所（人のページ → トランク）から「京都を地図で見る」を押すと、
-    /// 語は根に戻るまで預かるだけ（`takePendingMapQuery`）で、地図の札はもう選ばれているので何も起きなかった。
-    /// **語を持って地図へ送る回で、地図の札が前に出ていて根が隠れているときだけ**戻す
+    /// **地図の札の積み重ねを根まで戻すか**（確かめ役の指摘）。地図の札の中で詳細を積んだ所（人のページ → トランク）
+    /// から「京都を地図で見る」を押すと、語は根に戻るまで預かるだけ（`takePendingMapQuery`）で、地図の札はもう
+    /// 選ばれているので何も起きなかった。**語を持って地図へ送る回で、地図の札が前に出ていて根が隠れているときだけ**戻す
     /// （語なしの回・根が出ている回・別の札から来た回は今までどおり）
     nonisolated static func resetsMapStack(hasQuery: Bool, mapSelected: Bool, rootOnScreen: Bool) -> Bool {
         hasQuery && mapSelected && !rootOnScreen
     }
 
-    /// **ログアウトや人の切り替えで、札（ホーム、探す、地図、マイページ）の積み重ねを根から作り直すか**（2026-12-28）。
-    /// 公開範囲を絞った写真を人の替わり目に読み直すのは札の根だけで、上に画面を積んでいる間は止まっている。
-    /// 積んだ2段目、3段目には、根へ戻るまで前の人あての写真が残っていた。
+    /// **ログアウトや人の切り替えで、札（ホーム、探す、地図、マイページ）の積み重ねを根から作り直すか**。公開範囲を
+    /// 絞った写真を人の替わり目に読み直すのは札の根だけで、上に画面を積んでいる間は止まっている。積んだ2段目、
+    /// 3段目には、根へ戻るまで前の人あての写真が残っていた。
     /// - 根が見えている回は作り直さない（根が自分で読み直す）
     /// - ログインしていない人のログインと、起動のときのログインの確認（`owner` が nil）も作り直さない。
     ///   絞った写真はまだ無く、見ていた場所を失うだけになる
@@ -198,10 +194,9 @@ final class TabRouter: ObservableObject {
         userId ?? (byExpiry ? owner : nil)
     }
 
-    /// **空の画面の「次の一手」から、投稿の流れを開く**（2026-10-16 判断・行き止まりの直し）。
-    /// マイページの投稿0枚 →「写真を投稿」、旅の記録0件 →「旅の写真からまとめて」。
-    /// 開くのは下の「投稿」と同じ道（`RootView.choosePost`）——投稿の画面を写して作らない。
-    /// 回数で伝えるのは上と同じ理由
+    /// **空の画面の「次の一手」から、投稿の流れを開く**（行き止まりの直し）。マイページの投稿0枚 →「写真を投稿」、旅の
+    /// 記録0件 →「旅の写真からまとめて」。開くのは下の「投稿」と同じ道（`RootView.choosePost`）——投稿の画面を写して
+    /// 作らない。回数で伝えるのは上と同じ理由
     @Published private(set) var postRequests = 0
     /// 開く投稿の種類。`RootView` が受け取ったら消す（`takePendingPost`）
     private(set) var pendingPost: PostEntry?
@@ -240,8 +235,8 @@ final class TabRouter: ObservableObject {
         return isFree()
     }
 
-    /// **下書きの一覧から下書きを開く**（2026-10-29・#400「下書きを複数持つ」）。開くのは下の「投稿」と同じ
-    /// 投稿・ストーリーの画面（`RootView`）——写して作らない。回数で伝えるのは上と同じ理由
+    /// **下書きの一覧から下書きを開く**（#400「下書きを複数持つ」）。開くのは下の「投稿」と同じ投稿・ストーリーの画面
+    /// （`RootView`）——写して作らない。回数で伝えるのは上と同じ理由
     @Published private(set) var draftRequests = 0
     /// 開く下書き。`RootView` が受け取ったら消す（`takePendingDraft`）
     private(set) var pendingDraft: DraftLibrary.Entry?
@@ -256,25 +251,20 @@ final class TabRouter: ObservableObject {
         return pendingDraft
     }
 
-    /// **ホームを開いたまま、下の「ホーム」をもう一度押した回数。**
-    /// ホームのフィードはこれを見て一番上まで戻る（Instagram・X と同じ動き。
-    /// owner の依頼・2026-09-25）。回数で伝えるのは上と同じ理由——
-    /// 真偽値だと2回目以降に「変わっていない」と見なされて効かない
+    /// **ホームを開いたまま、下の「ホーム」をもう一度押した回数。**ホームのフィードはこれを見て一番上まで戻る
+    /// （Instagram・X と同じ動き。owner の依頼）。回数で伝えるのは上と同じ理由——真偽値だと2回目以降に「変わっていない」
+    /// と見なされて効かない
     @Published private(set) var homeTopRequests = 0
 
-    /// **地図を開いたまま、下の「マップ」をもう一度押した回数。**
-    /// 地図はこれを見て現在地へ戻る（ホームの一番上へ戻るのと同じ考え。
-    /// owner の依頼・2026-09-27）。回数で伝えるのは上と同じ理由
+    /// **地図を開いたまま、下の「マップ」をもう一度押した回数。**地図はこれを見て現在地へ戻る（ホームの一番上へ戻るのと
+    /// 同じ考え。owner の依頼）。回数で伝えるのは上と同じ理由
     @Published private(set) var mapLocateRequests = 0
 
-    /// 地図の一番上の画面（`PhotoMapView`）が出ているか。地図が
-    /// `onAppear` / `onDisappear` で書く。
+    /// 地図の一番上の画面（`PhotoMapView`）が出ているか。地図が`onAppear` / `onDisappear` で書く。
     ///
-    /// 🔴 **押した瞬間にここで見る。** 詳細を積んだまま「マップ」を押すと、
-    /// iOS は一番上まで戻す——その戻りで地図の `onAppear` が先に走るか、
-    /// 合図を受ける `onChange` が先かは SwiftUI 次第で、地図の側で見ると
-    /// 1回押しただけで「戻る」と「現在地へ」が両方起きうる。
-    /// 押した時点ではまだ戻っていないので、ここで見れば順序に左右されない
+    /// 🔴 **押した瞬間にここで見る。** 詳細を積んだまま「マップ」を押すと、iOS は一番上まで戻す——その戻りで地図の
+    /// `onAppear` が先に走るか、合図を受ける `onChange` が先かは SwiftUI 次第で、地図の側で見ると1回押しただけで
+    /// 「戻る」と「現在地へ」が両方起きうる。押した時点ではまだ戻っていないので、ここで見れば順序に左右されない
     var mapRootOnScreen = false
 
     /// **探すを開いたまま、下の「探す」をもう一度押した回数。** 探すはこれを見て結果を頭へ戻し、
@@ -295,16 +285,14 @@ final class TabRouter: ObservableObject {
 
     /// **下の「投稿」から出した写真・ストーリーの画面を閉じた回数。**
     ///
-    /// 投稿の入口は下の札の「投稿」1つ（整理案 05c でマイページの
-    /// 「投稿する」を外した）。そのシートは `RootView` にあり、マイページや
-    /// ストーリーの行からは閉じたことが見えない——投稿しても、マイページの
-    /// 格子とストーリーの行が引き下げるまで古いままだった。
-    /// 回数で伝えるのは上と同じ理由
+    /// 投稿の入口は下の札の「投稿」1つ（整理案 05c でマイページの「投稿する」を外した）。そのシートは `RootView`
+    /// にあり、マイページやストーリーの行からは閉じたことが見えない——投稿しても、マイページの格子とストーリーの行が引き
+    /// 下げるまで古いままだった。回数で伝えるのは上と同じ理由
     @Published private(set) var postSheetsClosed = 0
 
     func postSheetClosed() {
         lastPosted = posting
-        // 公開の一覧（探す・地図・ホームのおすすめ）にも先に重ねる（`PostedPhotos.Ledger`・2026-10-16）
+        // 公開の一覧（探す・地図・ホームのおすすめ）にも先に重ねる（`PostedPhotos.Ledger`）
         PostedPhotos.Ledger.shared.note(posting)
         posting = []
         postSheetsClosed += 1
@@ -312,14 +300,14 @@ final class TabRouter: ObservableObject {
 
     /// 開いている投稿画面で保存が通った写真（保存の応答の行・`UploadViewModel.onSaved`）
     private var posting: [Photo] = []
-    /// **直前に閉じた投稿画面**で上がった写真。マイページ・ホームが `postSheetsClosed` を受けたときに
-    /// 読み直しを待たずに先に並べる（`PostedPhotos`・2026-10-03）。次に閉じたときに入れ替わる
+    /// **直前に閉じた投稿画面**で上がった写真。マイページ・ホームが `postSheetsClosed` を受けたときに読み直しを待たずに
+    /// 先に並べる（`PostedPhotos`）。次に閉じたときに入れ替わる
     private(set) var lastPosted: [Photo] = []
 
     func notePosted(_ photo: Photo) { posting.append(photo) }
 
-    /// 端末の写真の一冊の「この旅の写真を投稿する」（`DeviceTripBookView`・2026-10-16）。
-    /// **「旅の写真から」の流れを、その旅を開いた形で出す**（`RootView`・既存の投稿の流れ）。回数で伝えるのは上と同じ理由
+    /// 端末の写真の一冊の「この旅の写真を投稿する」（`DeviceTripBookView`）。**「旅の写真から」の流れを、その旅を開いた
+    /// 形で出す**（`RootView`・既存の投稿の流れ）。回数で伝えるのは上と同じ理由
     @Published private(set) var tripImportRequests = 0
     /// 開く旅。流れが受け取ったら消す（`takePendingImportTrip`）
     private(set) var pendingImportTrip: LibraryTrip?
@@ -334,7 +322,7 @@ final class TabRouter: ObservableObject {
         return pendingImportTrip
     }
 
-    /// ①現像の「題・公開範囲を変える」（2026-11-12 札 #543）。**整えた写真を今の投稿の画面に並べて開く**
+    /// ①現像の「題・公開範囲を変える」。**整えた写真を今の投稿の画面に並べて開く**
     /// （`RootView` の投稿のシート・旅の写真から来たときと同じ道）。回数で伝えるのは上と同じ理由
     @Published private(set) var developUploadRequests = 0
     /// 並べる写真と、公開で始めるか、行き先の観光スポット。投稿の画面が受け取ったら消す（`takePendingDevelopUpload`）
@@ -344,7 +332,7 @@ final class TabRouter: ObservableObject {
     struct DevelopUploadRequest {
         var photos: [ImagePreparer.Prepared] = []
         var published = DevelopTrips.startsPublic
-        /// 旅の見直しの「1枚ずつ直す」（写真は投稿の画面が読む・撮影地とひとことも一緒に渡る・2026-12-28）
+        /// 旅の見直しの「1枚ずつ直す」（写真は投稿の画面が読む・撮影地とひとことも一緒に渡る）
         var tripPlan: TripPostPlan? = nil
         /// 行き先の観光スポット（写真の無い観光スポットへの誘い・2026-11-29 `FirstPhotoInvite`）。無ければふつうの投稿
         var spot: UploadSpotTarget? = nil
@@ -387,9 +375,8 @@ final class TabRouter: ObservableObject {
         return pendingDevelopUpload
     }
 
-    /// **メニュー（≡）のシートを閉じた回数。** メニューから旅行プランを開いて
-    /// 変えても、シートの下のホームは画面から消えた扱いにならないので、
-    /// ホームの上段の札が古いプランのまま残った。回数で伝えるのは上と同じ理由
+    /// **メニュー（≡）のシートを閉じた回数。** メニューから旅行プランを開いて変えても、シートの下のホームは画面から
+    /// 消えた扱いにならないので、ホームの上段の札が古いプランのまま残った。回数で伝えるのは上と同じ理由
     @Published private(set) var menuSheetsClosed = 0
 
     func menuSheetClosed() { menuSheetsClosed += 1 }
@@ -399,15 +386,13 @@ final class TabRouter: ObservableObject {
         case home, map, search
     }
 
-    /// 下の札が押された。**選ばれている札をもう一度押したときだけ**
-    /// 合図を出す（別の札から来たときは何もしない＝開き直しで勝手に
-    /// 上へ飛ばない・現在地へ引き戻さない・キーボードを出さない）。受け取るのはホームと地図と探す
+    /// 下の札が押された。**選ばれている札をもう一度押したときだけ**合図を出す（別の札から来たときは何もしない＝開き
+    /// 直しで勝手に上へ飛ばない・現在地へ引き戻さない・キーボードを出さない）。受け取るのはホームと地図と探す
     func tabTapped(_ tab: Reselectable?, alreadySelected: Bool) {
-        // 人が下の札を押した＝探すの出口の続きではない。残っていた語が
-        // あとで（詳細から根へ戻ったときなど）勝手に当たらないよう捨てる。
-        // `openMap` の移動は札を押さない（RootView が selection を直に書く）ので、ここを通らない。
-        // 🔴 **ただし詳細を積んだ地図で「マップ」を押し直した回は捨てない。** iOS が根まで戻し、
-        // 待っていた語はその `onAppear` で受け取る（捨てると何も届かない）
+        // 人が下の札を押した＝探すの出口の続きではない。残っていた語があとで（詳細から根へ戻ったときなど）勝手に
+        // 当たらないよう捨てる。`openMap` の移動は札を押さない（RootView が selection を直に書く）ので、ここを
+        // 通らない。🔴 **ただし詳細を積んだ地図で「マップ」を押し直した回は捨てない。** iOS が根まで戻し、待っていた
+        // 語はその `onAppear` で受け取る（捨てると何も届かない）
         let returnsToMapRoot = alreadySelected && tab == .map && !mapRootOnScreen
         if !returnsToMapRoot { pendingMapQuery = nil }
         guard alreadySelected, let tab else { return }
@@ -425,7 +410,7 @@ final class TabRouter: ObservableObject {
     }
 }
 
-/// 人が替わったときに作り直す札の控え（2026-12-28）。
+/// 人が替わったときに作り直す札の控え。
 ///
 /// 🔴 **前に出ていない札の積み重ねは、その場で作り直さない。** 「探す」はこれでも直らなかった（作り直したあとの画面を
 /// UI テストが読めない・Mac の回 52274765250 と 52306523456）ので、探すとマップはまだ頼まない（`RootView`）。

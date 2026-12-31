@@ -1,21 +1,16 @@
 import Foundation
 import Combine
 
-/// アイコン・カバーを初めて設定したお礼（#304・2026-10-18 owner「3枚ずつ」）。それぞれ一度だけ、旅のトランクの硬貨3枚。
+/// アイコンとカバーを初めて設定したお礼。それぞれ一度だけ、旅のトランクの硬貨3枚。
 ///
 ///     POST /user/trunk/reward { kind: avatar | cover } → { granted, added, coins }
 ///
-/// 配るか・何枚かは**サーバーが決める**（実体を確かめて印を立てる・`api-user/src/trunk.ts` の `rewardCoins`）。ここは呼んで知らせるだけ:
-/// - プロフィールの編集で保存が通ったあと（`claim`）。知らせは編集を閉じてから（`editorOpen` が下りてから）
-/// - **すでに設定済みの人にも、次に開いたときに1回**（はじめての硬貨と同じ呼び方・`claimExisting`）。
-///   2つとも呼び、足せた分を1枚の知らせにまとめる（両方で +6）。**2つとも `rewarded` が true になったら**
-///   以後起動のときに呼ばない（まだ設定していない種類がある間は、起動のたびに確かめ直す・2026-10-18 見直し）
-/// - **置いた直後は「まだ無い」と答えることがある**（サーバーは公開の CDN に HEAD で聞き、CDN は無いキーの 404 を約10秒覚える）。
-///   保存のあとに頼んで足せず印も無ければ、`retryDelay`（約12秒）おいて1回だけ頼み直す
-/// - **知らせは `added > 0` のときだけ**（もらい済み・上限に当たった回は出さない）。足せたら `trunkCoinsChanged` を流す
-/// - 出す知らせは uid ごとに端末へ控え、出たら消す（`TrunkWelcome` と同じ・待ちが切れた回に二度と出なくならない）
-/// - 起動のときにまとめて渡す分は、はじめての硬貨の案内を出した起動では出さない（同じ全画面を続けて出さない・板 53 の付箋）。
-///   控えてあるので次の起動で出る
+/// 配るか、何枚かは**サーバーが決める**。ここは呼んで知らせるだけ:
+/// - プロフィールの編集で保存が通ったあと（`claim`）。知らせは編集を閉じてから（`editorOpen`）
+/// - すでに設定済みの人にも、次に開いたときに1回（`claimExisting`）。足せた分を1枚の知らせにまとめ、2つとも `rewarded` になったら以後呼ばない
+/// - 置いた直後は、CDN の控えで「まだ無い」と答えることがある。足せず印も無ければ、`retryDelay` おいて1回だけ頼み直す
+/// - 知らせは `added > 0` のときだけ。uid ごとに端末へ控え、出たら消す（待ちが切れた回も、次に出る）
+/// - 起動のときの分は、はじめての硬貨の案内を出した起動では出さない（同じ全画面を続けて出さない）
 @MainActor
 final class ProfileReward: ObservableObject {
 
@@ -113,8 +108,8 @@ final class ProfileReward: ObservableObject {
     /// 起動のときに呼んでよいか（入っている・トランクが使える・その人でまだ答えをもらっていない・この起動でまだ・
     /// **その人で今日まだ確かめていない**）。
     ///
-    /// 2026-10-18 見直し: まだ設定していない人は `rewarded` が true にならないので、起動のたびに2本呼ぶと
-    /// （Lambda 2・強い読み6・CDN の HEAD 2）費用が増える。確かめ直しは uid ごとに1日1回まで
+    /// まだ設定していない人は `rewarded` が true にならないので、起動のたびに2本呼ぶと（Lambda 2・強い読み6・CDN の
+    /// HEAD 2）費用が増える。確かめ直しは uid ごとに1日1回まで
     func shouldClaimExisting(userId: String?, available: Bool) -> Bool {
         guard let userId, !userId.isEmpty, available else { return false }
         return !defaults.bool(forKey: Self.existingKey(userId)) && !triedThisLaunch.contains(userId)

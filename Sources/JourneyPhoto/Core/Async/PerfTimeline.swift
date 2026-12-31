@@ -3,22 +3,15 @@ import Foundation
 import Darwin
 #endif
 
-/// 札 #594「アプリ全体を軽くする」の**下調べの記録**（2026-11-13 判断）。どの画面のどの操作が重いかを、
-/// UI テスト（`PerformanceTests.testUsageSurveyProbe`）が段ごとに数で並べられるようにする。**測るだけで動作は変えない**。
+/// どの画面のどの操作が重いかを、UI テスト（`PerformanceTests.testUsageSurveyProbe`）が段ごとに数えるための、**時刻つきの通しの記録**。
+/// 見えない要素 `perf.timeline` に出す。`PerfRecorder` は起動の切り分け用で枠が少なく、起動の後の操作の分が残らない。
 ///
-/// `PerfRecorder` の値（`perf.probe`）は起動の切り分け用で、停止は長い順の 12 件・積みの見本は**最初の** 16 件しか残らない。
-/// 起動の後に流す操作（ホームを送る・写真を開く・マイページ・地図・DM・投稿）の分は枠が尽きて取れない。
-/// そこで別の見えない要素 `perf.timeline`（`PerfProbeOverlay`）に、**時刻つきの通しの記録**を出す。
-/// UI テストは段の始めと終わりに `t=` を読み、その間の分だけを数える（段の考えはアプリに持たせない）:
+/// - `st=`: 100ms を超えた停止の全部（`始め:長さ`）。始めは `CADisplayLink.timestamp` から取る（届いた時刻から引くと、停止どうしが重なって見える）
+/// - `mem=`: アプリの使うメモリ（MB）を1秒ごと（`時刻:MB`）
+/// - `cnt=`: 画面ごとの `body` の評価回数の累計（`名前:回数`）
+/// - `rs=`: 止まっている最中の主スレッドの積みの見本（新しい方から 12 件・`PerfMainSampler`）
 ///
-/// - `st=`: 100ms を超えた停止の**全部**（`始め:長さ`・ms）。始めは `CADisplayLink.timestamp`（前の刻み）から取る。
-///   `PerfRecorder` の `stalls=` は「刻みが届いた時刻 − 長さ」なので、届くのが遅れた分だけ後ろにずれる（2026-11-13・
-///   perf1219 の探すの回で、停止どうしが重なって見えた）。こちらは刻みの時刻どうしなので重ならない
-/// - `mem=`: アプリの使うメモリ（`phys_footprint`・MB）を 1 秒ごと（`時刻:MB`）
-/// - `cnt=`: 画面ごとの `body` の評価回数（通しの累計・`名前:回数`）。`PerfRecorder.bodyHit`・`hit` の分も入る
-/// - `rs=`: 止まっている最中の主スレッドの積みの見本の**新しい方から** 12 件（`PerfMainSampler` が撮った分）
-///
-/// **UI テストのときだけ有効**（`PerfRecorder.shared.isEnabled`＝ `-JPPreviewPerfProbe YES`・Debug のみ）。無効なら全部の口が何もしない
+/// **UI テストのときだけ有効**（`PerfRecorder.shared.isEnabled`）。無効なら何もしない
 final class PerfTimeline: @unchecked Sendable {
 
     static let shared = PerfTimeline(enabled: PerfRecorder.shared.isEnabled, origin: PerfRecorder.shared.origin)
@@ -28,13 +21,13 @@ final class PerfTimeline: @unchecked Sendable {
     /// メモリの記録の上限と間隔（秒）
     static let memoryCap = 600
     static let memoryInterval: TimeInterval = 1
-    /// 積みの見本（新しい方から残す）の数と、1 件の段の数・1 段の字数。
-    /// 2026-11-14（run 1231）: 12 件では地図の段（54 回止まる）の前半の見本が残らなかったので 30 件にした。
-    /// 段は浅い方の 3 段・その下の**別の画像の最初の段**（MapKit・VectorKit など、誰が呼んだか）4 つ・このアプリの段 3 つ
+    /// 積みの見本（新しい方から残す）の数と、1 件の段の数・1 段の字数。2026-11-14: 12 件では地図の段（54 回止まる）の
+    /// 前半の見本が残らなかったので 30 件にした。段は浅い方の 3 段・その下の**別の画像の最初の段**（MapKit・VectorKit
+    /// など、誰が呼んだか）4 つ・このアプリの段 3 つ
     static let sampleCap = 30
     static let sampleFrameCap = 10
     static let frameCharCap = 90
-    /// `body` を数える名前の上限（`chg.<画面>.<理由>` も数えるので多め・2026-11-14）
+    /// `body` を数える名前の上限（`chg.<画面>.<理由>` も数えるので多め）
     static let countKeyCap = 200
     /// 時間を測る名前の上限
     static let durationKeyCap = 32
@@ -63,7 +56,7 @@ final class PerfTimeline: @unchecked Sendable {
     private var lastMemoryAt: TimeInterval?
     private var counts: [String: Int] = [:]
     private var recentSamples: [PerfSample] = []
-    /// 名前ごとの 回数・合計・最大（`measure`・2026-11-14）
+    /// 名前ごとの 回数・合計・最大（`measure`）
     private var durations: [String: DurationStat] = [:]
     /// いまの値（`gauge`・2026-11-14。画像の控えの大きさなど）
     private var gauges: [String: Int] = [:]
@@ -112,7 +105,7 @@ final class PerfTimeline: @unchecked Sendable {
         lock.unlock()
         // メモリを読むのは鍵の外（読む口は系統を呼ぶ）
         guard due else { return }
-        // 画像の控え（`URLCache.shared`・メモリの分）の大きさも 1 秒ごとに（2026-11-14）
+        // 画像の控え（`URLCache.shared`・メモリの分）の大きさも 1 秒ごとに
         #if canImport(Darwin)
         let urlCacheKB = URLCache.shared.currentMemoryUsage / 1024
         lock.lock()
@@ -160,7 +153,7 @@ final class PerfTimeline: @unchecked Sendable {
     }
 
     /// 残す段: 浅い方の 3 段・その下で**初めて出てくる画像**の段（下回りの画像は除く）を 4 つ・このアプリの段を 3 つ。
-    /// 2026-11-14（run 1231）: 浅い 2 段とアプリの段だけでは、`_os_log_impl_mirror_to_stderr` を誰が呼んだか分からなかった
+    /// 2026-11-14: 浅い 2 段とアプリの段だけでは、`_os_log_impl_mirror_to_stderr` を誰が呼んだか分からなかった
     static func pickFrames(_ frames: [String]) -> [String] {
         let head = Array(frames.prefix(3))
         let rest = frames.dropFirst(3)
@@ -278,7 +271,7 @@ final class PerfTimeline: @unchecked Sendable {
     }
 }
 
-/// 主スレッドの積みを 0.3 秒ごとにファイルへ書く 1 行（`PerfMainSampler` の `-JPMainSampleFile`）の形（2026-11-14・札 #594）。
+/// 主スレッドの積みを 0.3 秒ごとにファイルへ書く 1 行（`PerfMainSampler` の `-JPMainSampleFile`）の形。
 ///
 /// 形: `ms=<書き手の起動からの ms> t=<PerfTimeline の時計の ms> wall=<UTC の HH:mm:ss.SSS> ping=<ms|pending> | 段 ; 段 ; …`
 /// （`wall=` は書き手が渡したときだけ。UI テストのログの行頭の時刻と突き合わせる・札 #590）

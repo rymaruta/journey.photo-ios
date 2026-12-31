@@ -1,28 +1,19 @@
 import Foundation
 import Combine
 
-/// ストーリーの下書き（モック4 の「下書き保存」）。
+/// ストーリーの下書き。**人ごとに何件でも**（`Slot.entry`）。上限は投稿の下書きと合わせて `DraftLibrary.limit`、保存から7日で消える
+/// （`DraftLibrary.storyLifetime`）。前の版の1件（`Slot.saved` の鍵）は `migrateLegacySaved` で新しい形に移す（失わない）。
 ///
-/// **人ごとに何件でも**（2026-10-29 判断・#400・`Slot.entry`）。1件の中に並べた写真は全部入る。
-/// 以前は1件だけで、2件目を保存すると1件目を上書きしていた——owner が「下書きを複数持つ」を選び、
-/// 下書きの一覧（`DraftsView`）から選ぶ形にした。投稿の下書きと合わせて上限は `DraftLibrary.limit`、
-/// **保存から7日で消える**（`DraftLibrary.storyLifetime`・ストーリーは一過性のもの）。
-/// 前の版の1件（`Slot.saved` の鍵）は `migrateLegacySaved` で新しい形の1件に移す（失わない）。
+/// **サーバーには無い**（下書きの概念があるのは写真の方だけ）。機種を変えると消えるので、画面でもそう書く。
 ///
-/// **サーバーには無い。** `api-user` のストーリーは投稿の口しか持たない
-/// （下書きの概念があるのは写真の方）。だから端末に置く。機種を変えると
-/// 消えるので、画面でもそう書くこと。
-///
-/// 写真の中身（数MB）は `UserDefaults` に入れない——起動のたびに丸ごと
-/// 読まれる。**ファイルに書いて、道だけを覚える。**
+/// 写真の中身（数MB）は `UserDefaults` に入れない（起動のたびに丸ごと読まれる）。**ファイルに書いて、道だけを覚える。**
 @MainActor
 final class StoryDraftStore: ObservableObject {
 
     /// 覚えておくもの。画像そのものは別のファイル（`imageFile`）。
     ///
-    /// **`exif` は覚えない。** ストーリーは EXIF を送らない（`create` が
-    /// 受け取るのは画像・キャプション・撮影地・座標・曲・秒数だけ）ので、
-    /// 戻しても使い道が無い。
+    /// **`exif` は覚えない。** ストーリーは EXIF を送らない（`create` が受け取るのは
+    /// 画像・キャプション・撮影地・座標・曲・秒数だけ）ので、戻しても使い道が無い。
     struct Draft: Codable, Equatable {
         var imageFile: String
         var fileName: String
@@ -37,30 +28,27 @@ final class StoryDraftStore: ObservableObject {
         /// 保存した時刻（ISO8601）。「いつの下書きか」を出すため
         var savedAt: String
 
-        /// **2枚目以降。** 以前は表示中の1枚しか残さず、3枚並べて「下書き保存」→
-        /// 「保存しました」と出るのに、開き直すと1枚になっていた（2026-09-27 の監査）。
-        /// 1枚目は上の欄にそのまま置く——前の版のアプリが読んでも1枚目は戻る。
-        /// 前の版が保存した下書きには無い（nil＝1枚だけ）
+        /// **2枚目以降。** 以前は表示中の1枚しか残さず、3枚並べて「下書き保存」→「保存しました」と出るのに、開き直すと
+        /// 1枚になっていた（2026-09-27 の監査）。1枚目は上の欄にそのまま置く——前の版のアプリが読んでも1枚目は戻る。前の
+        /// 版が保存した下書きには無い（nil＝1枚だけ）
         var extraShots: [Shot]?
         /// 「自分用に残す」。**戻したときに外れていると、そのまま投稿して24時間で消える**
         /// （ハイライトにも入れられない）。前の版の下書きには無い（nil＝残さない）
         var archive: Bool?
-        /// 「返信を許可」。**切ったときだけ `false` を持つ**——前の版の下書きには無い
-        /// （nil＝許可。既定と同じ）
+        /// 「返信を許可」。**切ったときだけ `false` を持つ**——前の版の下書きには無い（nil＝許可。既定と同じ）
         var allowReplies: Bool?
-        /// 見せる相手（札 #1108）。**フォロワーのときも書く**。前の版の下書きには無い（nil＝フォロワー）
+        /// 見せる相手。**フォロワーのときも書く**。前の版の下書きには無い（nil＝フォロワー）
         var audience: StoryAudience? = nil
-        /// 1枚目の写真の合わせ方（拡大・位置・回し）。合わせていなければ nil
-        /// （前の版の下書きにも無い）
+        /// 1枚目の写真の合わせ方（拡大・位置・回し）。合わせていなければ nil（前の版の下書きにも無い）
         var framing: PhotoFraming?
         /// 1枚目の投票。置いていなければ nil
         var vote: StoryVoteDraft?
-        /// 自動の枠だけ: **開いていた本人の下書きの印**（その `savedAt`・2026-10-16）。本人の下書きを開いて
-        /// 書いている途中で終了 →「続きから」で投稿したとき、元の下書きも片づける（残すと同じ写真がもう一度出る）
+        /// 自動の枠だけ: **開いていた本人の下書きの印**（その `savedAt`）。本人の下書きを開いて書いている途中で終了 →
+        /// 「続きから」で投稿したとき、元の下書きも片づける（残すと同じ写真がもう一度出る）
         var basedOn: String? = nil
-        /// 1枚目のフィルター（2026-11-09）。かけていなければ nil（前の版の下書きにも無い＝「なし」）
+        /// 1枚目のフィルター。かけていなければ nil（前の版の下書きにも無い＝「なし」）
         var filter: StoryFilterChoice? = nil
-        /// 1枚目の描画（2026-11-09）。描いていなければ nil（前の版の下書きにも無い＝描いていない）
+        /// 1枚目の描画。描いていなければ nil（前の版の下書きにも無い＝描いていない）
         var drawing: StoryDrawing? = nil
         /// 1枚目で紹介した写真の id（2026-12-30。前は2枚目以降しか残さず、続きから出すと「写真を見る」が付かなかった）
         var sharedPhotoId: String? = nil
@@ -91,9 +79,9 @@ final class StoryDraftStore: ObservableObject {
         var framing: PhotoFraming?
         /// 投票（写真1枚に1つ）。置いていなければ nil
         var vote: StoryVoteDraft?
-        /// フィルター（2026-11-09）。かけていなければ nil（前の版の下書きにも無い＝「なし」）
+        /// フィルター。かけていなければ nil（前の版の下書きにも無い＝「なし」）
         var filter: StoryFilterChoice? = nil
-        /// 描画（2026-11-09）。描いていなければ nil（前の版の下書きにも無い＝描いていない）。端末の中だけ
+        /// 描画。描いていなければ nil（前の版の下書きにも無い＝描いていない）。端末の中だけ
         var drawing: StoryDrawing? = nil
         /// 紹介した写真の id（札 #541 の ①）。紹介の札の1枚だけ。前の版の下書きには無い（nil＝紹介ではない）
         var sharedPhotoId: String? = nil
@@ -117,7 +105,7 @@ final class StoryDraftStore: ObservableObject {
         var filter: StoryFilterChoice = .off
         /// 描画。目に見える線が無ければ書かない
         var drawing: StoryDrawing = .empty
-        /// 紹介した写真の id（札 #541）。紹介でなければ nil
+        /// 紹介した写真の id。紹介でなければ nil
         var sharedPhotoId: String? = nil
     }
 
@@ -130,11 +118,9 @@ final class StoryDraftStore: ObservableObject {
     private let directory: URL
     private var userId: String?
 
-    /// 下書きの枠（2026-10-16 判断・`UploadDraftStore.Slot` と同じ考え）。
-    /// `auto` は**裏に回ったときに黙って残す書きかけ**（OS にアプリを終了されても消えない）。
-    /// 本人の下書きを黙って上書きしないよう、別の鍵に置く。
-    /// `entry(id)` は本人が「下書き保存」で残した1件（2026-10-29・#400・ID は UUID）。
-    /// `saved` は前の版の「人ごとに1件」の鍵——**読むのは移すときだけ**（`migrateLegacySaved`）
+    /// 下書きの枠（`UploadDraftStore.Slot` と同じ考え）。`auto` は**裏に回ったときに黙って残す書きかけ**（OS にアプリを
+    /// 終了されても消えない）。本人の下書きを黙って上書きしないよう、別の鍵に置く。`entry(id)` は本人が「下書き保存」で
+    /// 残した1件（ID は UUID）。`saved` は前の版の「人ごとに1件」の鍵——**読むのは移すときだけ**（`migrateLegacySaved`）
     enum Slot: Equatable {
         case saved, auto
         case entry(String)
@@ -164,9 +150,8 @@ final class StoryDraftStore: ObservableObject {
         }
     }
 
-    /// **アカウントごとに分ける**（`FavoritesStore` と同じ理由——同じ端末で
-    /// 人が変わったとき、前の人の書きかけを見せない）。
-    /// 下書き（`entry`）は `journey-photo-story-draft:entry:<userId>:<ID>`。ログインしていない人の下書きは
+    /// **アカウントごとに分ける**（`FavoritesStore` と同じ理由——同じ端末で人が変わったとき、前の人の書きかけを
+    /// 見せない）。下書き（`entry`）は `journey-photo-story-draft:entry:<userId>:<ID>`。ログインしていない人の下書きは
     /// 一覧に出ない鍵（userId が空）になる——投稿もできないので、作る画面は先にログインを求める
     private func key(for userId: String?) -> String {
         if case .entry(let id) = slot { return "\(Self.entryPrefix(for: userId ?? ""))\(id)" }
@@ -207,10 +192,10 @@ final class StoryDraftStore: ObservableObject {
         draft = load()
     }
 
-    /// 🔴 **前の版の「人ごとに1件」の下書きを、新しい形の1件に移す**（2026-10-29・#400）。記録をそのまま
-    /// 新しい鍵へ移し、前の鍵を消す（画像の名前は変えない——記録が指すので掃除にも消されない）。
-    /// 送っている最中の下書きの印（`StoryUploadCenter.pendingDraftStamp`＝保存した時刻）も変わらない。
-    /// 何度呼んでも同じ（前の鍵が無ければ何もしない）
+    /// 🔴 **前の版の「人ごとに1件」の下書きを、新しい形の1件に移す**。記録をそのまま新しい鍵へ移し、前の鍵を消す
+    /// （画像の名前は変えない——記録が指すので掃除にも消されない）。送っている最中の下書きの印
+    /// （`StoryUploadCenter.pendingDraftStamp`＝保存した時刻）も変わらない。何度呼んでも同じ（前の鍵が無ければ
+    /// 何もしない）
     @discardableResult
     static func migrateLegacySaved(for userId: String, defaults: UserDefaults = .standard,
                                    newId: String = UUID().uuidString, now: Date = Date()) -> String? {
@@ -229,10 +214,10 @@ final class StoryDraftStore: ObservableObject {
         }
         defaults.set(data, forKey: "\(entryPrefix(for: userId))\(id)")
         defaults.removeObject(forKey: legacy)
-        // 🔴 **移した時刻から期限を数え直す**（2026-11-07 判断）。1.0.87 の下書きには期限が無く、
-        // 保存から7日以上たっていると、移した直後の `purgeExpiredStories` が黙って消していた。
-        // 保存の時刻（`savedAt`）は書き換えない——送っている最中の印（`pendingDraftStamp`）と同じなので。
-        // 数え始めは別の鍵に覚える（すでに覚えていれば動かさない＝何度呼んでも同じ）
+        // 🔴 **移した時刻から期限を数え直す**。1.0.87 の下書きには期限が無く、保存から7日以上たっていると、移した直後の
+        // `purgeExpiredStories` が黙って消していた。保存の時刻（`savedAt`）は書き換えない——送っている最中の印
+        // （`pendingDraftStamp`）と同じなので。数え始めは別の鍵に覚える（すでに覚えていれば動かさない＝何度呼んでも
+        // 同じ）
         let graceKey = lifetimeStartKey(userId: userId, id: id)
         if defaults.string(forKey: graceKey) == nil {
             defaults.set(DraftLibrary.storyStamp(now), forKey: graceKey)
@@ -250,8 +235,8 @@ final class StoryDraftStore: ObservableObject {
         "journey-photo-story-draft-lifetime-start:\(userId):\(id)"
     }
 
-    /// - Parameter sweeping: 指されていない画像の掃除もする（既定）。同じ置き場をすぐ前に掃除した回は false
-    ///   （作る画面の自動の枠・起動で2回目の回。どの枠でも掃除する範囲は同じ・2026-12-13 軽量化・札 #899）
+    /// - Parameter sweeping: 指されていない画像の掃除もする（既定）。同じ置き場をすぐ前に掃除した回は false（作る画面の
+    ///   自動の枠・起動で2回目の回。どの枠でも掃除する範囲は同じ・2026-12-13 軽量化）
     func use(userId: String?, sweeping: Bool = true) {
         self.userId = userId
         draft = load()
@@ -267,16 +252,13 @@ final class StoryDraftStore: ObservableObject {
 
     /// 並びを保存するときの名前。**保存のたびに新しい印（`token`）を付ける。**
     ///
-    /// 名前を毎回同じにすると、3枚のうち2枚目で書けなかった（容量不足など）ときに
-    /// 1枚目だけ新しい写真に入れ替わり、前の下書きが「新しい写真＋古い文字」に
-    /// 化ける（`.atomic` が守るのは1ファイルずつ）。新しい名前に全部書けてから
-    /// 記録を差し替え、前の名前を消す。書けなかったら新しく書いたぶんを消して、
-    /// 前の下書きには触らない
+    /// 名前を毎回同じにすると、3枚のうち2枚目で書けなかった（容量不足など）ときに1枚目だけ新しい写真に入れ替わり、前の
+    /// 下書きが「新しい写真＋古い文字」に化ける（`.atomic` が守るのは1ファイルずつ）。新しい名前に全部書けてから記録を
+    /// 差し替え、前の名前を消す。書けなかったら新しく書いたぶんを消して、前の下書きには触らない
     ///
-    /// 鍵の文字を16進にするので、人ごとに必ず別の名前になる。以前は `hashValue`
-    /// （起動のたびに変わる）から作り、前の画像がどこからも指されないまま
-    /// 残り続けた（2026-09-26）——いまは記録を差し替えたあとに前の名前を消し、
-    /// 取りこぼしは `sweepOrphans` が片づける
+    /// 鍵の文字を16進にするので、人ごとに必ず別の名前になる。以前は `hashValue`（起動のたびに変わる）から作り、前の
+    /// 画像がどこからも指されないまま残り続けた——いまは記録を差し替えたあとに前の名前を消し、取りこぼしは
+    /// `sweepOrphans` が片づける
     static func imageFileName(forKey key: String, token: String, index: Int) -> String {
         let hex = key.utf8.map { String(format: "%02x", $0) }.joined()
         return "\(filePrefix)\(hex)-\(token)-\(index).jpg"
@@ -315,12 +297,10 @@ final class StoryDraftStore: ObservableObject {
 
     /// **どの下書きからも指されていない画像を消す**（古い名前で残ったもの）。
     ///
-    /// 同じ端末の別の人の下書きは消さない——`UserDefaults` にある下書きを
-    /// 全員ぶん読み、指されている名前は残す。
+    /// 同じ端末の別の人の下書きは消さない——`UserDefaults` にある下書きを全員ぶん読み、指されている名前は残す。
     ///
-    /// **読むのは画像の名前だけ**（`ImageRef`）。`Draft` 全体で読むと、
-    /// 将来 `Draft` の形を変えたときに読めない記録が「画像を指していない」
-    /// 扱いになり、画像だけ消える
+    /// **読むのは画像の名前だけ**（`ImageRef`）。`Draft` 全体で読むと、将来 `Draft` の形を変えたときに読めない記録が
+    /// 「画像を指していない」扱いになり、画像だけ消える
     private func sweepOrphans() {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return }
         let referenced = Set(defaults.dictionaryRepresentation().flatMap { entry -> [String] in
@@ -338,8 +318,8 @@ final class StoryDraftStore: ObservableObject {
     private func load() -> Draft? {
         guard let data = defaults.data(forKey: key(for: userId)),
               var saved = try? JSONDecoder().decode(Draft.self, from: data) else { return nil }
-        // 🔴 **本人の下書き（`entry`）は、画像が欠けても片づけない**（2026-10-29・#400）。一覧が
-        // 「n枚を読み込めません」と知らせ、「読めた分で続ける／この下書きを削除」を選ばせる
+        // 🔴 **本人の下書き（`entry`）は、画像が欠けても片づけない**。一覧が「n枚を読み込めません」と知らせ、「読めた
+        // 分で続ける／この下書きを削除」を選ばせる
         if entryId != nil { return saved }
         // **中身の無い下書きを出さない。** 画像が消えていたら（端末の掃除・
         // 移行）「続きから」を押しても白い画面になる。印ごと片づける
@@ -368,9 +348,8 @@ final class StoryDraftStore: ObservableObject {
         return try? Data(contentsOf: fileURL(draft.imageFile))
     }
 
-    /// 下書きの並び（画像の中身つき）。**1枚目が読めなければ空**
-    /// ——2枚目以降で読めないものは外す（並びの残りは戻す）。
-    /// 本人の下書き（`entry`）は1枚目が読めなくても残りを返す（「読めた分で続ける」・2026-10-29）
+    /// 下書きの並び（画像の中身つき）。**1枚目が読めなければ空**——2枚目以降で読めないものは外す（並びの残りは戻す）。
+    /// 本人の下書き（`entry`）は1枚目が読めなくても残りを返す（「読めた分で続ける」）
     func shotImages() -> [(shot: Shot, data: Data)] {
         guard let draft else { return [] }
         var result: [(shot: Shot, data: Data)] = []
@@ -397,8 +376,7 @@ final class StoryDraftStore: ObservableObject {
              savedAt: savedAt)
     }
 
-    /// 並びごと保存する。**画像を書けなかったら何も残さない**——道だけ覚えて
-    /// 中身が無い状態を作らない
+    /// 並びごと保存する。**画像を書けなかったら何も残さない**——道だけ覚えて中身が無い状態を作らない
     @discardableResult
     func save(audience: StoryAudience, shots inputs: [ShotInput], caption: String, location: String,
               song: Photo.Song?, durationSec: Int, archive: Bool = false, allowReplies: Bool = true,
@@ -438,8 +416,8 @@ final class StoryDraftStore: ObservableObject {
         }.value
     }
 
-    /// `save` と同じことを、画像の書き込みを主スレッドの外で（裏に回ったときの自動の書きかけ・2026-10-16）。
-    /// 書いている間に新しい保存・`clear` が始まったら、この回の記録は書かない
+    /// `save` と同じことを、画像の書き込みを主スレッドの外で（裏に回ったときの自動の書きかけ）。書いている間に新しい
+    /// 保存・`clear` が始まったら、この回の記録は書かない
     func saveInBackground(audience: StoryAudience, shots inputs: [ShotInput], caption: String, location: String,
                           song: Photo.Song?, durationSec: Int, archive: Bool, allowReplies: Bool,
                           basedOn: String?, savedAt: String) async -> Bool {
@@ -518,7 +496,7 @@ final class StoryDraftStore: ObservableObject {
     /// 1枚の画像の置き場所（一覧の縮図を読む・大きさを数える・読めるか確かめる）
     func imageURL(_ shot: Shot) -> URL { fileURL(shot.imageFile) }
 
-    /// 退会: その人の下書き（`entry`）を全部（記録と画像）消す（2026-10-29・#400）
+    /// 退会: その人の下書き（`entry`）を全部（記録と画像）消す
     static func removeAllEntries(for userId: String, defaults: UserDefaults = .standard, directory: URL? = nil) {
         for id in entryIds(for: userId, defaults: defaults) {
             let store = StoryDraftStore(defaults: defaults, directory: directory, slot: .entry(id))
@@ -543,8 +521,7 @@ final class StoryDraftStore: ObservableObject {
         sweepOrphans()
     }
 
-    /// 捨てる（「捨てる」を押したとき・投稿し終えたとき）。
-    /// **画像のファイルも消す**——残すと端末の容量を静かに食う
+    /// 捨てる（「捨てる」を押したとき・投稿し終えたとき）。**画像のファイルも消す**——残すと端末の容量を静かに食う
     func clear() {
         saveGeneration += 1
         for shot in draft?.shots ?? [] {

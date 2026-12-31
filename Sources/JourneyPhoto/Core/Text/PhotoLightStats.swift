@@ -1,7 +1,7 @@
 import Foundation
 
-/// 写真の明るさと色の分布（**純**・2026-12-29）。「くわしく」の上のバーの小さなグラフと、
-/// 「おまかせ」（`PhotoAutoLook`）が同じ数え方を使う。
+/// 写真の明るさと色の分布（**純**）。「くわしく」の上のバーの小さなグラフと、「おまかせ」（`PhotoAutoLook`）が同じ数え
+/// 方を使う。
 ///
 /// 渡すのは縮めた絵の画素（sRGB の RGBA・8bit）。画素を取り出すのは `PhotoRenderer.lightStats`
 struct PhotoLightStats: Equatable {

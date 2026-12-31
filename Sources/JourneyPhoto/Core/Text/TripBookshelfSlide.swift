@@ -1,19 +1,11 @@
 import Foundation
 
-/// **本棚の背を、押して・ずらして・離して開く**（2026-11-25 判断・人間工学の案 3）。
+/// **本棚の背を、押して、ずらして、離して開く**（キーボードと同じ形）。背は指先より細く、隣を押しやすいので、離す前にずらせば直せる。
 ///
-/// キーボードと同じ形: 押さえると背が浮き、指を離す前なら横へずらして隣の背に替えられる。離すと、浮いている背が開く。
-/// 背は 30〜44pt と細く（`spineWidth`）、指先（約 60pt）は背2冊ぶんの幅なので、隣を押しやすい。
-/// 押し間違えても、離す前にずらせば直る（前は開いて閉じて押し直す、の2回と約1秒）。
-///
-/// - **すぐ押して離す**（`holdSeconds` より短い）: 押した背がそのまま開く（今と同じ1回）
-/// - **押さえる**（`holdSeconds` 動かさない）: 背が浮く。ずらすと指の下の背に替わる。段の上下へ外す（`slack` より外）と浮きが消え、
-///   そこで離せば何も開かない（やめる道）
-/// - **押してすぐ払う**（`holdSeconds` の前に `holdSlop` より動く）: 縦の送り・札の横の払い（`ProfileTabSwipe`）に渡す
-/// - 振動は「ずらして別の背に替わった時」の軽い1回（`Slide.move` が真）と、「開き切った時」の1回（`TripBookOpening`）だけ。
-///   押した時・棚に戻った時の振動はやめた（前は1回の開け閉めで3回鳴った）
-///
-/// 画面を持たない計算（`SpineSlideCatcher` が読む）
+/// - **すぐ押して離す**（`holdSeconds` より短い）: 押した背がそのまま開く
+/// - **押さえる**（`holdSeconds` 動かさない）: 背が浮く。ずらすと指の下の背に替わる。段の上下へ外す（`slack` より外）と浮きが消え、離しても開かない
+/// - **押してすぐ払う**（`holdSeconds` の前に `holdSlop` より動く）: 縦の送りと札の横の払い（`ProfileTabSwipe`）に渡す
+/// - 振動は「ずらして別の背に替わった時」と「開き切った時」だけ
 extension TripBookshelf {
 
     /// 押さえたとみなす時間（秒）。これより早く離せばそのまま開き、これより早く動けば送り・払いに渡す。
@@ -32,9 +24,9 @@ extension TripBookshelf {
     /// 時計で取り消すのをやめ、**離した時に**「どれだけ押していたか」と「ずらしたか」で決める（`releaseOpens`）。メニューの約 0.5 秒にそろえる
     static let menuSeconds: Double = 0.5
 
-    /// 押していた秒。**指が触れた時刻と離した時刻（`UITouch.timestamp`）の差**で測る（2026-12-09 判断・Mac run 2228）。
-    /// 前は、身振りを処理した時刻（`CACurrentMediaTime()`）で測っていたので、棚が出た直後などで主の糸が重いと処理が遅れ、
-    /// すぐ押して離した指を長押しと数えて開かなかった（Tap は届いたのに一冊が開かない）。離した時刻がまだ無ければ `now` まで
+    /// 押していた秒。**指が触れた時刻と離した時刻（`UITouch.timestamp`）の差**で測る。前は、身振りを処理した時刻
+    /// （`CACurrentMediaTime()`）で測っていたので、棚が出た直後などで主の糸が重いと処理が遅れ、すぐ押して離した指を
+    /// 長押しと数えて開かなかった（Tap は届いたのに一冊が開かない）。離した時刻がまだ無ければ `now` まで
     static func pressedSeconds(down: Double, up: Double?, now: Double) -> Double {
         max(0, (up ?? now) - down)
     }
@@ -44,7 +36,7 @@ extension TripBookshelf {
         travelled > holdSlop || heldSeconds < menuSeconds
     }
 
-    /// 離したときに開くか（**押していた秒は指の時刻の差**・2026-12-09 判断）。
+    /// 離したときに開くか（**押していた秒は指の時刻の差**）。
     ///
     /// 押さえの時計（0.28 秒）が鳴ったか（`holdBegan`）では変えない。主の糸が重いと時計が遅れ、0.38〜0.5 秒動かさずに押して離した指が、
     /// 時計が鳴った回は「押さえて離した」で開き、鳴らなかった回は「すぐ押し」として長すぎて開かなかった。
@@ -63,12 +55,13 @@ extension TripBookshelf {
         pressedSeconds < holdSeconds + 0.1
     }
 
-    /// UI テストの事実取りの1行（`SpineSlideProbe`・`-JPPreviewPullProbe YES` のときだけ出す）。時刻は指が触れてからの ms
-    /// 2026-12-09（Mac run 2226・同じ試験で2回目の外れ）: 押さえた背の番号（`lifted`）・ずらした先の番号（`target`）・
-    /// 離して開こうとした本の id（`opening`）・開くのを止めた理由（`blocked`）・開く先に入った本の id（`presented`）・
-    /// 押さえを受けなかった回数（流れている送りの上の指 `skipped`、浮かせるのを止めた回数 `liftBlocked`）を足した。
-    /// 2026-12-10: 前と次の一冊が何を待っているか（`handoff`・`TripBookReading.NeighborHandoff.waiting`）と、
-    /// 終わりの所の押しが届いた回数（`links`: 「棚に戻る」back・前と次の一冊 open・閉じ始めたあとで捨てた押し dropped）を最後に足した
+    /// UI テストの事実取りの1行（`SpineSlideProbe`・`-JPPreviewPullProbe YES` のときだけ出す）。時刻は指が触れてからの
+    /// ms 2026-12-09（同じ試験で2回目の外れ）: 押さえた背の番号（`lifted`）・ずらした先の番号（`target`）・離して
+    /// 開こうとした本の id（`opening`）・開くのを止めた理由（`blocked`）・開く先に入った本の id
+    /// （`presented`）・押さえを受けなかった回数（流れている送りの上の指 `skipped`、浮かせるのを止めた回数
+    /// `liftBlocked`）を足した。2026-12-10: 前と次の一冊が何を待っているか
+    /// （`handoff`・`TripBookReading.NeighborHandoff.waiting`）と、終わりの所の押しが届いた回数（`links`: 「棚に戻る」
+    /// back・前と次の一冊 open・閉じ始めたあとで捨てた押し dropped）を最後に足した
     static func probeLine(began: Double?, moved: Double?, ended: Double?, travelled: Double, cancels: Int,
                           opened: Int?, decided: Bool?, received: Int = 0, failed: Int = 0, tapped: Int = 0,
                           others: [String] = [], lifted: Int? = nil, target: Int? = nil, opening: String? = nil,
@@ -88,11 +81,11 @@ extension TripBookshelf {
             + ";handoff=\(handoff ?? "-");links=\(links ?? "-")"
     }
 
-    /// UI テストの事実取りの1行（`ShelfBuildProbe`）: いま組まれている背の数、組んだ回数の合計、控えに持つ背の絵の数
-    /// `stall` は、本棚が出てから2秒のあいだに主の糸がいちばん長く塞がった ms（2026-12-09・Mac run 2236）
-    /// `books` は、棚の一冊を作る（背の県と国を引く）のにかかった ms のいちばん長い1回（2026-12-10 から主の糸の外・札 #857・Mac run 2239）
-    /// `trail` は、2秒のあいだの 50ms 以上の塞がりと背の絵が届いた時刻（本棚が出てからの ms・札 #857・2026-12-10）。無ければ付けない
-    /// `wood` は木目の絵を作った ms と、主の糸で作ったか（`12main`・`12off`）。まだ作っていなければ付けない
+    /// UI テストの事実取りの1行（`ShelfBuildProbe`）: いま組まれている背の数、組んだ回数の合計、控えに持つ背の絵の
+    /// 数`stall` は、本棚が出てから2秒のあいだに主の糸がいちばん長く塞がった ms`books` は、棚の一冊を作る（背の県と国を
+    /// 引く）のにかかった ms のいちばん長い1回（2026-12-10 から主の糸の外）`trail` は、2秒のあいだの 50ms 以上の
+    /// 塞がりと背の絵が届いた時刻（本棚が出てからの ms）。無ければ付けない。`wood` は木目の絵を作った ms と、主の糸で
+    /// 作ったか（`12main`・`12off`）。まだ作っていなければ付けない
     static func buildProbeLine(alive: Int, built: Int, arts: Int, stall: Int = 0, books: Int = 0, trail: String = "",
                                wood: String = "") -> String {
         "alive=\(alive);built=\(built);arts=\(arts);stall=\(stall);books=\(books)" + (trail.isEmpty ? "" : ";trail=\(trail)")
@@ -122,7 +115,7 @@ extension TripBookshelf {
         line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.flatMap { Int($0.dropFirst(key.count + 1)) }
     }
 
-    /// 押さえが始まるか（触れてからの秒と、それまでに動いた量）。`SpineHoldRecognizer` が時計で見る（2026-11-25・Mac の回 1814）
+    /// 押さえが始まるか（触れてからの秒と、それまでに動いた量）。`SpineHoldRecognizer` が時計で見る（Mac の回 1814）
     static func holdBegins(elapsed: Double, travelled: Double) -> Bool {
         elapsed >= holdSeconds && travelled <= holdSlop
     }
@@ -139,20 +132,20 @@ extension TripBookshelf {
 
     /// 押さえの始まる前に指が動いた。`elapsed` は**この動いた指の時刻と触れた時刻の差**（`UITouch.timestamp`）。
     ///
-    /// 2026-12-09 判断（Mac run 2233）: 始まりを時計（0.28 秒の `Timer`）だけで決めていたので、主の糸が重くて時計が遅れると、
-    /// 0.4 秒押さえてからずらした指が、時計より先に届いた「動いた」で失敗になった（`failed=1`・`began=-`）。
-    /// 指の時刻で 0.28 秒以上たっていれば、時計がまだ鳴っていなくても、その場で始める。動いた量で失敗にするのは、差が足りないときだけ
+    /// 始まりを時計（0.28 秒の `Timer`）だけで決めていたので、主の糸が重くて時計が遅れると、0.4 秒押さえてからずらした
+    /// 指が、時計より先に届いた「動いた」で失敗になった（`failed=1`・`began=-`）。指の時刻で 0.28 秒以上たっていれば、
+    /// 時計がまだ鳴っていなくても、その場で始める。動いた量で失敗にするのは、差が足りないときだけ
     static func holdStep(elapsed: Double, travelled: Double) -> HoldStep {
         if elapsed >= holdSeconds { return .begin }
         return travelled > holdSlop ? .fail : .wait
     }
 
-    /// 押さえたあと縦にこれだけ（`slideSlack` より多く）動いたら、ずらすのをやめて縦の送りに渡す（2026-11-25 確かめ役の指摘）
+    /// 押さえたあと縦にこれだけ（`slideSlack` より多く）動いたら、ずらすのをやめて縦の送りに渡す
     static func handsToScroll(dy: Double) -> Bool {
         abs(dy) > slideSlack
     }
 
-    /// 流れている（指を離したあとの惰性の）送りの上の一押しは、送りを止めるだけ。背を開かない・浮かせない（2026-11-25 確かめ役の指摘）
+    /// 流れている（指を離したあとの惰性の）送りの上の一押しは、送りを止めるだけ。背を開かない・浮かせない
     static func receivesTouch(scrollDecelerating: Bool) -> Bool {
         !scrollDecelerating
     }

@@ -1,7 +1,7 @@
 import Foundation
 
-/// 投稿で、行った県マップに新しい県の色がついた（2026-12-28・旅の投稿のあとの1行）。
-/// 県の当て方は行った県マップと同じ（`PrefectureResolver`・数える写真も `isCountable`）
+/// 投稿で、行った県マップに新しい県の色がついた（旅の投稿のあとの1行）。県の当て方は行った県マップと同じ
+/// （`PrefectureResolver`・数える写真も `isCountable`）
 struct NewPrefecture: Equatable {
     /// 新しく色がついた県（JIS の順）
     let prefectures: [String]

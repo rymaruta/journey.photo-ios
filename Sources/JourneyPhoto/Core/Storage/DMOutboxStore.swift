@@ -1,6 +1,6 @@
 import Foundation
 
-/// **会話の箱（`DMOutbox`）の、端末のファイル**（2026-12-22）。アプリが終了しても、送れなかった1通を開き直したときに戻す。
+/// **会話の箱（`DMOutbox`）の、端末のファイル**。アプリが終了しても、送れなかった1通を開き直したときに戻す。
 ///
 /// - 置き場は Application Support の `dm-outbox/<利用者の ID の16進>.json`。人ごとに分け、**今の人のファイルしか読まない**。
 ///   意見箱の控え（`FeedbackOutbox`）・送信待ちのストーリー（`StoryUploadCenter`）と同じ場所で、バックアップの扱いも同じ
@@ -108,7 +108,7 @@ struct DMOutboxStore {
         let reason: String?
         let attached: Bool
         let photo: DMPhotoQuote?
-        /// 旅行プランの札（2026-12-25 札 #877）。前の版が書いた行には無い（nil）
+        /// 旅行プランの札。前の版が書いた行には無い（nil）
         let plan: DMTripPlanQuote?
 
         init?(place: TypingDrafts.Place, item: DMOutgoing) {

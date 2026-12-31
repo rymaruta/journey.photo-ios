@@ -1,12 +1,11 @@
 import Foundation
 
-/// スタンプ帳の「道の駅」の段（札 #829・2026-12-06 owner「これお願い」で案の頁 v6 の案 C）。
-/// 案の頁（模型。実際の画面ではない）: 札 #829 のコメントの案の頁
+/// スタンプ帳の「道の駅」の段（owner「これお願い」で案の頁 v6 の案 C）。案の頁（模型。実際の画面ではない）: 札 #829 の
+/// コメントの案の頁
 ///
 /// **紙の手帳に押した本物のスタンプを、投稿した写真から切り出して台帳の枠に押す。** 画面を持たない層
 /// （Linux の `swift test` で確かめられる）。
 ///
-/// 2026-12-06 判断（札 #829 の本文とコメント）:
 /// - 駅の表はアプリに入れて配る（`michi-stations.json`・作り方は `Tools/generate-michi-stations.py`）。サーバー・DB・費用は増やさない
 /// - 字を読むのは端末の中（Vision・費用0円・写真を外へ送らない・`MichiStampReader`）。読んだ字・写真の位置・日付で駅を決める（`MichiStampMatcher`）
 /// - 切り出した絵と記録は**本人の端末だけ**（`MichiStampStore`）。公開・共有・保存（書き出し）の道は作らない
@@ -205,7 +204,7 @@ struct MichiStampFind: Equatable, Sendable {
     }
 }
 
-/// 読んだ字・写真の位置・日付から駅を決める（2026-12-06 判断・案の頁「文字の読み取りについて」）。
+/// 読んだ字・写真の位置・日付から駅を決める（案の頁「文字の読み取りについて」）。
 ///
 /// 決め方:
 /// 1. 字を整える（全角半角・空白・「道の駅」・かっこ・ヶ）。駅の名前がその行に含まれていれば、その駅
@@ -333,8 +332,8 @@ enum MichiStampMatcher {
         }
     }
 
-    /// 速い下読み（縮めた画像）の行に、スタンプらしい行があるか。無ければ精度の高い読み取りをしない
-    /// （投稿のたびに全部の写真を大きく読まない・2026-12-06 確かめ役の指摘）。「道の駅」「駅」の字か、駅の名前らしい行
+    /// 速い下読み（縮めた画像）の行に、スタンプらしい行があるか。無ければ精度の高い読み取りをしない（投稿のたびに全部の
+    /// 写真を大きく読まない）。「道の駅」「駅」の字か、駅の名前らしい行
     static func worthReading(_ lines: [ImageTextLine], stations: MichiStations) -> Bool {
         guard !lines.isEmpty else { return false }
         if lines.contains(where: { $0.texts.contains { mentionsMichi($0) || $0.contains("駅") } }) { return true }
@@ -379,8 +378,8 @@ enum MichiStampMatcher {
         return box.insetBy(dx: -pad, dy: -pad)
     }
 
-    /// 切り出す四角（画素）。字の所を中心に、スタンプの丸や四角が入る正方形にする（2026-12-06 判断:
-    /// 駅の名前の字は印の幅の5〜7割を占めることが多いので、字の幅の 1.6 倍・高さの 4 倍の大きい方。写真の外には出さない）
+    /// 切り出す四角（画素）。字の所を中心に、スタンプの丸や四角が入る正方形にする（駅の名前の字は印の幅の5〜7割を
+    /// 占めることが多いので、字の幅の 1.6 倍・高さの 4 倍の大きい方。写真の外には出さない）
     static func cropRect(_ box: CGRect, imageSize: CGSize) -> CGRect {
         guard imageSize.width > 0, imageSize.height > 0 else { return .zero }
         let w = box.width * imageSize.width
@@ -396,7 +395,7 @@ enum MichiStampMatcher {
 
 // MARK: - 聞くもの
 
-/// 投稿のあとに聞くか、何を聞くか、何を押すか（2026-12-06 判断）。
+/// 投稿のあとに聞くか、何を聞くか、何を押すか。
 ///
 /// - **もう押してある駅は聞かない**（同じ駅を2回押さない。新しい写真にしたいときは開いた画面の「写真を替える」）
 /// - 同じ駅が何枚もの写真に写っていたら、最初の1つだけ聞く
@@ -596,7 +595,7 @@ enum MichiStampText {
     static var replaced: String { L("写真を替えました", "Photo replaced") }
     static var approximate: String { L("位置はおおよそです", "Approximate location") }
 
-    // 制覇・記録・次に寄れる駅・駅の札（2026-12-13）
+    // 制覇・記録・次に寄れる駅・駅の札
     /// 県の駅をすべて押した印（紙の上の朱の判と、全国のタイル）
     static var completeSeal: String { L("制覇", "Complete") }
     static func completeAccessibility(_ prefecture: String) -> String {

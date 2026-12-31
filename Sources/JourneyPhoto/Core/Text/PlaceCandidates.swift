@@ -1,6 +1,6 @@
 import Foundation
 
-/// 位置情報の無い写真の、撮影地の候補1つ（2026-12-26・owner「たまにどこで撮ったかわからなくなる」）。
+/// 位置情報の無い写真の、撮影地の候補1つ（owner「たまにどこで撮ったかわからなくなる」）。
 struct PlaceCandidate: Identifiable, Equatable, Sendable {
     /// 何から見つけたか。番号は下書きの控えに残るので変えない（`DraftPlaceStore.Place.source`）
     enum Source: Int, Sendable {

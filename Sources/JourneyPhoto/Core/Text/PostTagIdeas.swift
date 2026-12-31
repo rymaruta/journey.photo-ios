@@ -1,8 +1,7 @@
 import Foundation
 
-/// 端末の AI が使えない iPhone で出す「タグの候補」（2026-12-30）。題の候補（`PostTitleIdeas`）と同じ材料で作る。
+/// 端末の AI が使えない iPhone で出す「タグの候補」。題の候補（`PostTitleIdeas`）と同じ材料で作る。
 ///
-/// 前は AI の使える機種だけにタグの候補があり、ほかの人は20個の札から1つずつ選んでいた。
 /// 出すのは決まった選択肢（`TagChoices.all`）の語だけ。札に印を付けて先頭に並べるだけで、押すまで入らない
 enum PostTagIdeas {
 

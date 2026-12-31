@@ -2,14 +2,12 @@ import Foundation
 
 /// 一覧で切り抜くときに、写真のどこを残すか。
 ///
-/// owner が Web で掴んで動かした位置（`Photo.focalPoint`・0〜1 の割合。
-/// `app/components/CropFramePicker.tsx`）を、SwiftUI が寄せられる9方向に
-/// 丸めたもの。
+/// owner が Web で掴んで動かした位置（`Photo.focalPoint`・0〜1 の割合。`app/components/CropFramePicker.tsx`）を、
+/// SwiftUI が寄せられる9方向に丸めたもの。
 ///
-/// **SwiftUI の型を混ぜない。** `Alignment` に直すのは画面側
-/// （`PhotoFocal.swift`）の仕事で、ここは数だけを見る——そうしないと
-/// Linux 上のテストで確かめられない（模型の `Alignment` は中身が無く、
-/// 何と比べても等しくなるので**何も検証しないテスト**になる）。
+/// **SwiftUI の型を混ぜない。** `Alignment` に直すのは画面側（`PhotoFocal.swift`）の仕事で、ここは数だけを
+/// 見る——そうしないとLinux 上のテストで確かめられない（模型の `Alignment` は中身が無く、何と比べても等しくなるので
+/// **何も検証しないテスト**になる）。
 enum FocalCrop: String, Equatable {
     case center, top, bottom, leading, trailing
     case topLeading, topTrailing, bottomLeading, bottomTrailing

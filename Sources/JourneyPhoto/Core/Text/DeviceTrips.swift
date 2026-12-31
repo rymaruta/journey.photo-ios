@@ -1,43 +1,26 @@
 import Foundation
 
-/// **端末の写真から、投稿する前に旅の一冊を作る**（2026-10-16 owner 決定）。
+/// **端末の写真から、投稿する前に旅の一冊を作る。** 投稿は任意で、写真を許可した瞬間に過去の旅が棚に並ぶ。
+/// 🔴 **サーバーには何も送らない。** 外へ出るのは、地名を引くためのおおよその位置（約1km・一冊につき1回）だけ。
 ///
-/// 写真を許可した瞬間に、投稿しなくても自分の過去の旅が一冊ずつ棚に並ぶ。投稿は任意。
-/// **サーバーには何も送らない**（費用を増やさない）。外へ出るのは、地名を引くための
-/// おおよその位置（約1km・Apple の地図・**一冊につき1回**）だけ。
+/// 重くしない:
+/// - **画像は読まない。** `PHAsset` の撮影日時、位置、識別子だけ。表紙は画面に出たときに小さく読む
+/// - 読んだ所は端末に覚え（`Index`）、次からは新しい写真だけ。数が合わないときだけ、識別子で突き合わせる（`needsSweep`）
+/// - 後ろで低い優先度、`chunkSize` 枚ずつ。`publishEvery` 枚ごとに棚に出す。直近 `lookbackYears` 年、新しい方から `maxShots` 枚まで
 ///
-/// ## 重くしない（owner の強い条件）
+/// 旅の分け方は `LibraryTrips.find`（家から 50km 以上離れた日をつなぐ）。日付だけで束ねると、家の近くの日常の写真で毎日が一冊になる。
 ///
-/// - **画像は読まない。** `PHAsset` の撮影日時・位置・識別子だけ（`DeviceTripLibrary`）。
-///   表紙は画面に出たときに小さく読む（`LibraryThumbView`・`PHCachingImageManager`）
-/// - **一度読んだ所は端末に覚える**（`Index`・軽い要約だけ）。次からは前回より新しい写真だけ。
-///   数が合わない（消した・一部の許可を選び直した）ときだけ、識別子で突き合わせる（`needsSweep`）
-/// - **後ろで低い優先度、`chunkSize` 枚ずつ。** `publishEvery` 枚ごとに見つかった旅を棚に出す
-/// - **読む上限**: 直近 `lookbackYears` 年・新しい方から `maxShots` 枚まで
-///
-/// ## 旅の分け方（2026-10-16 判断）
-///
-/// **`LibraryTrips.find` をそのまま使う**（「旅の写真からまとめて」と同じ規則・写しを作らない）。
-/// 投稿していない山には家の近くの日常の写真が混ざるので、`TripBook.trips` の「日付だけで束ねる」
-/// では毎日が一冊になる。家（いちばん多い約10kmの升）から 50km 以上離れた日を、
-/// `TripBook.maxGapDays` の空きまでつないで一冊にする（`LibraryTrips` の注記）
-///
-/// ## 見える範囲（2026-10-16 判断）
-///
-/// - **本人のマイページだけ。** 人のプロフィールの旅の記録には出さない（`books(isMine:)`）。
-///   一冊はサーバーの `Photo` にならないので、人の棚（`ProfileTravelRecord`）には元々入らない
-/// - **「この一冊を送る」は出さない**（`canShare`）。共有の画像に端末の写真が載って外へ出る。
-///   「端末の中だけ」と約束した写真なので、送りたければ投稿してから（投稿した一冊は今までどおり送れる）
-/// - **投稿済みの日がある旅は出さない**（`LibraryTrips.postedDays`）。投稿した一冊が棚にあるので、
-///   同じ旅が2冊に見える
+/// 見える範囲:
+/// - **本人のマイページだけ**（`books(isMine:)`）
+/// - 🔴 **「この一冊を送る」は出さない**（`canShare`）。「端末の中だけ」と約束した写真が、共有の画像に載って外へ出る
+/// - 投稿済みの日がある旅は出さない（`LibraryTrips.postedDays`。同じ旅が2冊に見える）
 enum DeviceTrips {
 
     // MARK: - 上限（2026-10-16 判断）
 
-    /// 遡る年数。**「旅の写真からまとめて」と同じ3年（`PhotoLibrary.lookbackYears`）にそろえる**
-    /// （2026-10-16 判断・確かめ役の指摘）。棚の一冊から「この旅の写真を投稿する」で同じ流れを開くので、
-    /// 年数が割れると、棚にある旅が流れの一覧に無い・入口によって一覧が変わる。長い方（5年）に
-    /// そろえるより、owner の「重くしない」に合う短い方を取った
+    /// 遡る年数。**「旅の写真からまとめて」と同じ3年（`PhotoLibrary.lookbackYears`）にそろえる**（確かめ役の指摘）。
+    /// 棚の一冊から「この旅の写真を投稿する」で同じ流れを開くので、年数が割れると、棚にある旅が流れの一覧に
+    /// 無い・入口によって一覧が変わる。長い方（5年）にそろえるより、owner の「重くしない」に合う短い方を取った
     static var lookbackYears: Int { PhotoLibrary.lookbackYears }
     /// 覚える枚数の上限（新しい方から）。**5万枚**——要約は1枚 約100バイトで、5万枚でも 約5MB
     static let maxShots = 50_000
@@ -65,10 +48,9 @@ enum DeviceTrips {
     /// （一部の許可から全部の許可に替えた——知らない写真が数万枚になる）
     static let maxSweepReads = 2_000
 
-    /// 変化の知らせを受けてから読み始めるまでの待ち。**前の読みの始まりから `minRunInterval`**、
-    /// 少なくとも `changeDelay`
-    /// 2026-10-16 判断: 経った時間は 0 未満にしない。端末の時計を戻すと負になり、待ちが
-    /// 「60秒＋戻した分」（1日戻せば約1日）に延びて、新しい写真が棚に出なかった
+    /// 変化の知らせを受けてから読み始めるまでの待ち。**前の読みの始まりから `minRunInterval`**、少なくとも
+    /// `changeDelay` 2026-10-16 判断: 経った時間は 0 未満にしない。端末の時計を戻すと負になり、待ちが「60秒＋戻した分」
+    /// （1日戻せば約1日）に延びて、新しい写真が棚に出なかった
     static func runDelay(lastRunStart: Date?, now: Date) -> TimeInterval {
         guard let lastRunStart else { return changeDelay }
         return max(changeDelay, minRunInterval - max(0, now.timeIntervalSince(lastRunStart)))
@@ -125,8 +107,8 @@ enum DeviceTrips {
         var failedAt: [String: Date] = [:]
         /// 前に識別子で突き合わせた時刻（`maySweep`）。前の版の置き場には無い（nil で読める）
         var lastSweep: Date?
-        /// 「すべての写真」の許可で読み終え、写真の数も突き合わせたか。一部だけの許可で読んだ要約と、前の版の置き場は nil
-        /// ——許可を広げたあとの最初の読みで、10分を待たずに突き合わせる（2026-12-29）
+        /// 「すべての写真」の許可で読み終え、写真の数も突き合わせたか。一部だけの許可で読んだ要約と、前の版の置き場は
+        /// nil——許可を広げたあとの最初の読みで、10分を待たずに突き合わせる
         var readsAll: Bool?
     }
 
@@ -153,10 +135,9 @@ enum DeviceTrips {
         return .newer(after: newest)
     }
 
-    /// 識別子で突き合わせ直すか。**読み終えた後で、ライブラリの数と覚えている数が違うとき**
-    /// （写真を消した・一部の許可を選び直した・`since` より古くなって落ちた）。
-    /// 数は `maxShots` で頭打ちにして比べる（上限を超えるライブラリで毎回突き合わせない。
-    /// その代わり、上限を超える人が消した写真は数が上限を割るまで残る——表紙が出ないだけ）
+    /// 識別子で突き合わせ直すか。**読み終えた後で、ライブラリの数と覚えている数が違うとき**（写真を消した・一部の許可を
+    /// 選び直した・`since` より古くなって落ちた）。数は `maxShots` で頭打ちにして比べる（上限を超えるライブラリで
+    /// 毎回突き合わせない。その代わり、上限を超える人が消した写真は数が上限を割るまで残る——表紙が出ないだけ）
     static func needsSweep(_ index: Index, libraryCount: Int, since: Date) -> Bool {
         guard index.complete else { return false }
         let kept = index.shots.lazy.filter { $0.date >= since }.count
@@ -182,9 +163,8 @@ enum DeviceTrips {
         return Array(kept.prefix(limit))
     }
 
-    /// 突き合わせ: 今ライブラリにある識別子（`current`）のうち、覚えている写真はそのまま使い
-    /// （日時・位置を読み直さない）、知らない識別子だけを返す（呼び手が読む）。
-    /// 覚えていてライブラリに無い写真は落ちる
+    /// 突き合わせ: 今ライブラリにある識別子（`current`）のうち、覚えている写真はそのまま使い（日時・位置を読み
+    /// 直さない）、知らない識別子だけを返す（呼び手が読む）。覚えていてライブラリに無い写真は落ちる
     static func sweep(known: [LibraryShot], current: [String]) -> (kept: [LibraryShot], unknown: [String]) {
         var byId: [String: LibraryShot] = [:]
         byId.reserveCapacity(known.count)
@@ -219,20 +199,19 @@ enum DeviceTrips {
             .compactMap { remaining($0, posted: posted) }
     }
 
-    /// 残りのコマがこれより少ない旅は出さない（1枚だけ残った旅で札を出して押しつけない・2026-11-23 判断）
+    /// 残りのコマがこれより少ない旅は出さない（1枚だけ残った旅で札を出して押しつけない）
     static let minRemaining = 2
 
     /// まだ載せていないコマだけの旅。**出さない旅は nil**。
     ///
-    /// 2026-11-23 判断（札 #710 の案2・owner 承認）:
     /// - 投稿した写真がこの旅の日に無い: そのまま出す（前と同じ）
     /// - 投稿した写真が**全部コマと突き合わさる**（撮影日時の壁時計が、旅の時間帯か端末の時間帯で1秒以内に合う）:
     ///   載せたコマを外し、残りが `minRemaining` 枚以上なら出す
-    /// - 旅の写真のどれからも 50km 以上離れた投稿（家で撮った写真）は、この旅の投稿に数えない（2026-12-30・`isElsewhere`）
+    /// - 旅の写真のどれからも 50km 以上離れた投稿（家で撮った写真）は、この旅の投稿に数えない（`isElsewhere`）
     /// - 突き合わせられない投稿（撮影日時が無い・ほかの端末で撮った）が旅の日にある: どのコマを載せたか分からないので
     ///   今までどおり出さない（同じ旅が2冊に見えない側に倒す）
     static func remaining(_ trip: LibraryTrip, posted: [LibraryTrips.PostedShot]) -> LibraryTrip? {
-        // 旅の日の鍵は旅ごとに1回だけ作る（投稿ごとに作り直さない・2026-11-23 判断）
+        // 旅の日の鍵は旅ごとに1回だけ作る（投稿ごとに作り直さない）
         let onTrip = LibraryTrips.postedOnTrip(trip, posted: posted)
         guard !onTrip.isEmpty else { return trip }
         var byStamp: [String: [String]] = [:]
@@ -264,10 +243,10 @@ enum DeviceTrips {
         return LibraryTrips.keeping(trip, shots: left, postedCount: trip.shots.count - left.count)
     }
 
-    /// 旅の時間帯では合わない投稿が、近い時間帯で撮ったどのコマか（2026-12-30）。旅の時間帯は1つなので、パリとロンドンを
-    /// 回った旅では、もう一方の国の写真が1時間ずれて合わず、旅がまるごと消えていた。
-    /// 旅の時間帯と、コマの経度から見た目安の時間帯の、それぞれ前後2時間（30分刻み）を見る。
-    /// 写真の多い日は別のコマの時刻とたまたま合うので、位置が分かれば近くのコマだけにする
+    /// 旅の時間帯では合わない投稿が、近い時間帯で撮ったどのコマか。旅の時間帯は1つなので、パリとロンドンを回った
+    /// 旅では、もう一方の国の写真が1時間ずれて合わず、旅がまるごと消えていた。旅の時間帯と、コマの経度から見た目安の
+    /// 時間帯の、それぞれ前後2時間（30分刻み）を見る。写真の多い日は別のコマの時刻とたまたま合うので、位置が分かれば
+    /// 近くのコマだけにする
     private static func shotsInNearbyZones(_ trip: LibraryTrip, posted: LibraryTrips.PostedShot, stamp: String) -> Set<String> {
         guard let wall = LibraryTrips.wallSeconds(stamp) else { return [] }
         return Set(trip.shots.filter { shot in
@@ -282,7 +261,7 @@ enum DeviceTrips {
         }.map(\.id))
     }
 
-    /// 旅の日に撮ったが、旅のどの写真からも遠い所の投稿か（出発の朝や帰った夜に家で撮った写真・2026-12-30）。この旅の投稿に
+    /// 旅の日に撮ったが、旅のどの写真からも遠い所の投稿か（出発の朝や帰った夜に家で撮った写真）。この旅の投稿に
     /// 数えない。前は、帰った夜の夕食を1枚載せただけで、旅がまるごと消えていた
     private static func isElsewhere(_ posted: LibraryTrips.PostedShot, from trip: LibraryTrip) -> Bool {
         guard let coords = posted.coords else { return false }
@@ -297,9 +276,8 @@ enum DeviceTrips {
 
     /// 地名を引く一冊（新しい旅から `limit` 冊まで）。
     ///
-    /// **初めての読みを終えてから**（`complete`）。読みの途中は家の推しや旅の始まりが動き、
-    /// 旅の id（いちばん古い写真）が変わる——同じ旅の地名を何度も引くことになる。
-    /// 位置の無い旅・引けた旅・引けなかったばかりの旅は引かない
+    /// **初めての読みを終えてから**（`complete`）。読みの途中は家の推しや旅の始まりが動き、旅の id（いちばん古い写真）
+    /// が変わる——同じ旅の地名を何度も引くことになる。位置の無い旅・引けた旅・引けなかったばかりの旅は引かない
     static func toLookUp(_ trips: [LibraryTrip], index: Index, now: Date, limit: Int = maxLookupsPerRun) -> [LibraryTrip] {
         guard index.complete else { return [] }
         return Array(trips.lazy.filter { trip in
@@ -320,9 +298,9 @@ enum DeviceTrips {
 
     /// 旅の記録の外で使う題（ホームの札・払う画面・投稿の流れの旅の一覧）。「金沢市の旅」、引けなければ期間
     static func tripTitle(of trip: LibraryTrip, name: String?) -> String {
-        // 今日撮った写真の一冊は旅ではない（「明月院の写真」「今日の写真」・2026-12-21）
+        // 今日撮った写真の一冊は旅ではない（「明月院の写真」「今日の写真」）
         if TodayDraft.isToday(trip) { return TodayDraft.title(name: name) }
-        // グループに持ち寄る写真は、名前がグループの名前（「金沢の4人へ」・2026-12-22）
+        // グループに持ち寄る写真は、名前がグループの名前（「金沢の4人へ」）
         if GroupPhotoShare.isGroup(trip) { return GroupPhotoShare.title(name: name) }
         if let name, !name.trimmingCharacters(in: .whitespaces).isEmpty {
             return L("\(name)の旅", "Trip to \(name)")
@@ -341,9 +319,8 @@ enum DeviceTrips {
     /// 開いている一冊の、いまの形。棚の読み直しで写真が増えていても、同じ id の旅を使い、
     /// 覚えた土地の時間帯で日を切り直す。
     ///
-    /// 🔴 **開いたときの値のままにしない**（2026-10-17）。地名を引いて時間帯が分かったあとでも、
-    /// 開いた画面は目安の日のまま残り、「この旅の写真を投稿する」もその日で流れを開いていた。
-    /// 海外の旅は日が1日ずれる（`LibraryTrips.recut`）
+    /// 🔴 **開いたときの値のままにしない**。地名を引いて時間帯が分かったあとでも、開いた画面は目安の日のまま残り、
+    /// 「この旅の写真を投稿する」もその日で流れを開いていた。海外の旅は日が1日ずれる（`LibraryTrips.recut`）
     static func shown(_ opened: LibraryTrip, trips: [LibraryTrip], zones: [String: String]) -> LibraryTrip {
         let base = trips.first(where: { $0.id == opened.id }) ?? opened
         return books([base], posted: [], zones: zones, isMine: true).first ?? base

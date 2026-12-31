@@ -1,14 +1,14 @@
 import Foundation
 
-/// ストーリーのフィルター（2026-11-09 owner「ストーリーをインスタと遜色なく」の第1弾・段 2a は写真）。
+/// ストーリーのフィルター（owner「ストーリーをインスタと遜色なく」の第1弾・段 2a は写真）。
 ///
 /// **新しい描き方は作らない。** 写真の編集（`PhotoRecipe`・`PhotoRecipePlan`・`PhotoRenderer`）の
 /// **自作のプリセット**（LUT なし・他社の名前も数値も写していない・`PhotoPresets` の注記）を使い回し、
 /// ストーリーだけの3つ（鮮やか・しっとり・白黒）を、つまみの値（`PhotoRecipe` の項目）の組で足す。
 /// 強さ（0…1）は無変更との線形補間（`PhotoRecipe` のつまみ・プリセットの強さの両方をかける）。
 ///
-/// 写真の編集のフィルムを増やしても、ここの並びは増えない（使い回すのは最初の8つだけ・2026-12-29）。
-/// 画面（`StoryFilterPanel`）・書き出し（`TextOverlayRenderer.burn`）・下書きは、ここの1か所から決める。
+/// 写真の編集のフィルムを増やしても、ここの並びは増えない（使い回すのは最初の8つだけ）。画面
+/// （`StoryFilterPanel`）・書き出し（`TextOverlayRenderer.burn`）・下書きは、ここの1か所から決める。
 struct StoryFilter: Identifiable, Equatable {
 
     /// 保存する id（下書きに残る）。**名前を変えても id は変えない**

@@ -1,23 +1,14 @@
 import Foundation
 
-/// プロフィールの QR（札 #545 の第1段・2026-11-12）。
+/// プロフィールの QR。🔴 **中身は取り替えられる合図**（`/qr?t=<合図>`・`ProfileQR.passURL`）。「更新」すると古い QR は使えなくなる（悪用を防ぐ）。
+/// サーバーの口は `GET /user/qr`、`POST /user/qr/rotate`、`GET /qr/{合図}`。
 ///
-/// **中身は今ある公開プロフィールの URL。** Web の人の頁は `/users/<id>`（ビルドの時点で投稿のある人だけ静的に作る）と
-/// `/users?id=<id>`（だれでも開ける・`ROUTES.USER_PROFILE` の後ろの形）の2つ。2026-11-12 判断: QR には**だれでも開ける
-/// `/users?id=<id>`** を入れる——登録したばかりで投稿の無い人の `/users/<id>` は、次のビルドまで 404 になる。
-/// （指示にあった `/u/…` の形は Web に無い。2026-11-12 に `journey.photo-web` の main の `lib/routes.ts` で確かめた）
+/// - 中身を作るのは `ProfileQRSource` の1か所だけ
+/// - 読み取った文字を見分けるのは `ProfileQRLink.parse` の1か所だけ（前の版の、公開プロフィールの URL の QR も読む）。
+///   引けない（更新された、退会した）ときは「この QR コードは使えません」
+/// - 人の頁の URL は `/users?id=<id>`。`/users/<id>` は、投稿の無い人では次のビルドまで 404 になる
 ///
-/// 🔴 **2026-11-12 owner の要望・承認（「DB の変更してもいいけどね」・札 #545）: LINE のように QR を「更新」でき、
-/// 古い QR は使えなくなる形にした（悪用を防ぐ）。** 中身は取り替えられる合図（`/qr?t=<合図>`・`ProfileQR.passURL`）で、
-/// サーバーの口（`GET /user/qr`・`POST /user/qr/rotate`・`GET /qr/{合図}`。user API とは別のスタック）が持つ:
-/// - QR に入れる中身を作るのは `ProfileQRSource` の1か所だけ。アプリは `ServerProfileQRSource`（合図）を使う。
-///   前の版の QR（公開プロフィールの URL）は `ProfileQRLink.parse` が読む（2026-11-25 札 #733: 使っていなかった
-///   中身の作り手 `PublicProfileQRSource` は消した）
-/// - 読み取った文字を見分けるのは `ProfileQRLink.parse` の1か所だけ。合図は `ProfileQRSource.resolve` で人に引き、
-///   引けない（更新された・退会した）ときは「この QR コードは使えません」
-///
-/// 読み取りはアプリの中のカメラ。**journey-photo.com の人の URL だけ**をアプリの人の頁で開く（ほかの QR は開かない）。
-/// iPhone のカメラで読んだとき・リンクを押したときにアプリが開くのは第2段（2026-12-16・ユニバーサルリンク・`SiteLink`）
+/// 読み取りはアプリの中のカメラで、**journey-photo.com の人の URL だけ**を開く。iPhone のカメラやリンクからは `SiteLink`（ユニバーサルリンク）
 enum ProfileQR {
 
     /// 公開プロフィールの URL（`https://journey-photo.com/users?id=<id>`）。id が URL に入れられない形なら nil
@@ -42,10 +33,10 @@ enum ProfileQR {
         return nil
     }
 
-    /// 取り替えられる合図を入れた URL（`https://journey-photo.com/qr?t=<合図>`・2026-11-12 札 #545）。
-    /// Web の `/qr` の頁が `GET /qr/{合図}` で人を引いて人の頁へ送る。合図が URL に入れられない形なら nil。
-    /// 2026-11-12 判断: 設計の案は `/q?t=` だったが、Web の `/q` は今日の一問の頁なので `/qr` に置いた（静的な書き出しなので
-    /// パスではなくクエリ・共同アルバムの招待 `/j?t=` と同じ形）
+    /// 取り替えられる合図を入れた URL（`https://journey-photo.com/qr?t=<合図>`）。Web の `/qr` の頁が `GET /qr/{合図}`
+    /// で人を引いて人の頁へ送る。合図が URL に入れられない形なら nil。2026-11-12 判断: 設計の案は `/q?t=` だったが、Web
+    /// の `/q` は今日の一問の頁なので `/qr` に置いた（静的な書き出しなのでパスではなくクエリ・共同アルバムの招待
+    /// `/j?t=` と同じ形）
     static func passURL(token: String, base: URL = AppConfig.siteBaseURL) -> URL? {
         guard PathID.isSafe(token),
               var parts = URLComponents(url: base.appendingPathComponent("qr"), resolvingAgainstBaseURL: false)
@@ -58,7 +49,7 @@ enum ProfileQR {
     static let notPeople: Set<String> = ["search", "trip"]
 }
 
-/// 読み取った QR が指すもの。**見分けるのはここ1か所**（2026-11-12・更新できる QR に備える）
+/// 読み取った QR が指すもの。**見分けるのはここ1か所**（更新できる QR に備える）
 enum ProfileQRLink: Equatable {
     /// 人の頁の URL（`/users?id=<id>`・`/users/<id>`・`/u/<id>`）
     case person(String)
@@ -80,7 +71,7 @@ enum ProfileQRLink: Equatable {
         case 1 where segments[0] == "users":
             link = parts.queryItems?.first(where: { $0.name == "id" })?.value.map(ProfileQRLink.person)
         case 1 where segments[0] == "qr":
-            // 更新できる QR の中身（`ProfileQR.passURL`・2026-11-12）
+            // 更新できる QR の中身（`ProfileQR.passURL`）
             link = parts.queryItems?.first(where: { $0.name == "t" })?.value.map(ProfileQRLink.pass)
         case 2 where segments[0] == "users" && !ProfileQR.notPeople.contains(segments[1]):
             link = segments[1].removingPercentEncoding.map(ProfileQRLink.person)
@@ -101,7 +92,7 @@ enum ProfileQRLink: Equatable {
     }
 }
 
-/// 自分の QR の中身を作る所・合図を人に引く所（2026-11-12・**ここ1か所**）。
+/// 自分の QR の中身を作る所・合図を人に引く所（**ここ1か所**）。
 ///
 /// 承認のあと（更新できる QR）は、サーバーの口で「今の合図」を取り・更新し・合図を人に引く実装に替える。
 /// 画面（`ProfileQRView`）はこの形だけを見るので、替えても画面は変えない
@@ -123,12 +114,12 @@ enum ProfileQRSourceError: Error, Equatable {
 }
 
 enum ProfileQRSources {
-    /// アプリが使う中身の作り手（更新できる合図・2026-11-12 owner 承認）。API の口は画面の環境から渡す
+    /// アプリが使う中身の作り手（更新できる合図）。API の口は画面の環境から渡す
     static func current(api: APIClient) -> any ProfileQRSource { ServerProfileQRSource(api: api) }
 }
 
-/// プロフィールのリンクを共有する（札 #545 の段1・2026-11-15）。**リンクだけを渡す**（CLAUDE.md「他人の写真は、その人のもの」:
-/// 持ち主の所へ人を連れて行くだけのものは残してよい）。画像は渡さない。
+/// プロフィールのリンクを共有する（札 #545 の段1）。**リンクだけを渡す**（CLAUDE.md「他人の写真は、その人のもの」:持ち
+/// 主の所へ人を連れて行くだけのものは残してよい）。画像は渡さない。
 ///
 /// - 自分のリンク: QR の画面の「リンクをコピー」「共有」。中身は**今の QR と同じ URL**（`ProfileQRSource.code`・取り替えられる合図）。
 ///   2026-11-15 判断: 公開プロフィールの URL ではなく合図にする——「QR コードを更新」の確かめが「今の QR コードとリンクは

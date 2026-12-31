@@ -6,33 +6,13 @@ import FoundationNetworking
 #endif
 
 extension URLSession {
-    /// `data(for:)` と同じ。**取り消されても固まらない**（Linux の試験のため）。
+    /// `data(for:)` と同じ。**取り消されても固まらない**（Linux の試験のため。iOS はそのまま `data(for:)`）。
     ///
-    /// 🔴 **Linux の swift-corelibs-foundation の `data(for:)` は、取り消しと応答が重なると
-    /// 固まる**（2026-10-03・全試験を流すと3回に1回ほど止まった。gdb で両方のスレッドを見た）:
+    /// 🔴 Linux の swift-corelibs-foundation の `data(for:)` は、取り消しと応答が重なると固まる。取り消す側は仕事の状態の鍵を握ったまま
+    /// URLSession の作業列を待ち、応答する側は作業列の上で同じ鍵を待つ。`cancel()` が台帳を二重に外して Fatal error で落ちる回もある。
     ///
-    /// - 取り消す側: `async let` を抜ける（`swift_asyncLet_finish`）→ `swift_task_cancel` が
-    ///   **その仕事の状態の鍵を握ったまま**取り消しの手当て（`onCancel`）を呼ぶ →
-    ///   `URLSessionTask.cancel()` が URLSession の作業列に `sync` で入るのを待つ
-    /// - 応答する側: その作業列の上で応答を届け終え（`_callCompletionHandlerInline` で
-    ///   作業列の上で直に呼ぶ）、待っている仕事を起こす（`continuation.resume`）→
-    ///   起こすには同じ仕事の状態の鍵が要る
-    ///
-    /// 互いに相手を待つので、どちらも進まない。`URLSessionTask.cancel()` を呼ぶと、
-    /// 応答と取り消しが両方とも仕事を台帳から外そうとして `TaskRegistry.swift:118` の
-    /// Fatal error で落ちる回もある（`RequestCancellation` の注記の落ち方と同じ根）。
-    ///
-    /// だから Linux では URLSession の async の口を使わず、`dataTask` の完了の手当てで
-    /// 受ける。**取り消されたら、URLSession の task には触らず、待っている側だけを
-    /// `URLError(.cancelled)` で先に起こす**（`cancel()` を呼ばない＝作業列を待たない・
-    /// 台帳を二重に外さない）。task は自分で終わり、その答えは捨てる。呼び手から見た
-    /// 振る舞い（取り消しは `URLError(.cancelled)`）は `data(for:)` と同じ。
-    ///
-    /// **iOS（Darwin）はそのまま `data(for:)`。** 固まる2つの部品——`cancel()` が作業列に
-    /// `sync` で入ること・完了を作業列の上で直に呼ぶこと・`TaskRegistry`——は
-    /// swift-corelibs-foundation の実装で、Darwin の URLSession（CFNetwork）には無い
-    /// （Apple の文書では `cancel()` は「すぐ戻る」）。実機で固まらないことを実機では
-    /// 確かめていない。Linux で動くのは試験だけ（アプリは iOS だけ）
+    /// だから Linux では `dataTask` の完了の手当てで受け、取り消されたら URLSession の task には触らず、待っている側だけを
+    /// `URLError(.cancelled)` で先に起こす。task は自分で終わり、その答えは捨てる
     func cancellableData(for request: URLRequest) async throws -> (Data, URLResponse) {
         #if canImport(FoundationNetworking)
         let waiter = CancellableWaiter<(Data, URLResponse)>()
@@ -66,9 +46,8 @@ extension Task where Failure == Error {
     /// （`CancellationError` で起こす）。仕事そのものは取り消さない——同じ仕事を
     /// 待っているほかの呼び手の答えまで止めないため（`PublicGalleryService.fetchStaticList`）。
     ///
-    /// ふつうの `await task.value` は、待っている側が取り消されても仕事が終わるまで
-    /// 戻らない（取り消しは仕事へ伝わらない）。起こし方は `cancellableData` と同じ
-    /// ——手当ての中では起こさず、鍵の外で起こす
+    /// ふつうの `await task.value` は、待っている側が取り消されても仕事が終わるまで戻らない（取り消しは仕事へ
+    /// 伝わらない）。起こし方は `cancellableData` と同じ——手当ての中では起こさず、鍵の外で起こす
     func valueReleasingOnCancel() async throws -> Success {
         let waiter = CancellableWaiter<Success>()
         return try await withTaskCancellationHandler {
@@ -88,8 +67,7 @@ extension Task where Failure == Error {
     }
 }
 
-/// `Task` の中では `CancellationError()` が古い `Task.CancellationError()` の方に
-/// 解決されて書けないので、外で作る
+/// `Task` の中では `CancellationError()` が古い `Task.CancellationError()` の方に解決されて書けないので、外で作る
 private func waitCancelled() -> Error { CancellationError() }
 
 /// 待っている側を**1回だけ**起こす（答えと取り消しの先に来た方）。

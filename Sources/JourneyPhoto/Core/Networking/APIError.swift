@@ -2,9 +2,8 @@ import Foundation
 
 /// api-user / 静的サイトへの通信で起きうる失敗。
 ///
-/// **「通信できなかった」と「ログインしていない」を混ぜない。** Web 側は
-/// 一度これを混ぜていて、圏外なだけの利用者に「ログインしてください」と
-/// 出していた（`lib/utils/api.ts` の `NETWORK_UNREACHABLE_MESSAGE`）。
+/// **「通信できなかった」と「ログインしていない」を混ぜない。** Web 側は一度これを混ぜていて、圏外なだけの利用者に
+/// 「ログインしてください」と出していた（`lib/utils/api.ts` の `NETWORK_UNREACHABLE_MESSAGE`）。
 enum APIError: LocalizedError, Equatable {
     /// 認証が必要なのにトークンが無い（＝ログインしていない）
     case notAuthenticated
@@ -27,19 +26,17 @@ enum APIError: LocalizedError, Equatable {
         case .unreachable:
             return Labels.Common.unreachable
         case .server(let status, let message):
-            // **認証切れは「サーバーエラー」と言わない。** 直し方が違う
-            // ——押し直しても直らず、ログインし直すしかない
+            // **認証切れは「サーバーエラー」と言わない。** 直し方が違う——押し直しても直らず、ログインし直すしかない
             if status == 401 {
                 return L("ログインの有効期限が切れました。ログインし直してください",
                          "Your session expired. Please sign in again.", language: language)
             }
             // 言葉の判定の断り。サーバーの文は日本語だけなので、英語の画面でも分かる文を出す
             if isContentRejected { return Self.contentRejectedText(language: language) }
-            // 🔴 **本文があれば本文を出す（日本語の画面だけ）。** api-user の 403 は上限（写真の枚数・
-            // アルバム・ハイライト・ブロック）や「返信を受け付けていません」を
-            // `{ error }` で返す。固定の文に置き換えると、上限の人に
-            // 「お問い合わせください」と出て、何が起きたか伝わらなかった。
-            // 固定の文は本文の無い 403（API Gateway の門前払い）だけ
+            // 🔴 **本文があれば本文を出す（日本語の画面だけ）。** api-user の 403 は上限（写真の
+            // 枚数・アルバム・ハイライト・ブロック）や「返信を受け付けていません」を`{ error }` で返す。固定の文に置き
+            // 換えると、上限の人に「お問い合わせください」と出て、何が起きたか伝わらなかった。固定の文は本文の無い 403
+            // （API Gateway の門前払い）だけ
             if let text = Self.displayableServerText(message, language: language) {
                 return text
             }
@@ -56,11 +53,10 @@ enum APIError: LocalizedError, Equatable {
 
     /// サーバーの `{ error }` の文を、いまの画面にそのまま出してよいか。出せないなら nil。
     ///
-    /// 🔴 **2026-10-21 判断: サーバーの本文は日本語の画面でだけ出す。** api-user の文は
-    /// 日本語だけ（例: `comments.ts`「同じ写真へのコメントは10件までです」）で、英語の画面に
-    /// そのまま出ていた。英語の画面では、**日本語（かな・漢字）を含む文**を出さず、
-    /// 状態の数ごとの文（`statusText`）に置き換える。アプリが自分で `L()` で作った文
-    /// （`UploadService` の「Image upload failed」など）は英語なので、そのまま通る
+    /// 🔴 **サーバーの本文は日本語の画面でだけ出す。** api-user の文は日本語だけ（例: `comments.ts`「同じ写真への
+    /// コメントは10件までです」）で、英語の画面にそのまま出ていた。英語の画面では、**日本語（かな・漢字）を含む文**を
+    /// 出さず、状態の数ごとの文（`statusText`）に置き換える。アプリが自分で `L()` で作った文（`UploadService` の「Image
+    /// upload failed」など）は英語なので、そのまま通る
     static func displayableServerText(_ message: String,
                                       language: String = Locale.preferredAppLanguage) -> String? {
         guard !message.isEmpty else { return nil }
@@ -89,9 +85,8 @@ enum APIError: LocalizedError, Equatable {
 
     /// 本文を出せない回（本文が無い・英語の画面）の、状態の数ごとの一文。
     ///
-    /// `hadServerText` は「サーバーは理由を書いていた（英語の画面だから出せなかった）」。
-    /// api-user の 403 は本文つきなら上限か断り、本文が無いのは API Gateway の門前払い
-    /// （上の注記）なので、文を分ける。
+    /// `hadServerText` は「サーバーは理由を書いていた（英語の画面だから出せなかった）」。api-user の 403 は本文つきなら
+    /// 上限か断り、本文が無いのは API Gateway の門前払い（上の注記）なので、文を分ける。
     ///
     /// **サーバーの `code` では選ばない。** `APIError.server` は `code` を持たない
     /// （足すと、状態と本文の2つで分けている呼び手のパターンが全部変わる）。`code` で文を選ぶ口は
@@ -107,12 +102,10 @@ enum APIError: LocalizedError, Equatable {
             return t("この操作はできません。上限に達しているか、許可されていない操作です",
                      "You can't do this. You may have reached a limit, or it isn't allowed.")
         case 403:
-            // **403 を「ログインし直して」と言わない。** 401 と混ぜていたが、
-            // 403 は**ログインできているのに権限が無い**状態で、
-            // ログインし直しても直らない（登録直後に権限を配る処理が
-            // 落ちたときに起きる。Cognito 側に無いので本人には直せない）。
-            // Web は同じ取り違えで**ログイン画面と元の画面を無限に往復**
-            // させていた（`lib/hooks/useMemberGate.ts` の経緯）。
+            // **403 を「ログインし直して」と言わない。** 401 と混ぜていたが、403 は**ログインできているのに権限が無い**
+            // 状態で、ログインし直しても直らない（登録直後に権限を配る処理が落ちたときに起きる。Cognito 側に無いので
+            // 本人には直せない）。Web は同じ取り違えで**ログイン画面と元の画面を無限に往復**させていた
+            // （`lib/hooks/useMemberGate.ts` の経緯）。
             return t("この操作をする権限がありません。登録直後にこの状態になった場合は、お手数ですがお問い合わせください（ログインし直しても直りません）",
                      "You don't have permission for this. If this started right after signing up, please contact us — signing in again won't fix it.")
         case 404:
@@ -139,8 +132,7 @@ enum APIError: LocalizedError, Equatable {
 
     /// 認証が切れている（再ログインを促すべき）応答か。
     ///
-    /// **403 は含めない。** あちらはログインできているのに権限が無い状態で、
-    /// ログインし直しても直らない（上の注記）。
+    /// **403 は含めない。** あちらはログインできているのに権限が無い状態で、ログインし直しても直らない（上の注記）。
     var isAuthExpired: Bool {
         if case .server(let status, _) = self { return status == 401 }
         return false
@@ -149,11 +141,10 @@ enum APIError: LocalizedError, Equatable {
     /// **道（ルート）がまだデプロイされていない** 404 か。新しい口へ切り替える途中で、
     /// 古い口に戻ってよい回だけを見分ける（`SocialService.comments`）。
     ///
-    /// api-user の 404 は必ず `{ "error": "..." }` を持つ（`http.ts` の `jsonError`）。
-    /// API Gateway の「道が無い」は `{"message":"Not Found"}` で `error` が無く、
-    /// `APIClient.errorMessage` が空にする——**本文の読み方を増やさず、空の 404 で見分ける。**
-    /// 本文の無い 404 もこちらに入るが、戻り先は同じか狭い答えしか返さないので害は無い
-    /// （Web の `isMissingRouteResponse` は `message` まで見る。`APIError` は本文を持ち歩かない）
+    /// api-user の 404 は必ず `{ "error": "..." }` を持つ（`http.ts` の `jsonError`）。API Gateway の「道が無い」は
+    /// `{"message":"Not Found"}` で `error` が無く、`APIClient.errorMessage` が空にする——**本文の読み方を増やさず、空の
+    /// 404 で見分ける。**本文の無い 404 もこちらに入るが、戻り先は同じか狭い答えしか返さないので害は無い（Web の
+    /// `isMissingRouteResponse` は `message` まで見る。`APIError` は本文を持ち歩かない）
     var isMissingRoute: Bool {
         if case .server(404, let message) = self { return message.isEmpty }
         return false
@@ -178,10 +169,9 @@ enum APIError: LocalizedError, Equatable {
 
     /// **退会した本人**への 410（サーバーは 2026-10-18 から書く口を 410 で塞ぐ・`liveCaller.ts`）。
     ///
-    /// 🔴 **2026-10-21 判断: 410 だけでは決めない。本文で見分ける。** 招待リンクの期限切れも
-    /// 認証つきの口（`POST /invites/{token}/join`）から 410 で返る。そこで「退会の途中」に
-    /// 倒すと、生きている人に「退会の手続きが途中です」が出て、「完了する」で**本当に
-    /// アカウントを消してしまう**。文が変わったら退会の扱いに入らない側へ倒れる（消す側へは倒れない）
+    /// 🔴 **410 だけでは決めない。本文で見分ける。** 招待リンクの期限切れも認証つきの口（`POST /invites/{token}/join`）
+    /// から 410 で返る。そこで「退会の途中」に倒すと、生きている人に「退会の手続きが途中です」が出て、「完了する」で
+    /// **本当にアカウントを消してしまう**。文が変わったら退会の扱いに入らない側へ倒れる（消す側へは倒れない）
     var isAccountGone: Bool {
         if case .server(410, let message) = self { return message == Self.accountGoneMessage }
         return false

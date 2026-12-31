@@ -1,7 +1,7 @@
 import Foundation
 
-// 旅のトランクの画面の言葉と数（モック Main・Pocket・Reroll・Models・PaidTrunks・2026-10-17）。
-// SwiftUI を読まない（Linux でテストする）。
+// 旅のトランクの画面の言葉と数（モック Main・Pocket・Reroll・Models・PaidTrunks）。SwiftUI を読まない（Linux で
+// テストする）。
 
 enum TrunkText {
 
@@ -35,7 +35,7 @@ enum TrunkText {
 
     /// 投稿が上がったのに、手持ちがいっぱいでラベルが届かなかった（`labelSkipped: "full"`）ときの一言
     static var fullNotice: String {
-        // 2026-12-11（札 #875 の3）: 入口をマイページの荷札からメニューへ移したので、案内もメニューへ
+        // 入口をマイページの荷札からメニューへ移したので、案内もメニューへ
         L("手持ちのラベルがいっぱいで、今回は届きませんでした。メニューの「旅のトランク」で貼るか削除すると、また届きます。",
           "Your label pocket is full, so no label this time. Stick or delete one in Travel trunk in the menu to receive again.")
     }
@@ -141,7 +141,7 @@ enum TrunkText {
 
     static var customLaterNote: String { L("あとでも手持ちから作れます", "You can also make it later from your pocket") }
 
-    /// 作る画面の眉ラベル（2026-12-02 判断: 日本語の表示は日本語。前は英字の刷りのまま出していた）
+    /// 作る画面の眉ラベル（日本語の表示は日本語。前は英字の刷りのまま出していた）
     static var customEyebrow: String { L("あなたのデザイン", "YOUR DESIGN") }
 
     static var customFixedNote: String { L("字は投稿の土地と季節のまま", "The words stay as the place and season of your post") }
@@ -166,7 +166,7 @@ enum TrunkText {
     /// 手持ちの帯のボタン
     static var customPocketTitle: String { L("好きなデザインで作る", "Make your design") }
 
-    /// 形・色・絵の札の読み上げ（「形：切符」「絵：もみじ」）。番号では言わない（2026-11-23 確かめ役の指摘）
+    /// 形・色・絵の札の読み上げ（「形：切符」「絵：もみじ」）。番号では言わない
     static func customOptionAccessibility(tab: String, name: String) -> String { L("\(tab)：\(name)", "\(tab): \(name)") }
 
     /// 形の名前（`TrunkLabelDesign.customShapes` の並び）
@@ -219,7 +219,7 @@ enum TrunkText {
     static func refusal(code: String?, fallback: String) -> String {
         switch code {
         case "proOnly": return L("Pro の機能です", "This is a Pro feature")
-        // 作り直し・好きなデザイン（#706）
+        // 作り直し・好きなデザイン
         case "noRerollsLeft": return L("このラベルの作り直しは使い切りました（1枚につき3回まで）。",
                                        "You\u{2019}ve used all redos for this label (3 per label).")
         case "rerollOrder": return L("作り直しの回数が合いませんでした。読み直してください。",
@@ -241,7 +241,7 @@ enum TrunkText {
         case "noPending": return L("作り直しの候補がありません。もう一度作り直してください。",
                                    "There are no designs to choose from. Redo it again.")
         case "busy": return L("混み合っています。もう一度お試しください", "It\u{2019}s busy. Please try again.")
-        // 次の版（2026-10-17）: 置き場・はがす・カプセルの機械・部品
+        // 次の版: 置き場・はがす・カプセルの機械・部品
         case "badPlace": return L("その場所には貼れませんでした。トランクの上で離してください。",
                                   "Couldn\u{2019}t stick it there. Let go over the trunk.")
         case "notStuck": return L("まだ貼っていないラベルです。読み直してください。", "That label isn\u{2019}t stuck yet. Reload and try again.")
@@ -249,7 +249,7 @@ enum TrunkText {
         case "allOwned": return TrunkCompleteText.title
         case "owned": return L("もう持っている部品です。", "You already have that part.")
         case "notOwned": return L("持っていない部品は付けられません。読み直してください。", "You can\u{2019}t use a part you don\u{2019}t have. Reload and try again.")
-        // 手荷物タグを自分で選ぶ（2026-11-08・札 #501）
+        // 手荷物タグを自分で選ぶ
         case "tagPickNotStuck": return L("そのラベルはもう貼っていません。選び直してください。",
                                          "That label isn\u{2019}t on your trunk anymore. Choose again.")
         case "tagPickNoPlace": return L("地名のないラベルはタグに載せられません。", "A label without a place name can\u{2019}t go on a tag.")
@@ -365,9 +365,9 @@ enum TrunkText {
         }
     }
 
-    /// 眉ラベル（「わたしのトランク　革の旅行鞄」。英語の表示はモック Main の「MY TRUNK」）。
-    /// 2026-12-02 判断: 日本語の表示に英字の眉を出さない（owner「言葉を揃えるをしよう」）。
-    /// **人のトランクでは「トランク　型」**（2026-10-21・run 609 の 101c: 人のトランクの中なのに「MY TRUNK」と出ていた）
+    /// 眉ラベル（「わたしのトランク　革の旅行鞄」。英語の表示はモック Main の「MY TRUNK」）。2026-12-02 判断: 日本語の
+    /// 表示に英字の眉を出さない（owner「言葉を揃えるをしよう」）。**人のトランクでは「トランク　型」**（run 609 の
+    /// 101c: 人のトランクの中なのに「MY TRUNK」と出ていた）
     static func eyebrow(_ model: TrunkModel, theirs: Bool = false) -> String {
         "\(theirs ? L("トランク", "TRUNK") : L("わたしのトランク", "MY TRUNK"))\u{2002}\(info(model).name)"
     }
@@ -391,8 +391,7 @@ enum TrunkText {
         L("ラベルは背面にも\(count)枚あります", "\(Plural.count(count, "label")) on the back too")
     }
 
-    /// 「はがして手持ちに戻す」が手持ちの上限で断られたとき
-    /// 「完了」で置き場を送れなかった（混んでいた・圏外）
+    /// 「はがして手持ちに戻す」が手持ちの上限で断られたとき「完了」で置き場を送れなかった（混んでいた・圏外）
     static let placeNotSaved = L("置き場を保存できませんでした。電波の届く所で、もう一度「完了」を押してください。",
                                  "Couldn\u{2019}t save where your labels are. Try Done again where you have a signal.")
 
@@ -403,8 +402,8 @@ enum TrunkText {
     static let noPocketLabels = L("手持ちのラベルがありません。写真を投稿すると届きます。",
                                   "No labels in your pocket. Post a photo to get one.")
 
-    /// 硬貨だけが届いた一言（ラベルは受け取らない設定・2026-10-17 次の版）。
-    /// 2026-11-23（札 #716・案の頁の「言葉」）: 何をもらって何に使えるかを文で（「硬貨 +1、」の記号の並びをやめた）
+    /// 硬貨だけが届いた一言（ラベルは受け取らない設定）。2026-11-23（案の頁の「言葉」）: 何をもらって何に使えるかを文で
+    /// （「硬貨 +1、」の記号の並びをやめた）
     static func coinNotice(_ n: Int) -> String {
         L("硬貨を\(n)枚もらいました。カプセルの機械で使えます", "You got \(Plural.count(n, "coin")). Use it at the capsule machine.")
     }
@@ -434,7 +433,7 @@ enum TrunkLocal {
         let write = pos == nil && slot != nil && (owner == nil || take)
         let stuck = pos.map { label.withPos(TrunkPlacement.clamp($0)) } ?? label.withSlot(write ? slot : nil)
         let rest = write && owner != nil ? s.stuck.map { $0.id == owner?.id ? $0.withSlot(nil) : $0 } : s.stuck
-        // 作り直しの候補は貼ったら消す（回数は残す・サーバーの `stickMutation` と同じ・#706）
+        // 作り直しの候補は貼ったら消す（回数は残す・サーバーの `stickMutation` と同じ）
         return s.copy(pocket: s.pocket.filter { $0.id != id }, stuck: [stuck.droppingCandidates()] + rest,
                       pendingReroll: s.pendingReroll?.labelId == id ? .some(nil) : nil)
     }
@@ -461,8 +460,8 @@ enum TrunkLocal {
                pendingReroll: s.pendingReroll?.labelId == id ? .some(nil) : nil)
     }
 
-    /// 作り直し（#706・サーバーの `rerollMutation` と同じ）: 手持ちのラベルで、好きなデザインでなく、回数が残っているときだけ。
-    /// 種を1つ候補に足し、その種を選んだ状態にする
+    /// 作り直し（サーバーの `rerollMutation` と同じ）: 手持ちのラベルで、好きなデザインでなく、回数が
+    /// 残っているときだけ。種を1つ候補に足し、その種を選んだ状態にする
     static func reroll(_ s: TrunkState, id: String, seed: Int) -> TrunkState {
         guard let label = s.pocket.first(where: { $0.id == id }), label.custom == nil, label.rerollsLeft > 0 else { return s }
         return s.copy(pocket: s.pocket.map { $0.id == id ? $0.withReroll(seed: seed) : $0 })
@@ -493,8 +492,8 @@ enum TrunkLocal {
         s.copy(receiveLabels: on)
     }
 
-    /// カプセルの機械（見本）。硬貨が無ければ nil。出る部品は見本の並び（`TrunkSample.gachaOrder`）を回す。
-    /// サーバーと同じく、持っている部品なら硬貨を戻す（2026-11-29 判断（札 #763））
+    /// カプセルの機械（見本）。硬貨が無ければ nil。出る部品は見本の並び（`TrunkSample.gachaOrder`）を回す。サーバーと
+    /// 同じく、持っている部品なら硬貨を戻す
     static func gacha(_ s: TrunkState, draw: Int) -> TrunkGachaResult? {
         guard s.coins > 0, !TrunkSample.gachaOrder.isEmpty,
               let part = TrunkPartCatalog.part(TrunkSample.gachaOrder[draw % TrunkSample.gachaOrder.count]) else { return nil }
@@ -591,18 +590,19 @@ enum TrunkSample {
     /// 菊は付け替えの見本（モック Equip の「古都」）で付けているので、持っている部品からは外さない
     static let gachaOrder = ["lock.6", "charm.12", "pin.1", "patch.6"]
 
-    /// 貼ったあと動かした切符の見本（札 #605・`-JPPreviewTrunkWrinkles`）。owner の実機の「月崎」と同じ組
-    /// （春・切符の形・生成りの地 #F3E6CC・桜の絵）になる種
+    /// 貼ったあと動かした切符の見本（`-JPPreviewTrunkWrinkles`）。owner の実機の「月崎」と同じ組（春・切符の
+    /// 形・生成りの地 #F3E6CC・桜の絵）になる種
     static let creased = label("s-tsukizaki", .season, "月崎", latin: "Tsukizaki", country: "日本", season: .spring,
                                seed: 852_009, at: "2026-05-02T09:00:00Z")
 
-    /// 見本の状態。`empty` は届いたラベルが1枚も無い人（空の状態の絵）。`coins` で硬貨の枚数を替える（画面写真の「硬貨がありません」）。
-    /// `creasedMoves` があれば、貼ったラベルのいちばん新しい所に `creased` を足す（よれの絵・札 #605）
+    /// 見本の状態。`empty` は届いたラベルが1枚も無い人（空の状態の絵）。`coins` で硬貨の枚数を替える（画面写真の
+    /// 「硬貨がありません」）。`creasedMoves` があれば、貼ったラベルのいちばん新しい所に `creased` を足す（よれの絵）
     static func state(isPro: Bool, empty: Bool = false, coins: Int? = nil,
                       creasedMoves: Int? = PreviewSession.trunkWrinkleMoves) -> TrunkState {
         let stuckLabels = empty ? [] : (creasedMoves == nil ? stuck : [creased] + stuck)
         return TrunkState(model: .leather, effectiveModel: .leather,
-                   // 届いた画面の見本では、届いた1枚も手持ちに入れる（届いた画面で作り直す・貼るを端末の中で動かすため・#706）
+                   // 届いた画面の見本では、届いた1枚も手持ちに入れる（届いた画面で作り直す・貼るを端末の中で
+                   // 動かすため）
                    pocket: empty ? [] : (PreviewSession.opensTrunkArrived ? [arrived] + pocket : pocket), stuck: stuckLabels,
                    limit: isPro ? TrunkState.proLimit : TrunkState.freeLimit, isPro: isPro,
                    rerollsLeft: isPro ? 2 : 0, pendingReroll: nil,
@@ -612,7 +612,7 @@ enum TrunkSample {
                    custom: TrunkCustomProgress(posts: customPosts ?? 1, tickets: customTickets ?? 0, every: isPro ? 2 : 3))
     }
 
-    /// 見本の好きなデザインの進み（`-JPPreviewTrunkCustomReady` で作れる状態にする・#706）
+    /// 見本の好きなデザインの進み（`-JPPreviewTrunkCustomReady` で作れる状態にする）
     static var customPosts: Int? { PreviewSession.trunkCustomReady ? 0 : nil }
     static var customTickets: Int? { PreviewSession.trunkCustomReady ? 1 : nil }
 
@@ -620,7 +620,7 @@ enum TrunkSample {
     static let arrived = label("a-kyoto", .season, "京都", latin: "Kyoto", country: "日本", season: .spring, seed: 41_207,
                                at: "2026-04-03T09:00:00Z")
 
-    /// 作り直しの見本の種（`n` 回目。ラベルごとに違う種にする・#706）
+    /// 作り直しの見本の種（`n` 回目。ラベルごとに違う種にする）
     static func rerollSeed(_ label: TrunkLabel, n: Int) -> Int { 20_000 + n * 7 + abs(label.seed % 1_000) }
 }
 

@@ -8,29 +8,20 @@ import FoundationNetworking
 import UIKit
 #endif
 
-/// **App Store の画面写真のための見本の表示**（Debug のみ・`-JPStoreDemo YES`・2026-11-23 札 #604）。
+/// **App Store の画面写真のための見本の表示**（Debug のみ・`-JPStoreDemo YES`）。
+/// 🔴 ストアの絵に、本番の他の利用者の写真や他の作者の作例を1枚も写さない（CLAUDE.md「他人の写真は、その人のもの」・絶対）。
+/// 画面は本物の道をそのまま通り、通信の向こう側だけを端末の中で答える（`PreviewBackend`）。
 ///
-/// ストアの絵に、本番の他の利用者の写真や他の作者の作例を1枚も写さない（CLAUDE.md「他人の写真は、その人のもの」・絶対）。
-/// 画面・ViewModel・Service は本物の道をそのまま通り、通信の向こう側だけを端末の中で答える（`PreviewBackend` を使い回す）:
-///
-/// - **画像はアプリに入っている構図の作例写真だけ**（`Assets.xcassets` の `composition-ai-*`）。出典と許諾は
-///   `Tools/composition-examples/photo-sources.json`（どれも CC0。クレジット不要・商用可）。2026-11-23 owner「写真ないので見本でお願い」
-///   で、運営の写真の束（非公開の S3）を取りに行く形はやめた。画像の URL は `https://store-demo.invalid/photo/<名前>.jpg`
-///   （`.invalid` は外へ出ない名前）で、答え手が同梱の画像を返す
-/// - **アプリの URLSession からはネットワークを読まない。** 見本の間は、アプリの全部の URLSession（`URLSession.shared` と、
-///   設定から作るもの＝`guarded(_:)` を通したもの）の要求を `PreviewBackendProtocol` が引き受け、ここで答えるか断る。
-///   画像の入口（`DownsampledRemoteImage`・`RemoteImage`・`AsyncImage(url:)`）でも、見本の置き場でない URL は読まない（`allowsImage`）。2段で守る。
-///   **URLSession を通らない通信は止められない**: Amplify（aws-crt の自前の HTTP・ログインの設定の読み込み）、地図のタイル（MapKit）、
-///   WeatherKit などの OS の部品。どれも利用者の写真は運ばない（画像はここの見張りを通る URL しか描かない）
-/// - 文は作った見本（利用者名は実在の人を思わせない作った名前）。場所の名前は、写真の出典に書かれた実際の場所と合うものだけ
-///   （合わない写真は場所名なしの投稿）
-/// - **見た目は実機と同じ**（2026-11-23 owner「ちゃんと実機通りのスクショかも見ないといけない。イメージで作るのはダメ」）。
-///   変えるのはデータだけで、画面の部品は見本の間も本物と同じに描く（作例の出典の行も、同梱の写真の本当の作者と許諾で出る）。
-///   画面の側で `StoreDemo` を見てよいのは、画像を読む道（`allowsImage`・`imageURL`・`StoreDemoImages`）と見本の曲名、光の時刻の「いま」（`lightNow`）だけ
+/// - **画像はアプリに入っている構図の作例写真だけ**（`composition-ai-*`。出典と許諾は `Tools/composition-examples/photo-sources.json`・CC0）。
+///   URL は `https://store-demo.invalid/photo/<名前>.jpg`（`.invalid` は外へ出ない名前）
+/// - **アプリの URLSession からはネットワークを読まない。** 全部の要求を `PreviewBackendProtocol` が引き受け（設定から作るものは
+///   `guarded(_:)`）、画像の入口でも見本の置き場でない URL は読まない（`allowsImage`）。2段で守る。
+///   URLSession を通らない通信（Amplify、地図のタイル、WeatherKit）は止められないが、利用者の写真は運ばない
+/// - 文は作った見本。場所の名前は、写真の出典に書かれた実際の場所と合うものだけ
+/// - **見た目は実機と同じ。** 変えるのはデータだけ。画面の側で `StoreDemo` を見てよいのは、画像を読む道、見本の曲名、光の時刻の「いま」だけ
 ///   （`StoreDemoTests.testScreensLookTheSameInDemo` が見張る）
 ///
-/// 🔴 **Release には中身を入れない**（`PreviewBackend` と同じ）。見本の文・答え手は `#if DEBUG` の内側だけで、Release の
-/// `isOn` はいつも false、`allowsImage` はいつも true、`guarded` は何もしない
+/// 🔴 **Release には中身を入れない。** `isOn` はいつも false、`allowsImage` はいつも true、`guarded` は何もしない
 enum StoreDemo {
 
     /// 起動の引数の鍵（`-JPStoreDemo YES`）
@@ -48,9 +39,9 @@ enum StoreDemo {
     static func allowsImage(_ url: URL?) -> Bool { allowsImage(url, demo: isOn) }
 
     /// 見本の置き場の画像の中身（同梱の写真）。見本でない・見本の置き場でない・見本の一覧に無い名前は nil。
-    /// `RemoteImage`（中身は `AsyncImage`）が使う（2026-11-23・Mac run 1736）: `AsyncImage` は `URLProtocol.registerClass` の
-    /// 答え手を通らず、見本の URL（`.invalid`）を外へ読みに行って失敗し、写真の詳細・観光スポットの頁の上の絵・DM の写真が
-    /// 読み込み中のままだった。見本の画像は通信せずにここから描く（見張りは変えない・外へは出さない）
+    /// `RemoteImage`（中身は `AsyncImage`）が使う: `AsyncImage` は `URLProtocol.registerClass` の答え手を通らず、見本の
+    /// URL（`.invalid`）を外へ読みに行って失敗し、写真の詳細・観光スポットの頁の上の絵・DM の写真が読み込み
+    /// 中のままだった。見本の画像は通信せずにここから描く（見張りは変えない・外へは出さない）
     static func localImageData(for url: URL?) -> Data? {
         #if DEBUG
         guard isOn, let url, let asset = asset(in: url) else { return nil }
@@ -70,9 +61,9 @@ enum StoreDemo {
         #endif
     }
 
-    /// 観光スポットの頁の光の時刻が数える「いま」。見本では、画面の時計と同じ 9:41（見本の観光スポットは全部日本なので日本の時刻）。
-    /// 撮った時刻から数えると、9:41 の画面に「朝のブルーアワーまで あと3時間10分」と出た（2026-12-25 run 2781）。
-    /// 見本でなければ `real` をそのまま返す
+    /// 観光スポットの頁の光の時刻が数える「いま」。見本では、画面の時計と同じ 9:41（見本の観光スポットは全部日本なので
+    /// 日本の時刻）。撮った時刻から数えると、9:41 の画面に「朝のブルーアワーまで あと3時間10分」と出た。見本でなければ
+    /// `real` をそのまま返す
     static func lightNow(_ real: Date) -> Date {
         #if DEBUG
         guard isOn, let japan = TimeZone(identifier: "Asia/Tokyo") else { return real }
@@ -225,10 +216,10 @@ enum StoreDemo {
 
     /// 公開の一覧の行（`photos.json`・`GET /feed` の `items` と同じ形）。
     ///
-    /// `withPlaces`: 観光スポットの付いた写真に、そのスポットの位置を撮影地（`coords`）として付ける。
-    /// **UI テストの事実取り（`PreviewSession.pullProbe`）の間だけ**（2026-12-02 判断）。写真の詳細の「この近くで撮られた写真」
-    /// （伏見稲荷大社と八坂の塔は 5km 以内）から積んだ次の詳細を必ず開けるようにするため。
-    /// ストアの絵（事実取りなし）は今までどおり撮影地なしで、絵は変わらない
+    /// `withPlaces`: 観光スポットの付いた写真に、そのスポットの位置を撮影地（`coords`）として付ける。**UI テストの
+    /// 事実取り（`PreviewSession.pullProbe`）の間だけ**。写真の詳細の「この近くで撮られた写真」（伏見稲荷大社と八坂の
+    /// 塔は 5km 以内）から積んだ次の詳細を必ず開けるようにするため。ストアの絵（事実取りなし）は今までどおり
+    /// 撮影地なしで、絵は変わらない
     static func feed(now: Date = Date(), withPlaces: Bool = PreviewSession.pullProbe) -> [[String: Any]] {
         return photos.map { p in
             let person = people[p.person]

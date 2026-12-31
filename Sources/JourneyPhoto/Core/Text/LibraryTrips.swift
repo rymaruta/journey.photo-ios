@@ -24,8 +24,7 @@ struct LibraryTrip: Identifiable, Equatable {
     struct Day: Identifiable, Equatable {
         /// 撮影日（`YYYY-MM-DD`・**撮った土地の時間帯**＝`LibraryTrip.timeZone`）。投稿済みの写真の撮影日と突き合わせる
         let key: String
-        /// 旅の何日目か（1始まり・**暦の日で数える**）。撮らなかった日も数に入る
-        /// ——3日目に撮らず4日目に撮ったら「DAY 4」
+        /// 旅の何日目か（1始まり・**暦の日で数える**）。撮らなかった日も数に入る——3日目に撮らず4日目に撮ったら「DAY 4」
         let number: Int
         let month: Int
         let day: Int
@@ -88,27 +87,18 @@ extension LibraryTrip: Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
-/// 写真ライブラリの写真から旅を見つける。**端末の中だけで決める**（どこにも送らない）。
-///
-/// `TripBook` は投稿済みの写真を日付だけで束ねる（場所では切らない）。こちらは
-/// **まだ投稿していない山から旅を拾う**ので、家の近くの日常の写真を落とす必要がある。
-/// そのために場所を見る:
+/// 写真ライブラリの写真から旅を見つける。**端末の中だけで決める**（どこにも送らない）。`TripBook` は日付だけで束ねるが、
+/// こちらは**まだ投稿していない山**から拾うので、家の近くの日常の写真を落とすために場所を見る:
 ///
 /// 1. **家**を決める（渡されなければ、位置のある写真が**いちばん多くの日にある**約10kmの升・`home(of:)`）
 /// 2. 家から **50km 以上**離れた位置のある写真を「旅先」とする
-/// 3. 旅先の写真を日時順に並べ、前の旅先の写真から `TripBook.maxGapDays` を
-///    **超えて**空いたら別の旅（区切りの幅は TripBook と同じ）
-/// 4. 旅の期間に入る**位置の無い写真**も含める（機内モード・位置を切ったカメラ）。
-///    ただし並べるだけで、枚数の数え・表紙・最初の選びには使わない
-/// 5. **位置のある写真が5枚未満なら旅にしない**（たまたま遠くで撮った数枚を「旅」と呼ばない）
-/// 6. **`maxDays` 日を超えるまとまりは、そのままでは旅にしない**（引っ越した人は前の家が
-///    「家」になり、新しい家の日常が何か月もつながる）。捨てずに、まとまりの中で
-///    いちばん写真の多い約10kmの升を仮の家にして、**その期間の写真だけで1段だけ**探し直す
-///    （新しい家から出かけた本当の旅が残る）。本当の家も家のまま扱うかは、そこへ行く
-///    頻度で決める（`homesKeptInRetry`・2026-10-02 判断）。探し直しても長すぎるまとまりは捨てる
+/// 3. 旅先の写真を日時順に並べ、前の写真から `TripBook.maxGapDays` を**超えて**空いたら別の旅
+/// 4. 旅の期間に入る**位置の無い写真**も含める。ただし並べるだけで、枚数の数え、表紙、最初の選びには使わない
+/// 5. **位置のある写真が5枚未満なら旅にしない**
+/// 6. **`maxDays` 日を超えるまとまりは、そのままでは旅にしない**（引っ越した人は、新しい家の日常が何か月もつながる）。まとまりの中で
+///    いちばん写真の多い升を仮の家にして、**その期間の写真だけで1段だけ**探し直す（`homesKeptInRetry`）。それでも長すぎれば捨てる
 ///
-/// スクリーンショットはここへ来る前に外す（`PhotoLibrary.shots`）。
-/// MainActor に置かない——試験から呼び、画面は MainActor の外で回す。
+/// スクリーンショットはここへ来る前に外す（`PhotoLibrary.shots`）。MainActor に置かない
 enum LibraryTrips {
 
     /// 旅先と見なす家からの距離（km）
@@ -126,15 +116,13 @@ enum LibraryTrips {
 
     /// 日の切り方（**2026-10-07 判断: 撮った土地の時間帯で切る**）。
     ///
-    /// 投稿した写真の撮影日は EXIF の撮った土地の壁時計（`ImagePreparer.takenOn`）で、
-    /// 一冊はそれで日を数える（`TripBook.day(of:)`）。ここを端末の時間帯で切ると、
-    /// 海外の旅で選ぶ画面の「DAY n」と一冊の日がずれ、投稿済みの日の突き合わせも外れた
-    /// （パリの 9/12 20:00 は日本の端末では 9/13 03:00）。
+    /// 投稿した写真の撮影日は EXIF の撮った土地の壁時計（`ImagePreparer.takenOn`）で、一冊はそれで日を数える
+    /// （`TripBook.day(of:)`）。ここを端末の時間帯で切ると、海外の旅で選ぶ画面の「DAY n」と一冊の日がずれ、投稿済みの
+    /// 日の突き合わせも外れた（パリの 9/12 20:00 は日本の端末では 9/13 03:00）。
     ///
     /// - `timeZone` を渡せばすべての旅をそれで切る（試験）
-    /// - 渡さなければ目安で切る（`guessedTimeZone`: 国内・近くの旅は端末の時間帯、
-    ///   はっきり外国の旅だけ経度の目安）。地名を引いたときに分かる本当の時間帯
-    ///   （`CLPlacemark.timeZone`）は、後から `recut` / `applyingZones` で切り直す
+    /// - 渡さなければ目安で切る（`guessedTimeZone`: 国内・近くの旅は端末の時間帯、はっきり外国の旅だけ経度の目安）。
+    ///   地名を引いたときに分かる本当の時間帯（`CLPlacemark.timeZone`）は、後から `recut` / `applyingZones` で切り直す
     static func find(_ shots: [LibraryShot],
                      home: (lat: Double, lng: Double)? = nil,
                      timeZone: TimeZone? = nil,
@@ -170,9 +158,9 @@ enum LibraryTrips {
         let isSure: Bool
     }
 
-    /// 家を推す。**枚数ではなく、写真のある日の数で選ぶ**（2026-12-29）。枚数で選ぶと、端末を替えたばかりの人が
-    /// 旅先の町で300枚撮った回に、旅先が家になり、本当の家の写真が「旅」になった。
-    /// 同じ日数なら、最初の写真から最後の写真までが長い升、それも同じなら枚数の多い升
+    /// 家を推す。**枚数ではなく、写真のある日の数で選ぶ**。枚数で選ぶと、端末を替えたばかりの人が旅先の町で300枚撮った
+    /// 回に、旅先が家になり、本当の家の写真が「旅」になった。同じ日数なら、最初の写真から最後の写真までが長い升、それも
+    /// 同じなら枚数の多い升
     static func home(of shots: [LibraryShot], timeZone: TimeZone = .current) -> Home? {
         let located = shots.filter { $0.coords != nil }
         guard let first = located.first else { return nil }
@@ -214,10 +202,9 @@ enum LibraryTrips {
 
     /// 本当の時間帯が分かるまでの目安。
     ///
-    /// **経度の目安は夏時間も国の境も知らない**（シカゴの夏は CDT -5 だが目安は -6・
-    /// スペインやフランス・中国の西・インドの +5:30 も外れる）。国内や近くの旅では
-    /// 端末の時間帯のほうが当たる。そこで、経度の目安と端末の**標準時**（夏時間を除いた差）
-    /// が1時間以内なら端末の時間帯を使い、はっきり外国の旅だけ経度の目安を使う（2026-10-07 判断）
+    /// **経度の目安は夏時間も国の境も知らない**（シカゴの夏は CDT -5 だが目安は -6・スペインやフランス・中国の
+    /// 西・インドの +5:30 も外れる）。国内や近くの旅では端末の時間帯のほうが当たる。そこで、経度の目安と端末の
+    /// **標準時**（夏時間を除いた差）が1時間以内なら端末の時間帯を使い、はっきり外国の旅だけ経度の目安を使う
     static func guessedTimeZone(longitude: Double, at date: Date, device: TimeZone) -> TimeZone {
         let estimate = estimatedTimeZone(longitude: longitude)
         let deviceStandard = device.secondsFromGMT(for: date) - Int(device.daylightSavingTimeOffset(for: date))
@@ -240,9 +227,9 @@ enum LibraryTrips {
                     hasPhotoBackHome: trip.hasPhotoBackHome, nearHomeIds: trip.nearHomeIds, isHomeSure: trip.isHomeSure)
     }
 
-    /// 分かった時間帯（鍵は `lookupKey`）で旅を切り直す。**旅の代表点の鍵を先に見て、
-    /// 無ければ日の代表点の鍵**（選ぶ画面は日の地名を引く。代表点の地名が引けていなくても
-    /// 日の地名で時間帯が分かる・2026-10-07）。分からない旅・既に本当の時間帯で同じ旅はそのまま
+    /// 分かった時間帯（鍵は `lookupKey`）で旅を切り直す。**旅の代表点の鍵を先に見て、無ければ日の代表点の鍵**（選ぶ
+    /// 画面は日の地名を引く。代表点の地名が引けていなくても日の地名で時間帯が分かる）。分からない旅・既に本当の時間帯で
+    /// 同じ旅はそのまま
     static func applyingZones(_ trips: [LibraryTrip], zones: [String: TimeZone]) -> [LibraryTrip] {
         guard !zones.isEmpty else { return trips }
         return trips.map { trip in
@@ -268,8 +255,7 @@ enum LibraryTrips {
     /// `homes` の**どれからも** `awayKm` 以上離れた写真を旅先として旅を探す。
     /// `retries` は長すぎるまとまりを探し直してよい段の数。
     ///
-    /// 探し直しで本当の家も家として扱うかは `homesKeptInRetry` が決める（2026-10-02 判断）。
-    /// `knowsHome` は家が確かか（`Home.isSure`）
+    /// 探し直しで本当の家も家として扱うかは `homesKeptInRetry` が決める。`knowsHome` は家が確かか（`Home.isSure`）
     private static func search(_ shots: [LibraryShot], homes: [Photo.Coords], knowsHome: Bool,
                                timeZone: TimeZone?, device: TimeZone, retries: Int) -> [LibraryTrip] {
         let located = shots.filter { $0.coords != nil }
@@ -280,8 +266,7 @@ enum LibraryTrips {
             }
             .sorted(by: inOrder)
 
-        // 旅先の写真だけで区切る（位置の無い写真で旅をつなげない——
-        // 家で撮った位置の無い写真が2つの旅を1つにしてしまう）
+        // 旅先の写真だけで区切る（位置の無い写真で旅をつなげない——家で撮った位置の無い写真が2つの旅を1つにしてしまう）
         var spans: [(start: Date, end: Date)] = []
         let maxGap = Double(TripBook.maxGapDays) * 86_400
         for shot in away {
@@ -343,10 +328,9 @@ enum LibraryTrips {
     /// 投稿済みの写真の撮影日と重なる旅の日数。一覧で「投稿済みの日があります」を出すのに使う。
     /// `posted` は `postedShots(of:)` で作る。
     ///
-    /// **同じ日だけを数える。前後1日のずれを許すのは、旅の時間帯がまだ目安で（`zoneIsKnown` が
-    /// false）、しかもその写真の撮影地が旅の代表点から `awayKm` 以内のときだけ**（2026-10-07 判断）。
-    /// 投稿済みの写真には家で撮った写真も入るので、誰にでも1日のずれを許すと、旅の翌日に家で
-    /// 撮って投稿した1枚で、まだ何も上げていない旅が「投稿済みの日がある旅」に回った。
+    /// **同じ日だけを数える。前後1日のずれを許すのは、旅の時間帯がまだ目安で（`zoneIsKnown` がfalse）、しかもその写真の
+    /// 撮影地が旅の代表点から `awayKm` 以内のときだけ**。投稿済みの写真には家で撮った写真も入るので、誰にでも
+    /// 1日のずれを許すと、旅の翌日に家で撮って投稿した1枚で、まだ何も上げていない旅が「投稿済みの日がある旅」に回った。
     /// 撮影地の無い写真には許さない
     static func postedDays(trip: LibraryTrip, posted: [PostedShot]) -> Int {
         guard !posted.isEmpty else { return 0 }
@@ -366,9 +350,7 @@ enum LibraryTrips {
 
     /// この旅の日に当たる投稿だけ。`postedDays(trip:posted: [shot]) > 0` の投稿を選るのと同じ結果。
     ///
-    /// 2026-11-23 判断（札 #710 の確かめ役の指摘）: 前は投稿1枚ずつ `postedDays` を呼び、日ごとに
-    /// `neighborKeys`（そのたびに Calendar を作る）を回していた——旅の数×投稿の数×日数。棚は投稿のたびに
-    /// 計算し直すので、**旅の日と前後の日の鍵は旅ごとに1回だけ作り**、投稿はその鍵で選り分ける
+    /// 棚は投稿のたびに計算し直すので、**旅の日と前後の日の鍵は旅ごとに1回だけ作り**、投稿はその鍵で選り分ける
     static func postedOnTrip(_ trip: LibraryTrip, posted: [PostedShot]) -> [PostedShot] {
         guard !posted.isEmpty, !trip.days.isEmpty else { return [] }
         let dayKeys = Set(trip.days.map(\.key))
@@ -419,7 +401,7 @@ enum LibraryTrips {
         wallStamp(date, calendar: makeCalendar(timeZone))
     }
 
-    /// 時間帯の Calendar を作って使い回す形（コマごとに Calendar を作らない・2026-11-23 判断）
+    /// 時間帯の Calendar を作って使い回す形（コマごとに Calendar を作らない）
     static func stampCalendar(_ timeZone: TimeZone) -> Calendar { makeCalendar(timeZone) }
 
     /// `calendar` の時間帯の壁時計で `wallStamp` と同じ形にする
@@ -478,7 +460,7 @@ enum LibraryTrips {
         return keeping(base, shots: kept, postedCount: inDays.count - kept.count)
     }
 
-    /// 鍵の日をずらす Calendar（呼ぶたびに作らない・2026-11-23 判断）
+    /// 鍵の日をずらす Calendar（呼ぶたびに作らない）
     private static let utcCalendar = makeCalendar(TimeZone(identifier: "UTC")!)
 
     /// その日と前後1日の鍵（`YYYY-MM-DD`）。読めない鍵はそれだけ
@@ -496,9 +478,8 @@ enum LibraryTrips {
         }
     }
 
-    /// 最初に選んでおく写真。**日ごとにばらける**ように最大 `limit` 枚を均等に間引く。
-    /// **位置のある、家の近くでない写真からだけ選ぶ**（位置の無い写真は旅の写真か確かでない・`awayShots`）。
-    /// 当たる写真の無い日は飛ばす
+    /// 最初に選んでおく写真。**日ごとにばらける**ように最大 `limit` 枚を均等に間引く。**位置のある、家の近くでない
+    /// 写真からだけ選ぶ**（位置の無い写真は旅の写真か確かでない・`awayShots`）。当たる写真の無い日は飛ばす
     ///
     /// - 日が `limit` より多ければ、日を均等に飛ばして1日1枚
     /// - 少なければ、どの日にも同じ数ずつ配る（撮った枚数の少ない日はその日の全部まで）
@@ -583,14 +564,14 @@ enum LibraryTrips {
         return max(1, span + 1)
     }
 
-    /// 一覧の行の「3日間・12枚」。**日数は暦の日**（`calendarDays`・2026-10-07 判断）——撮った日の数
-    /// （`days.count`）だと、中日に撮らなかった旅が一冊の「3日間」と違う「2日」になった
+    /// 一覧の行の「3日間・12枚」。**日数は暦の日**（`calendarDays`）——撮った日の数（`days.count`）だと、中日に
+    /// 撮らなかった旅が一冊の「3日間」と違う「2日」になった
     static func countText(_ trip: LibraryTrip) -> String {
         let days = TripBook.daysLabel(calendarDays(trip))
         return "\(days)" + L("\u{2002}", "\u{2002}") + PhotoMapViewModel.photoCountLabel(trip.shots.count)
     }
 
-    /// 旅の写真を選ぶ画面の主ボタン（2026-11-12 判断・案「投稿まわりのデザイン」04）。押すと次は新規投稿の画面
+    /// 旅の写真を選ぶ画面の主ボタン（案「投稿まわりのデザイン」04）。押すと次は新規投稿の画面
     static func makePostTitle(_ count: Int) -> String {
         L("\(count)枚で投稿をつくる", count == 1 ? "Make a post with 1 photo" : "Make a post with \(count) photos")
     }
@@ -604,12 +585,11 @@ enum LibraryTrips {
 
     /// 探し直しで、仮の家のほかに**家のまま扱う**本当の家（最初に推した家）。
     ///
-    /// **2026-10-02 判断。** 単身赴任（平日は大阪・毎週末は東京の家）と、引っ越したあとの
-    /// 里帰り（京都へ移り、たまに前の家の東京へ2日）は、**距離だけでは区別できない**——
-    /// どちらも「仮の家から遠く、本当の家の近く」の写真になる。仮の家だけから見ると単身赴任の
-    /// 週末が「旅」になり、両方の家から見ると里帰りや前の家の近くへの旅が消えた。
-    /// そこで**行く頻度で分ける**: まとまりの週の数の半分以上の週に、その家から
-    /// `awayKm` 以内の写真があれば家のまま（毎週帰る）。それより少なければ旅先として残す
+    /// **2026-10-02 判断。** 単身赴任（平日は大阪・毎週末は東京の家）と、引っ越したあとの里帰り（京都へ移り、たまに前の
+    /// 家の東京へ2日）は、**距離だけでは区別できない**——どちらも「仮の家から遠く、本当の家の近く」の写真になる。仮の
+    /// 家だけから見ると単身赴任の週末が「旅」になり、両方の家から見ると里帰りや前の家の近くへの旅が消えた。そこで**行く
+    /// 頻度で分ける**: まとまりの週の数の半分以上の週に、その家から`awayKm` 以内の写真があれば家のまま（毎週帰る）。
+    /// それより少なければ旅先として残す
     static func homesKeptInRetry(_ homes: [Photo.Coords], shots: [LibraryShot],
                                  start: Date, end: Date) -> [Photo.Coords] {
         let week = 7.0 * 86_400

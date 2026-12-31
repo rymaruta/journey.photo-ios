@@ -1,7 +1,7 @@
 import Foundation
 
-/// 旅行プランを「雨なら」「もっとゆっくり」で組み直す（札 #667・owner 2026-11-20「1のAI使う案いいとおもう！！」）。
-/// 画面を持たない層（Linux の `swift test` で確かめる・`TripReplanTests`）。
+/// 旅行プランを「雨なら」「もっとゆっくり」で組み直す（owner 2026-11-20「1のAI使う案いいとおもう！！」）。画面を
+/// 持たない層（Linux の `swift test` で確かめる・`TripReplanTests`）。
 ///
 /// 流れ（案のページ「AI のほかの使いみち」の案1の模型が正）:
 /// 1. 日程の上のチップ（`TripAITweak`）を押すか、「書いて頼む」の欄に打つ
@@ -21,7 +21,7 @@ enum TripReplan {
         AskGuard.declinesBeforeAsking(text) || AskGuard.needsCare(text)
     }
 
-    /// `refusesTyped` を裏の流れで（画面から呼ぶ形。メインの流れで規則を組んで当てない・2026-12-02 判断）
+    /// `refusesTyped` を裏の流れで（画面から呼ぶ形。メインの流れで規則を組んで当てない）
     static func refusesTypedOffMain(_ text: String) async -> Bool {
         await AskGuard.checkOffMain(text).declines
     }
@@ -45,7 +45,7 @@ enum TripReplan {
         AskGuard.leaks(plan.title) || AskGuard.leaks(plan.reason)
     }
 
-    /// `leaks` を裏の流れで（画面の流れから呼ぶ形。メインの流れで規則を当てない・2026-12-02 判断）
+    /// `leaks` を裏の流れで（画面の流れから呼ぶ形。メインの流れで規則を当てない）
     static func leaksOffMain(_ plan: TripAIPlan) async -> Bool {
         await Task.detached(priority: .userInitiated) { leaks(plan) }.value
     }
@@ -103,9 +103,9 @@ enum TripReplan {
         var shelf: [Int] = []
     }
 
-    /// 「元に戻す」で戻す日程。**置き換えた後に入った変更（共有したプランの仲間の変更など）は残す**:
-    /// 置き換えた直後（`after`）から今（`current`）までの変更の上に、置き換えで変えた分だけを戻す
-    /// （2026-11-20 判断・札 #667 の確かめ役: 前は置き換える前の日程をそのまま戻し、その後の仲間の変更を消した）
+    /// 「元に戻す」で戻す日程。**置き換えた後に入った変更（共有したプランの仲間の変更など）は残す**:置き換えた直後
+    /// （`after`）から今（`current`）までの変更の上に、置き換えで変えた分だけを戻す（札 #667 の確かめ役: 前は置き換える
+    /// 前の日程をそのまま戻し、その後の仲間の変更を消した）
     static func undo(_ step: Step, current: [TripDay]) -> [TripDay] {
         current == step.after ? step.before
             : TripShareText.rebase(base: step.after, mine: step.before, server: current)
@@ -113,10 +113,10 @@ enum TripReplan {
 
     // MARK: - 案にならなかった回の1行
 
-    /// 組み直したあとの札の帯の理由（2026-11-22 判断・Mac run 1729）。
-    /// 「AI に送らなかったので」（`.declined`）の札から「AI で整える」を押し、同意して AI に送ったら、もう「送らなかった」とは言わない。
-    /// 前は札の理由を「この案にする」を押したときにしか替えず、同意して案が出ても、案が変わらなかった回も、帯が残っていた。
-    /// 送った回の結果の理由（AI で組めた、回数、圏外など）に替える。結果が無い、また「やめる」なら今のまま
+    /// 組み直したあとの札の帯の理由。「AI に送らなかったので」（`.declined`）の札から「AI で整える」を押し、同意して AI
+    /// に送ったら、もう「送らなかった」とは言わない。前は札の理由を「この案にする」を押したときにしか替えず、同意して
+    /// 案が出ても、案が変わらなかった回も、帯が残っていた。送った回の結果の理由（AI で組めた、回数、圏外など）に
+    /// 替える。結果が無い、また「やめる」なら今のまま
     static func noteMode(after result: TripAIResult?, current: TripAIResult.Mode) -> TripAIResult.Mode {
         guard current == .declined, let result, result.mode != .declined else { return current }
         return result.mode

@@ -1,12 +1,12 @@
 import Foundation
 
-/// メッセージ（DM・第1段・札 #505）の決まり。**画面を持たない**ので Linux の試験で見張る。
+/// メッセージ（DM・第1段）の決まり。**画面を持たない**ので Linux の試験で見張る。
 ///
 /// 規則はサーバー（`api-user/src/dm.ts`・本番 journey.photo-web main 2b9a4384）が正。ここはその写しではなく、
 /// **画面が先に知っておくこと**（会話 id の組み方・承認前の上限・URL の見分け・断りの言葉）だけを置く。
 enum DMRules {
 
-    /// 承認（返信か承認）されるまでに、始めた人が送れる文字の通数（`DM_REQUEST_MAX`・全員に同じ・owner 判断 2026-11-09）
+    /// 承認（返信か承認）されるまでに、始めた人が送れる文字の通数（`DM_REQUEST_MAX`・全員に同じ）
     static let requestLimit = 3
     /// 1通の上限（`DM_TEXT_MAX`・UTF-16 で数える・`PostLimits` と同じ数え方）
     static let textMax = 500
@@ -42,7 +42,7 @@ enum DMRules {
 
     // MARK: - URL（承認前だけ）
 
-    /// URL に見える文字を含むか。**サーバーの `containsUrl` と同じ見分け**（2026-11-10 判断）。
+    /// URL に見える文字を含むか。**サーバーの `containsUrl` と同じ見分け**。
     ///
     /// 使うのはストーリーの返信欄だけ: 返信は URL を含んでもストーリーには届くが、承認前の会話へは写らない
     /// （サーバーが `requestUrl` で写すのを断る）。黙って会話に残らない返信を作らないよう、承認前の相手には
@@ -144,13 +144,13 @@ struct DMOutgoing: Identifiable, Equatable {
     let text: String
     let createdAt: Date
     var phase: Phase
-    /// 会話の「＋」から送った1通（2026-12-11・札 #875・`DMAttach`）。写真（`photo`）と観光スポットの頁のリンクは
-    /// 吹き出しではなく札で出し、断られても文を入力欄に戻さない（打った文ではない）
+    /// 会話の「＋」から送った1通（`DMAttach`）。写真（`photo`）と観光スポットの頁のリンクは吹き出しではなく札で出し、
+    /// 断られても文を入力欄に戻さない（打った文ではない）
     var attached = false
     /// 「＋」から送った写真の札（送った直後から出す）。写真でなければ nil
     var photo: DMPhotoQuote? = nil
-    /// 「＋」から送った旅行プランの札（送った直後から出す・2026-12-25 札 #877）。プランでなければ nil。
-    /// **押し直しも同じ鍵・同じプランで送る**（`DMService.send(tripPlanId:)`）
+    /// 「＋」から送った旅行プランの札（送った直後から出す）。プランでなければ nil。**押し直しも同じ鍵・同じプランで
+    /// 送る**（`DMService.send(tripPlanId:)`）
     var plan: DMTripPlanQuote? = nil
 
     var id: String { clientId }
@@ -164,8 +164,8 @@ struct DMThreadLog: Equatable {
     private(set) var outgoing: [DMOutgoing] = []
     /// 取り消しを押した通の id（答えを待っている間も、消えたあとも）。読み直しの答えに入っていても重ねない。
     ///
-    /// 2026-11-18 判断（Mac run 1536）: 取り消しを押す前に送った差分の読み直しが、外したあとに届いて
-    /// 1通を戻していた（`poll ... items=10 n=9` の直後に一覧が 9 → 10 通）。戻すのは `restore`（消えていなかった）だけ
+    /// 取り消しを押す前に送った差分の読み直しが、外したあとに届いて1通を戻していた（`poll ... items=10 n=9` の直後に
+    /// 一覧が 9 → 10 通）。戻すのは `restore`（消えていなかった）だけ
     private(set) var withdrawn: Set<String> = []
 
     init(messages: [DMMessage] = [], outgoing: [DMOutgoing] = []) {
@@ -213,10 +213,9 @@ struct DMThreadLog: Equatable {
         merge(arrived)
     }
 
-    /// 送り始める。**同じ鍵の1通がもう控えにあれば足さない**（押し直しで二重にしない）
-    /// `attached` は会話の「＋」から送る1通（打った文ではない・`DMOutgoing.attached`）。`photo` は付ける写真の札
-    /// （「＋」の写真と、写真の頁から持ってきた写真）。**写真を付けても、欄から送る1通は打った文**（`attached` は立てない。
-    /// 送れたら打ちかけの文を忘れる・2026-12-11 確かめ役）
+    /// 送り始める。**同じ鍵の1通がもう控えにあれば足さない**（押し直しで二重にしない）。`attached` は会話の「＋」から送る
+    /// 1通（打った文ではない・`DMOutgoing.attached`）。`photo` は付ける写真の札（「＋」の写真と、写真の頁から持ってきた
+    /// 写真）。**写真を付けても、欄から送る1通は打った文**（`attached` は立てない。送れたら打ちかけの文を忘れる）
     @discardableResult
     mutating func begin(text: String, clientId: String, attached: Bool = false, photo: DMPhotoQuote? = nil,
                         plan: DMTripPlanQuote? = nil, at date: Date = Date()) -> Bool {
@@ -264,7 +263,7 @@ struct DMThreadLog: Equatable {
         outgoing = items.filter { !known.contains($0.clientId) }
     }
 
-    /// 送信を取り消す: 自分の1通を一覧から外す（押したらすぐ消える・2026-11-12）。外した1通を返す（失敗したら `restore` で戻す）。
+    /// 送信を取り消す: 自分の1通を一覧から外す（押したらすぐ消える）。外した1通を返す（失敗したら `restore` で戻す）。
     /// **自分の通だけ**（相手の通・無い id は nil で何もしない）
     mutating func unsend(_ id: String) -> DMMessage? {
         guard let i = messages.firstIndex(where: { $0.id == id }), messages[i].mine else { return nil }
@@ -328,9 +327,8 @@ enum DMHeart {
 
 // MARK: - 画面の言葉
 
-/// リクエストを承認したあとの会話の画面の決まり（2026-11-16 判断・使い勝手の見直し A8）。
+/// リクエストを承認したあとの会話の画面の決まり（使い勝手の見直し A8）。
 ///
-/// 前は一覧で「承認」→ 知らせの「メッセージを見る」→ 欄を押す → 送る、の4回（受信箱から数えると5回）。
 /// 承認したら、そのまま会話を開いて書く欄にキーボードを出す（一覧からは 承認 → 送る の2回）
 enum DMAcceptArrival {
     /// 上の帯（「〜さんからのリクエストです。返信すると承認したことになり…」と承認／削除）を出すか。
@@ -352,10 +350,10 @@ enum DMText {
 
     static var title: String { L("メッセージ", "Messages") }
     static var requestsTitle: String { L("リクエスト", "Requests") }
-    /// 承認した直後の知らせ（2026-11-16 判断・使い勝手の見直し A8）。リクエストの一覧で押しても、会話の帯で押しても、
-    /// **会話の画面で**書く欄にキーボードを出したうえで出す（前は一覧の下に「メッセージを見る ›」付きで出し、もう1回押させていた）
+    /// 承認した直後の知らせ（使い勝手の見直し A8）。リクエストの一覧で押しても、会話の帯で押しても、**会話の画面で**
+    /// 書く欄にキーボードを出したうえで出す
     static var acceptedNotice: String { L("承認しました。受信箱に移りました", "Accepted. Moved to your inbox.") }
-    /// 会話を始める入口（2026-11-10）: 受信箱の見出しの鉛筆と、そこから開く一覧の題
+    /// 会話を始める入口: 受信箱の見出しの鉛筆と、そこから開く一覧の題
     static var newMessageTitle: String { L("新しいメッセージ", "New message") }
     /// プロフィールの「メッセージ」ボタン
     static var messageButtonTitle: String { L("メッセージ", "Message") }
@@ -410,13 +408,13 @@ enum DMText {
         case "empty":
             return t("メッセージを入力してください", "Type a message.")
         case "requestPhoto":
-            // 承認前に送れる写真は相手自身の写真だけ（2026-12-12 判断・札 #883）。文は `dm.ts` の `PHOTO_REFUSED` と同じ
+            // 承認前に送れる写真は相手自身の写真だけ。文は `dm.ts` の `PHOTO_REFUSED` と同じ
             return t("承認されるまでは、相手の写真のほかは送れません",
                      "Until they accept, you can only send photos that are theirs.")
         case "photoNotFound":
             return t("この写真は送れません", "This photo can't be sent.")
         case "requestTripPlan":
-            // 承認前に送れる旅行プランは、受け取る相手も仲間のプランだけ（2026-12-25 札 #877）。文は `dm.ts` と同じ
+            // 承認前に送れる旅行プランは、受け取る相手も仲間のプランだけ。文は `dm.ts` と同じ
             return t("承認されるまでは、旅行プランは送れません", "You can't send a trip plan until they accept.")
         case "tripPlanNotFound":
             return t("この旅行プランは送れません", "This trip plan can't be sent.")
@@ -432,7 +430,7 @@ enum DMText {
         switch code {
         case "requestUrl", "requestLimit", "blockedByMe", "empty", "selfFull", "unavailable", "dailyLimit", "notFound",
              "requestPhoto", "photoNotFound", "requestTripPlan", "tripPlanNotFound",
-             // 言葉の判定の断り（2026-11-26）。同じ文では通らない: 吹き出しにして「もう一度送る」を出さず、欄に戻して直してもらう
+             // 言葉の判定の断り。同じ文では通らない: 吹き出しにして「もう一度送る」を出さず、欄に戻して直してもらう
              APIError.contentRejectedCode:
             return true
         default:
@@ -459,12 +457,11 @@ enum DMText {
         }
     }
 
-    /// 1通目を送る前の案内（2026-11-10 判断・まだ会話が無い相手を、プロフィールか「新しいメッセージ」から開いたとき）。
-    /// **送る前に**決まりが分かるように、通数とリンクの決まりを1つの文で言う。言い方はサーバーの断り
-    /// （「承認されるまでは3通までです」「承認されるまではリンクを送れません」・`dm.ts`）と、
-    /// リクエスト一覧の説明にそろえる。
-    /// 2026-12-12 判断（札 #883）: 「文字3通」と言わない。相手自身の写真は承認前でも付けて送れ、写真の1通も3通に入るので、
-    /// 写真を付けているときに「文字」と言うとずれる
+    /// 1通目を送る前の案内（まだ会話が無い相手を、プロフィールか「新しいメッセージ」から開いたとき）。**送る前に**
+    /// 決まりが分かるように、通数とリンクの決まりを1つの文で言う。言い方はサーバーの断り（「承認されるまでは
+    /// 3通までです」「承認されるまではリンクを送れません」・`dm.ts`）と、リクエスト一覧の説明にそろえる。2026-12-12
+    /// 判断: 「文字3通」と言わない。相手自身の写真は承認前でも付けて送れ、写真の1通も3通に入るので、写真を
+    /// 付けているときに「文字」と言うとずれる
     static func firstMessageNote(name: String, language: String = Locale.preferredAppLanguage) -> String {
         let limit = DMRules.requestLimit
         return L("\(name)さんが承認するまで、送れるのは\(limit)通までで、リンクは送れません",
@@ -485,7 +482,7 @@ enum DMText {
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
             return L("昨日", "Yesterday", language: language)
         }
-        // 2026-11-30 判断: それより前はアプリで1つの日付の書き方（`TakenDay.label`・今年なら年を省く）
+        // それより前はアプリで1つの日付の書き方（`TakenDay.label`・今年なら年を省く）
         return TakenDay.label(date, now: now, calendar: calendar, locale: language)
     }
 
@@ -523,7 +520,7 @@ enum DMText {
         let head = mine ? L("\(owner)さんのストーリーへの返信", "Reply to \(owner)'s story")
                         : L("あなたのストーリーへの返信", "Reply to your story")
         switch state {
-        // 「タップで」ではなく、ほかの読み上げと同じ「押すと」（2026-11-30）。区切りも英語では「, 」
+        // 「タップで」ではなく、ほかの読み上げと同じ「押すと」。区切りも英語では「, 」
         case .live: return head + L("、", ", ") + L("押すとストーリーを見られます", "tap to view the story")
         case .ended: return head + L("、", ", ") + L("ストーリーは終了しました", "this story has ended")
         case .none, .unknown: return head
@@ -553,9 +550,9 @@ enum DMText {
 
 // MARK: - ストーリーの返信欄（画面案「ストーリーからの返信」A〜E）
 
-/// ストーリーへの返信が会話に写るときの門（2026-11-10 札 #505）。サーバーは文字の返信を、その人との会話の1通として
-/// 写す（`mirrorStoryReplyToDm`）。承認前の会話には**3通まで・URL 不可**が掛かり、外れた返信は会話に写らない
-/// ——黙って会話に残らない返信を作らないよう、返信欄が先に知って止める（板の案 B・D・E）
+/// ストーリーへの返信が会話に写るときの門。サーバーは文字の返信を、その人との会話の1通として写す
+/// （`mirrorStoryReplyToDm`）。承認前の会話には**3通まで・URL 不可**が掛かり、外れた返信は会話に写らない——黙って会話に
+/// 残らない返信を作らないよう、返信欄が先に知って止める（板の案 B・D・E）
 struct DMReplyGate: Equatable {
     /// ストーリーの持ち主（会話の相手）
     let peerId: String
@@ -668,13 +665,13 @@ extension DMText {
     static func excerpt(_ thread: DMThread, language: String = Locale.preferredAppLanguage) -> String {
         let body = thread.excerpt == serverPhotoText ? photoOnlyText(mine: thread.lastMine == true, language: language)
                                                      : thread.excerpt
-        // 抜粋が空（全部の通を取り消した・2026-11-12）なら「あなた: 」だけを出さない
+        // 抜粋が空（全部の通を取り消した）なら「あなた: 」だけを出さない
         guard thread.lastMine == true, !body.isEmpty else { return body }
         return L("あなた: ", "You: ", language: language) + body
     }
 
     /// サーバーが写真だけの通の本文・抜粋に入れる文（`dm.ts` の `DM_PHOTO_TEXT`・古いアプリ向け・日本語だけ）。
-    /// **受信箱の行には `photoOnly` の欄が無い**ので、抜粋がこの文と同じときだけ写真だけの通と読む（2026-11-11 判断）
+    /// **受信箱の行には `photoOnly` の欄が無い**ので、抜粋がこの文と同じときだけ写真だけの通と読む
     static let serverPhotoText = "写真を送りました"
 
     /// 写真だけの通を端末の言葉で言う（受信箱の抜粋・中身の分からない写真の札）
@@ -684,7 +681,7 @@ extension DMText {
     }
 }
 
-/// 送った写真の札の見せ方（2026-11-11・札 #541・`DMStoryCardState` と同じ考え）
+/// 送った写真の札の見せ方（`DMStoryCardState` と同じ考え）
 enum DMPhotoCardState: Equatable {
     /// 写真の通ではない
     case none
@@ -765,7 +762,6 @@ struct DMPeerSeed: Hashable, Identifiable {
     }
 }
 
-/// 2026-11-10 判断（owner「普通にDMできる機能がいい」・札 #505 の第1段では置かなかった入口）:
 /// 会話はストーリーへの返信のほかに、**プロフィールの「メッセージ」と受信箱の「新しいメッセージ」**から始められる。
 ///
 /// サーバーの門（`api-user/src/dm.ts` の `sendDm`・本番 main 2b9a4384）: 新しい会話を始められるのは
@@ -774,9 +770,9 @@ struct DMPeerSeed: Hashable, Identifiable {
 /// 送る側の決まり（返信か承認までは3通まで・URL 不可・写真は相手自身のものだけ）は全員に同じ
 enum DMStart {
 
-    /// プロフィールの「メッセージ」を押したときの動き（2026-11-10・確かめ役の指摘）。
-    /// 会話 → 見出し → 相手のプロフィール →「メッセージ」で**同じ会話がもう1枚積まれ**、2枚とも10秒ごとに
-    /// 読み直していた。会話から開いたプロフィール（`fromConversation`）では積まずに戻る
+    /// プロフィールの「メッセージ」を押したときの動き（確かめ役の指摘）。会話 → 見出し → 相手のプロフィール →
+    /// 「メッセージ」で**同じ会話がもう1枚積まれ**、2枚とも10秒ごとに読み直していた。会話から開いたプロフィール
+    /// （`fromConversation`）では積まずに戻る
     enum MessageAction: Equatable {
         /// この人との会話を積む
         case openConversation
@@ -826,10 +822,10 @@ enum DMStart {
         return refused.status == 404 ? .unavailable : .failed
     }
 
-    /// 会話を読んだ 404 を「まだ会話が無い＝これから始まる」と読んでよいか（`loadOutcome` の `starting`）。
-    /// 会話を始める入口から開いた画面でも、**一度読めた会話の 404**（見ている間にブロックした・消えた）と、
-    /// **自分がブロックしている相手**は「これから始まる」ではない。前は、会話 → プロフィールでブロックして戻ると、
-    /// やりとりが残ったまま新しい会話の画面になっていた（2026-12-25）
+    /// 会話を読んだ 404 を「まだ会話が無い＝これから始まる」と読んでよいか（`loadOutcome` の `starting`）。会話を始める
+    /// 入口から開いた画面でも、**一度読めた会話の 404**（見ている間にブロックした・消えた）と、**自分がブロックしている
+    /// 相手**は「これから始まる」ではない。前は、会話 → プロフィールでブロックして戻ると、やりとりが残ったまま新しい
+    /// 会話の画面になっていた
     static func startsNew(hasSeed: Bool, hasRead: Bool, blocked: Bool) -> Bool {
         hasSeed && !hasRead && !blocked
     }
@@ -838,8 +834,8 @@ enum DMStart {
     /// 相手から届くと、戻って読めても新しい会話のままで、右上の「…」が出ず「＋」も押せなかった）
     static func isNew(openedEmpty: Bool, hasRead: Bool) -> Bool { openedEmpty && !hasRead }
 
-    /// この会話の通知が届いたとき、できた会話をはじめから読むか（まだ会話の無い相手の画面を開いている間に、
-    /// 相手から先に届いた・2026-12-25）。一度読めていれば、いつもの読み直し（`since`）でよい
+    /// この会話の通知が届いたとき、できた会話をはじめから読むか（まだ会話の無い相手の画面を開いている間に、相手から先に
+    /// 届いた）。一度読めていれば、いつもの読み直し（`since`）でよい
     static func adoptsOnArrival(isNew: Bool, hasRead: Bool) -> Bool { isNew && !hasRead }
 
     /// 承認前に送れる残りの通数。まだ会話が無い間は手元で数え（`newSent` は送れた通数）、会話があればサーバーの値
@@ -893,8 +889,8 @@ enum DMStart {
 /// - メールアドレスの一部（`@` の後ろのドメイン）は拾わない
 /// - 承認前の会話には URL が届かない（サーバーが断る・`requestUrl`）。ここは承認後の通のためだけ
 ///
-/// 開く先は **Safari**（2026-11-11 判断: 知らない人が送ったリンクでも、アドレスバーと鍵の印が見える所で開く。
-/// アプリの中の小さな窓で開くと、偽のログイン画面と見分けにくい）。SwiftUI の `Text` のリンクの既定の動き
+/// 開く先は **Safari**（知らない人が送ったリンクでも、アドレスバーと鍵の印が見える所で開く。アプリの中の小さな窓で
+/// 開くと、偽のログイン画面と見分けにくい）。SwiftUI の `Text` のリンクの既定の動き
 enum DMLinks {
 
     struct Link: Equatable {
@@ -926,9 +922,9 @@ enum DMLinks {
                 let lower = raw.lowercased()
                 let full = lower.hasPrefix("http://") || lower.hasPrefix("https://") ? raw : "https://" + raw
                 guard let url = URL(string: full) else { continue }
-                // 🔴 **名前・合言葉の付いた URL はリンクにしない**（`https://apple.com@evil.com/login` は evil.com へ行く。
-                // 見えている字と行き先が違う・2026-11-11 確かめ役の指摘）。その範囲は取ったことにして、中の
-                // `apple.com` だけを別のリンクにもしない
+                // 🔴 **名前・合言葉の付いた URL はリンクにしない**（`https://apple.com@evil.com/login` は evil.com へ
+                // 行く。見えている字と行き先が違う）。その範囲は取ったことにして、中の`apple.com` だけを別の
+                // リンクにもしない
                 if url.user != nil || url.password != nil {
                     taken.append(r)
                     continue
@@ -950,7 +946,7 @@ enum DMLinks {
 
     /// URL に使える ASCII の字だけ（日本語が続いてもリンクに含めない・閉じ括弧は外す）
     private static let body = #"[A-Za-z0-9\-._~:/?#\[\]@!$&'*+,;=%]"#
-    /// 見つける式（1回だけ作る・2026-11-11 確かめ役の指摘）
+    /// 見つける式（1回だけ作る）
     private static let regexes: [NSRegularExpression] = patterns.compactMap {
         try? NSRegularExpression(pattern: $0, options: [.caseInsensitive])
     }
@@ -969,7 +965,8 @@ enum DMLinks {
 // MARK: - 写真を送る（2026-11-11・札 #541）
 
 /// 写真を DM で送る口（写真の詳細の「送る」のシートから呼ぶ）。会話 id は2人から組む（`DMStart.conversationId`）。
-/// **承認前の相手には、その相手自身の写真のほかは送れない**（サーバーが 400 `requestPhoto` を返す・`DMText.refusal` の言葉・札 #883）
+/// **承認前の相手には、その相手自身の写真のほかは送れない**（サーバーが 400 `requestPhoto` を返す・`DMText.refusal` の
+/// 言葉）
 enum DMPhotoSend {
 
     enum Failure: Error, Equatable {
@@ -987,21 +984,20 @@ enum DMPhotoSend {
     }
 }
 
-/// 送信の取り消し（2026-11-12・owner「DM 送信取り消し必要だわ」「取り消しました。みたいなメッセージはいらない」）。
+/// 送信の取り消し（owner「DM 送信取り消し必要だわ」「取り消しました。みたいなメッセージはいらない」）。
 ///
-/// **確かめのダイアログは出さない**（直感的で簡単に・押す回数は長押し→1回）。代わりに、取り消した文は入力欄に戻す
-/// ——直して送り直せるし、間違えて押しても文を失わない。写真・ストーリーへの返信の通は、入力欄に戻すと
-/// 別の通（ただの文字）になってしまうので、取り消すだけ（2026-11-12 判断・秘書室）。
+/// **確かめのダイアログは出さない**（直感的で簡単に・押す回数は長押し→1回）。代わりに、取り消した文は入力欄に
+/// 戻す——直して送り直せるし、間違えて押しても文を失わない。写真・ストーリーへの返信の通は、入力欄に戻すと別の通（ただの
+/// 文字）になってしまうので、取り消すだけ（秘書室）。
 enum DMUnsend {
-    /// 入力欄に戻す文。文字だけの自分の通だけ（写真・ストーリーへの返信は nil）。
-    /// **送れない会話（`canSend` が偽: 承認前の3通を使い切った・相手が退会）では戻さない**——欄は止まっていて、
-    /// 戻しても送り直せない（2026-11-12・確かめ役の指摘）
+    /// 入力欄に戻す文。文字だけの自分の通だけ（写真・ストーリーへの返信は nil）。**送れない会話（`canSend` が偽:
+    /// 承認前の3通を使い切った・相手が退会）では戻さない**——欄は止まっていて、戻しても送り直せない（確かめ役の指摘）
     static func returnedText(_ message: DMMessage, canSend: Bool = true) -> String? {
         guard canSend, message.mine, !message.hasPhoto, !message.isStoryReply, let text = message.bubbleText else { return nil }
         return text
     }
 
-    /// 取り消しの答えを受けて、画面をどうするか（2026-11-12・確かめ役の指摘: 404 を一律「消えたまま」にしていた）
+    /// 取り消しの答えを受けて、画面をどうするか（確かめ役の指摘: 404 を一律「消えたまま」にしていた）
     enum Outcome: Equatable {
         /// サーバーで消えた（成功・`messageNotFound`＝もう消えている・自分の通ではない）。吹き出しは消えたまま
         case gone

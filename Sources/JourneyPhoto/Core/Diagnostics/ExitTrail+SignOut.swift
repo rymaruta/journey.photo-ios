@@ -1,7 +1,7 @@
 import Foundation
 import Amplify
 
-/// **ログアウトした時と道**を、端末の中だけに残す（2026-11-15 判断・札 #617）。
+/// **ログアウトした時と道**を、端末の中だけに残す。
 ///
 /// owner の報告「勝手にログアウトしちゃうのいやだ」で、どの道でログアウトしたかを数字で取るための記録。
 /// `ExitTrail`（札 #596）と同じ置き場・同じ出口を使う:
@@ -12,7 +12,7 @@ import Amplify
 ///   ログインし直しても消さない（入り直してから「意見を送る」で添えられるように）
 /// - 道ごとの回数も数える（`signOutCounts`）。直近の行は `signOutLinesMax` 行まで
 /// - 「ログインしてからの日数」は ID トークンの `auth_time`（パスワードで入った時刻。更新しても変わらない）から出す。
-///   更新トークンの期限（本番は 2026-11-15 まで 5 日、その日に 3650 日へ変えた・札 #617 / #657）で切れたのかを見分けるため
+///   更新トークンの期限（本番は 2026-11-15 まで 5 日、その日に 3650 日へ変えた）で切れたのかを見分けるため
 extension ExitTrail {
 
     /// ログアウトの道（決まった名前だけを書く）
@@ -37,8 +37,8 @@ extension ExitTrail {
         case launchLatch = "launch.latch"
         /// 退会した
         case accountDeleted = "account.deleted"
-        /// **ログアウトではない。** 起動した時に鍵束（キーチェーン）がまだ開いておらず、ログインの読み込みを
-        /// 開くまで待った（`AuthGateway.configure`・2026-11-15 判断）
+        /// **ログアウトではない。** 起動した時に鍵束（キーチェーン）がまだ開いておらず、ログインの読み込みを開くまで
+        /// 待った（`AuthGateway.configure`）
         case keychainWait = "launch.keychainWait"
     }
 
@@ -109,9 +109,8 @@ extension ExitTrail {
         return (defaults.dictionary(forKey: signOutCountsKey) as? [String: Int]) ?? [:]
     }
 
-    /// 添える文の「ログアウト」の部分（無ければ nil）。**回数の1行が先、行は新しい順**（添える文は上限で
-    /// 後ろから切れるので、大事な方を前に置く）。例:
-    /// `[ログアウトの回数] expired.token=2 user=1` と
+    /// 添える文の「ログアウト」の部分（無ければ nil）。**回数の1行が先、行は新しい順**（添える文は上限で後ろから
+    /// 切れるので、大事な方を前に置く）。例: `[ログアウトの回数] expired.token=2 user=1` と
     /// `[ログアウト] 1.1.93 (1) 2026-11-15T10:00:00Z cause=expired.token age=5.0d detail=sessionExpired/NotAuthorizedException`
     static func signOutSummary(lines: [String], counts: [String: Int]) -> String? {
         guard !lines.isEmpty || !counts.isEmpty else { return nil }

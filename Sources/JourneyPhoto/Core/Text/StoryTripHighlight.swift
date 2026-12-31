@@ -1,6 +1,6 @@
 import Foundation
 
-/// **旅が終わったら、残したストーリーをハイライトにまとめる提案**（2026-12-22・板 43h「ストーリーをもっと」案4）。
+/// **旅が終わったら、残したストーリーをハイライトにまとめる提案**（板 43h「ストーリーをもっと」案4）。
 ///
 /// ハイライトは、残したストーリーを1本ずつ選んで名前を付けないと作れなかった。旅の間に載せた分を日付と場所で束ね、
 /// 地名の付いた1つとしてマイページで提案する（`HighlightSuggestionCard`）。押すと作り、直すのは今までの編集画面。
@@ -50,8 +50,8 @@ enum StoryTripHighlight {
                            region: (Story) -> String?, now: Date,
                            calendar: Calendar = .current) -> Suggestion? {
         guard highlights.count < HighlightService.perUser else { return nil }
-        // 親しい友達だけに見せた1本は材料にしない（2026-12-22）。中身はサーバーが隠すが、ハイライトの名前はフォロワー全員に
-        // 出るので、親しい友達にだけ見せた場所が「京都と大阪」のように伝わる。入れたければ編集の画面で足せる
+        // 親しい友達だけに見せた1本は材料にしない。中身はサーバーが隠すが、ハイライトの名前はフォロワー全員に出るので、
+        // 親しい友達にだけ見せた場所が「京都と大阪」のように伝わる。入れたければ編集の画面で足せる
         let items: [Item] = archive.filter { !$0.isCloseFriendsOnly }.compactMap { story in
             guard let date = ServerDate.parse(story.createdAt ?? "") else { return nil }
             return Item(story: story, date: date, region: region(story))

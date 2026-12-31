@@ -3,7 +3,7 @@ import Foundation
 // 旅のトランクの最初の画面の並び・言葉。画面を持たない層（Linux でテストできる）。画面は `TrunkView`。
 //
 // 2026-12-12 判断（案1「集める棚と飾る棚」・owner が選んだ。デザインの板の頁19）: 前は状態で替わる大きいボタン1つと、
-// 状態で並びが入れ替わる4つのカード（札 #711）で、押せる所が10か所、強さがみな同じだった（owner「どこに何があるかわからん」）。
+// 状態で並びが入れ替わる4つのカードで、押せる所が10か所、強さがみな同じだった（owner「どこに何があるかわからん」）。
 // **入口を「集める」「飾る」の2つの棚に分け、6つの置き場をいつも同じにする。** やることがある所にだけ真鍮の数を付ける
 
 /// 最初の画面のカード（6つ。置き場は状態で変えない）
@@ -33,7 +33,7 @@ enum TrunkHomeScreen: Equatable {
     case coins
     /// ラベルも硬貨も0
     case none
-    /// 部品が全部そろった（ラベルは0・札 #763）
+    /// 部品が全部そろった（ラベルは0）
     case complete
 }
 
@@ -56,8 +56,8 @@ enum TrunkHome {
         }
     }
 
-    /// カードの真鍮の数（やることがある所だけ。無ければ nil）。
-    /// 貼っていないラベル →「ラベルを貼る」、硬貨 →「カプセル」（部品が全部そろって機械を止めたあとは出さない・札 #763）
+    /// カードの真鍮の数（やることがある所だけ。無ければ nil）。貼っていないラベル →「ラベルを貼る」、硬貨 →「カプセル」
+    /// （部品が全部そろって機械を止めたあとは出さない）
     static func badge(_ tile: TrunkHomeTile, state: TrunkState) -> Int? {
         switch tile {
         case .stick: return state.pocket.isEmpty ? nil : state.pocket.count
@@ -110,7 +110,7 @@ enum TrunkHome {
         }
     }
 
-    /// 読み上げの値（2026-12-12 判断: 「21 / 108」を「21 スラッシュ 108」と読ませない。板の模型の aria と同じ言い方）
+    /// 読み上げの値（「21 / 108」を「21 スラッシュ 108」と読ませない。板の模型の aria と同じ言い方）
     static func tileSpokenValue(_ tile: TrunkHomeTile, state: TrunkState) -> String {
         switch tile {
         case .parts:
@@ -180,8 +180,8 @@ enum TrunkHome {
 
     // MARK: 数の行・空
 
-    /// 数の行（トランクの下の1行。「10枚のラベル ›」は押すと貼ったラベルの一覧）。数のあとに続ける言葉
-    /// 2026-12-23 判断（デザインの見直し・札 #1055）: 場所の数は「か所」にそろえる（前は「2つの国と地域」）
+    /// 数の行（トランクの下の1行。「10枚のラベル ›」は押すと貼ったラベルの一覧）。数のあとに続ける言葉。2026-12-23 判断
+    /// （デザインの見直し）: 場所の数は「か所」にそろえる
     static func stuckCaption(_ count: Int) -> String { L("枚のラベル", count == 1 ? "label" : "labels") }
     static func countriesCaption(_ count: Int) -> String {
         L("か所の国と地域", count == 1 ? "country or region" : "countries & regions")
@@ -206,8 +206,8 @@ enum TrunkHome {
 
     static var offlineRetry: String { L("もう一度", "Retry") }
 
-    /// 電波が戻ったときに読み直すか（2026-11-23 判断・札 #711）。圏外で前に読んだトランクを出している、または
-    /// 「電波がありません」を出しているときだけ（読めている画面は読み直さない。書き込みの途中を上書きしない）
+    /// 電波が戻ったときに読み直すか。圏外で前に読んだトランクを出している、または「電波がありません」を
+    /// 出しているときだけ（読めている画面は読み直さない。書き込みの途中を上書きしない）
     static func reloadsWhenBack(offline: Bool, showingSaved: Bool, phaseOffline: Bool) -> Bool {
         !offline && (showingSaved || phaseOffline)
     }

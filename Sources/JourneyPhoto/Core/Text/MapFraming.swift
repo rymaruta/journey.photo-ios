@@ -2,20 +2,16 @@ import Foundation
 
 /// 地図の初期表示をどこに合わせるか。
 ///
-/// **世界全体を出さない**（指示書 9-2）。既定のままだと日本とヨーロッパの
-/// ピンを同時に収めようとして地球儀の縮尺になり、**1枚ずつの写真が
-/// 探せない**。
+/// **世界全体を出さない**（指示書 9-2）。既定のままだと日本とヨーロッパのピンを同時に収めようとして地球儀の縮尺になり、
+/// **1枚ずつの写真が探せない**。
 ///
-/// **いちばん写真の多い塊に寄せる。** 全部を収める枠は「全部見える」が
-/// 「何も見えない」のと同じ。旅の写真は地理的に固まるので、
-/// **塊ごとに分けてから、いちばん大きい塊に合わせる**。
+/// **いちばん写真の多い塊に寄せる。** 全部を収める枠は「全部見える」が「何も見えない」のと同じ。旅の写真は地理的に
+/// 固まるので、**塊ごとに分けてから、いちばん大きい塊に合わせる**。
 ///
-/// 画面を持たない層に置いてある（`MapKit` を読まない）ので、
-/// Linux 上の `swift test` で検証できる。
+/// 画面を持たない層に置いてある（`MapKit` を読まない）ので、Linux 上の `swift test` で検証できる。
 enum MapFraming {
 
-    /// 同じ塊と見なす距離（度）。**約 300km**
-    /// （緯度1度 ≒ 111km。旅1回ぶんの移動はだいたいこの中に収まる）
+    /// 同じ塊と見なす距離（度）。**約 300km**（緯度1度 ≒ 111km。旅1回ぶんの移動はだいたいこの中に収まる）
     static let clusterDegrees = 2.7
 
     /// 表示する枠。中心と、緯度経度それぞれの幅（度）。
@@ -82,10 +78,9 @@ enum MapFraming {
         guard !points.isEmpty else { return [] }
         let size = clusterDegrees / 10
         let reach = 9
-        // **間の空いた升は詰める**（写真のある行・列の間を最大 reach+1 升に）。詰めても
-        // 「窓に入る（reach 升以内）」かどうかは変わらない。詰めないと升目の数が写真の
-        // 広がりで決まり、世界に4枚散っただけで約 90 万升を毎回数えた（Debug で1回 18ms。
-        // 地図の画面は描き直すたびにこれを呼ぶ）
+        // **間の空いた升は詰める**（写真のある行・列の間を最大 reach+1 升に）。詰めても「窓に入る（reach 升以内）」
+        // かどうかは変わらない。詰めないと升目の数が写真の広がりで決まり、世界に4枚散っただけで約 90 万升を毎回数えた
+        // （Debug で1回 18ms。地図の画面は描き直すたびにこれを呼ぶ）
         let rows = squeezed(points.map { Int(($0.latitude / size).rounded(.down)) }, gap: reach + 1)
         let cols = squeezed(points.map { Int(($0.longitude / size).rounded(.down)) }, gap: reach + 1)
         let minRow = rows.min()!, minCol = cols.min()!
@@ -144,11 +139,9 @@ enum MapFraming {
 extension MapFraming {
     /// 拡大・縮小の1段（モック3-4 の `+` / `−`）。
     ///
-    /// **倍率は2倍ずつ。** 細かく刻むと何度も押すことになり、
-    /// 大きく刻むと行き過ぎる。
+    /// **倍率は2倍ずつ。** 細かく刻むと何度も押すことになり、大きく刻むと行き過ぎる。
     ///
-    /// **上限と下限で止める。** 止めないと、押し続けたときに
-    /// 地球儀（span 180）や1点（span 0）になって**戻れなくなる**。
+    /// **上限と下限で止める。** 止めないと、押し続けたときに地球儀（span 180）や1点（span 0）になって**戻れなくなる**。
     static func zoomed(_ frame: Frame, by factor: Double) -> Frame {
         let lat = min(maxSpan, max(minSpan, frame.latitudeSpan * factor))
         let lng = min(maxSpan, max(minSpan, frame.longitudeSpan * factor))
@@ -156,8 +149,7 @@ extension MapFraming {
                      latitudeSpan: lat, longitudeSpan: lng)
     }
 
-    /// いちばん寄れるところ。**約100m**——座標は約1kmに丸めてあるので、
-    /// これ以上寄ってもピンは動かない
+    /// いちばん寄れるところ。**約100m**——座標は約1kmに丸めてあるので、これ以上寄ってもピンは動かない
     static let minSpan = 0.001
     /// いちばん引けるところ（地球儀にしない）
     static let maxSpan = 90.0
@@ -194,9 +186,8 @@ extension MapFraming {
             return next
         }
 
-        /// 地図が落ち着いたとき。**頼んだ枠から中心が離れていたら忘れる**
-        /// ——指で払った・現在地へ寄せたなど、ボタン以外で動いた印。
-        /// 忘れないと、1秒以内の次の＋−で払う前の場所へ引き戻す
+        /// 地図が落ち着いたとき。**頼んだ枠から中心が離れていたら忘れる**——指で払った・現在地へ寄せたなど、ボタン以外で
+        /// 動いた印。忘れないと、1秒以内の次の＋−で払う前の場所へ引き戻す
         mutating func observe(_ visible: Frame) {
             guard let last else { return }
             let latDrift = abs(visible.latitude - last.frame.latitude)

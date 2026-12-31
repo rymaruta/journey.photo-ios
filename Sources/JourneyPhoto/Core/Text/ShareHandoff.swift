@@ -1,20 +1,20 @@
 import Foundation
 
-/// 写真アプリの「共有 → Journey Photo」（共有の拡張）から、アプリ本体へ写真を渡す決まり（2026-12-21・デザインの板の頁12 案9）。
+/// 写真アプリの「共有 → Journey Photo」（共有の拡張）から、アプリ本体へ写真を渡す決まり（デザインの板の頁12 案9）。
 ///
 /// 拡張は写真を縮めずにファイルのまま置き場（App Group の中の `folderName`）へ移し、`manifestName` に並びを書くだけ。
 /// 本体は前面に来たときに一番新しい1回分を読み、今の投稿の画面（`TabRouter.openDevelopUpload`）で開く。
 /// 縮める、撮影情報を落とす、撮影地を引くのは本体の今の流れ（`ImagePreparer`・`UploadViewModel`）に任せる。
 /// 拡張のメモリの上限（約120MB）の中で写真を開かないため。
 ///
-/// 🔴 **拡張そのものはまだ無い**（札 #868）。拡張の App ID、App Group、配布用のプロファイルを owner が
-/// Apple の開発者サイトで足すまで、TestFlight の署名（`ios-testflight.yml` の `fetch-signing-files` は本体の束だけ取る）
-/// が通らないため。それまでは置き場が無い（`ShareInbox.root` が nil）ので、本体のこの入口は何もしない。
+/// 🔴 **拡張そのものはまだ無い**。拡張の App ID、App Group、配布用のプロファイルを owner がApple の開発者サイトで
+/// 足すまで、TestFlight の署名（`ios-testflight.yml` の `fetch-signing-files` は本体の束だけ取る）が通らないため。
+/// それまでは置き場が無い（`ShareInbox.root` が nil）ので、本体のこの入口は何もしない。
 ///
 /// このファイルは Foundation だけを使う（拡張にもそのまま入れられるように）
 enum ShareHandoff {
 
-    /// 本体と拡張が写真を受け渡す App Group。owner が開発者サイトでこの名前で登録する（札 #868）
+    /// 本体と拡張が写真を受け渡す App Group。owner が開発者サイトでこの名前で登録する
     static let appGroup = "group.com.journeyphoto.JourneyPhoto"
 
     /// 置き場の中のフォルダ。1回の共有ごとに `batchName` のフォルダを1つ作る

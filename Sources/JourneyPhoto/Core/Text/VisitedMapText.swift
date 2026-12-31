@@ -1,7 +1,7 @@
 import Foundation
 
-/// 行った県マップの**画面の文言**（札 #503・提案書 第2版 04 節の言葉）。画面を持たない層に置き、
-/// 禁止語・読み上げの形を Linux の `swift test` で見張る。
+/// 行った県マップの**画面の文言**（提案書 第2版 04 節の言葉）。画面を持たない層に置き、禁止語・読み上げの形を Linux の
+/// `swift test` で見張る。
 ///
 /// 言葉の決まり: 「行った県」「回数」「記録する」「外す」。**使わない**: 撮りどき・捨てる・注目スポット・
 /// この場所・ガイドを見る・撮影地ガイド。写真から導く県は「撮影地」で言う。
@@ -12,7 +12,7 @@ enum VisitedMapText {
 
     static var title: String { L("行った県", "Prefectures visited") }
 
-    /// 「31 / 47」（2026-12-02 札 #794: 読み上げ・旅の記録の一行・スタンプ帳の「3 / 68」と同じく、/ の前後に空き）
+    /// 「31 / 47」（読み上げ・旅の記録の一行・スタンプ帳の「3 / 68」と同じく、/ の前後に空き）
     static func ratio(_ visited: Int) -> String { "\(visited) / \(VisitedPrefectures.total)" }
 
     /// 入口の札の読み上げ（「行った県、31 / 47、スタンプ 12」）。スタンプの数が無ければ言わない
@@ -33,7 +33,7 @@ enum VisitedMapText {
     }
 
     /// 内訳「写真で13か所　自分で足した34か所」。写真の県はメダルと同じ数え方（足した県はバッジの数を変えない）。
-    /// 2026-12-23 判断（デザインの見直し・札 #1055）: かっこの断りを外し、数は「か所」にそろえた
+    /// 2026-12-23 判断（デザインの見直し）: かっこの断りを外し、数は「か所」にそろえた
     static func breakdown(fromPhotos: Int, byHand: Int) -> String {
         L("写真で\(fromPhotos)か所\u{2002}自分で足した\(byHand)か所",
           "\(fromPhotos) from photos\u{2002}\(byHand) added by you")
@@ -54,14 +54,14 @@ enum VisitedMapText {
         return L("\(name)、\(visitCountSpoken(count))。行った県 \(visited)", "\(name), \(visitCountSpoken(count)). Visited \(visited)")
     }
 
-    /// 県の読み上げの操作（2026-11-29 判断（札 #763）。既定の操作は札を開く、ほかに「1 回足す」「1 回減らす」）
+    /// 県の読み上げの操作（既定の操作は札を開く、ほかに「1 回足す」「1 回減らす」）
     static var tapHint: String { L("ダブルタップで詳しく見る", "Double-tap for details") }
 
     static var removeOne: String { L("1回減らす", "Remove one visit") }
 
     // MARK: - 札（県）
 
-    /// 回数の字。3 回以上は「3+回」（2026-11-20 owner「3回の時点で3＋でいいよ、意味は3回以上」）
+    /// 回数の字。3 回以上は「3+回」（owner「3回の時点で3＋でいいよ、意味は3回以上」）
     static func visitCount(_ n: Int) -> String {
         n > VisitedPrefectures.displayCap ? L("\(VisitedPrefectures.countText(n))回", "\(VisitedPrefectures.countText(n)) times")
                                          : L("\(n)回", n == 1 ? "1 time" : "\(n) times")
@@ -152,7 +152,7 @@ enum VisitedMapText {
     /// 県のシートの見出しの下（まだ1回も行っていない県）
     static var notVisited: String { L("まだ行っていません", "Not visited yet") }
     static var legendZero: String { L("0回", "0×") }
-    /// 凡例の「3回以上」の段。2026-12-23 判断（デザインの見直し・札 #1055）: 「3+回」を「3回以上」に戻した
+    /// 凡例の「3回以上」の段。2026-12-23 判断（デザインの見直し）: 「3+回」を「3回以上」に戻した
     static var legendThreePlus: String { L("3回以上", "3+") }
     static func legendTimes(_ n: Int) -> String { L("\(n)回", "\(n)×") }
 
@@ -215,8 +215,7 @@ enum VisitedMapText {
 
     static func celebrationEyebrow(_ celebration: VisitedPrefectures.Celebration) -> String {
         switch celebration {
-        // 2026-12-18 判断（札 #572）: 前は「47都道府県 / 47 PREFECTURES」で、バッジの縁の刻印（PREFECTURES）と
-        // 同じ言葉だった。地図の記録の祝いだと分かる言葉にする（バッジは写真の撮影地で数えるため別物）
+        // 地図の記録の祝いだと分かる言葉にする（バッジは写真の撮影地で数えるため別物）
         case .allVisited: return L("行った県の地図", "VISITED MAP")
         case .roundCompleted(let n): return L("\(n)周目", "ROUND \(n)")
         }

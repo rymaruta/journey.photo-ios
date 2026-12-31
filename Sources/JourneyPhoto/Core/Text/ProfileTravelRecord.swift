@@ -1,20 +1,10 @@
 import Foundation
 
-/// プロフィールの「旅の記録」の中身。**マイページと人のページで同じ作り方**（2026-10-16 owner
-/// 「他人のプロフィールを見たときも、旅の記録などの表示を見られるようにしたい」）。
+/// プロフィールの「旅の記録」の中身。**マイページと人のページで同じ作り方**で、ここは**どの写真から作るか**だけを決める:
 ///
-/// 数え方は `TravelDistance`・`TravelRoute`・`TripBook.shelfTrips` のまま。ここは
-/// **どの写真から作るか**だけを決める:
-///
-/// - **マイページ**: 自分の写真すべて（`myPhotos()`・下書きも入る）。今までどおり
-/// - **人のページ**: 2026-10-16 判断——**その人の公開写真だけ**（`PhotoTrip.isPublic`:
-///   下書きでなく、公開範囲を絞っていない）。人のページの写真は公開一覧（`gallery.fetchPhotos`）から
-///   選り分けたもので、見ている人がフォロワーならフォロワー限定・親しい友達の写真も混ざる
-///   （`RestrictedFeed.merge`）。それを数に入れると、写真の格子に出ている限定の写真の撮影地が
-///   「旅の記録」という**その人の公の実績**に入り、見る人によって数が変わる。Web の人のページ
-///   （`UserProfileClient.tsx` の `footprint`）も公開の写真（静的 JSON）だけで数えている。
-///   **ブロックの関係なら何も作らない**。自分専用の口（`/user/photos`・`/user/badges` の進み具合・
-///   `/user/spots`）と、その人の端末にしか無いもの（すれちがい帳など）は使わない
+/// - **マイページ**: 自分の写真すべて（下書きも入る）
+/// - **人のページ**: 🔴 **その人の公開写真だけ**（`PhotoTrip.isPublic`）。フォロワー限定や親しい友達の写真を数に入れると、その人の公の実績に
+///   限定の撮影地が入り、見る人によって数が変わる。**ブロックの関係なら何も作らない**。自分専用の口や、その人の端末にしか無いものは使わない
 enum ProfileTravelRecord {
 
     /// 旅の記録の数（`TravelRecordView` に渡すもの）
@@ -28,9 +18,9 @@ enum ProfileTravelRecord {
         /// 一番古い写真の年
         let firstYear: Int?
 
-        /// 2026-10-28 判断（マイページの送りの重さ）: 距離・線・最初の年は**同じ写真を同じ古い順に並べたもの**
-        /// から作るので、並べ替えは1回にする（以前は `total`・`coordinates`・`firstYear` がそれぞれ並べ直していた）。
-        /// 答えは `TravelDistance.total`・`TravelRoute.coordinates`・`TravelRoute.firstYear` と同じ（テストで見張る）
+        /// 2026-10-28 判断（マイページの送りの重さ）: 距離・線・最初の年は**同じ写真を同じ古い順に並べたもの**から
+        /// 作るので、並べ替えは1回にする。答えは `TravelDistance.total`・`TravelRoute.coordinates`・
+        /// `TravelRoute.firstYear` と同じ（テストで見張る）
         init(photos: [Photo]) {
             let dated = TravelRoute.datedOldestFirst(photos)
             kilometers = TravelDistance.connect(dated)
@@ -44,7 +34,7 @@ enum ProfileTravelRecord {
         var isEmpty: Bool { countries.isEmpty && !(kilometers > 0) }
     }
 
-    /// 人のページで旅の記録を作ってよい写真（2026-10-16 判断・上の注記）。
+    /// 人のページで旅の記録を作ってよい写真（上の注記）。
     /// - Parameter blocked: 見ている人がこの人をブロックしている。**何も返さない**
     static func othersPhotos(_ photos: [Photo], blocked: Bool) -> [Photo] {
         guard !blocked else { return [] }
@@ -94,8 +84,8 @@ enum ProfileTravelRecord {
                  "Counts only public photos whose location names a country or region.")
     }
 
-    /// 距離の数え方。画面の名前は「旅した距離」（2026-12-02 札 #794 でそろえた）なので、ここで**実際の道のりではない**
-    /// ことを必ず書く（指示書 8-3）。2026-12-10 判断: かっこの中の細かい点（撮っていない区間、約1kmの丸め）は消した
+    /// 距離の数え方。画面の名前は「旅した距離」（札 #794 でそろえた）なので、ここで**実際の道のりではない**ことを必ず
+    /// 書く（指示書 8-3）。2026-12-10 判断: かっこの中の細かい点（撮っていない区間、約1kmの丸め）は消した
     static func distanceNote(isMine: Bool) -> String {
         if isMine {
             return L("撮影地の分かる写真を、古い順に直線で結んだ合計です。実際の道のりではありません。",

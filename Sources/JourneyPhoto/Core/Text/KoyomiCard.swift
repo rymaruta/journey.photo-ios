@@ -1,6 +1,6 @@
 import Foundation
 
-/// 共有の絵「暦（差し色）」（2026-11-18 owner「暦 差し色採用」・模型は Artifact「共有の絵の新しい形」の「暦　差し色」）。
+/// 共有の絵「暦（差し色）」（owner「暦 差し色採用」・模型は Artifact「共有の絵の新しい形」の「暦　差し色」）。
 ///
 /// 写真から取った一色（`Ground`・暗い色）を全面に塗り、写真を**切らずに**置き、
 /// その下に字の段（二十四節気の名前・英字・細い線・日付と撮影地と節気の番号の3列・意味の一文）。写真の上には何も重ねない。
@@ -15,8 +15,8 @@ enum KoyomiCard {
     /// 字の段の高さと、写真との間
     static let blockHeight: CGFloat = 340
 
-    /// その字の段の高さ（2026-11-18 確かめ役: 日付を切った国内の写真で、線の下が空のまま 190px 残った）。
-    /// 列も意味の一文も無ければ線まで（線から下を詰める）、意味の一文が無ければ意味の行の上まで
+    /// その字の段の高さ（確かめ役: 日付を切った国内の写真で、線の下が空のまま 190px 残った）。列も意味の一文も無ければ
+    /// 線まで（線から下を詰める）、意味の一文が無ければ意味の行の上まで
     static func blockHeight(for texts: Texts) -> CGFloat {
         if texts.columns.isEmpty && texts.meaning == nil { return ruleY + 1 }
         if texts.meaning == nil { return meaningY }
@@ -54,8 +54,8 @@ enum KoyomiCard {
     static let eyebrowKern: CGFloat = 0.24
     static let valueY: CGFloat = 226
     static let valueSize: CGFloat = 36
-    /// 撮影地（明朝）が長いときの最小。33px はインスタで 12pt（板の本文の最小）。
-    /// 入らなければ一つ大きい単位（`Column.fallback`）、それも入らなければ末尾を切り詰める（2026-11-18 判断・確かめ役）
+    /// 撮影地（明朝）が長いときの最小。33px はインスタで 12pt（板の本文の最小）。入らなければ一つ大きい単位
+    /// （`Column.fallback`）、それも入らなければ末尾を切り詰める（確かめ役）
     static let valueMinimumSize: CGFloat = 33
     /// 意味の一文（SF 400 34px・白 75%）
     static let meaningY: CGFloat = 292
@@ -143,7 +143,7 @@ enum KoyomiCard {
         let blockTop: CGFloat
     }
 
-    /// 写真の上の余白の最小（2026-11-18 判断・まとめ役。owner「上の余白がないのでバランス悪い」）
+    /// 写真の上の余白の最小（まとめ役。owner「上の余白がないのでバランス悪い」）
     static let photoTopMinimum: CGFloat = 96
 
     /// 写真の上に取る余白。**写真の左右の余白と同じ大きさで、最小 96**。幅いっぱいの写真は上 14% の帯（字を置かない所）の下から
@@ -215,13 +215,13 @@ enum KoyomiCard {
     /// 絵に載せる字。
     /// - `takenDay`: 撮った日（UTC 0 時で持つ暦の日）。無い・日付を出さない（`showsDate == false`）なら節気も出さない
     ///   （節気は日付の手がかりなので、日付を伏せた人の絵に出さない）
-    /// - 南半球（緯度が 0 より小さい、座標が無ければ撮影地の国が南半球の国）なら節気を出さない。
-    ///   **同じ地名を2度出さない**（2026-11-18 判断・確かめ役。run 1491 のシドニーの絵で「Australia」が名前・英字・列に3回出た）:
-    ///   大きな名前＝出してよい中でいちばん細かい地名、英字＝国の英名（大きな名前と同じなら出さない）、
-    ///   列は DATE だけ（国の英字が作れないときだけ COUNTRY）
+    /// - 南半球（緯度が 0 より小さい、座標が無ければ撮影地の国が南半球の国）なら節気を出さない。**同じ地名を
+    ///   2度出さない**（確かめ役。run 1491 のシドニーの絵で「Australia」が名前・英字・列に3回出た）:大きな
+    ///   名前＝出してよい中でいちばん細かい地名、英字＝国の英名（大きな名前と同じなら出さない）、列は DATE だけ（国の
+    ///   英字が作れないときだけ COUNTRY）
     /// - `place`: 列に出す撮影地（呼ぶ側が細かさを決める）。`country`: 絵に出す撮影地の国（海外のとき）。
     ///   `hemisphereCountry`: 南半球かを見分ける国（絵には出さない・既定は `country`）
-    /// - `regionLatin`: 日本の都道府県の英名（ISHIKAWA）。節気を出さないときの英字（国の英字が無いとき・2026-11-18 確かめ役）
+    /// - `regionLatin`: 日本の都道府県の英名（ISHIKAWA）。節気を出さないときの英字（国の英字が無いとき）
     static func texts(takenDay: Date?, showsDate: Bool, latitude: Double?, place: String?,
                       country: String?, hemisphereCountry: String?? = nil, placeFallback: String? = nil,
                       regionLatin: String? = nil) -> Texts {
@@ -255,7 +255,7 @@ enum KoyomiCard {
                      headingFallback: headingFallback)
     }
 
-    /// 日本の「〇〇郡〇〇町」「〇〇郡〇〇村」は郡を落とす（町村の名だけで場所が分かる・2026-11-18 判断・確かめ役）
+    /// 日本の「〇〇郡〇〇町」「〇〇郡〇〇村」は郡を落とす（町村の名だけで場所が分かる・確かめ役）
     static func withoutDistrict(_ value: String) -> String {
         guard let gun = value.range(of: "郡", options: .backwards), let tail = value.last, "町村".contains(tail) else {
             return value
@@ -271,8 +271,8 @@ enum KoyomiCard {
         return ShareCardMap.englishPrefectures[index].uppercased()
     }
 
-    /// 国とみなせる名前か（2026-11-18 確かめ役: 手で打った「金沢, 石川」の「石川」を国として COUNTRY の列に出していた）。
-    /// 南半球の国の表にあるものか、ラテン文字の1語（France・Italy）だけ
+    /// 国とみなせる名前か（確かめ役: 手で打った「金沢, 石川」の「石川」を国として COUNTRY の列に出していた）。南半球の
+    /// 国の表にあるものか、ラテン文字の1語（France・Italy）だけ
     static func isCountryName(_ name: String) -> Bool {
         if southernCountry(name) != nil { return true }
         return !name.isEmpty && !name.contains(" ")

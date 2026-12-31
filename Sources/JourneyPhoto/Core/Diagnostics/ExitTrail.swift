@@ -1,21 +1,14 @@
 import Foundation
 
-/// **アプリが前に居るまま終わったか**を、次に開いたときに知るための小さな足跡（2026-11-14 判断・札 #596）。
+/// **アプリが前に居るまま終わったか**を、次に開いたときに知るための小さな足跡。メモリの上限で OS に止められた回は、
+/// 落ちた知らせもクラッシュ報告も出ない。だから本番の版でも、ストーリーを開く、絵が出る、の段ごとに「最後の段とメモリ量」を端末に書き、
+/// 次に開いたとき「背面へ行かずに終わった」なら、その段を1件だけ残す。
 ///
-/// owner の報告「ストーリーを開いた瞬間に落ちる」で、TestFlight の落ちた記録が 0 件だった。メモリの上限で OS に
-/// 止められた（jetsam）回は、落ちた知らせもクラッシュ報告も出ない。だから**本番の版でも**、ストーリーを開く・
-/// 絵が出る、の段ごとに「最後の段とメモリ量」だけを端末に書いておき、次に開いたときに
-/// 「前に居るまま終わった（背面へ行かなかった）」なら、その最後の段を1件だけ残す。
-///
-/// - 書くのは**決まった短い段の名前・数（束の数・位置）・メモリ（MB）・版・時刻**だけ。写真・ストーリーの id・
-///   端末の識別子・利用者の情報は入れない
-/// - 端末の中だけ（`UserDefaults`）。**外へ出るのは、利用者が「意見を送る」で添えたときだけ**（`FeedbackSheet`）
-/// - 背面へ行ったら「前に居ない」に替える。背面で OS に止められる・アプリの切り替えで上へ払って閉じる、は
-///   ふつうの終わりなので残さない
-/// - MetricKit の知らせ（前回までのクラッシュ・前面での終わり方の回数）も、短い1行にしてここに残す（`MetricKitReceiver`）
-/// - 「意見を送る」が送り直しても届かない理由で断られた回も、**種類・HTTP の状態・版・時刻だけ**の1行で残す
-///   （`keepFeedbackFailure`・`FeedbackOutbox.deliver`。本文は入れない・2026-11-14 判断・1.1.91）
-/// - ログアウトした時と道も、**道の名前・エラーの種類・日数・版・時刻だけ**で残す（`keepSignOut`・札 #617・2026-11-15）
+/// - 🔴 書くのは決まった短い段の名前、数、メモリ、版、時刻だけ。写真やストーリーの id、端末の識別子、利用者の情報は入れない
+/// - 端末の中だけ。外へ出るのは、利用者が「意見を送る」で添えたときだけ（`FeedbackSheet`）
+/// - 背面で止められる、アプリの切り替えで閉じる、はふつうの終わりなので残さない
+/// - MetricKit の知らせ（`MetricKitReceiver`）、届かなかった「意見を送る」の種類（`keepFeedbackFailure`）、ログアウトした時と道
+///   （`keepSignOut`）も、同じ短い1行で残す（本文は入れない）
 enum ExitTrail {
 
     /// いまの足跡（段ごとに書き換える）
@@ -131,7 +124,7 @@ enum ExitTrail {
         case exit
         /// 意見を送って断られた記録だけ
         case feedback
-        /// ログアウトした記録だけ（札 #617）
+        /// ログアウトした記録だけ
         case signOut
         /// 2つ以上
         case both
@@ -156,17 +149,16 @@ enum ExitTrail {
                 limit: limit)
     }
 
-    /// 添える文の形（試験で見る）。例:
-    /// `[終了の記録] 1.1.87 (3) 2026-11-14T10:00:00Z step=story.open n=2 i=0 mem=812MB` と、MetricKit の1行
-    /// 意見が断られた回は `[意見の送信] 1.1.91 (1) 2026-11-14T10:00:00Z kind=server status=403`
-    /// ログアウトした回は `signOutSummary` の行（`[ログアウト] …`・札 #617）
+    /// 添える文の形（試験で見る）。例: `[終了の記録] 1.1.87 (3) 2026-11-14T10:00:00Z step=story.open n=2 i=0 mem=812MB`
+    /// と、MetricKit の1行。意見が断られた回は `[意見の送信] 1.1.91 (1) 2026-11-14T10:00:00Z kind=server status=403`ログ
+    /// アウトした回は `signOutSummary` の行（`[ログアウト] …`）
     static func summary(record: Record?, metric: String?, feedback: String? = nil, signOut: String? = nil,
                         limit: Int) -> String? {
         var lines: [String] = []
         if let record {
             lines.append("[終了の記録] \(record.version) \(isoString(record.at)) step=\(record.step) mem=\(record.memMB)MB")
         }
-        // ログアウトの記録は MetricKit の長い行より前に置く（上限で後ろから切れるため・札 #617）
+        // ログアウトの記録は MetricKit の長い行より前に置く（上限で後ろから切れるため）
         if let signOut, !signOut.isEmpty { lines.append(signOut) }
         if let metric, !metric.isEmpty { lines.append("[MetricKit] \(metric)") }
         if let feedback, !feedback.isEmpty { lines.append("[意見の送信] \(feedback)") }

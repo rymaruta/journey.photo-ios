@@ -1,21 +1,10 @@
 import Foundation
 
-/// 投稿した写真を **Threads にも載せる**（owner 2026-10-02「Journey Photo に写真を投稿したら、
-/// その写真を Threads にも簡単に投稿できる機能が欲しい」）。
+/// 投稿した写真を **Threads などの SNS にも載せる**。共有の画面（`UIActivityViewController`）に写真と文を渡す（Threads の公開の口は写真を
+/// 渡せず、API は審査と利用者ごとの鍵が要る）。型の名前は Threads のままだが、中身はどの SNS でも同じ。
 ///
-/// **共有の画面（`UIActivityViewController`）に写真と文を渡す形にした。**
-/// - Threads の公開の口（`threads.net/intent/post`）は文と URL しか渡せず、写真は入らない
-///   （URL の札＝OGP の縮んだ絵になる）。共有の画面なら写真そのものが Threads の投稿に入る
-/// - Threads API は Meta の審査と、サーバーに利用者ごとの鍵を持つ作りが要る。1枚載せるために
-///   持つには重い（「機能は足すより減らす」）
-///
-/// 渡す絵は共有カード（`SignatureShareCardRenderer` が画素から描き直したもの・位置などの付帯情報は乗らない）。
-/// 端末の原本は渡さない（2026-11-22: 透かしを入れた素の写真を渡す形はやめ、透かしの部品を消した）
-///
-/// **Threads 以外の SNS にも同じ形で載せる**（2026-10-02 owner「他の SNS でも同じようにできる
-/// ようにしたい」）。共有の画面なので X・Instagram・LINE なども選べる。画面の名前は「SNS にも
-/// 載せる」。文を受け取らないアプリ（Instagram・Facebook）のために、文はクリップボードにも置く
-/// （`ShareSheet`）。型の名前は Threads のまま（最初の入口の名残・中身はどの SNS でも同じ）
+/// 渡す絵は共有カード（画素から描き直したもので、位置などの付帯情報は乗らない）。🔴 端末の原本は渡さない。
+/// 文を受け取らないアプリのために、文はクリップボードにも置く（`ShareSheet`）
 enum ThreadsShare {
 
     /// 投稿したら共有の画面を開くか（端末に覚える）
@@ -30,8 +19,7 @@ enum ThreadsShare {
         let text: String
     }
 
-    /// 外へ渡してよい投稿か。**公開・全体に公開だけ**——非公開・親しい友達だけの写真を
-    /// 外の SNS に流す口を作らない
+    /// 外へ渡してよい投稿か。**公開・全体に公開だけ**——非公開・親しい友達だけの写真を外の SNS に流す口を作らない
     static func isEligible(published: Bool, audience: Audience) -> Bool {
         published && audience == .everyone
     }
@@ -40,11 +28,10 @@ enum ThreadsShare {
     /// 置く（Threads の本文は文字にリンクを付けられないので、名前の下に URL を並べる）
     static let signature = "Journey Photo"
 
-    /// 添える文: 題・説明・撮影地を**空行で段落に分け**（owner 2026-10-02
-    /// 「タイトル／文章／撮影地(あれば) みたいな改行を入れたい」）、最後に署名（と URL）を置く。
-    /// 無い項目の段落は作らない。上限を超えるときは前の方を詰めて、**署名と URL は必ず丸ごと残す**
-    /// （途中で切れた URL は開けない）。
-    /// **タグは入れない**——Threads は1投稿に1つしかトピックにならず、並べても飾りの文字になる
+    /// 添える文: 題・説明・撮影地を**空行で段落に分け**（owner 2026-10-02「タイトル／文章／撮影地(あれば) みたいな
+    /// 改行を入れたい」）、最後に署名（と URL）を置く。無い項目の段落は作らない。上限を超えるときは前の方を詰めて、
+    /// **署名と URL は必ず丸ごと残す**（途中で切れた URL は開けない）。**タグは入れない**——Threads は1投稿に1つしか
+    /// トピックにならず、並べても飾りの文字になる
     static func text(title: String, description: String = "", location: String, url: URL?,
                      signature: String? = ThreadsShare.signature) -> String {
         var lines: [String] = []

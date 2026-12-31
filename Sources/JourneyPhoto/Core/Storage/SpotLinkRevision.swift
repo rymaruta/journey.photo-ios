@@ -1,7 +1,7 @@
 import Foundation
 import Combine
 
-/// **自動の結びをこの端末で変えた回数**（2026-10-31・journey.photo-ios#425 の確かめの指摘）。
+/// **自動の結びをこの端末で変えた回数**（journey.photo-ios#425 の確かめの指摘）。
 ///
 /// 写真の詳細で「外す」「元に戻す」が通ると、`OfficialSpotService.noteSpotAuto` が表に重ねる分を変える。
 /// サービスは actor で画面から見張れないので、ここで回数を上げて知らせる。開いたままの撮影スポットの頁

@@ -1,8 +1,8 @@
 import Foundation
 
-// 羅針盤の硬貨とカプセルの機械の動き（札 #716・2026-11-23 owner 採用の案の頁の「詳しく」の時間と曲線）。
-// 動きは「経った秒 → 位置・向き・透明度」の純粋な関数にして、画面は `TimelineView` で読むだけにする
-// （SwiftUI を読まない層なので Linux でテストできる。動かすのは位置、向き、透明度、大きさだけで、影とぼかしは動かさない）。
+// 羅針盤の硬貨とカプセルの機械の動き（owner 採用の案の頁の「詳しく」の時間と曲線）。動きは「経った秒 →
+// 位置・向き・透明度」の純粋な関数にして、画面は `TimelineView` で読むだけにする（SwiftUI を読まない層なので Linux で
+// テストできる。動かすのは位置、向き、透明度、大きさだけで、影とぼかしは動かさない）。
 
 /// CSS の `cubic-bezier(x1, y1, x2, y2)` と同じ曲線（案の頁の曲線をそのまま写す）
 struct TrunkBezier: Equatable {
@@ -265,8 +265,8 @@ enum TrunkOpenClock {
     static let loopInterval = 1.0 / 30
     /// 部品が出始める時刻
     static var partAt: Double { TrunkMotion.openDelay + 0.12 }
-    /// 一度きりの動きが全部終わる時刻（これより後は回り続ける物だけ）。
-    /// 2026-11-29 判断（札 #763）: かけらの切れ端が飛ぶ動きをやめたので、持っている部品でも同じ時刻
+    /// 一度きりの動きが全部終わる時刻（これより後は回り続ける物だけ）。2026-11-29 判断: かけらの切れ端が飛ぶ
+    /// 動きをやめたので、持っている部品でも同じ時刻
     static var settleAt: Double {
         let split = TrunkMotion.openDelay + TrunkMotion.splitSeconds
         let part = partAt + TrunkMotion.splitSeconds
@@ -282,8 +282,8 @@ enum TrunkOpenClock {
 }
 
 extension TrunkCrank {
-    /// ハンドルの引っかかり（札 #716・案「回すときの手ざわり」）。指の角度 `raw`（0〜360）から、見せる角度を決める:
-    /// 目盛り（30°）の間は指の 45% しか進まず（重さ）、目盛りの間の 72% を越えると次の目盛りへ跳ぶ（カチッ）。360 で1周
+    /// ハンドルの引っかかり（案「回すときの手ざわり」）。指の角度 `raw`（0〜360）から、見せる角度を決める:目盛り（30°）
+    /// の間は指の 45% しか進まず（重さ）、目盛りの間の 72% を越えると次の目盛りへ跳ぶ（カチッ）。360 で1周
     static func detent(raw: Double) -> Double {
         if raw >= goal { return goal }
         guard raw > 0 else { return 0 }

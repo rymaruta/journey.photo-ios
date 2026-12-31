@@ -1,13 +1,13 @@
 import Foundation
 
-/// 観光スポットの見どころ（桜、紅葉、雪景色・札 #797・2026-12-02）。
+/// 観光スポットの見どころ（桜、紅葉、雪景色）。
 ///
 /// 探すの最初の画面の「季節で探す」の札と、県の一覧の季節のチップに使う。
 /// - 印は索引の `sights`（`OfficialSpot.sightKinds`）だけで読む。配る側が季節の案内の文から作って載せる（データベースの変更は要らない）
-/// - **今の索引には印が無い**（2026-12-02）。印が無い間は、見どころの札とチップを出さない（0件は出さない）。
-///   代わりに「季節で探す」は索引の季節の印（`seasonKinds`）で数える季節の札を出す（`SearchPlaceCounts.seasonTiles`）。
-///   2026-12-02 判断（確かめ役の指摘）: 前は印の無い行を、詳細を重ねた後の季節の案内の文（「雪の」など）から読んでいた。
-///   それだと、詳細を読んだ数で件数と一覧が変わる。索引だけで決まる数にそろえた
+/// - **今の索引には印が無い**。印が無い間は、見どころの札とチップを出さない（0件は出さない）。代わりに「季節で探す」は
+///   索引の季節の印（`seasonKinds`）で数える季節の札を出す（`SearchPlaceCounts.seasonTiles`）。2026-12-02 判断（確かめ
+///   役の指摘）: 前は印の無い行を、詳細を重ねた後の季節の案内の文（「雪の」など）から読んでいた。それだと、詳細を読んだ
+///   数で件数と一覧が変わる。索引だけで決まる数にそろえた
 enum SpotSight: String, CaseIterable, Identifiable, Hashable {
     case snow, sakura, koyo
 
@@ -60,7 +60,7 @@ enum SpotSight: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
-/// 観光スポットの一覧の絞り込み（季節のチップ・札 #797）。季節（春夏秋冬の案内がある）と見どころ（桜、紅葉、雪景色）
+/// 観光スポットの一覧の絞り込み（季節のチップ）。季節（春夏秋冬の案内がある）と見どころ（桜、紅葉、雪景色）
 enum SpotListFilter: Hashable, Identifiable, Sendable {
     case season(ShootingTime.Season)
     case sight(SpotSight)
@@ -109,7 +109,7 @@ enum SpotListFilter: Hashable, Identifiable, Sendable {
     }
 }
 
-/// 観光スポットの一覧の並び（札 #797）。どれも端末の中で並べる
+/// 観光スポットの一覧の並び。どれも端末の中で並べる
 enum SpotListSort: String, CaseIterable, Identifiable, Sendable {
     /// 写真がある → いまの季節の案内がある → 読みの順
     case recommended
@@ -211,8 +211,8 @@ enum SpotListRules {
             }
         case .recommended:
             return rows.sorted { a, b in
-                // 2026-12-23 判断（札 #1057）: 詳細を重ねても変わらない印で並べる。`hasPhoto` と `hasSeason` は
-                // 詳細を読むたびに答えが変わり、流している一覧の行が入れ替わっていた
+                // 詳細を重ねても変わらない印で並べる。`hasPhoto` と `hasSeason` は詳細を読むたびに答えが変わり、
+                // 流している一覧の行が入れ替わっていた
                 let (pa, pb) = (a.spot.listHasPhoto, b.spot.listHasPhoto)
                 if pa != pb { return pa }
                 let (sa, sb) = (inSeason(a.spot), inSeason(b.spot))
@@ -336,7 +336,7 @@ enum SpotListRules {
 enum SpotListKind: Hashable, Sendable {
     /// 県の一覧（市町村の候補からは、その市町村だけ）
     case prefecture(String, city: String? = nil)
-    /// 海外の国と地域の一覧（国の札から・2026-12-23）
+    /// 海外の国と地域の一覧（国の札から）
     case country(String)
     /// 季節の一覧（「季節で探す」の札・候補の季節から）
     case filtered(SpotListFilter)
@@ -352,8 +352,8 @@ enum SpotListKind: Hashable, Sendable {
     }
 }
 
-/// 一覧の画面が出す物（範囲の件数・チップ・行）。**入力が替わったときだけ、主スレッドの外で作る**
-/// （2026-12-02 判断・確かめ役の指摘。前は body のたびに、県の全件を絞って並べ直していた）
+/// 一覧の画面が出す物（範囲の件数・チップ・行）。**入力が替わったときだけ、主スレッドの外で作る**（確かめ役の指摘。前は
+/// body のたびに、県の全件を絞って並べ直していた）
 struct SpotListBuild: Equatable, Sendable {
     /// 絞る前の件数（題の下の「観光スポット 75件」）
     var total = 0

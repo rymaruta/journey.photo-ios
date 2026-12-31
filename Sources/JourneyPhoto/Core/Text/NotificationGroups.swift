@@ -2,9 +2,8 @@ import Foundation
 
 /// お知らせの時間ごとのまとまり（モック10）。
 ///
-/// **並べ替えない。** サーバーが新しい順で返すので、その順のまま
-/// 「今日」「昨日」「今週」「それ以前」に切る。並べ替えると、届いた順と
-/// 画面の順が食い違う。
+/// **並べ替えない。** サーバーが新しい順で返すので、その順のまま「今日」「昨日」「今週」「それ以前」に切る。並べ
+/// 替えると、届いた順と画面の順が食い違う。
 enum NotificationGroups {
 
     enum Bucket: String, Identifiable {
@@ -32,23 +31,20 @@ enum NotificationGroups {
         }
     }
 
-    /// 時刻の読めないお知らせは **`earlier` に置く**。
-    /// 捨てると届いたことが伝わらないし、「今日」に置くと嘘になる。
+    /// 時刻の読めないお知らせは **`earlier` に置く**。捨てると届いたことが伝わらないし、「今日」に置くと嘘になる。
     static func bucket(of row: AppNotification, now: Date = Date(),
                        calendar: Calendar = .current) -> Bucket {
         guard let text = row.t, let date = parse(text) else { return .earlier }
-        // **`now` から数える。** `isDateInToday` / `isDateInYesterday` は
-        // 渡した `now` を見ずに**システムの時計**を見るので、混ぜると
-        // 引数が嘘になる（テストは日付が変わるまで通り、翌日に落ちた）。
-        // 端末の時計より少し先の時刻（サーバーの時計が進んでいる）も「今日」。暦の日数で
-        // 数えると、日をまたいだ回に −1 日で「以前」の一番下へ行った
+        // **`now` から数える。** `isDateInToday` / `isDateInYesterday` は渡した `now` を見ずに**システムの時計**を
+        // 見るので、混ぜると引数が嘘になる（テストは日付が変わるまで通り、翌日に落ちた）。端末の時計より少し先の時刻
+        // （サーバーの時計が進んでいる）も「今日」。暦の日数で数えると、日をまたいだ回に −1 日で「以前」の一番下へ
+        // 行った
         if calendar.isDate(date, inSameDayAs: now) || date > now { return .today }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
            calendar.isDate(date, inSameDayAs: yesterday) { return .yesterday }
-        // **7日で切る**（週の始まりに依らない。月曜に開いた人だけ
-        // 「今週」が空、という揺れを作らない）。
-        // 🔴 **暦の日数で数える**（`RelativeTime.ago` と同じ）。経過時間で数えると、
-        // 6日23時間前のお知らせが「今週」の下に「7日前」で出ていた
+        // **7日で切る**（週の始まりに依らない。月曜に開いた人だけ「今週」が空、という揺れを作らない）。🔴 **暦の日数で
+        // 数える**（`RelativeTime.ago` と同じ）。経過時間で数えると、6日23時間前のお知らせが「今週」の下に「7日前」で
+        // 出ていた
         if let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date),
                                               to: calendar.startOfDay(for: now)).day, days < 7, days >= 0 {
             return .thisWeek

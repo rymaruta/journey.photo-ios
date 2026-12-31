@@ -1,6 +1,6 @@
 import Foundation
 
-/// 「行きたい場所」を地図で見る（3か月の計画の7「保存を地図で見る → 軽い旅の計画」の第一歩・2026-10-03）。
+/// 「行きたい場所」を地図で見る（3か月の計画の7「保存を地図で見る → 軽い旅の計画」の第一歩）。
 ///
 /// 「行きたい」の入れ物（`WishlistStore`）には2種類の鍵が同居する:
 ///
@@ -123,9 +123,8 @@ enum SavedSpotsMap {
             maxLat = max(maxLat, p.lat)
         }
         let rawLat = maxLat - minLat
-        // 幅はいつもの余白つき（180° まで）。極を越えるなら**中心を極から離して**収める
-        // （幅を縮めると、極のすぐそばの1点で地図が寄りすぎた）。幅が点の広がり以上なので、
-        // ずらしても点は枠の中に残る
+        // 幅はいつもの余白つき（180° まで）。極を越えるなら**中心を極から離して**収める（幅を縮めると、極のすぐそばの
+        // 1点で地図が寄りすぎた）。幅が点の広がり以上なので、ずらしても点は枠の中に残る
         let latSpan = min(180, max(rawLat, MapFraming.minimumSpan, rawLat * MapFraming.padding))
         var centerLat = (minLat + maxLat) / 2
         if centerLat + latSpan / 2 > 90 { centerLat = 90 - latSpan / 2 }

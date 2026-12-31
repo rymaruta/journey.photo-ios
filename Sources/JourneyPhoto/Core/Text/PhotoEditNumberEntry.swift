@@ -1,6 +1,6 @@
 import Foundation
 
-/// つまみの数字を押して、直接入れる計算（**純**・2026-12-29）。画面は `PhotoEditSliderRow`
+/// つまみの数字を押して、直接入れる計算（**純**）。画面は `PhotoEditSliderRow`
 enum PhotoEditNumberEntry {
 
     /// 打った字 → つまみの値。刻みに丸め、幅に収める。数として読めなければ nil（値を変えない）。

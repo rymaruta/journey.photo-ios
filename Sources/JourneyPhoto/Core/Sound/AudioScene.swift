@@ -1,7 +1,7 @@
 import Foundation
 import AVFoundation
 
-/// 音の場（`AVAudioSession`）の切り替えを、画面を動かす列（main）の外で、頼んだ順に1つずつ行う部品（2026-12-28・1.6.33）。
+/// 音の場（`AVAudioSession`）の切り替えを、画面を動かす列（main）の外で、頼んだ順に1つずつ行う部品（1.6.33）。
 ///
 /// 場の切り替えは、端末の音声の仕組みが詰まると返ってこないことがある（Mac の試験で約50秒）。main で呼ぶと、その間
 /// 画面が固まる。場を触るのはこの部品だけにし、曲（`MusicPreviewPlayer`）と「見どころを聞く」（`SpotTalkVoice`）が使う。

@@ -1,7 +1,7 @@
 import Foundation
 import Combine
 
-/// 投稿のお礼に届いたラベル（旅のトランク・モック LabelArrived・2026-10-17）。
+/// 投稿のお礼に届いたラベル（旅のトランク・モック LabelArrived）。
 ///
 /// 投稿は全部上がると画面を閉じ、Threads への共有の画面が続くこともある。届いた画面は
 /// **それらが閉じてから** `RootView` が出す（通知の説明 `PushPrimerStore` と同じ待ち方）。
@@ -11,7 +11,7 @@ final class TrunkArrivals: ObservableObject {
 
     static let shared = TrunkArrivals()
 
-    /// 画面写真の見本（`-JPPreviewTrunkArrived`）の届いた画面を、**起動から1回だけ**出すための印（2026-10-21）。
+    /// 画面写真の見本（`-JPPreviewTrunkArrived`）の届いた画面を、**起動から1回だけ**出すための印。
     ///
     /// `RootView` は `.task` で見本を出す。全画面の届いた画面を閉じると、下の画面がもう一度現れて `.task` が
     /// 走り直し、1秒後にまた届いた画面を出していた（「手持ちに入れておく」で閉じたのに、また出ている＝
@@ -29,7 +29,7 @@ final class TrunkArrivals: ObservableObject {
         let label: TrunkLabel
         /// 投稿した写真の題（空なら「写真」と言う）
         let photoTitle: String
-        /// 投稿した写真の一覧用の画像（届いた画面で「写真 → ラベルが落ちる」の写真に使う・2026-11-08）。無ければ写真は出さない
+        /// 投稿した写真の一覧用の画像（届いた画面で「写真 → ラベルが落ちる」の写真に使う）。無ければ写真は出さない
         var photoURL: URL? = nil
         /// 写真へのリンクを共有してよい投稿か（公開・全体に公開だけ・`ThreadsShare.isEligible` と同じ決まり）。
         /// 既定は false＝共有の副ボタンを出さない
@@ -39,9 +39,9 @@ final class TrunkArrivals: ObservableObject {
     /// 届いた画面に出す束（先頭が大きく出る1枚・残りは「ほかに N 枚」）
     struct Batch: Identifiable, Equatable {
         let arrivals: [Arrival]
-        /// 一緒に届いた硬貨（届いた画面に「硬貨 +1」を添える・2026-10-17 次の版）
+        /// 一緒に届いた硬貨（届いた画面に「硬貨 +1」を添える）
         var coins: Int = 0
-        /// 同じ投稿で初めて押されたスタンプ（札 #712・`StampMoment`）。届いた画面が硬貨のあとに同じ画面の中で出す
+        /// 同じ投稿で初めて押されたスタンプ（`StampMoment`）。届いた画面が硬貨のあとに同じ画面の中で出す
         var stamp: StampMoment.Pressed? = nil
         var id: String { arrivals.map(\.label.id).joined(separator: ",") }
         var first: Arrival { arrivals[0] }
@@ -54,7 +54,7 @@ final class TrunkArrivals: ObservableObject {
     /// ほかの理由（同じ写真・1日の上限・受け取らない設定・時間切れ・知らない値）は黙って何も出さない
     enum Notice: Equatable {
         case full, storage
-        /// ラベルは届かなかったが、硬貨だけ届いた（受け取らない設定・2026-10-17 次の版）
+        /// ラベルは届かなかったが、硬貨だけ届いた（受け取らない設定）
         case coins(Int)
         /// 手持ちがいっぱい・容量で届かなかったが、硬貨は届いた（2026-10-17 の見直し: 硬貨のことも言う）
         case fullAndCoins(Int)
@@ -104,9 +104,9 @@ final class TrunkArrivals: ObservableObject {
 
     /// 届いた画面で「トランクに貼る」が済んだ（閉じ切ってから全体の知らせを1つだけ出す・`RootView`）
     private var stuckFromArrival = false
-    /// 届いた画面で貼った枚数と、取り消しの手（閉じたあとの知らせの「元に戻す」・2026-11-12 判断）
+    /// 届いた画面で貼った枚数と、取り消しの手（閉じたあとの知らせの「元に戻す」）
     private var stuckCount = 0
-    /// まとめて貼る途中で貼れずに手持ちに残った枚数（2026-11-12 判断・確かめ役の指摘: 黙って閉じない）
+    /// まとめて貼る途中で貼れずに手持ちに残った枚数（確かめ役の指摘: 黙って閉じない）
     private var stuckLeft = 0
     private var stuckUndo: (@MainActor () async -> Bool)?
 

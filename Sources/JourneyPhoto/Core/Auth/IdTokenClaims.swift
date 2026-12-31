@@ -19,8 +19,8 @@ enum IdTokenClaims {
         return sub
     }
 
-    /// `auth_time`（パスワードで入った時刻。トークンを更新しても変わらない）。読めなければ nil。
-    /// **ログアウトの記録に「入ってから何日」を出すためだけ**に使う（`ExitTrail.keepSignOut`・札 #617）
+    /// `auth_time`（パスワードで入った時刻。トークンを更新しても変わらない）。読めなければ nil。**ログアウトの記録に
+    /// 「入ってから何日」を出すためだけ**に使う（`ExitTrail.keepSignOut`）
     static func authTime(fromJWT token: String) -> Date? {
         let value = payload(of: token)?["auth_time"]
         // iOS は NSNumber（Double で読める）、Linux の試験は Int で返る

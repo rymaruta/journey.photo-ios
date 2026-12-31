@@ -38,10 +38,9 @@ enum GallerySort: String, CaseIterable, Identifiable {
 
     /// 並べ替える。**元の並びを壊さない**（新着の規則は1か所に置く）。
     ///
-    /// - `new` / `old`: `createdAt`（投稿日）で。**無い行は、どちらの向きでも末尾へ**送る
-    ///   （実データに欠けている写真がある）。どちらも無ければ id の昇順。
-    ///   Web との違い（2026-10-30 に photo-gallery の develop の `lib/utils/photoOrder.ts`・
-    ///   `lib/hooks/useGallery.ts` と照らした）:
+    /// - `new` / `old`: `createdAt`（投稿日）で。**無い行は、どちらの向きでも末尾へ**送る（実データに欠けている
+    ///   写真がある）。どちらも無ければ id の昇順。Web との違い（2026-10-30 に photo-gallery の develop の
+    ///   `lib/utils/photoOrder.ts`・`lib/hooks/useGallery.ts` と照らした）:
     ///   - Web のホームの「新着」タブ（`scope=all`・`sort=new`）は `comparePosted`＝投稿日の新しい順
     ///     （photo-gallery #445・#446 で撮影日順から変えた）。こちらの `new` と同じ並びだが、
     ///     Web は `createdAt` の無い行を `date`（撮影日）で並べ、同じ時刻は id で決める
@@ -85,10 +84,9 @@ enum GallerySort: String, CaseIterable, Identifiable {
         photos.min(by: morePopular)
     }
 
-    /// 撮影日を 20260919 のような数に。`date`（YYYY-MM-DD）を先に、
-    /// 無ければ EXIF の撮影時刻から。**EXIF の綴りは2通り**——アプリは
-    /// `2026:09:19 08:21:05`、Web は `2026-09-19T08:21:05` で送る。
-    /// 読めない値は nil（`TakenDay.ymd` が月日の妥当さまで見る）
+    /// 撮影日を 20260919 のような数に。`date`（YYYY-MM-DD）を先に、無ければ EXIF の撮影時刻から。**EXIF の綴りは
+    /// 2通り**——アプリは`2026:09:19 08:21:05`、Web は `2026-09-19T08:21:05` で送る。読めない値は nil（`TakenDay.ymd` が
+    /// 月日の妥当さまで見る）
     static func takenDay(_ photo: Photo) -> Int? {
         let exif = photo.exif?.dateTimeOriginal.map {
             String($0.prefix(10)).replacingOccurrences(of: ":", with: "-")

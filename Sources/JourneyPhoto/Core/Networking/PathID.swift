@@ -2,25 +2,11 @@ import Foundation
 
 /// API のパスに入れる ID・トークンを確かめる。
 ///
-/// 🔴 **パスに入れる値は、英数字・`-`・`_` だけを通す。** 以前は口ごとに
-/// `addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)` を掛けていたが、
-/// `.urlPathAllowed` は `/` と `.` を通す——`../user/account` のような値が来ると、
-/// 写真の削除が**別の口**（`DELETE /user/account`）に化けうる。符号化を
-/// 掛けていない口（親しい友達）もあった。
+/// 🔴 **英数字・`-`・`_` だけを通す。** `.urlPathAllowed` の符号化は `/` と `.` を通すので、`../user/account` のような値で
+/// 写真の削除が別の口（`DELETE /user/account`）に化けうる。サーバーが配る ID（UUID、`story-<UUID>`、base64url の招待、`sp_<16進>`）は
+/// どれもこの形に収まる。合わない値は要求を出さずに失敗にする（`APIError.invalidIdentifier`）。
 ///
-/// サーバーが実際に配る ID はどれもこの形に収まる（pg-dev の api-user で確かめた）:
-/// - 写真・コメント: `uuidv4()`（`upload.ts`・`comments.ts`）
-/// - アルバム・ハイライト・旅行プラン: `randomUUID()`（`albums.ts`・`highlights.ts`・`tripPlans.ts`）
-/// - ストーリー: `story-<UUID>`（`stories.ts`）
-/// - 招待トークン: 24 バイトの base64url（`invite.ts`——`A-Z a-z 0-9 - _`）
-/// - 利用者: Cognito の sub（UUID）
-/// - スポット: `sp_<16進>`
-///
-/// **使わない口:** 行きたい場所（`/user/spots/{slug}`）の鍵は日本語の地名を含むので
-/// ここを通さない（`SavedSpotService.unsave` の注記）。
-///
-/// 合わない値は**要求を出さずに**失敗にする（`APIError.invalidIdentifier`）。
-/// 符号化は要らない（通す文字はどれもパスにそのまま書ける）。
+/// 使わない口: 行きたい場所（`/user/spots/{slug}`）の鍵は日本語の地名を含む（`SavedSpotService.unsave`）
 enum PathID {
 
     /// 長さの上限。いちばん長い `story-<UUID>` でも 42 文字。余裕を見て決める

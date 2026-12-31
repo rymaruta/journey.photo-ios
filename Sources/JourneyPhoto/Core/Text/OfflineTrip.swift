@@ -1,6 +1,6 @@
 import Foundation
 
-// 「電波なしで使える旅」（Pro・板 72〜72e・2026-10-09）の、画面を持たない決まり。
+// 「電波なしで使える旅」（Pro・板 72〜72e）の、画面を持たない決まり。
 //
 // 画面は `Features/Trips/Offline*.swift`、端末への書き込みは `Core/Storage/OfflineTripStore.swift`。
 // ここは Linux でも試験で見張れるものだけを置く:
@@ -66,8 +66,8 @@ struct OfflineTripManifest: Codable, Equatable, Identifiable {
         let samples: [Sample]
         /// この場所の周りの地図の画像（ファイル名）
         let map: String?
-        /// 前の場所からの移動の見込み（保存したときに Apple のマップが返したもの・2026-11-10 札 #521）。
-        /// 古い保存・見込みが返らなかった場所は nil
+        /// 前の場所からの移動の見込み（保存したときに Apple のマップが返したもの）。古い保存・見込みが返らなかった
+        /// 場所は nil
         var travel: String? = nil
 
         var id: Int { number }
@@ -108,8 +108,8 @@ enum OfflineTripPlan {
         var travel: String? = nil
     }
 
-    /// 移動の見込みを添える（電波なしで使える旅・Pro・2026-11-10 札 #521）。**同じ日の、座標のある前の場所から**。
-    /// 見込みは日程の画面で聞いて控えにあるものだけ（保存のために新しく聞き直さない）
+    /// 移動の見込みを添える（電波なしで使える旅・Pro）。**同じ日の、座標のある前の場所から**。見込みは日程の画面で
+    /// 聞いて控えにあるものだけ（保存のために新しく聞き直さない）
     static func withTravel(_ stops: [Stop], estimates: (TripTravel.Leg) -> [TripTravel.Estimate]) -> [Stop] {
         var out = stops
         var previous: (day: Int, endpoint: TripTravel.Endpoint)?
@@ -178,9 +178,8 @@ enum OfflineTripPlan {
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 
-    /// 撮影地（写真から作った場所）の時計。**台帳の時刻帯が無いので、日本の中に入るときだけ東京**
-    /// （2026-10-09 判断: 端末の時計で外国の場所の時刻を出すと、ありもしない時刻になる。
-    /// 日本の外の撮影地は光の時刻を出さない）
+    /// 撮影地（写真から作った場所）の時計。**台帳の時刻帯が無いので、日本の中に入るときだけ東京**（端末の時計で外国の
+    /// 場所の時刻を出すと、ありもしない時刻になる。日本の外の撮影地は光の時刻を出さない）
     static func zoneForLocation(_ coords: Photo.Coords) -> TimeZone? {
         let inJapan = (20.0...46.0).contains(coords.lat) && (122.0...154.0).contains(coords.lng)
         return inJapan ? TimeZone(identifier: "Asia/Tokyo") : nil
@@ -311,7 +310,7 @@ struct OfflineTripPrint: Codable, Equatable {
 
 /// 1つの旅の保存の状態。**端末にあるもの（`saved`・`partial`）と、いま走っているもの（`running`）を分けて持つ**。
 ///
-/// 決まり（owner 2026-10-09）:
+/// 決まり:
 ///  - 保存中は画面を移っても続ける（`OfflineTripStore` が持つ。画面は見ているだけ）
 ///  - 「止める」・アプリを閉じた・電波が切れた → 途中まで残し、次は「続きから保存」
 ///  - 保存し直しの途中で止まっても、前に保存した中身は残す（圏外で何も出ないよりよい）
@@ -434,9 +433,8 @@ enum OfflineTripAccess {
         case unverified
     }
 
-    /// 2026-10-09 判断: **Pro か分からないときは案内を出さない。** 前は分からない（nil）も案内に
-    /// していたので、保存が圏外で止まった Pro の人が、圏外のまま日程を開き直して「続きから保存」・
-    /// 「保存し直す」を押すと、払っているのに Pro の案内が開いた
+    /// **Pro か分からないときは案内を出さない。** 前は分からない（nil）も案内にしていたので、保存が圏外で止まった Pro
+    /// の人が、圏外のまま日程を開き直して「続きから保存」・「保存し直す」を押すと、払っているのに Pro の案内が開いた
     static func decide(_ action: Action, isPro: Bool?) -> Decision {
         switch action {
         case .view, .delete: return .proceed
@@ -499,8 +497,8 @@ enum OfflineTripBytes {
 
 enum OfflineTripText {
 
-    /// 機能の呼び名（2026-12-10 判断・設定の案 A: 「圏外で開ける旅」1つにそろえた。前は設定と画面の題が「圏外で開ける旅」、
-    /// Pro の案内・画面の見出し・空の文・旅行プランの見出しが「電波なしで使える旅」と割れていた）
+    /// 機能の呼び名（設定の案 A: 「圏外で開ける旅」1つにそろえた。前は設定と画面の題が「圏外で開ける旅」、Pro の
+    /// 案内・画面の見出し・空の文・旅行プランの見出しが「電波なしで使える旅」と割れていた）
     static var featureName: String { L("圏外で開ける旅", "Offline trips") }
 
     /// 「10月9日」（年は出さない・板の書き方）
@@ -615,7 +613,7 @@ enum OfflineTripText {
         L("電波がありません。保存した内容を出しています", "No signal. Showing what you saved.")
     }
 
-    /// 圏外と判定されていないのに読み込めず、保存した中身を出したときの帯（弱い電波など・2026-12-21）
+    /// 圏外と判定されていないのに読み込めず、保存した中身を出したときの帯（弱い電波など）
     static var unreachableBanner: String {
         L("読み込めなかったので、保存した内容を出しています", "Couldn't load your trip. Showing what you saved.")
     }

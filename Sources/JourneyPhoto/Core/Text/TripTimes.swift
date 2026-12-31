@@ -1,10 +1,10 @@
 import Foundation
 import Combine
 
-/// 旅行プランの**着く時刻の目安**（札 #677・2026-11-21 owner「旅行プランも何時に〇〇みたいなのあるといいね」・案A）。
+/// 旅行プランの**着く時刻の目安**（owner「旅行プランも何時に〇〇みたいなのあるといいね」・案A）。
 ///
-/// 2026-11-21 判断: `TripPlan` の「計算していない数字を出さない」と `TripTravel.dayWarning` の「滞在の時間は足さない」を、
-/// **時刻に「目安」と書く形で緩める**（owner の今回の要望。`dayWarning` の判定そのものは変えない）。
+/// `TripPlan` の「計算していない数字を出さない」と `TripTravel.dayWarning` の「滞在の時間は足さない」を、**時刻に
+/// 「目安」と書く形で緩める**（owner の今回の要望。`dayWarning` の判定そのものは変えない）。
 ///
 /// - 時刻は**端末で計算する目安**。AI を使わない、サーバーと DB は変えない（保存しない。開くたびに計算する）
 /// - 着く時刻 = 前の場所に着いた時刻 + 滞在の目安（観光スポットの種類から・`stayMinutes`）+ 移動（今の見込み）。5分の単位
@@ -70,8 +70,8 @@ enum TripTimes {
     /// まっすぐ `km` を車で行く分（丸める前）。道のり 1.3 倍、時速 30km
     static func roughDriveMinutes(km: Double) -> Double { km * 1.3 / 30 * 60 }
 
-    /// 概算（時速 30km）で時刻を積むのは、まっすぐ 60km 以内の区間だけ（2026-11-21 判断・札 #677 の確かめ役）。
-    /// 前は 500km 未満まで積み、東京から京都で 16 時間になった。遠い区間は新幹線・飛行機で、概算が大きく外れる
+    /// 概算（時速 30km）で時刻を積むのは、まっすぐ 60km 以内の区間だけ。前は 500km 未満まで積み、東京から京都で 16
+    /// 時間になった。遠い区間は新幹線・飛行機で、概算が大きく外れる
     static let roughKm = 60.0
 
     /// 時刻に使う移動（Apple の見込みが無いとき）。同じ座標は 0 分、座標が分からない・60km より遠いときは nil
@@ -164,16 +164,15 @@ enum TripTimes {
                 continue
             }
             var row = Row(arrive: at)
-            // 2026-11-22 判断（札 #683）: 24時を越えた行（翌日の時刻）は、朝・夕方の判定をしない。
-            // 比べる時刻はその日の 0:00 からの通しの分なので、翌7:00（1860）を「朝の案内の場所なのに遅い」と言い、
-            // 翌10:00 の夕方の場所に待ちも日の入りも添えなかった
+            // 24時を越えた行（翌日の時刻）は、朝・夕方の判定をしない。比べる時刻はその日の 0:00 からの通しの分なので、
+            // 翌7:00（1860）を「朝の案内の場所なのに遅い」と言い、翌10:00 の夕方の場所に待ちも日の入りも添えなかった
             guard at < minutesPerDay else {
                 rows.append(row)
                 t = at + stop.stay
                 continue
             }
-            // 夜・夕方の場所: 着くのが日の入り（斜光の始まり）より前なら、そこまで待つ
-            // 待ちが 4 時間を超えるときは待たせず、着いた時刻のまま日の入りだけ添える（確かめ役の指摘・2026-11-21）
+            // 夜・夕方の場所: 着くのが日の入り（斜光の始まり）より前なら、そこまで待つ。待ちが 4 時間を超えるときは
+            // 待たせず、着いた時刻のまま日の入りだけ添える（確かめ役の指摘）
             if let target = waitTarget(stop.times, light: light), at < target.at {
                 let until = ceil5(target.at)
                 if until - at > maxWait {
@@ -192,9 +191,9 @@ enum TripTimes {
         return Day(rows: rows, end: stops.isEmpty ? nil : t)
     }
 
-    /// 日程の1日の着く時刻。**日程の画面と「旅のいま」は、ここを通して同じ場所に同じ時刻を出す**（2026-12-21 判断）。
-    /// 移動は区間の見込み（`planMoves`）、長い移動の区間から先は時刻を出さない（`TripTravel.showsAsLong`）、
-    /// 夜・夕方の場所は光の時刻まで待つ（`schedule`）
+    /// 日程の1日の着く時刻。**日程の画面と「旅のいま」は、ここを通して同じ場所に同じ時刻を出す**。移動は区間の見込み
+    /// （`planMoves`）、長い移動の区間から先は時刻を出さない（`TripTravel.showsAsLong`）、夜・夕方の場所は光の時刻まで
+    /// 待つ（`schedule`）
     /// - `estimates`・`settled`: `legs` と同じ並びの、返った見込みと、聞き終えたか（`TravelEstimator`）
     static func planDay(start: Int, stops: [Stop], numbers: [Int], coords: [Photo.Coords?], legs: [TripTravel.Leg],
                         estimates: [[TripTravel.Estimate]], settled: [Bool], light: Light?) -> Day {
@@ -241,9 +240,9 @@ enum TripTimes {
         return Light(sunset: set, goldenStart: golden)
     }
 
-    /// 光の時刻（日の出、日の入り、斜光の始まり）を、その土地の時計の分にする。**四捨五入**（2026-12-28 判断）。
-    /// 見出しの時刻（`SunTimes.clock`）が四捨五入なので、切り捨てると同じ日の入りが行だけ1分早くなる。
-    /// 四捨五入で日付をまたいだ分は 24:00 と数える（0:00 にすると、その日の初めに沈んだことになる）
+    /// 光の時刻（日の出、日の入り、斜光の始まり）を、その土地の時計の分にする。**四捨五入**。見出しの時刻
+    /// （`SunTimes.clock`）が四捨五入なので、切り捨てると同じ日の入りが行だけ1分早くなる。四捨五入で日付をまたいだ分は
+    /// 24:00 と数える（0:00 にすると、その日の初めに沈んだことになる）
     static func lightMinute(_ date: Date?, zone: TimeZone) -> Int? {
         guard let date, let cut = minuteOfDay(date, zone: zone) else { return nil }
         let rounded = SunTimes.roundedToMinute(date)
@@ -367,7 +366,7 @@ enum TripTimes {
 
 /// 変えた出発の時刻（この iPhone だけ・旅行プランの頁だけ・プランごと日ごと）。既定の 9:00 は覚えない（消す）。
 ///
-/// 2026-11-21 判断（札 #677 の確かめ役）: 前は日の番号に付けて覚え、日を消す・組み直し・仲間の変更で別の日にずれた。
+/// 前は日の番号に付けて覚え、日を消す・組み直し・仲間の変更で別の日にずれた。
 /// - 鍵は**日付のある日はその日の日付**（`<planId>@<YYYY-MM-DD>`）、日付の無い日は番号（`<planId>#<番号>`）
 /// - 日程が変わったら（日を消す・組み直し・元に戻す・仲間の変更・日付の変更）、**場所の重なりで前の日と今の日を対応させて**
 ///   時刻を運ぶ（`carried`）。重なる日が無い日は、同じ鍵の前の日が残っていればその値、無ければ 9:00
@@ -424,9 +423,9 @@ final class TripStartStore: ObservableObject {
 
     /// 頁の日程が変わった・開いた・時刻を選んだ: **覚えたときの日程から**今の日程へ時刻を運び、今の日程を覚える。
     ///
-    /// 2026-11-22 判断（札 #685）: 前は頁を開いている間の前の日程（`onChange` の前の値）から運んでいた。開いた直後は前が空なので
-    /// 運ばず、閉じている間に仲間が日を消す・日付がずれると、消えた日の時刻が別の日に付いた。覚えたときの日程を時刻と一緒に残し、
-    /// 開いたときもそこから運ぶ。日程を覚えるのは時刻を1つでも覚えているプランだけ（時刻が無ければ運ぶものも無い）
+    /// 開いた直後は前が空なので運ばず、閉じている間に仲間が日を消す・日付がずれると、消えた日の時刻が別の日に付いた。
+    /// 覚えたときの日程を時刻と一緒に残し、開いたときもそこから運ぶ。日程を覚えるのは時刻を1つでも覚えているプランだけ
+    /// （時刻が無ければ運ぶものも無い）
     func sync(planId: String?, to now: [TripStartKeys.DaySlot]) {
         guard let planId, !planId.isEmpty, !now.isEmpty else { return }
         if let old = slots[planId] { carry(from: old, to: now) }
@@ -482,8 +481,8 @@ enum TripStartKeys {
         days.enumerated().map { i, day in
             DaySlot(key: key(planId: planId, ymd: TripPlanText.dayDate(index: i, day: day, start: start, end: end), day: i),
                     items: day.items.map(TripShareText.itemKey))
-            // 2026-11-22 判断（札 #685 の確かめ役）: 場所の鍵は `s:<id>`・`l:<slug>`（ひとことを含めない）。日程を端末に覚えるので、
-            // `TripItem` の表示の形やひとことの書き換えで、覚えた日と重ならなくならないように
+            // 場所の鍵は `s:<id>`・`l:<slug>`（ひとことを含めない）。日程を端末に覚えるので、`TripItem` の表示の
+            // 形やひとことの書き換えで、覚えた日と重ならなくならないように
         }
     }
 
@@ -514,9 +513,9 @@ enum TripStartKeys {
             fromOld[p.n] = p.o
             usedOld.insert(p.o)
         }
-        // 場所の重ならない日（空の日など）は、同じ鍵の前の日が残っていればそのまま。
-        // 2026-11-22 判断（札 #683）: 日の数が変わった（日を消した・足した）ときは、**前も空だった日だけ**同じ鍵で拾う。
-        // 前は、1日目（10:00）を消すと、その鍵を継いだ空の日が消した日の 10:00 を拾い、あとで場所を入れると決めていない時刻から始まった
+        // 場所の重ならない日（空の日など）は、同じ鍵の前の日が残っていればそのまま。2026-11-22 判断: 日の数が変わった
+        // （日を消した・足した）ときは、**前も空だった日だけ**同じ鍵で拾う。前は、1日目（10:00）を消すと、その鍵を
+        // 継いだ空の日が消した日の 10:00 を拾い、あとで場所を入れると決めていない時刻から始まった
         let sameDayCount = old.count == new.count
         for (n, nd) in new.enumerated() where fromOld[n] == nil {
             if let o = old.firstIndex(where: { $0.key == nd.key }), !usedOld.contains(o),

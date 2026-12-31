@@ -2,31 +2,19 @@ import Combine
 import Foundation
 import StoreKit
 
-/// Pro（定期購入）の StoreKit 2 の窓口（第2段階・2026-10-09）。
+/// Pro（定期購入）の StoreKit 2 の窓口。
 ///
-/// ## 流れ
-///
-/// 1. 起動したら `start()` で `Transaction.updates` を聞き始める（Apple の決まり: 起動直後から聞く。
-///    更新・別の端末での購入・家族共有・返金がここに届く）
+/// 1. 起動したら `start()` で `Transaction.updates` を聞き始める（更新、別の端末での購入、家族共有、返金がここに届く）
 /// 2. 購入は `purchase(_:)`。`appAccountToken` に本人の印（`AppAccountToken.make(userId:)`）を添える
-/// 3. 届いた取引（検証済みのものだけ）は、署名された文字列（`jwsRepresentation`）を
-///    `POST /user/purchases` へ渡す。**権利を決めるのはサーバー**
+/// 3. 検証済みの取引は、署名された文字列（`jwsRepresentation`）を `POST /user/purchases` へ渡す。**権利を決めるのはサーバー**
 /// 4. サーバーが受け取ったら `finish()` し、`deliveredRevision` を進める（画面はプロフィールを読み直す）
 ///
-/// ## 取引を終える時（Apple のガイダンス）
+/// 🔴 **中身を渡し終えてから終える。** 届かなかった取引（圏外、5xx、ログイン切れ）は終えずに残し、ログインした時（`deliverUnfinished()`）と
+/// 起動時にもう一度送る。サーバーが「受け取れない」と言い切った取引は終える（`PurchaseDelivery`）。
+/// 🔴 **同じ端末で前にログインしていた人の印が付いた取引は送らない**（`belongsToSomeoneElse`）。送ると 403 で終えてしまい、その人の購入が
+/// 二度と自動で届かない。検証に失敗した取引は送らず、終えもしない。
 ///
-/// **中身を渡し終えてから終える。** サーバーに届かなかった（圏外・5xx・ログイン切れ）取引は
-/// 終えずに残す——`Transaction.unfinished` と次の起動の `updates` で届き直すので、
-/// ログインした時（`deliverUnfinished()`）と起動時にもう一度送る。
-/// サーバーが「受け取れない」と言い切った取引（ほかの人の購入など）は終える（`PurchaseDelivery`）。
-/// **ただし、同じ端末で前にログインしていた人の印（`appAccountToken`）が付いた取引は送らない**
-/// ——送ると 403 で終えてしまい、その人の購入が二度と自動で届かない（`belongsToSomeoneElse`）。
-/// **検証に失敗した取引は送らず、終えもしない**（Apple が直せば次に検証済みで届く）
-///
-/// ## 復元
-///
-/// `restore()` は `AppStore.sync()`（App Store のサインインを求めることがある）のあと、
-/// いま有効な権利（`Transaction.currentEntitlements`）をサーバーへ送り直す。
+/// `restore()` は `AppStore.sync()` のあと、いま有効な権利（`Transaction.currentEntitlements`）を送り直す
 @MainActor
 final class StoreService: ObservableObject {
 
@@ -69,9 +57,9 @@ final class StoreService: ObservableObject {
     @Published private(set) var isRestoring = false
     /// サーバーに渡し終えた回数。進んだらプロフィールを読み直す
     @Published private(set) var deliveredRevision = 0
-    /// **いまの購入（`purchase`）で新しく手に入れた** Pro のメダル（サポーター章が先、季節の章が後）。
-    /// 購入のたびに入れ替える。復元（`restore`）と `Transaction.updates` では入れない——見せるのは、
-    /// 買った瞬間だけ（2026-12-23 owner）。Sandbox の購入はサーバーが付けないので空
+    /// **いまの購入（`purchase`）で新しく手に入れた** Pro のメダル（サポーター章が先、季節の章が後）。購入のたびに入れ
+    /// 替える。復元（`restore`）と `Transaction.updates` では入れない——見せるのは、買った瞬間だけ。Sandbox の購入は
+    /// サーバーが付けないので空
     @Published private(set) var purchasedMedals: [EarnedBadge] = []
 
     let prefix: String
@@ -83,7 +71,7 @@ final class StoreService: ObservableObject {
     private var updatesTask: Task<Void, Never>?
 
     init(prefix: String = ProProducts.currentPrefix) {
-        // 起動直後の停止の切り分け（UI テストのときだけ・`PerfRecorder.event`・2026-11-07 札 #435 / #429）
+        // 起動直後の停止の切り分け（UI テストのときだけ・`PerfRecorder.event`）
         defer { PerfRecorder.shared.event("StoreService.init") }   // 作り終えた時刻（始めは1つ前の出来事から読む）
         self.prefix = prefix
     }
@@ -119,9 +107,9 @@ final class StoreService: ObservableObject {
     var fetchProducts: ([String]) async throws -> [Product] = { ids in
         try await Product.products(for: ids)
     }
-    /// 走っている読み込み。**後から来た呼び手はこれを待つ**（2026-10-09 判断）。
-    /// 読み込み中に即座に戻していた頃は、設定の節が読んでいる最中に購入を押すと、`purchase` の
-    /// `loadProducts(force: true)` が読み終わる前に戻り、「App Store に接続できませんでした」を出していた
+    /// 走っている読み込み。**後から来た呼び手はこれを待つ**。読み込み中に即座に戻していた頃は、設定の節が読んでいる
+    /// 最中に購入を押すと、`purchase` の`loadProducts(force: true)` が読み終わる前に戻り、「App Store に
+    /// 接続できませんでした」を出していた
     private var loadTask: Task<Void, Never>?
 
     /// 商品を読む（読めていれば読み直さない。`force` で読み直す）。読んでいる最中なら、その読み込みを待つ
@@ -161,9 +149,9 @@ final class StoreService: ObservableObject {
         guard let userId = currentUserId() else {
             return .failed(Labels.Common.signInRequired)
         }
-        // **商品を読み直す前に「買っている最中」にする**（2026-10-09 判断）。後で立てていた頃は、
-        // 商品が読めていない案内（圏外で開いた）で主ボタンを2度押すと、2度目が読み込みの最中に
-        // 入り込んで「App Store に接続できませんでした」を出し、その裏で1度目の購入の画面が開いた
+        // **商品を読み直す前に「買っている最中」にする**。後で立てていた頃は、商品が読めていない案内（圏外で開いた）で
+        // 主ボタンを2度押すと、2度目が読み込みの最中に入り込んで「App Store に接続できませんでした」を出し、その裏で
+        // 1度目の購入の画面が開いた
         isPurchasing = true
         purchasedMedals = []
         defer { isPurchasing = false }

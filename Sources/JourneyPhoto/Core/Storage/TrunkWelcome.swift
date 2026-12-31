@@ -1,20 +1,15 @@
 import Foundation
 import Combine
 
-/// 旅のトランクの「はじめての硬貨」（2026-10-18 owner 承認）。硬貨が始まる前から居る利用者に、一度だけ硬貨 10 枚。
+/// 旅のトランクの「はじめての硬貨」。硬貨が始まる前から居る利用者に、一度だけ硬貨 10 枚。
 ///
 ///     POST /user/trunk/welcome（認証つき・本文なし）→ { granted, added, coins }
 ///
-/// - `granted` は**この呼び出しで新しく配った**ときだけ true。既に配った・対象外は false（200）
-/// - 200 の答え（granted が true でも false でも）を受けたら、その人（uid ごと）では**以後呼ばない印**を端末に残す
-/// - 失敗（古いサーバーで口が無い 404・圏外・500・読めない本文）は**印を残さない**——次に開いたときにまた呼ぶ。
-///   ただし**同じ起動中に同じ人で二度は呼ばない**（`triedThisLaunch`）
-/// - 配った回だけ、`RootView` がほかの画面と重ならない頃合いに案内を1回出す（`PostModalGate.welcomeMayShow`）
-/// - **出す案内も uid ごとに端末へ控える**（`trunk.welcome.pending.<uid>`・2026-10-18 の見直し）。呼ぶ印は応答のときに
-///   残るので、案内をメモリにだけ持つと、出す前に待ちが切れた・アプリが終わった・落ちた回に**二度と出ない**。
-///   控えは出したら消し、次の起動では控えがあればサーバーを呼ばずに戻す（`restore`）
-/// - 配ったら `trunkCoinsChanged` を流す（`userInfo` に uid）。硬貨の数を見せている画面（トランク・カプセルの機械）が
-///   **自分の人の知らせだけ**を受けて読み直す
+/// - `granted` は**この呼び出しで新しく配った**ときだけ true。200 を受けたら、その人（uid ごと）では以後呼ばない印を残す
+/// - 失敗（404、圏外、500、読めない本文）は**印を残さず**、次に開いたときにまた呼ぶ。同じ起動中に同じ人で二度は呼ばない（`triedThisLaunch`）
+/// - 案内は、ほかの画面と重ならない頃合いに1回（`PostModalGate.welcomeMayShow`）。🔴 **出す案内も uid ごとに端末へ控える**
+///   （`trunk.welcome.pending.<uid>`）。メモリにだけ持つと、出す前にアプリが終わった回に二度と出ない
+/// - 配ったら `trunkCoinsChanged` を流す（`userInfo` に uid。受ける側は自分の人の知らせだけを見る）
 @MainActor
 final class TrunkWelcome: ObservableObject {
 
@@ -154,7 +149,7 @@ final class TrunkWelcome: ObservableObject {
 
 /// `POST /user/trunk/welcome` の答え。数は寛容に読む（`LenientInt`）。granted が無い本文は読めない扱い
 ///
-/// アイコン・カバーのお礼（`POST /user/trunk/reward`・#304）も同じ形で、`rewarded`（その種類のお礼の印が立っているか）が
+/// アイコン・カバーのお礼（`POST /user/trunk/reward`）も同じ形で、`rewarded`（その種類のお礼の印が立っているか）が
 /// 足される。はじめての硬貨は返さない（nil）
 struct TrunkWelcomeResult: Decodable, Equatable {
     let granted: Bool

@@ -2,16 +2,15 @@ import Foundation
 
 /// Pro の頁（`ProPageView`・板「journey.photo 最高の案」18m）の言葉。
 ///
-/// 2026-12-21 判断（ひゃんさんの許可「最高の案作業していいよ！」）: Pro の人が設定やメニューの Pro を押すと、
-/// Pro で使えるものと Pro の設定を1か所に並べた頁を開く。前は App Store の定期購入の管理が開くだけで、
-/// Pro の機能は設定の3つの節と、すれちがい、トランクに分かれていた。押す回数 3 → 2
+/// 2026-12-21 判断（ひゃんさんの許可「最高の案作業していいよ！」）: Pro の人が設定やメニューの Pro を押すと、Pro で
+/// 使えるものと Pro の設定を1か所に並べた頁を開く。押す回数 3 → 2
 enum ProPageText {
     static var title: String { "Journey Photo Pro" }
     static var manage: String { L("App Store で管理", "Manage in App Store") }
     static var featuresTitle: String { L("Pro で使えるもの", "Included with Pro") }
     static var showTitle: String { L("見せ方", "How you appear") }
 
-    /// AI に頼む行の値（2026-12-28・札 #874 の4）。残りの回数は読むだけの口が無いので、Pro の1日の回数を出す
+    /// AI に頼む行の値（札 #874 の4）。残りの回数は読むだけの口が無いので、Pro の1日の回数を出す
     static var askValue: String { L("1日 \(AskLimits.proDay)回まで", "Up to \(AskLimits.proDay) a day") }
 
     /// AI で旅行プランを作る行（回数は旅行プランの AI のもの）

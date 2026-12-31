@@ -1,24 +1,10 @@
 import Foundation
 
-/// お知らせの絞り込み（提案の絵・モック10）。
+/// お知らせの絞り込み。**札はサーバーの種類から作る**（`api-user/src/notify.ts` の `type`）。受け取れない絞り込みを画面に出さない。
 ///
-/// **絞り込みの札はサーバーの種類から作る**（`api-user/src/notify.ts` の
-/// `type: "like" | "comment" | "follow" | "storyreply" | "badge" | "inspired" | "storymention"`）。ここで
-/// 新しい種類を作らない——受け取れない絞り込みを画面に出さない。
-///
-/// **新しいメダル（`badge`）は「すべて」にだけ出す**（2026-10-09）。自分の出来事で
-/// 人からの便りではなく、数も少ないので札を増やさない。
-///
-/// **この写真を見て撮影（`inspired`）も「すべて」にだけ出す**（2026-10-14・Web と同じ）。
-/// 1枚につき1回しか届かず、数が少ない。
-///
-/// **ストーリーのメンション（`storymention`）も「コメント」に入れる**（2026-11-09・Web の `inTab` と同じ）。
-///
-/// **コメントへの返信（`commentreply`）は「コメント」、写真の紹介（`storyshare`）は「すべて」だけ**
-/// （2026-11-11・札 #541・Web の `inTab` と同じ）。
-///
-/// **ストーリーの返信は「コメント」に入れる。** 利用者から見れば
-/// どちらも「言葉が届いた」で、分けても探しやすくならない。
+/// - 「コメント」: コメント、コメントへの返信（`commentreply`）、ストーリーの返信（`storyreply`）、メンション（`storymention`）。
+///   どれも「言葉が届いた」もの
+/// - 「すべて」だけに出す: 新しいメダル（`badge`）、この写真を見て撮影（`inspired`）、写真の紹介（`storyshare`）。数が少ないので札を増やさない
 enum NotificationFilter: String, CaseIterable, Identifiable {
     case all, like, comment, follow
 

@@ -1,7 +1,7 @@
 import Foundation
 
-/// 「はじめての硬貨」の案内の言葉（`TrunkWelcomeView`・2026-10-18 owner 承認）。数は画面で `JPFont.mono` に分けて描くので、
-/// 数の前と後ろを別に返す
+/// 「はじめての硬貨」の案内の言葉（`TrunkWelcomeView`）。数は画面で `JPFont.mono` に分けて描くので、数の前と後ろを別に
+/// 返す
 enum TrunkWelcomeText {
     /// 配る枚数（サーバーの決まり。これより少ない回は上限に当たった）
     static let standardGrant = 10

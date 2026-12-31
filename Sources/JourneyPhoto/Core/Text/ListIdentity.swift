@@ -20,13 +20,11 @@ enum ListIdentity {
         return ProfileLine.handleAndHome(username: username, home: nil)?.handle
     }
 
-    /// 名前で探す（板 39 の「名前で探す」）。**端末の中だけで絞る**
-    /// ——並べているのは既に手元にある人（フォロー中＋選んでいる人）だけなので、
-    /// サーバーに聞き直す理由が無い。
+    /// 名前で探す（板 39 の「名前で探す」）。**端末の中だけで絞る**——並べているのは既に手元にある人
+    /// （フォロー中＋選んでいる人）だけなので、サーバーに聞き直す理由が無い。
     ///
-    /// 表示名と @ユーザー名のどちらかに含まれれば残す。大文字小文字・全角半角は
-    /// 区別しない。頭の「@」は外して読む（「@tabi」と打っても当たる）。
-    /// 空の入力は絞らない（並びもそのまま）。
+    /// 表示名と @ユーザー名のどちらかに含まれれば残す。大文字小文字・全角半角は区別しない。頭の「@」は外して読む
+    /// （「@tabi」と打っても当たる）。空の入力は絞らない（並びもそのまま）。
     static func filter(_ users: [FollowUser], query: String) -> [FollowUser] {
         var needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if needle.hasPrefix("@") || needle.hasPrefix("＠") { needle.removeFirst() }

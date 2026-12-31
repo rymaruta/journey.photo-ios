@@ -1,7 +1,7 @@
 import Foundation
 
-/// 旅行プランの「場所を足す」のシートで、**打った字から場所を探す**（2026-11-12 判断・資料「みんなで埋める旅行プラン」
-/// の 1.1.85・札 #570・モックの場面5）。
+/// 旅行プランの「場所を足す」のシートで、**打った字から場所を探す**（資料「みんなで埋める旅行プラン」の
+/// 1.1.85・モックの場面5）。
 ///
 /// - 欄が空のときは、今までどおり「行きたい場所」を並べる（今のシートと同じ中身が最初に見える）
 /// - 打つと2つの組をまとめて並べる: **行きたい場所**（打った字に当たるものだけ）と、**観光スポット**（台帳・
@@ -38,9 +38,9 @@ enum TripPlanSearch {
                       prepared: SearchSpotHits.prepare(spots: index, aliases: aliases), limit: limit)
     }
 
-    /// 字をそろえ終えた索引（`SearchSpotHits.prepare`・下書きは落としてある）から組を作る。
-    /// 打つたびに主スレッドで呼ぶ画面はこちらを使う（全件の字をそろえ直さない・2026-12-25）。
-    /// `prepared` が nil（まだそろえている）なら、行きたい場所の名前だけで当てる
+    /// 字をそろえ終えた索引（`SearchSpotHits.prepare`・下書きは落としてある）から組を作る。打つたびに主スレッドで呼ぶ
+    /// 画面はこちらを使う（全件の字をそろえ直さない）。`prepared` が nil（まだそろえている）なら、行きたい場所の
+    /// 名前だけで当てる
     static func groups(query: String, wanted: [TripPlanText.Choice], prepared: OfficialSpotIndex.Prepared?,
                        limit: Int = spotLimit) -> Groups {
         let needle = OfficialSpotIndex.spotName(query)
@@ -83,7 +83,7 @@ enum TripPlanSearch {
     static func isSearching(_ query: String) -> Bool { !OfficialSpotIndex.spotName(query).isEmpty }
 
     /// 作る流れの行き先の段で、いま出している一覧（`listed`）に無い場所の行。足した場所（`found`）→ 選んだ場所の順で、
-    /// 同じ所は1度だけ。**選んだのに見えない場所を作らない**（「3か所で次へ」の3つが全部見えて、外せる・2026-12-22）
+    /// 同じ所は1度だけ。**選んだのに見えない場所を作らない**（「3か所で次へ」の3つが全部見えて、外せる）
     static func extraRows(found: [TripDraft.Place], picked: [TripDraft.Place], listed: Set<String>) -> [TripDraft.Place] {
         var seen = listed
         return (found + picked).filter { seen.insert($0.id).inserted }

@@ -1,19 +1,9 @@
 import Foundation
 
-/// **撮影スポットを DM で送る**（資料「SNS をもっと SNS に」⑤「一緒に行こう」・1.1.83・2026-11-12）。
+/// **撮影スポットを DM で送る。** 送るのは**サイトの頁のリンク（`<サイト>/spots/<スラッグ>`）だけの文**。アプリは文の中のリンクを見つけて札
+/// （`DMSpotCard`）にし（`slug(in:siteBase:)`）、Web の DM と古いアプリではそのままリンクとして読める。
 ///
-/// 撮影スポットの頁の右上の「送る」（今の ↑ と同じ場所・入口は増やさない）から、写真と同じ「送る」シート
-/// （`SendSheet`・顔の列 `DMPeopleFacesRow`）を開き、顔を押すとその人へ1通。受けた人の会話には
-/// 撮影スポットの札（`DMSpotCard`）が出て、1回で「行きたい場所」に入れられる。
-///
-/// 🔴 2026-11-12 判断: **サーバーの口は変えない。** 資料は「DM の引用に撮影スポットの種類を足す API の変更」と
-/// 書いていたが、送るのは**撮影スポットのサイトの頁のリンク（`<サイト>/spots/<スラッグ>`）だけの文**にした。
-/// - アプリは文の中の頁のリンクを見つけて札にする（`slug(in:siteBase:)`）。Web の DM と古いアプリでは
-///   そのままリンクとして読める（頁は公開済みの撮影スポットにしか建たない＝開けないリンクは送らない）
-/// - サーバーは、承認されるまではリンクを断る（`dm.ts` の `containsUrl`・写真を送るのと同じ考え）。
-///   断られたらサーバーの言葉をそのまま出す
-/// - 引用の種類を足す口（写真の `dmPhotoQuote` と同じ形）は、札の絵をサーバーが持てる利点があるが、
-///   API の変更と Web の DM の対応が要る。リンクで足りる間は作らない
+/// サーバーは、承認されるまではリンクを断る（`dm.ts` の `containsUrl`）。断られたらサーバーの言葉をそのまま出す
 enum DMSpotShare {
 
     /// 送る文（頁のリンクだけ）
@@ -120,7 +110,7 @@ enum DMSpotShare {
     static func spoken(name: String, region: String?, mine: Bool, sender: String? = nil) -> String {
         let kind = mine ? L("送った観光スポット", "Spot you sent") : L("届いた観光スポット", "Spot received")
         let head = sender.map { "\($0): \(kind)" } ?? kind
-        // 区切りは日本語は「、」、英語は「, 」（確かめ役の指摘・2026-11-12）
+        // 区切りは日本語は「、」、英語は「, 」（確かめ役の指摘）
         let comma = L("、", ", ")
         guard let region, !region.isEmpty else { return head + comma + name }
         return head + comma + name + comma + region

@@ -1,11 +1,11 @@
 import Foundation
 import Combine
 
-/// すれちがいの置き場（受け取ったカードと設定・板「10 すれちがい」・2026-10-16）。
+/// すれちがいの置き場（受け取ったカードと設定・板「10 すれちがい」）。
 ///
-/// **端末の中だけ。** 置き場は Application Support/pass/<人>.json（iCloud のバックアップから外す）。
-/// サーバーには何も送らない（2026-10-16 判断: サーバーを変えない）。人ごとに分ける
-/// （同じ端末で人が替わったとき、前の人の帳を見せない・`OfflineTripStore` と同じ理由）。
+/// **端末の中だけ。** 置き場は Application Support/pass/<人>.json（iCloud のバックアップから外す）。サーバーには何も
+/// 送らない（サーバーを変えない）。人ごとに分ける（同じ端末で人が替わったとき、前の人の帳を見せない・`OfflineTripStore`
+/// と同じ理由）。
 ///
 /// **1つだけ持つ**（`shared`）。電波（`PassRadio`）は画面の無いときにも OS に起こされて
 /// カードを受け取るので、SwiftUI の `@StateObject` ではなく、起動の最初（`AppDelegate`）から居る
@@ -28,8 +28,8 @@ final class PassStore: ObservableObject {
     private var ownersAt: [String: Date] = [:]
     /// 通知を押した（束を開く）合図。**数で持つ**（続けて2回押しても2回目が効く）
     @Published private(set) var openRequests = 0
-    /// カードが届いた合図（ホームが「いま」を入れ直す）。夕方の知らせが前面で届いた・**すぐ届く形で綴じた**
-    /// （2026-11-10: 前面で受け取ったカードを、次に前面へ戻るのを待たずに札へ出す）
+    /// カードが届いた合図（ホームが「いま」を入れ直す）。夕方の知らせが前面で届いた・**すぐ届く形で綴じた**（前面で受け
+    /// 取ったカードを、次に前面へ戻るのを待たずに札へ出す）
     @Published private(set) var arrivals = 0
     private(set) var hasPendingOpen = false
 
@@ -131,8 +131,8 @@ final class PassStore: ObservableObject {
         if let id { open(id) } else { fill(with: nil) }
     }
 
-    /// 在るのに読めなかった帳（端末を再起動してから一度もロックを解いていない・`saveBlocked`）を読み直す。
-    /// 前面に戻ったときに呼ぶ。前は、人が替わるかアプリを起動し直すまで、オフで空の帳のままだった（2026-12-30）
+    /// 在るのに読めなかった帳（端末を再起動してから一度もロックを解いていない・`saveBlocked`）を読み直す。前面に
+    /// 戻ったときに呼ぶ。前は、人が替わるかアプリを起動し直すまで、オフで空の帳のままだった
     func rereadIfBlocked() {
         guard saveBlocked, let userId else { return }
         saveBlocked = false
@@ -205,7 +205,7 @@ final class PassStore: ObservableObject {
             // 届き方を「すぐ」に替えた（オフの間に替えて、いまオンにした）: 夕方を待っていた分をいま届ける
             let turnedOn = !previous.enabled
             if turnedOn || previous.deliveryMode != .instant { catchUpInstant() }
-            // オフにした時に夕方の知らせを消してある。まだ届いていない分を予約し直す（2026-12-30）
+            // オフにした時に夕方の知らせを消してある。まだ届いていない分を予約し直す
             if turnedOn { rescheduleNotices() }
         }
         if let userId { onSettingsChanged?(userId, next) }
@@ -220,7 +220,7 @@ final class PassStore: ObservableObject {
     /// 電波に載せる中身（`sendingPhotoId` があるときだけ）
     var payload: PassExchange.Payload? {
         guard let photoId = sendingPhotoId else { return nil }
-        // 連絡先の形の字は載せない（前の版で書いて残っている字も・2026-10-16 owner の決定・`PassExchange.shareable`）
+        // 連絡先の形の字は載せない（前の版で書いて残っている字も・`PassExchange.shareable`）
         return PassExchange.Payload(photoId: photoId, showsFrom: settings.showsFrom,
                                     note: PassExchange.shareable(settings.note),
                                     origin: PassExchange.shareable(settings.originLabel ?? ""),
@@ -231,8 +231,8 @@ final class PassStore: ObservableObject {
     /// 乗車券に選んでいる写真を、この端末で消した・非公開にした・公開範囲を絞った。全員には見られない写真を配らない。
     /// 選んだ写真は覚えたままなので、公開に戻せばまた配る（`releaseTicket`）。
     ///
-    /// 2026-12-30 判断: 止めるのは確かに消えたと分かる時だけ。公開一覧に無いだけでは止めない（載せたばかりの
-    /// 写真や、圏外の古い控えでも「無い」になる）。Web や別の端末で消した分はここでは分からない
+    /// 止めるのは確かに消えたと分かる時だけ。公開一覧に無いだけでは止めない（載せたばかりの写真や、圏外の古い控えでも
+    /// 「無い」になる）。Web や別の端末で消した分はここでは分からない
     /// - Parameter owner: 消した・戻した時の人。待っている間に人が替わっていたら書かない
     func holdTicket(gone photoIds: [String], for owner: String?) {
         guard let userId, userId == owner, let card = settings.cardPhotoId, photoIds.contains(card) else { return }
@@ -309,7 +309,7 @@ final class PassStore: ObservableObject {
 
     /// 受け取ったカードを綴じる。**時刻は時の単位・場所は 0.1 度に丸めて**持つ。
     ///
-    /// 届き方（`PassSettings.deliveryMode`・2026-11-10）:
+    /// 届き方（`PassSettings.deliveryMode`）:
     /// - すぐ: 届く時は `metHour`（いま以前）なので、綴じたその場で帳とホームの札に出る。知らせはまとめる（`announceInstant`）
     /// - 夕方にまとめて: その日（18 時を過ぎたら次の日）の 18 時。束の知らせを予約し直す
     @discardableResult
@@ -385,11 +385,10 @@ final class PassStore: ObservableObject {
     ///
     /// **2026-11-10 判断（確かめ役の指摘）: ホームの札と同じ「見せない」の控え（`ModerationStore` が人ごとに端末へ
     /// 残したもの）を、ここで読み直して使う。** OS に起こされた背景の起動では画面（`JourneyPhotoApp` の
-    /// `ModerationStore`）が居ないことがあるので、配られた1つには頼らない。
-    /// ただし札は「公開一覧に今ある写真」だけを出す（`isVisible`）が、届いたばかりのカードは写真をまだ引いて
-    /// いない（背景では網に出ない）。ここで同じ判定をすると、届いた直後は必ず 0 枚になって鳴らない。だから
-    /// 公開一覧での判定はせず、持ち主は前に引いた同じ写真のカードから分かるときだけ使う。
-    /// 前に引いて一覧に無かったカード（`photoMissing`）は、ホームにも出ないので数えない（2026-12-30）
+    /// `ModerationStore`）が居ないことがあるので、配られた1つには頼らない。ただし札は「公開一覧に今ある写真」だけを出す
+    /// （`isVisible`）が、届いたばかりのカードは写真をまだ引いていない（背景では網に出ない）。ここで同じ判定をすると、
+    /// 届いた直後は必ず 0 枚になって鳴らない。だから公開一覧での判定はせず、持ち主は前に引いた同じ写真のカードから
+    /// 分かるときだけ使う。前に引いて一覧に無かったカード（`photoMissing`）は、ホームにも出ないので数えない
     func instantNoticeCount(now: Date) -> Int {
         guard let userId else { return 0 }
         let moderation = ModerationStore(defaults: defaults)
@@ -539,7 +538,8 @@ final class PassStore: ObservableObject {
     ///
     /// **持ち主は1人1要求なので、要る分だけ引く**（`PassOwnerFetch.ids`）。前は帳の全員を、アプリを開き直すたびに
     /// ホームで引いていた（100人とすれちがった人は、起動のたびに100本）。引いた分は帳と同じ置き場に覚える
-    /// - Returns: 写真の一覧を読めなかったら（取り消された回も）false（すれちがい帳が「まだありません」と言わずに失敗と「もう一度」を出す・2026-12-12）
+    /// - Returns: 写真の一覧を読めなかったら（取り消された回も）false（すれちがい帳が「まだありません」と言わずに失敗と
+    ///   「もう一度」を出す）
     @discardableResult
     func resolve(gallery: PublicGalleryService, profiles: ProfileService, scope: PassOwnerFetch.Scope = .book,
                  now: Date = Date()) async -> Bool {
@@ -547,7 +547,7 @@ final class PassStore: ObservableObject {
         let due = encounters.filter { $0.deliverAt <= now }
         guard owner != nil, !due.isEmpty else { return true }
         guard let list = try? await gallery.fetchPhotosTagged() else { return false }
-        // 取り消された回に返るのは、端末に残した古い一覧のことがある。それで「一覧に無い」と決めない（2026-12-30）
+        // 取り消された回に返るのは、端末に残した古い一覧のことがある。それで「一覧に無い」と決めない
         guard !Task.isCancelled else { return false }
         guard userId == owner else { return true }
         let found = applyResolved(all: list.photos, confirmed: list.confirmed, now: now)
@@ -570,7 +570,7 @@ final class PassStore: ObservableObject {
     /// （次に引いたときに一覧へ戻っていれば、また見える）。返すのは引けた写真
     ///
     /// - Parameter confirmed: 網で確かめた一覧か。端末に残した古い一覧（圏外、サーバーの不調）なら false で、
-    ///   載っていない写真を「無い」と決めない（載せたばかりの写真かもしれない・2026-12-30）
+    ///   載っていない写真を「無い」と決めない（載せたばかりの写真かもしれない）
     @discardableResult
     func applyResolved(all: [Photo], confirmed: Bool = true, now: Date = Date()) -> [String: Photo] {
         let wanted = Set(encounters.filter { $0.deliverAt <= now }.map(\.photoId))
@@ -630,9 +630,9 @@ final class PassStore: ObservableObject {
     /// 見本のカードを入れる（`PreviewSession.passSample`・Debug のみ）。公開一覧の写真から作る。
     /// **起動のたびに入れ直す**（前の回に開いた印が残ると、ホームの札が出ず絵が撮れない）
     ///
-    /// 2〜6枚目は特別な券面（01・06・10・21・26）にし、その持ち主を**端末の中だけ** Pro の姿にする（2026-10-17・
-    /// 帳の札とホームの束で券面の地が分かるかを撮る）。1枚目はマルス券のまま（束を開いた最初の表の絵）。
-    /// ホームの束は1〜3枚目で、いちばん上に重なるのは `PassMiniStack` の `ForEach` の最後＝3枚目（06 大圏航路）
+    /// 2〜6枚目は特別な券面（01・06・10・21・26）にし、その持ち主を**端末の中だけ** Pro の姿にする（帳の札とホームの
+    /// 束で券面の地が分かるかを撮る）。1枚目はマルス券のまま（束を開いた最初の表の絵）。ホームの束は1〜3枚目で、
+    /// いちばん上に重なるのは `PassMiniStack` の `ForEach` の最後＝3枚目（06 大圏航路）
     func seedPreview(photos: [Photo], now: Date = Date()) {
         let photoIds = photos.map(\.id)
         guard userId != nil, !photoIds.isEmpty else { return }
@@ -700,14 +700,13 @@ final class PassStore: ObservableObject {
         var awayDay: String?
         var awayValue: Bool?
         var homeLocation: String?
-        /// すぐ届く形で最後に知らせた時（2026-11-10・前の版の帳には無い）
+        /// すぐ届く形で最後に知らせた時（前の版の帳には無い）
         var noticeAt: Date?
-        /// カードの持ち主の、券面に出す分だけ（2026-12-22・前の版の帳には無い）
+        /// カードの持ち主の、券面に出す分だけ（前の版の帳には無い）
         var owners: [String: PassOwnerNote]?
     }
 
-    /// 一部だけ壊れた帳を、読める分だけ読む（2026-12-30）。前は1枚でも読めないと帳を丸ごと退避して、
-    /// 集めた券が全部見えなくなっていた
+    /// 一部だけ壊れた帳を、読める分だけ読む。前は1枚でも読めないと帳を丸ごと退避して、集めた券が全部見えなくなっていた
     private struct Salvaged: Decodable {
         let file: File
 

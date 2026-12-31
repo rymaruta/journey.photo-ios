@@ -1,6 +1,6 @@
 import Foundation
 
-/// 今年の旅（2026-12-12 判断・案「次のおすすめ6案」の1・デザインの板 頁20 の YearCard / YearRecap）。
+/// 今年の旅（案「次のおすすめ6案」の1・デザインの板 頁20 の YearCard / YearRecap）。
 ///
 /// 12月の間（と1月の最初の1週間）だけ、**自分の写真**からその年をふり返る。ホームの上の札（`HomeTopCard.Choice.yearRecap`）と、
 /// 開いた先の画面（`YearRecapView`）がこれを使う。
@@ -140,8 +140,7 @@ enum YearRecap {
         }
     }
 
-    /// 「9つの」「10の」（1〜9 は「つ」を付ける）
-    /// 英語の「1 photo」「5 photos」（1のときは単数）
+    /// 「9つの」「10の」（1〜9 は「つ」を付ける）。英語の「1 photo」「5 photos」（1のときは単数）
     static func english(_ n: Int, _ one: String, _ many: String? = nil) -> String {
         n == 1 ? "1 \(one)" : "\(n) \(many ?? one + "s")"
     }

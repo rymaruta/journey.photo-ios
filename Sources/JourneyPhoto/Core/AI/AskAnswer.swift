@@ -1,7 +1,7 @@
 import Foundation
 
-/// 「AI に頼む」の1往復（札 #652）。答えは**アプリの部品**で返す（観光スポットの札、地図のピン、みんなの写真、
-/// 行きたい、旅行プランにする）。文は短い1かたまりだけ。
+/// 「AI に頼む」の1往復。答えは**アプリの部品**で返す（観光スポットの札、地図のピン、みんなの写真、行きたい、
+/// 旅行プランにする）。文は短い1かたまりだけ。
 ///
 /// 端末の中だけに置く（`AskHistoryStore`）。サーバーに残さない。
 struct AskExchange: Identifiable, Equatable, Codable {
@@ -52,8 +52,8 @@ struct AskAnswer: Equatable, Codable {
     var general = false
     /// 札に出す観光スポット（`spotId`・アプリが選んだ順）
     var spotIds: [String] = []
-    /// 観光スポットごとの AI の理由（`spotId` → 1行・札の名前の下に出す）。AI の答えの「- 名前: 説明」の行を札に振り分けたもの
-    /// （`AskAnswerShape`・札 #663）。前の版の控えには無いので nil を許す
+    /// 観光スポットごとの AI の理由（`spotId` → 1行・札の名前の下に出す）。AI の答えの「- 名前: 説明」の行を札に振り
+    /// 分けたもの（`AskAnswerShape`）。前の版の控えには無いので nil を許す
     var reasons: [String: String]? = nil
     /// 観光スポットごとの現在地からの距離（km・近さで探したときだけ）
     var distances: [String: Double] = [:]
@@ -72,7 +72,7 @@ struct AskAnswer: Equatable, Codable {
     var limit: AskLimitReason? = nil
     /// 空のときの言い替え（押すと条件を1つ外して、アプリが選び直す。AI は呼ばない）
     var relaxedQuery: String? = nil
-    /// 答えの種類（2026-11-21 判断・札 #675 の答えの形）。前の版の控えには無いので nil を許す（札の有無でアプリが決める）
+    /// 答えの種類（札 #675 の答えの形）。前の版の控えには無いので nil を許す（札の有無でアプリが決める）
     var kind: AskAnswerKind? = nil
     /// 形が読めなかった（AI が札と言ったのに台帳に戻る番号が無い）。頭の文だけにし、次に頼めることは決まった3つ
     var unreadable: Bool? = nil
@@ -87,9 +87,9 @@ struct AskAnswer: Equatable, Codable {
     /// AI を使った答えか（「AI の答えは間違うことがあります」を出す）
     var usedAI: Bool { engine == .device || engine == .server }
 
-    // 2026-11-22 判断（owner「この文章出す意味ある？出すならもうちょいオフィシャルな感じにして」）: 答えごとの
-    // 「どこで答えたか」の1行（device、server、table）はやめた。答えのたびに作りの言葉を出す意味は薄く、画面を重くする。
-    // 端末の中かサーバーかは、利用者が知らなくても使える。サーバーに送ることは、送る前の同意の画面（`AIServerConsentSheet`）で知らせる
+    // 答えごとの「どこで答えたか」の1行（device、server、table）はやめた。答えのたびに作りの言葉を出す意味は薄く、
+    // 画面を重くする。端末の中かサーバーかは、利用者が知らなくても使える。サーバーに送ることは、送る前の同意の画面
+    // （`AIServerConsentSheet`）で知らせる
 
     /// 断りの答え（回数を使わない・何も引かない）
     static func refused(care: Bool) -> AskAnswer {
@@ -97,8 +97,8 @@ struct AskAnswer: Equatable, Codable {
     }
 }
 
-/// AI に渡す前のやりとり（2026-12-01 判断・owner「回答になってないときある」）。続けて聞くと「そこ」「2つ目」が何か分からず、
-/// 文脈が抜けていた。前の答えの文に、挙げた観光スポットの名前を足して渡す（端末の AI にもサーバーの AI にも）
+/// AI に渡す前のやりとり（owner「回答になってないときある」）。続けて聞くと「そこ」「2つ目」が何か分からず、文脈が
+/// 抜けていた。前の答えの文に、挙げた観光スポットの名前を足して渡す（端末の AI にもサーバーの AI にも）
 enum AskContext {
     /// 挙げた所の名前の上限（字）
     static let namesLimit = 100
@@ -141,7 +141,7 @@ enum AskText {
     // （AI に頼むの下の欄、旅行プランの「AI で作る」の札、自分で頼むのシート、組み直しのチップ）。
     // 外部の AI に送ることの知らせと明示の許可は、初めて送る前の同意の画面（`AIServerConsent`・`AIServerConsentSheet`）で済んでいる
     // （App Store 審査ガイドライン 5.1.2(i)、プライバシーポリシー第9条）。同意の画面と、設定から取り消す行はそのまま残す
-    /// 一般的な知識で答えたときの、答えの下の1文（2026-12-17 判断: 枠の札「一般的な答え」をやめて文にした）
+    /// 一般的な知識で答えたときの、答えの下の1文（枠の札「一般的な答え」をやめて文にした）
     static var generalNote: String { L("アプリの中の情報ではなく、一般的な知識で答えています。", "Answered from general knowledge, not from info in the app.") }
     static var spotsSource: String { L("観光スポットの情報", "tourist spot info") }
     static var followUp: String { L("続けて聞く", "Ask a follow-up") }
@@ -152,13 +152,12 @@ enum AskText {
     static var failedDetail: String { L("通信が途切れたようです。前に見た分はそのまま残っています。", "The connection seems to have dropped. What you've seen is still here.") }
     static var offlineLine: String { L("圏外なので AI に聞けません。言葉で読んで、前に見た観光スポットから選びました", "You're offline, so AI isn't available. Picked from spots you've already seen.") }
     static var signedOutLine: String { L("ログインすると AI に聞けます。いまは言葉で読んで探しました", "Sign in to ask AI. This time we searched by reading your words.") }
-    /// サーバーの AI への送信を「やめる」と答えた回（2026-11-22 判断・`AIServerConsent`）
+    /// サーバーの AI への送信を「やめる」と答えた回（`AIServerConsent`）
     static var consentDeclinedLine: String { L("AI に送らずに、言葉で読んで探しました", "Not sent to AI. We searched by reading your words.") }
     static var noDeviceAILine: String { L("この iPhone では AI に聞けないため、言葉で探しました", "AI isn't available on this iPhone, so we searched by your words.") }
     static var unansweredLine: String { L("この質問は AI でないと答えられません。", "Only AI can answer this question.") }
     static var silentLine: String { L("AI が答えなかったので、言葉で読んで探しました", "AI didn't answer, so we searched by reading your words.") }
-    /// AI が答えられず、観光スポットの札も使い方の頁も出せなかったとき（その場で「もう一度」を出す・2026-12-01 判断）。
-    /// 前は「この質問は AI でないと答えられません。」と出し、AI に聞いたのに AI でないとと言う、答えにならない形だった
+    /// AI が答えられず、観光スポットの札も使い方の頁も出せなかったとき（その場で「もう一度」を出す）。
     static var aiFailedLine: String { L("いまは AI が答えられませんでした", "AI couldn't answer right now") }
     static var aiRetryLine: String { L("もう一度押すと、AI に聞き直します。", "Tap to ask AI again.") }
 
@@ -168,7 +167,7 @@ enum AskText {
         if !a.text.isEmpty { return (a.text, aiRetryLine) }
         return (failedTitle, failedDetail)
     }
-    /// 案内の文がまだ届いていない所がある（2026-12-23 判断・「合う所はありませんでした」と言い切らない）
+    /// 案内の文がまだ届いていない所がある（「合う所はありませんでした」と言い切らない）
     static var stillLoadingLine: String { L("まだ読み込み中の所があります。少し待ってから、もう一度聞いてください", "Some spots are still loading. Please wait a moment and ask again.") }
     static var unreadOfflineLine: String { L("圏外なので、まだ読み込めていない所があります。つながってから、もう一度聞いてください", "You're offline, so some spots haven't loaded yet. Please ask again once you're back online.") }
     static var noLocationLine: String { L("現在地が分からないので、近さでは絞っていません", "Couldn't get your location, so results aren't sorted by distance.") }
@@ -184,11 +183,11 @@ enum AskText {
     }
 }
 
-/// 打った文をサーバーへ送りそうな人か（2026-11-22 判断）。送る前の同意（`AskEngine.Backend.serverLikely`）が使う。
+/// 打った文をサーバーへ送りそうな人か。送る前の同意（`AskEngine.Backend.serverLikely`）が使う。
 ///
-/// 2026-11-23: 画面の知らせ（「委託先の AI で処理します」）は外した（`AskText` の注記）。この見立ては同意を聞くかどうかにだけ使う。
-/// サーバーに送るのは「ログインしていて、端末の AI が使えない iPhone」で、Pro か管理者のときだけ
-/// （AI に頼むは `AskEngine` の 5b、旅行プランは `TripAIRunner.mayUseServer`）。
+/// 画面の知らせ（「委託先の AI で処理します」）は外した（`AskText` の注記）。この見立ては同意を聞くかどうかにだけ使う。
+/// サーバーに送るのは「ログインしていて、端末の AI が使えない iPhone」で、Pro か管理者のときだけ（AI に頼むは
+/// `AskEngine` の 5b、旅行プランは `TripAIRunner.mayUseServer`）。
 /// - ログインしていない、端末の AI が使える iPhone では送らない
 /// - 管理者、プロフィールで Pro、サーバーの回数で Pro か管理者のどれかなら送りそう
 /// - **無料と分かっているときだけ送らない**（プロフィールで無料、またはプロフィールが読めず回数で無料）
@@ -203,37 +202,25 @@ enum AskServerNotice {
     }
 }
 
-/// AI の答えの文を、短い文と札の理由に分ける（2026-11-20 判断・札 #663）。
+/// AI の答えの文を、短い文と札の理由に分ける。端末の AI にもサーバーの AI にも使う。
 ///
-/// owner「結果が見づらいな。。」（1.1.107 の実機）: 「おすすめの」と頼むと、答えの欄に「- 愛知県庁本庁舎: 秋や冬の朝に…」の行が
-/// 8行、ひとかたまりの文で出ていた。決まりは「答えは部品（札）で返す。文は短い1かたまりだけ」。
-/// - 文は**はじめの1〜2文、80字まで**。超えたら文の切れ目（。！？、なければ「、」）で切る
 /// - 「- 名前: 説明」（「・」「•」「*」、番号付きも）の行は、名前が札の観光スポットに合えば、その札の理由（1行）にする
-/// - **札に無い名前の行は出さない**（台帳に無い所を AI が作った恐れがある）
-/// - 端末の AI の答えにもサーバーの答えにも使う（サーバーは変えない）
-///
-/// 2026-12-01 判断（owner「AI機能の品質上げたいね。回答になってないときある」）: 札の無い文だけの答え（種類が text と steps）は、
-/// 合わない箇条も文として残す（`shape(_:spots:textOnly:)`）。
-///
-/// 2026-12-15 判断（owner「AIに頼むの結果の文章も途中で切れるのではなく表示されて欲しい」・札 #938）: AI の答えの文は
-/// **字数で切らない**。前は札のある答えを 80 字、文だけの答えを 300 字で切り、「…」で終わったり後ろの行が消えたりしていた。
-/// 長さは AI への頼み（端末は 60 字と 300 字、サーバーは 120〜200 字）で決め、画面では言い切った文を全部出す。
-/// 札のある答えで箇条の行を文に混ぜない決まり（台帳に無い所を AI が作った恐れ）は今までどおり
-///
-/// 2026-12-17 判断（owner「書式的なのがきらい」）: 文だけの答えも箇条や番号で返さず、普通の文にそろえる（`AskSpeech`）
+/// - 🔴 札に無い名前の行は出さない（台帳に無い所を AI が作った恐れがある）
+/// - 札の無い文だけの答え（種類が text と steps）は、合わない箇条も文として残し（`textOnly`）、普通の文にそろえる（`AskSpeech`）
+/// - 字数では切らない。長さは AI への頼みで決め、画面では言い切った文を全部出す
 enum AskAnswerShape {
 
     // MARK: - 頭の文
 
-    // 2026-12-17 判断（owner「書式的なのがきらい」「レイアウトと改善して」）: 頭の文を明朝 20pt の見出しの形で出すのをやめ、
-    // 答えの文はいつも本文の字の普通の段落で出す（`AskReply`・デザインの板 頁24 の答えの文と同じ 15、行の高さ 1.7）。
-    // 字の大きさを長さで変える決まり（20pt と 18pt）と、長い答えだけ札の箱に入れる決まりは要らなくなったので消した
+    // 頭の文を明朝 20pt の見出しの形で出すのをやめ、答えの文はいつも本文の字の普通の段落で出す（`AskReply`・デザインの
+    // 板 頁24 の答えの文と同じ 15、行の高さ 1.7）。字の大きさを長さで変える決まり（20pt と 18pt）と、長い答えだけ札の
+    // 箱に入れる決まりは要らなくなったので消した
 
     /// 観光スポットの札のある答えの、札の上の文。AI の答えは AI の文、AI を使わない答え（使い切った、圏外）は
     /// アプリの決まり文（「秋に向く所を2つ選びました。」）
     static func leadLine(_ a: AskAnswer) -> String? {
-        // 2026-11-21 判断（札 #675 の答えの形・版3「圏外と使い切った」）: AI を使わずに札を選んだ答え（圏外、使い切った、
-        // ログインしていない）は、形はそのまま、頭の文はアプリの決まり文（「秋に向く所を2つ選びました。」）
+        // AI を使わずに札を選んだ答え（圏外、使い切った、ログインしていない）は、形はそのまま、頭の文はアプリの決まり文
+        // （「秋に向く所を2つ選びました。」）
         if !a.usedAI, a.engine != .refused, !a.spotIds.isEmpty, a.kind != .plan {
             let labels = ShootingTime.Season.allCases.map(\.label)
             let season = a.chips.first { labels.contains($0) }
@@ -280,8 +267,8 @@ enum AskAnswerShape {
         return Shaped(lead: textOnly ? AskSpeech.plain(joined) : lead(joined), reasons: reasons)
     }
 
-    /// 札のある答えの頭の文。1つの段落の普通の文にし、箇条へつなぐ終わり（「次の通りです:」）は句点にする
-    /// （字数では切らない・2026-12-15 判断）
+    /// 札のある答えの頭の文。1つの段落の普通の文にし、箇条へつなぐ終わり（「次の通りです:」）は句点にする（字数では
+    /// 切らない）
     static func lead(_ text: String) -> String {
         // 太字だけの行（「**おすすめ**」）を見出しと見分けるので、太字の印を外す前に文にそろえる
         let plain = stripMarkup(AskSpeech.plain(text))
@@ -293,8 +280,8 @@ enum AskAnswerShape {
         splitSentences(text.trimmingCharacters(in: .whitespacesAndNewlines)).first ?? ""
     }
 
-    /// 札の観光スポットに添える文: AI の理由があれば全部、無ければ台帳の案内のはじめの1文（2026-12-15 判断）。
-    /// 札の並びでは行数で切らず、どの札も最も長い文の高さにそろえる（`AskSpotCard.reasonSlots`）
+    /// 札の観光スポットに添える文: AI の理由があれば全部、無ければ台帳の案内のはじめの1文。札の並びでは行数で切らず、
+    /// どの札も最も長い文の高さにそろえる（`AskSpotCard.reasonSlots`）
     static func cardReason(ai: String?, guide: String?) -> String? {
         if let ai = ai?.trimmingCharacters(in: .whitespacesAndNewlines), !ai.isEmpty { return ai }
         let first = firstSentence(guide ?? "")

@@ -20,9 +20,9 @@ final class AuthStore: ObservableObject {
     }
 
     @Published private(set) var state: State = .unknown {
-        // 自分の顔は「無い」を覚えない（顔写真を入れた直後に頭文字のまま残らない・`FaceImage.setOwner`）。
-        // サーバーの AI への同意も今の人のものを見る（札 #826・`AIServerConsent.userChanged`）。
-        // 送れなかったメッセージの箱も今の人のものに替える（会話の画面が開くより先に・`DMOutbox.userChanged`）
+        // 自分の顔は「無い」を覚えない（顔写真を入れた直後に頭文字のまま残らない・`FaceImage.setOwner`）。サーバーの AI
+        // への同意も今の人のものを見る（`AIServerConsent.userChanged`）。送れなかったメッセージの箱も今の人のものに
+        // 替える（会話の画面が開くより先に・`DMOutbox.userChanged`）
         didSet {
             guard oldValue != state else { return }
             // この端末でログインしたことがある（ログインの画面を開く側・`SignInHistory`）
@@ -44,9 +44,8 @@ final class AuthStore: ObservableObject {
     /// 管理者か（ID トークンの `cognito:groups` に admin）。**メニューの「管理」の
     /// 出し分けだけ**に使う——権限の判断はサーバーがする（`IdTokenClaims`）
     @Published private(set) var isAdmin = false
-    /// 自分のプロフィールを**画面の外から**書き換えた回数（ログイン直後の表示名など）。
-    /// マイページは `.task(id: userId)` で1度しか読まないので、同時に走った読み込みが
-    /// 先に返ると名前の無い古い値のまま残る。これが増えたら読み直す
+    /// 自分のプロフィールを**画面の外から**書き換えた回数（ログイン直後の表示名など）。マイページは `.task(id: userId)`
+    /// で1度しか読まないので、同時に走った読み込みが先に返ると名前の無い古い値のまま残る。これが増えたら読み直す
     @Published private(set) var profileRevision = 0
 
     func noteProfileChanged() { profileRevision += 1 }
@@ -58,15 +57,12 @@ final class AuthStore: ObservableObject {
 
     /// まだ分かっていない（起動直後の確認中）。
     ///
-    /// **`userId == nil` だけで判断しない。** 確認が終わる前に
-    /// 「ログインしてください」を出すと、ログイン済みの人にも一瞬それが
-    /// 見える（Web 側の「確かめられなかった回に案内を出さない」と同じ話）。
+    /// **`userId == nil` だけで判断しない。** 確認が終わる前に「ログインしてください」を出すと、ログイン済みの人にも
+    /// 一瞬それが見える（Web 側の「確かめられなかった回に案内を出さない」と同じ話）。
     var isResolving: Bool { state == .unknown }
 
-    /// ログアウトの扱いだが、**本当にログアウトしたかは分からない**
-    /// （起動時に Amplify はログイン中と答えたのに、本人の ID が取れなかった）。
-    /// 通知の宛先はこの回に触らない——触ると、圏外で起動しただけの人の端末を
-    /// APNs から外してしまう
+    /// ログアウトの扱いだが、**本当にログアウトしたかは分からない**（起動時に Amplify はログイン中と答えたのに、本人の
+    /// ID が取れなかった）。通知の宛先はこの回に触らない——触ると、圏外で起動しただけの人の端末をAPNs から外してしまう
     private(set) var isSignedOutUncertain = false
     /// 直近のログアウトが**期限切れ**によるものか（本人が押したのではない）。
     /// 期限切れは同じ人がすぐ入り直すことが多いので、裏で送っていたストーリーの
@@ -102,10 +98,9 @@ final class AuthStore: ObservableObject {
     private var isExpiring = false
     /// 本人が押したログアウトを走らせている最中か（`startSigningOut`）。
     ///
-    /// 🔴 **2026-10-07 判断: 印は画面ではなくここに持つ。** メニュー（`SiteMenuView`）は
-    /// 押すと先に閉じる作りで、画面の `@State` では2発目を止められなかった
-    /// （閉じる動きの間にもう一度押せて、通知の宛先外しとログアウトが2本走る）。
-    /// 設定（`SettingsView`）も同じ印を見る——どこから押しても1本だけ
+    /// 🔴 **印は画面ではなくここに持つ。** メニュー（`SiteMenuView`）は押すと先に閉じる作りで、画面の `@State` では
+    /// 2発目を止められなかった（閉じる動きの間にもう一度押せて、通知の宛先外しとログアウトが2本走る）。設定
+    /// （`SettingsView`）も同じ印を見る——どこから押しても1本だけ
     @Published private(set) var isSigningOut = false
     /// サインアウト・退会で空にする通信の控え。`APIClient`（既定の設定）と
     /// `AsyncImage` はどちらも `URLCache.shared` を使う（試験で差し替える）
@@ -127,7 +122,7 @@ final class AuthStore: ObservableObject {
 
     /// UI テストの見本の通信（`-JPPreviewLocalBackend`）のときだけ見本の認証（`PreviewBackend.authGateway`・Debug のみ）
     init(gateway: AuthStoreGateway = PreviewBackend.authGateway ?? .live) {
-        // 起動直後の停止の切り分け（UI テストのときだけ・`PerfRecorder.event`・2026-11-07 札 #435 / #429）
+        // 起動直後の停止の切り分け（UI テストのときだけ・`PerfRecorder.event`）
         defer { PerfRecorder.shared.event("AuthStore.init") }   // 作り終えた時刻（始めは1つ前の出来事から読む）
         self.gateway = gateway
         // ログインの期限切れ（`AuthGateway.idToken`）を受けてログアウトに倒す
@@ -151,11 +146,10 @@ final class AuthStore: ObservableObject {
 
     /// どこかの口が退会済み（410）だった（`APIClient.attempt`）。
     ///
-    /// 🔴 **410 を受けた鍵の人が、いまログイン中の人と同じときだけ立てる（2026-10-21 判断）。**
-    /// 前の人の要求の 410 が、ログアウトして別の人が入ったあとに届くことがある——
-    /// 人を見ずに立てると、**生きている別の人**に「退会の手続きが途中です」が出て、
-    /// 「完了する」でその人のアカウントを消してしまう。未ログインでも立てない。
-    /// もう立っている・済ませている最中は何もしない（画面の口が一斉に 410 になっても1回）
+    /// 🔴 **410 を受けた鍵の人が、いまログイン中の人と同じときだけ立てる。**前の人の要求の 410 が、ログアウトして別の
+    /// 人が入ったあとに届くことがある——人を見ずに立てると、**生きている別の人**に「退会の手続きが途中です」が出て、
+    /// 「完了する」でその人のアカウントを消してしまう。未ログインでも立てない。もう立っている・済ませている最中は
+    /// 何もしない（画面の口が一斉に 410 になっても1回）
     func noteDeletionPending(userId gone: String) {
         guard let current = userId, current == gone else { return }
         guard !deletionPending, !isFinishingDeletion, !isDeletingFromScreen else { return }
@@ -164,11 +158,10 @@ final class AuthStore: ObservableObject {
 
     /// 退会の画面（`DeleteAccountView`）が退会を走らせてから閉じるまでか。
     ///
-    /// 🔴 **2026-10-21 判断: この間は 410 の知らせを受けない。** 退会の画面はサーバーのデータを
-    /// 消したあと Cognito を消す。Cognito だけ落ちると、画面は自分で「もう一度押してください」を
-    /// 出して押し直しを待つ——その間に別の口が 410 を受けて「退会の手続きが途中です」も立つと、
-    /// 画面とアラートの両方に「完了する」が出る。画面が閉じたあとの 410 は今までどおり受ける
-    /// （画面を閉じて残ったアカウントは、次の 410 でアラートが拾う）
+    /// 🔴 **この間は 410 の知らせを受けない。** 退会の画面はサーバーのデータを消したあと Cognito を消す。Cognito だけ
+    /// 落ちると、画面は自分で「もう一度押してください」を出して押し直しを待つ——その間に別の口が 410 を受けて「退会の
+    /// 手続きが途中です」も立つと、画面とアラートの両方に「完了する」が出る。画面が閉じたあとの 410 は今までどおり
+    /// 受ける（画面を閉じて残ったアカウントは、次の 410 でアラートが拾う）
     private(set) var isDeletingFromScreen = false
 
     /// 退会の画面が退会を始めた（`true`）・閉じた（`false`）
@@ -187,12 +180,10 @@ final class AuthStore: ObservableObject {
 
     /// 退会の途中で止まったアカウントの残りを済ませる。
     ///
-    /// 🔴 **サーバーの退会（`DELETE /user/account`）からやり直す。** 410 は墓石が書けた
-    /// ことしか言わない——墓石の後の掃除（フォロー・お知らせ・いいねなど）が途中で
-    /// 切れた回もある。Cognito だけ消すと、その残りを消せる人がいなくなる。サーバーは
-    /// やり直しを想定している（`account.ts` の `deleteAccount`——済んだ分は飛ばし、
-    /// 残りを消す）。落ちたら Cognito に進まない（もう一度押してもらう）。
-    /// そのあと退会の後半（`completeAccountDeletion`）を走らせる。
+    /// 🔴 **サーバーの退会（`DELETE /user/account`）からやり直す。** 410 は墓石が書けたことしか言わない——墓石の後の掃除
+    /// （フォロー・お知らせ・いいねなど）が途中で切れた回もある。Cognito だけ消すと、その残りを消せる人がいなくなる。
+    /// サーバーはやり直しを想定している（`account.ts` の `deleteAccount`——済んだ分は飛ばし、残りを消す）。落ちたら
+    /// Cognito に進まない（もう一度押してもらう）。そのあと退会の後半（`completeAccountDeletion`）を走らせる。
     ///
     /// - Parameters:
     ///   - deleteServerData: サーバーの退会（`AccountService.deleteAccount`）
@@ -226,13 +217,12 @@ final class AuthStore: ObservableObject {
 
     /// ログインの期限が切れた。**ログイン中の見た目のまま何もできない**状態を作らない
     ///
-    /// 🔴 **何通来ても1回だけ走らせる。** 画面の口が一斉に 401 になると、期限切れの
-    /// 知らせが同時に何通も届く。`userId` を見るだけだと、1本目がログアウトを待って
-    /// いる間（まだ `.signedIn`）に2本目も通り、ログアウトが並んで走っていた。
+    /// 🔴 **何通来ても1回だけ走らせる。** 画面の口が一斉に 401 になると、期限切れの知らせが同時に何通も届く。`userId`
+    /// を見るだけだと、1本目がログアウトを待っている間（まだ `.signedIn`）に2本目も通り、ログアウトが並んで走っていた。
     /// 印は**最初の await より前に**立てる（MainActor の上なので、ここまでは割り込まれない）
     ///
     /// - Parameters:
-    ///   - cause: どの道で切れたか（端末の中の記録だけに使う・`ExitTrail.keepSignOut`・札 #617）
+    ///   - cause: どの道で切れたか（端末の中の記録だけに使う・`ExitTrail.keepSignOut`）
     ///   - detail: エラーの種類・口の形（人の情報は入れない）
     func expireSession(cause: ExitTrail.SignOutCause = .expiredToken, detail: String? = nil) async {
         // 本人が押したログアウトの途中なら任せる（重なると「期限切れ」として終わり、積んだ画面や送りかけの物が残った）
@@ -244,41 +234,24 @@ final class AuthStore: ObservableObject {
                          "Your session has expired. Please sign in again.")
     }
 
-    /// 起動時に一度。**「確かめられなかった」と「ログインしていない」を
-    /// 混ぜない**——圏外なだけの人をログイン画面に飛ばさないため、
-    /// 判定できない回は `.unknown` のままにする。
+    /// 起動時に一度。**「確かめられなかった」と「ログインしていない」を混ぜない**——圏外なだけの人をログイン画面に
+    /// 飛ばさないため、判定できない回は `.unknown` のままにする。
     func restore() async {
         #if DEBUG
-        // **絵を撮るためだけの、鍵を持たないログイン**（Debug のみ・owner 承認済み）。
-        //
-        // CI の巡回はログインしない（資格情報が無い）ので、マイページは
-        // **実機の絵を1枚も撮れていなかった**——`docs/MOCK_PARITY.md` が
-        // その1画面だけ ❌ にしていた理由。
-        //
-        // ここで入れるのは**利用者 ID だけ**で、トークンは1つも作らない:
-        //
-        //  - 公開の写真から「この人のぶん」を選り分ける画面（作品の格子・
-        //    訪問した国・数え）は**本物のデータで描かれる**
-        //  - 鍵の要る口（ハイライト・行きたい場所・投稿）は 401 になり、
-        //    画面はその「取れなかった」側を出す。**嘘の中身は出ない**
-        //
-        // **Release には入らない**（`#if DEBUG`）。TestFlight に上げる
-        // ビルドは Release なので、出荷物にこの口は無い。既存の
-        // `-JPSiteBaseURL`（`AppConfig`）とまったく同じ形。
-        // 渡す値は公開 API が返している `userId` そのもので、資格情報ではない。
+        // UI テストの、鍵を持たないログイン（Debug のみ・`PreviewSession.userId`）。入れるのは利用者 ID だけで、トークンは作らない。
+        // 鍵の要る口は 401 になり、画面は「取れなかった」側を出す（嘘の中身は出ない）
         if let previewId = PreviewSession.userId {
             state = .signedIn(userId: previewId)
             isAdmin = PreviewSession.admin
             return
         }
         #endif
-        // 🔴 **前のログアウトで端末の中のログインを消せなかったなら、ログイン中に戻さない**
-        // （`SignOutLatch` の「2026-10-02 判断」）。Amplify は控えが残っているので
-        // 「ログイン中」と答えるが、本人はログアウトを押している。もう一度消してみて、
-        // 消えても消えなくても未ログインとして始める。**消せない回が上限に達したら諦めて、
-        // 印の無かった頃と同じく Amplify の答えに従う**（閉じ込めない・同じ注記）
-        // 起動のときに鍵束が開いておらず、Amplify の設定を後に回した回は、開くのを待ってから確かめる
-        // （`AuthGateway.configure` の「2026-11-15 判断」・札 #617）。待つ間は確認中（`.unknown`）のまま
+        // 🔴 **前のログアウトで端末の中のログインを消せなかったなら、ログイン中に戻さない**（`SignOutLatch` の
+        // 「2026-10-02 判断」）。Amplify は控えが残っているので「ログイン中」と答えるが、本人はログアウトを押している。
+        // もう一度消してみて、消えても消えなくても未ログインとして始める。**消せない回が上限に達したら諦めて、印の
+        // 無かった頃と同じく Amplify の答えに従う**（閉じ込めない・同じ注記）。起動のときに鍵束が開いておらず、Amplify の
+        // 設定を後に回した回は、開くのを待ってから確かめる（`AuthGateway.configure` の「2026-11-15 判断」）。待つ間は
+        // 確認中（`.unknown`）のまま
         await gateway.prepare()
         // 印の無い版から上げた人（いまログアウト中でも、前に使っていれば「ログイン」の側で開く）
         signInHistory.adoptEarlierUse()
@@ -299,12 +272,11 @@ final class AuthStore: ObservableObject {
             isAdmin = false
             return
         }
-        // **期限切れは起動時に見つける。** ログイン中の見た目のまま始めない。
-        // 圏外などで判定できない回は `false`（ログイン中のまま進む）。
-        // **ID が取れなかった回も見る**——見ないと、期限切れなのに「本当に
-        // ログアウトしたか分からない」扱いになり、通知の宛先を外さない
+        // **期限切れは起動時に見つける。** ログイン中の見た目のまま始めない。圏外などで判定できない回は `false`
+        // （ログイン中のまま進む）。**ID が取れなかった回も見る**——見ないと、期限切れなのに「本当にログアウトしたか
+        // 分からない」扱いになり、通知の宛先を外さない
         if check == .expired {
-            // まだ `.unknown` で `userId` が nil なので、取れた id の人の控え（AI の同意と頼みの履歴）を名指しで消す（札 #826）
+            // まだ `.unknown` で `userId` が nil なので、取れた id の人の控え（AI の同意と頼みの履歴）を名指しで消す
             await signOut(byExpiry: true, cause: .expiredLaunch, leaving: id)
             errorMessage = L("ログインの期限が切れました。もう一度ログインしてください。",
                              "Your session has expired. Please sign in again.")
@@ -328,9 +300,9 @@ final class AuthStore: ObservableObject {
     /// ログインしているか、期限が切れていないかと、端末の控えの人。**通信は `launchCheckLimit` 秒までしか待たない。**
     ///
     /// トークンが切れていると、確かめは Cognito への通信になる。電波が弱いと1分ほど返らず、その間はマイページも投稿も
-    /// 読み込み中のままだった（2026-12-28）。待ち切れなければ、端末の控えの人でログイン中として始める（圏外の起動と同じ）。
-    /// 本当に期限が切れていれば、次にトークンを取るとき（`AuthGateway.idToken`）に分かり、`expireSession` に進む。
-    /// 控えにも居なければ、答えを最後まで待つ
+    /// 読み込み中のままだった。待ち切れなければ、端末の控えの人でログイン中として始める（圏外の起動と同じ）。本当に
+    /// 期限が切れていれば、次にトークンを取るとき（`AuthGateway.idToken`）に分かり、`expireSession` に進む。控えにも
+    /// 居なければ、答えを最後まで待つ
     private func launchCheck() async -> (LaunchCheck, userId: String?) {
         let gateway = gateway
         // 別の仕事にして、待つのをやめても通信は続ける（取り直したトークンはこのあとの画面が使う）
@@ -348,10 +320,9 @@ final class AuthStore: ObservableObject {
 
     /// ID トークンから管理者かを読み直す。**取れなければ管理を出さない**
     ///
-    /// ログイン中になったことと、入った時刻（`auth_time`）も端末の記録に控える（`ExitTrail.noteSignedIn`・札 #617）。
-    /// トークンが取れない回（圏外）は、前に控えた時刻を残す。
-    /// 待つ間にログアウトが始まった・人が替わった回は何も書かない（「ログアウトした」の控えを「ログイン中」に戻すと、
-    /// 次の起動で `launch.notSignedIn` を余分に数える）
+    /// ログイン中になったことと、入った時刻（`auth_time`）も端末の記録に控える（`ExitTrail.noteSignedIn`）。トークンが
+    /// 取れない回（圏外）は、前に控えた時刻を残す。待つ間にログアウトが始まった・人が替わった回は何も書かない
+    /// （「ログアウトした」の控えを「ログイン中」に戻すと、次の起動で `launch.notSignedIn` を余分に数える）
     private func refreshAdmin() async {
         let asked = userId
         let token = try? await gateway.idToken()
@@ -374,12 +345,11 @@ final class AuthStore: ObservableObject {
     }
 
     func signIn(email: String, password: String) async {
-        // 🔴 **「本当にログアウトしたか分からない」まま入り直すときは、先に Amplify の
-        // 中の古いログインを外す。** この状態では `AuthGateway.signOut()` を呼んで
-        // いないので Amplify はログイン中のままで、`signIn` は「既にログイン中」
-        // （invalidState）で断り、アプリを強制終了するまで誰もログインできなかった
-        // **`run` の中で外す**（二度押し止め・くるくるの内側）——外に置くと、圏外で
-        // 外すのを待つ間にもう一度押され、2本目の外しが1本目のログインを消しうる
+        // 🔴 **「本当にログアウトしたか分からない」まま入り直すときは、先に Amplify の中の古いログインを外す。** この
+        // 状態では `AuthGateway.signOut()` を呼んでいないので Amplify はログイン中のままで、`signIn` は「既に
+        // ログイン中」（invalidState）で断り、アプリを強制終了するまで誰もログインできなかった。**`run` の中で外す**
+        // （二度押し止め・くるくるの内側）——外に置くと、圏外で外すのを待つ間にもう一度押され、2本目の外しが1本目の
+        // ログインを消しうる
         await run {
             // 前のログアウトで端末の中のログインを消せなかった回（`SignOutLatch`）も同じ
             if self.isSignedOutUncertain || self.gateway.latch.isSet {
@@ -414,9 +384,9 @@ final class AuthStore: ObservableObject {
         await refreshAdmin()
     }
 
-    /// 「Apple でサインイン」（札 #601）。Apple の標準シートで受け取った資格情報をサーバーに渡し
-    /// （`start`＝`AppleSignInService.start`）、返ってきた Cognito のユーザー名に CUSTOM_AUTH でログインする
-    /// （答えはサーバーが出した使い捨ての券）。
+    /// 「Apple でサインイン」。Apple の標準シートで受け取った資格情報をサーバーに渡し
+    /// （`start`＝`AppleSignInService.start`）、返ってきた Cognito のユーザー名に CUSTOM_AUTH でログインする（答えは
+    /// サーバーが出した使い捨ての券）。
     ///
     /// - Returns: サーバーの答え（新しいアカウントを作ったか）。失敗したら nil（`errorMessage` に理由）
     @discardableResult
@@ -426,7 +396,7 @@ final class AuthStore: ObservableObject {
         await signInFederated(failedMessage: Self.appleSignInFailed) { try await start(credential) }
     }
 
-    /// 「Google でログイン」（札 #715）。流れは Apple と同じ（`start`＝`GoogleSignInService.start`）
+    /// 「Google でログイン」。流れは Apple と同じ（`start`＝`GoogleSignInService.start`）
     @discardableResult
     func signInWithGoogle(_ credential: GoogleSignInCredential,
                           start: @escaping @Sendable (GoogleSignInCredential) async throws -> FederatedSignInStart)
@@ -468,7 +438,7 @@ final class AuthStore: ObservableObject {
         return started
     }
 
-    // 2026-11-23 判断（owner「この辺りの日本語長すぎる」）: 1文で言えることは1文。前置きは削る
+    // 1文で言えることは1文。前置きは削る
     static let appleSignInFailed = L("サインインできませんでした。もう一度お試しください",
                                      "Couldn't verify your Apple sign-in. Please try again.")
     static let googleSignInFailed = L("ログインできませんでした。もう一度お試しください",
@@ -477,9 +447,8 @@ final class AuthStore: ObservableObject {
     nonisolated static let federatedBusy = L("ほかの端末でログイン中です。少し待ってからお試しください",
                                  "Sign-in is already in progress on another device. Please wait a moment and try again.")
 
-    /// 本人が押したログアウト（メニュー・設定の両方がここを通る）。
-    /// **門は押したその場で閉じる**（`Task` の中で閉じると、描き直しの前に2回押せる——
-    /// `startFinishingDeletion` と同じ形）。
+    /// 本人が押したログアウト（メニュー・設定の両方がここを通る）。**門は押したその場で閉じる**（`Task` の中で
+    /// 閉じると、描き直しの前に2回押せる——`startFinishingDeletion` と同じ形）。
     ///
     /// - Parameter releaseDevice: 通知の宛先を外す（`PushCenter.signingOut`）。
     ///   **ログアウトの前に呼ぶ**——あとだと認証が通らず外せない
@@ -525,16 +494,16 @@ final class AuthStore: ObservableObject {
     }
 
     /// - Parameters:
-    ///   - cause: どの道でログアウトしたか（端末の中の記録だけに使う・`ExitTrail.keepSignOut`・札 #617）
+    ///   - cause: どの道でログアウトしたか（端末の中の記録だけに使う・`ExitTrail.keepSignOut`）
     ///   - detail: エラーの種類・口の形（人の情報は入れない）
     ///   - leaving: 出ていく人。nil なら今ログインしている人（起動の確かめの途中は `userId` が nil なので渡す）
     func signOut(byExpiry: Bool = false, cause: ExitTrail.SignOutCause = .user, detail: String? = nil,
                  leaving: String? = nil) async {
         let leaving = leaving ?? userId
         ExitTrail.keepSignOut(cause, detail: detail, defaults: trailDefaults)
-        // 雑誌の Vol. の番号のために覚えた自分の写真の一覧を手放す（`MagazineVolume`・2026-11-19）
+        // 雑誌の Vol. の番号のために覚えた自分の写真の一覧を手放す（`MagazineVolume`）
         MagazineVolume.forget()
-        // 探すの「AI に頼む」の履歴（答えの控えと、最近の検索に混ぜた頼みの文）はログアウトで消す（札 #652・2026-11-20 owner 承認）
+        // 探すの「AI に頼む」の履歴（答えの控えと、最近の検索に混ぜた頼みの文）はログアウトで消す
         AskHistoryStore(defaults: askHistoryDefaults).forgetOnSignOut(userId: leaving)
         isSignedOutUncertain = false
         signedOutByExpiry = byExpiry
@@ -546,9 +515,8 @@ final class AuthStore: ObservableObject {
 
     /// サインアウトした扱いにする（サインアウトと退会の両方）。
     ///
-    /// **前の画面の失敗（パスワード変更など）をログイン画面に持ち越さない。** 退会の道は
-    /// これを通っていなかったので、パスワード変更で間違えたあと退会すると、ログイン画面に
-    /// 「いまのパスワードが違います」が赤字で残っていた
+    /// **前の画面の失敗（パスワード変更など）をログイン画面に持ち越さない。** 退会の道はこれを通っていなかったので、
+    /// パスワード変更で間違えたあと退会すると、ログイン画面に「いまのパスワードが違います」が赤字で残っていた
     /// - Parameter leaving: 出ていく人。nil なら今ログインしている人
     func settleSignedOut(leaving: String? = nil) {
         // 退会の途中の知らせは、その人がログインしている間だけのもの
@@ -558,38 +526,37 @@ final class AuthStore: ObservableObject {
         TripBookCard.removeAll()
         // 旅の写真から引いた地名の控え（その人の旅先が分かる）も次の人に残さない
         LibraryTripModel.forgetPlaceNames()
-        // 端末の写真の一冊の要約（写真の撮影日時と位置）と地名も次の人に残さない（2026-10-16）
+        // 端末の写真の一冊の要約（写真の撮影日時と位置）と地名も次の人に残さない
         DeviceTripShelfStore.shared.setSignedIn(false)
         DeviceTripShelfStore.shared.forget()
-        // 自分の棚の一冊の控え（旅の題・撮った県と期間・札 #857）も次の人に残さない
+        // 自分の棚の一冊の控え（旅の題・撮った県と期間）も次の人に残さない
         TripBookshelf.BookMemo.mine.clear()
         // 棚の白い本のために覚えた旅行プランも次の人に残さない
         TripPlanMemory.shared.clear()
-        // **通信の控え（URLCache）も次の人に残さない**（2026-10-03）。API の応答
-        // （`/user/profile`・`/user/photos` の下書きと限定写真の署名つき URL・
-        // `/user/notifications` は Cache-Control を付けずに返る）と限定写真の画像が、
-        // 端末の Caches に残りうる。退会の「端末の控えも消す」（`AccountLocalData`）とも
-        // 食い違っていた。公開の写真も消えるが、次に開いたときに取り直すだけ
+        // **通信の控え（URLCache）も次の人に残さない**。API の応答（`/user/profile`・`/user/photos` の下書きと
+        // 限定写真の署名つき URL・`/user/notifications` は Cache-Control を付けずに返る）と限定写真の画像が、端末の
+        // Caches に残りうる。退会の「端末の控えも消す」（`AccountLocalData`）とも食い違っていた。公開の写真も消えるが、
+        // 次に開いたときに取り直すだけ
         responseCache.removeAllCachedResponses()
-        // 縮めて展開した絵の控え（`DownsampledRemoteImage.memory`・2026-10-28）と人の顔の控え（`FaceImage.memory`・
-        // 2026-11-28）も同じ理由で空にする（限定写真・下書きの絵がメモリに残り、次の人の格子に出うる）
+        // 縮めて展開した絵の控え（`DownsampledRemoteImage.memory`）と人の顔の控え（`FaceImage.memory`）も同じ理由で
+        // 空にする（限定写真・下書きの絵がメモリに残り、次の人の格子に出うる）
         DownsampledRemoteImage.removeAllMemory()
-        // AI で作っている旅行プランを止め、知らせ・開く先・控え（候補と理由）を次の人に残さない（札 #621）
+        // AI で作っている旅行プランを止め、知らせ・開く先・控え（候補と理由）を次の人に残さない
         TripAIJobs.shared.signOut()
-        // 旅行プランの出発の時刻の覚え（プランの番号と日付）も次の人に残さない（札 #677）
+        // 旅行プランの出発の時刻の覚え（プランの番号と日付）も次の人に残さない
         TripStartStore.shared.forgetAll()
-        // 「旅のいま」で着いた場所と、最後に「着いた」を押した所も同じ（2026-12-22）
+        // 「旅のいま」で着いた場所と、最後に「着いた」を押した所も同じ
         TripNowProgress.shared.forgetAll()
-        // 旅のスタンプ帳の前回の帳面（自分の写真と撮った場所・同じ起動の間だけの覚え）も次の人に残さない（札 #712）
+        // 旅のスタンプ帳の前回の帳面（自分の写真と撮った場所・同じ起動の間だけの覚え）も次の人に残さない
         StampBookModel.forget()
-        // Google でログインした人の、部品（GoogleSignIn-iOS）の中のログインも外す（札 #715・2026-11-23 確かめ役の3回目）。
-        // 外さないと、次に「Google でログイン」を押したとき、前の人の Google アカウントが選ばれたまま出る
+        // Google でログインした人の、部品（GoogleSignIn-iOS）の中のログインも外す（確かめ役の3回目）。外さないと、次に
+        // 「Google でログイン」を押したとき、前の人の Google アカウントが選ばれたまま出る
         gateway.forgetProviderSessions()
-        // ログイン画面の Apple・Google のボタンの前回の答えも消す（2026-11-23 判断。次の人は「覚えが無い」から始める）
+        // ログイン画面の Apple・Google のボタンの前回の答えも消す（次の人は「覚えが無い」から始める）
         externalSignInMemory.forget()
-        // 管理画面の入口の確認（5分の猶予）も次の人に引き継がない（`AdminEntryGate`・2026-12-18）
+        // 管理画面の入口の確認（5分の猶予）も次の人に引き継がない（`AdminEntryGate`）
         DeviceOwnerAuthMemory.shared.forget()
-        // サーバーの AI への同意も次の人に引き継がない（札 #826・2026-12-04 判断）。同じ人が入り直したら、次に送る前にまた聞く
+        // サーバーの AI への同意も次の人に引き継がない。同じ人が入り直したら、次に送る前にまた聞く
         AIServerConsent.removeData(for: leaving ?? userId, defaults: consentDefaults)
         PhotoPlaceConsent.signedOut(leaving ?? userId, defaults: consentDefaults)
         state = .signedOut
@@ -598,13 +565,11 @@ final class AuthStore: ObservableObject {
         lastFailure = .none
     }
 
-    /// 退会の最後の一歩: Cognito の利用者を消す（`AuthGateway.deleteUser`）。
-    /// 消せたらサインアウトの扱いにする。**失敗は投げる**——呼び手が
-    /// 「データは消えたがアカウントが残っている」と言い分ける
+    /// 退会の最後の一歩: Cognito の利用者を消す（`AuthGateway.deleteUser`）。消せたらサインアウトの扱いにする。**失敗は
+    /// 投げる**——呼び手が「データは消えたがアカウントが残っている」と言い分ける
     ///
-    /// **「もう居ない」は消せた扱い。** Cognito 側で消えたのに返事だけ落ちた回は、
-    /// 押し直すと手元のトークンで DeleteUser を呼び直して `userNotFound` が返る。
-    /// 失敗として投げると「もう一度押して」が永久に続き、抜けられない
+    /// **「もう居ない」は消せた扱い。** Cognito 側で消えたのに返事だけ落ちた回は、押し直すと手元のトークンで DeleteUser
+    /// を呼び直して `userNotFound` が返る。失敗として投げると「もう一度押して」が永久に続き、抜けられない
     func deleteCognitoUser() async throws {
         do {
             try await gateway.deleteUser()
@@ -623,8 +588,7 @@ final class AuthStore: ObservableObject {
     /// 控え（`AccountLocalData`）を消す。**退会の画面と「退会の途中で止まったアカウント」
     /// （410・`finishPendingDeletion`）の両方がここを通る**——片方だけ直して食い違わないように。
     ///
-    /// 控えを消すのは Cognito まで消せた回だけ（途中で落ちたらアカウントは残っている）。
-    /// 失敗は投げる
+    /// 控えを消すのは Cognito まで消せた回だけ（途中で落ちたらアカウントは残っている）。失敗は投げる
     func completeAccountDeletion(userId: String?, username: String?,
                                  localDefaults: UserDefaults = .standard) async throws {
         try await deleteCognitoUser()
@@ -720,10 +684,9 @@ final class AuthStore: ObservableObject {
             try await gateway.confirmSignUp(username, code)
             ok = true
         }
-        // 🔴 **「もう確認済み」は成功として扱う**（Web の `confirmSignUp` と同じ）。確認は
-        // 済んだのに返事が届かなかった回（圏外・PostConfirmation の失敗）に押し直すと
-        // Cognito は NotAuthorized を返し、「メールアドレスかパスワードが違います」で
-        // 確認画面から出られなくなっていた
+        // 🔴 **「もう確認済み」は成功として扱う**（Web の `confirmSignUp` と同じ）。確認は済んだのに返事が届かなかった
+        // 回（圏外・PostConfirmation の失敗）に押し直すとCognito は NotAuthorized を返し、「メールアドレスか
+        // パスワードが違います」で確認画面から出られなくなっていた
         if !ok, lastFailure.meansAlreadyConfirmed {
             ok = true
             lastFailure = .none
@@ -754,9 +717,8 @@ final class AuthStore: ObservableObject {
             lastFailure = incomplete.failure
             errorMessage = AuthMessage.text(for: lastFailure)
         } catch let error as AuthError {
-            // **文言だけでなく、種類も残す。** 画面は「未確認だから確認へ送る」
-            // のような分岐をしたい——文言で判定すると、言い回しを直すたびに
-            // 静かに壊れる
+            // **文言だけでなく、種類も残す。** 画面は「未確認だから確認へ送る」のような分岐をしたい——文言で判定すると、
+            // 言い回しを直すたびに静かに壊れる
             lastFailure = AuthFailure(error)
             errorMessage = AuthMessage.text(for: lastFailure)
         } catch {
@@ -766,9 +728,8 @@ final class AuthStore: ObservableObject {
     }
 }
 
-/// `AuthStore` が Cognito に頼む口。**試験で差し替える**——Amplify は Linux の試験では
-/// 動かない（模型）ので、ログアウトの並び・結果の扱いを見るにはここを替える。
-/// 本番は `AuthGateway` そのまま
+/// `AuthStore` が Cognito に頼む口。**試験で差し替える**——Amplify は Linux の試験では動かない（模型）ので、ログアウトの
+/// 並び・結果の扱いを見るにはここを替える。本番は `AuthGateway` そのまま
 struct AuthStoreGateway: Sendable {
     var isSignedIn: @Sendable () async -> Bool
     var currentUserId: @Sendable () async throws -> String
@@ -791,8 +752,8 @@ struct AuthStoreGateway: Sendable {
     var signUp: @Sendable (_ email: String, _ password: String) async throws -> String = { email, password in
         try await AuthGateway.signUp(email: email, password: password)
     }
-    /// 登録の確認コードを確かめる・送り直す（`AuthGateway.confirmSignUp`・`resendSignUpCode`）。UI テストの見本の認証で差し替える
-    /// （確認コードの画面の6桁で自動で確かめる流れ・2026-11-23）
+    /// 登録の確認コードを確かめる・送り直す（`AuthGateway.confirmSignUp`・`resendSignUpCode`）。UI テストの見本の認証で
+    /// 差し替える（確認コードの画面の6桁で自動で確かめる流れ）
     var confirmSignUp: @Sendable (_ username: String, _ code: String) async throws -> Void = { username, code in
         try await AuthGateway.confirmSignUp(username: username, code: code)
     }
@@ -835,9 +796,8 @@ enum SignInIncomplete: Error, Equatable {
 
 /// 失敗の種類。
 ///
-/// **`String(describing:)` の中身で判定しない。** Amplify Swift が持っている
-/// のは `AWSCognitoAuthError`（**lowerCamel**——`userNotConfirmed`）で、
-/// JS SDK の `UserNotConfirmedException` とは綴りが違う。Web から写した
+/// **`String(describing:)` の中身で判定しない。** Amplify Swift が持っているのは `AWSCognitoAuthError`
+/// （**lowerCamel**——`userNotConfirmed`）で、JS SDK の `UserNotConfirmedException` とは綴りが違う。Web から写した
 /// 文字列で照合していたので、**どの分岐も一度も当たらない**状態だった。
 enum AuthFailure: Equatable {
     case none
@@ -903,9 +863,8 @@ enum AuthFailure: Equatable {
 
 /// Cognito の英文をそのまま出さない。
 ///
-/// Web 側の反省がそのまま当てはまる: `InvalidParameterException` の
-/// `message` は "Member must satisfy regular expression pattern: ..." の
-/// ような英文で、**読んでも直し方が分からない**。
+/// Web 側の反省がそのまま当てはまる: `InvalidParameterException` の`message` は "Member must satisfy regular expression
+/// pattern: ..." のような英文で、**読んでも直し方が分からない**。
 enum AuthMessage {
 
     static let passwordRule =

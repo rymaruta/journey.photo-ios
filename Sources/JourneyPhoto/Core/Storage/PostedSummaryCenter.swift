@@ -1,7 +1,7 @@
 import Foundation
 import Combine
 
-/// **初めての投稿のあとの「投稿しました」1枚**（札 #628・2026-11-22 判断）。
+/// **初めての投稿のあとの「投稿しました」1枚**。
 ///
 /// 前は初めての投稿のあと、共有カード → この1枚をカバーに → 通知の説明 → iPhone の許可 → 届いたラベル（全画面）→
 /// お礼（全画面）が順に出て、閉じるまで次に進めなかった（閉じるまで 5〜7回）。いまは1枚にまとめ、
@@ -35,8 +35,8 @@ final class PostedSummaryCenter: ObservableObject {
     /// 最後に「投稿しました」の1枚を出した人と時刻（`presented(for:since:)`）
     private(set) var lastPresented: (ownerId: String, at: Date)?
 
-    /// この人に、`since` より後に1枚を出したか（いま開いている・もう閉じたのどちらも）。
-    /// 投稿の知らせが1枚の後ろから出ないように見る（`PostUploadCenter.run`・2026-11-23 確かめ役の指摘）
+    /// この人に、`since` より後に1枚を出したか（いま開いている・もう閉じたのどちらも）。投稿の知らせが1枚の後ろから
+    /// 出ないように見る（`PostUploadCenter.run`）
     func presented(for ownerId: String?, since: Date) -> Bool {
         guard let ownerId, let last = lastPresented else { return false }
         return last.ownerId == ownerId && last.at >= since
@@ -96,9 +96,9 @@ final class PostedSummaryCenter: ObservableObject {
         !s.modalPresenting && !s.extrasShowing
     }
 
-    /// 出した投稿の評価のお願いを見送る印（投稿のあとで割り込むのは1つまで・札 #628）。
-    /// 立てるのは評価の側が待っている間に出したときだけ、下ろすのはその待ちが終わったとき（先に抜けた回に印が残り、
-    /// 次のうれしい瞬間を黙って見送らないように・2026-11-22 確かめ役の指摘）
+    /// 出した投稿の評価のお願いを見送る印（投稿のあとで割り込むのは1つまで）。立てるのは評価の側が待っている間に
+    /// 出したときだけ、下ろすのはその待ちが終わったとき（先に抜けた回に印が残り、次のうれしい瞬間を黙って
+    /// 見送らないように）
     private(set) var skipsNextReview = false
     /// 待っている評価のお願いの数
     private var reviewWaits = 0

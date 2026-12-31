@@ -2,8 +2,8 @@ import Foundation
 
 /// 撮影地の文字から都道府県を読む（「京都府京都市」「長野県 松本市」）。県名を含む市（「京都市」だけ）も数える。
 ///
-/// 2026-11-23 判断（札 #709）: とおまわり号を消すときに、`CamperCounting.prefecture(in:)` から引っ越した（読み方は前と同じ）。
-/// はじめての瞬間（`FirstMoments`）が使う。行った県マップの候補は、より厳しい `PrefectureResolver` を使う
+/// とおまわり号を消すときに、`CamperCounting.prefecture(in:)` から引っ越した（読み方は前と同じ）。はじめての瞬間
+/// （`FirstMoments`）が使う。行った県マップの候補は、より厳しい `PrefectureResolver` を使う
 enum PrefectureText {
 
     /// 47 都道府県の短い名（「府」「県」「都」を付けない）

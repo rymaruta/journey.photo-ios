@@ -1,7 +1,7 @@
 import Foundation
 
-// 1.1.83 の案「トランクと旅の画面のデザイン」（2026-11-12 判断）の言葉と決まり。
-// 主ボタン1つで最後まで・押せばすぐ決まり、「取り消す」「ひとつ戻す」で戻す。SwiftUI を読まない層（Linux でテストできる）。
+// 1.1.83 の案「トランクと旅の画面のデザイン」の言葉と決まり。主ボタン1つで最後まで・押せばすぐ決まり、「取り消す」
+// 「ひとつ戻す」で戻す。SwiftUI を読まない層（Linux でテストできる）。
 
 extension TrunkText {
     /// 知らせの「元に戻す」
@@ -24,7 +24,7 @@ extension TrunkText {
     }
 }
 
-/// ラベルが届いた画面の言葉（何枚も届いたら「まとめて貼る」1回・2026-11-12 判断）
+/// ラベルが届いた画面の言葉（何枚も届いたら「まとめて貼る」1回）
 enum TrunkArrivalCopy {
     /// 見出し（1 枚は「京都のラベルが届きました」、何枚もは「ラベルが 3 枚届きました」）
     static func title(count: Int, place: String) -> String {
@@ -61,16 +61,15 @@ enum TrunkArrivalCopy {
 }
 
 extension TrunkGachaText {
-    /// 主ボタン（硬貨を入れて、そのまま回す）
-    /// まだ枚数が分からない間（`coins` が nil）は「硬貨がありません」と言わない
+    /// 主ボタン（硬貨を入れて、そのまま回す）。まだ枚数が分からない間（`coins` が nil）は「硬貨がありません」と言わない
     static func spinTitle(coins: Int?) -> String {
         guard let coins else { return L("読み込み中", "Loading") }
         return coins > 0 ? L("硬貨を入れて回す", "Insert a coin and turn") : L("硬貨がありません", "No coins")
     }
 
-    /// 主ボタンの下の一行。2026-11-23（札 #716・案の頁の「言葉」）: 起きたことは動きで見せ、文は次にできることだけ。
-    /// 返事を待つ間とカプセルが出たときは文なし（溜めと、落ちて弾む動きで見せる）。前の「カプセルが出てきます…」
-    /// 「ころん、と1つ出てきました」（実況の文）は消した
+    /// 主ボタンの下の一行。2026-11-23（案の頁の「言葉」）: 起きたことは動きで見せ、文は次にできることだけ。返事を待つ
+    /// 間とカプセルが出たときは文なし（溜めと、落ちて弾む動きで見せる）。前の「カプセルが出てきます…」「ころん、と1つ
+    /// 出てきました」（実況の文）は消した
     static func spinHint(coins: Int, phase: TrunkGachaPhase, offline: Bool = false) -> String {
         switch phase {
         case .idle:
@@ -89,14 +88,14 @@ extension TrunkGachaText {
     /// 回している間の帯（「ハンドルを右へ回す 42%」）
     static var turningTitle: String { L("ハンドルを右へ回す", "Turn the handle right") }
 
-    /// 圏外と分かっているとき、回す前に出す一言（ボタンは押せない・2026-11-23 札 #716）
+    /// 圏外と分かっているとき、回す前に出す一言（ボタンは押せない）
     static var offlineNote: String {
         L("電波が無いので回せません。硬貨は減りません", "No signal, so it can\u{2019}t turn. No coin is used.")
     }
 
-    /// 送ったあとに切れた・時間切れのとき（回ったかどうか分からない）の一言。読み直した硬貨の数を前と比べて言い分ける
-    /// （2026-11-12 判断）。減っていれば回っていた（出た部品は部品箱にある）、減っていなければ回っていない、
-    /// 読み直せなければ分からないと言う（分からないことを「減っていません」と言わない）
+    /// 送ったあとに切れた・時間切れのとき（回ったかどうか分からない）の一言。読み直した硬貨の数を前と比べて言い分ける。
+    /// 減っていれば回っていた（出た部品は部品箱にある）、減っていなければ回っていない、読み直せなければ分からないと言う
+    /// （分からないことを「減っていません」と言わない）
     static func afterUnsure(coinsBefore: Int, coinsAfter: Int?) -> String {
         guard let after = coinsAfter else {
             return L("回せたか分かりませんでした。電波の届く所で部品箱を開くと分かります",
@@ -108,7 +107,7 @@ extension TrunkGachaText {
         return failed
     }
 
-    /// 回せなかったときの一言（2026-11-29 判断（札 #763）: 何が起きたか・どうすればよいか・硬貨のことを1つに）
+    /// 回せなかったときの一言（何が起きたか・どうすればよいか・硬貨のことを1つに）
     static var failed: String {
         L("回せませんでした。通信できる所で、もう一度お試しください。硬貨は減っていません。",
           "It didn\u{2019}t turn. Please try again where you have a connection. No coin was used.")
@@ -116,7 +115,7 @@ extension TrunkGachaText {
 
 }
 
-/// カプセルの機械の流れ（2026-11-12 判断・案: 主ボタンは「硬貨を入れて回す」1つ＋ハンドルを指で回しても出る）。
+/// カプセルの機械の流れ（案: 主ボタンは「硬貨を入れて回す」1つ＋ハンドルを指で回しても出る）。
 ///
 /// - ボタン（とハンドルを軽く押す）: 硬貨を入れ、ハンドルが自分で1周する（目盛り 12 個ぶん進める）
 /// - ハンドルを指で回す: 押さえた所から回り始め、1周で出る。**途中で離すと元へ戻り、硬貨は減らない**
@@ -143,13 +142,13 @@ enum TrunkGachaFlow {
     /// 自分で回している途中で、次の1歩を進めるか（画面を離れたら止めて元へ戻し、サーバーには送らない）
     static func keepsAutoTurning(visible: Bool) -> Bool { visible }
 
-    /// 機械に見せる硬貨の数（確かめ役の指摘 2026-11-23）。入れている間も、回している間も、入れた1枚を引いて見せる。
-    /// 入れる動きで「いちばん上を隠す」と、6枚以上のときは重ねた絵が5枚のままなので、回り始めると隠した1枚が戻って見えた
+    /// 機械に見せる硬貨の数。入れている間も、回している間も、入れた1枚を引いて見せる。入れる動きで「いちばん上を隠す」
+    /// と、6枚以上のときは重ねた絵が5枚のままなので、回り始めると隠した1枚が戻って見えた
     static func shownCoins(stored: Int, phase: TrunkGachaPhase, inserting: Bool) -> Int {
         inserting || phase == .turning || phase == .waiting ? max(0, stored - 1) : stored
     }
 
-    /// トランクを読めているか（2026-12-27 判断、札 #1099: 読めるまで「0 枚」「写真を投稿する」を出さない）
+    /// トランクを読めているか（読めるまで「0 枚」「写真を投稿する」を出さない）
     enum Reading: Equatable {
         case ready, loading, offline
         case failed(String)
@@ -179,7 +178,7 @@ enum TrunkGachaFlow {
         (stored ?? known).map { shownCoins(stored: $0, phase: phase, inserting: inserting) }
     }
 
-    /// 待っているときに下に出す物。**読めていない回は、0枚の「写真を投稿する」より先に分ける**（札 #1099）
+    /// 待っているときに下に出す物。**読めていない回は、0枚の「写真を投稿する」より先に分ける**
     enum Bottom: Equatable { case unread, complete, spin, post }
 
     static func bottom(reading: Reading, coins: Int, complete: Bool) -> Bottom {
@@ -188,7 +187,7 @@ enum TrunkGachaFlow {
         return coins > 0 ? .spin : .post
     }
 
-    /// 待っているときの操作（2026-11-23 札 #716）
+    /// 待っているときの操作
     struct Idle: Equatable {
         /// 「硬貨を入れて回す」を押せる
         let canTurn: Bool
@@ -198,8 +197,8 @@ enum TrunkGachaFlow {
         let crankTurns: Bool
     }
 
-    /// 0枚は投稿への一手（回せない・ハンドルは揺れる）。圏外は一言を出して押せない（ハンドルは揺れる）。
-    /// 部品が全部そろった（`complete`・2026-11-29 判断（札 #763））は機械を止める（回せない・一言も出さない）
+    /// 0枚は投稿への一手（回せない・ハンドルは揺れる）。圏外は一言を出して押せない（ハンドルは揺れる）。部品が
+    /// 全部そろった（`complete`）は機械を止める（回せない・一言も出さない）
     static func idle(reading: Reading = .ready, coins: Int, offline: Bool, busy: Bool = false, complete: Bool = false) -> Idle {
         guard reading == .ready else { return Idle(canTurn: false, offlineNote: false, crankTurns: false) }
         guard coins > 0, !complete else { return Idle(canTurn: false, offlineNote: false, crankTurns: false) }
@@ -228,8 +227,8 @@ extension TrunkCrank {
     }
 }
 
-/// 自分のトランクのふた（2026-11-12 判断・案「ふた・中身・型」: 開くと自分で開く・2 回 → 1 回）。
-/// 「ふたを開ける」「中身を手に取る」のボタンと開き具合の棒をやめ（棒は読み上げのときだけ）、下は一言だけ
+/// 自分のトランクのふた（案「ふた・中身・型」: 開くと自分で開く・2 回 → 1 回）。「ふたを開ける」「中身を手に取る」の
+/// ボタンと開き具合の棒をやめ（棒は読み上げのときだけ）、下は一言だけ
 enum TrunkLidCopy {
     static func hint(_ p: Double) -> String {
         if p <= 0.02 { return L("トランクを押すと、ふたが開きます", "Tap the trunk to open the lid") }
@@ -238,9 +237,9 @@ enum TrunkLidCopy {
         return TrunkLid.hint(p)
     }
 
-    /// 指を離したときの行き先。**払った勢い**（指の速さから見込んだ終わりの位置 `predictedEndTranslation`）で決める——
-    /// 開いたふたを上へ払えば、半分まで引かなくても閉じる（2026-11-12 判断・案「上へ払うと閉じる」）。ゆっくり離せば、
-    /// 見込みは今の位置とほぼ同じなので前と同じ「近い方へ」
+    /// 指を離したときの行き先。**払った勢い**（指の速さから見込んだ終わりの位置 `predictedEndTranslation`）で
+    /// 決める——開いたふたを上へ払えば、半分まで引かなくても閉じる（案「上へ払うと閉じる」）。ゆっくり離せば、見込みは
+    /// 今の位置とほぼ同じなので前と同じ「近い方へ」
     static func settled(from start: Double, predictedDy: Double) -> Double {
         TrunkLid.settled(TrunkLid.dragged(from: start, dy: predictedDy))
     }
@@ -251,7 +250,7 @@ enum TrunkLidCopy {
     }
 }
 
-/// 部品箱の圏外の帯（2026-11-12 判断・案「部品箱」の状態: 前に見た部品箱を出し、付け替えは電波が戻ってから）
+/// 部品箱の圏外の帯（案「部品箱」の状態: 前に見た部品箱を出し、付け替えは電波が戻ってから）
 enum TrunkPartsOfflineCopy {
     static var title: String { JPStateBand.offlineTitle }
     static var detail: String {

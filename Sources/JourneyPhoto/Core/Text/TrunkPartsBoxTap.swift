@@ -1,6 +1,6 @@
 import Foundation
 
-/// 部品箱の言葉（押すとその場で付く・2026-11-23 判断・札 #711）
+/// 部品箱の言葉（押すとその場で付く）
 extension TrunkPartsBoxText {
 
     /// 付けた・外した知らせの「元に戻す」と、出している時間（案: 3 秒）
@@ -23,8 +23,8 @@ extension TrunkPartsBoxText {
     /// 持っていない部品を押したシート
     static var missingTitle: String { L("まだ持っていない部品です", "You don\u{2019}t have this part yet") }
 
-    /// 持っていない部品のシートの文（2026-11-29 判断（札 #763）: 部品はカプセルからだけ出る）。
-    /// 硬貨が無ければ、回せないので次の行でもらい方を言う（ボタンは出さない・`missingShowsGacha`）
+    /// 持っていない部品のシートの文（部品はカプセルからだけ出る）。硬貨が無ければ、回せないので次の行でもらい方を言う
+    /// （ボタンは出さない・`missingShowsGacha`）
     static func missingNote(coins: Int) -> String {
         let gacha = L("カプセルを回すと出ることがあります。", "It may come out of the capsule machine.")
         guard coins <= 0 else { return gacha }

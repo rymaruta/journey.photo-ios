@@ -1,8 +1,7 @@
 import Foundation
 
-// Linux では URLSession が別モジュールに居る。**iOS では何も起きない**が、
-// これがないと Linux 上で `swift build` / `swift test` ができない
-// （Xcode の無い環境で型検査できる唯一の層なので、そこを塞がない）
+// Linux では URLSession が別モジュールに居る。**iOS では何も起きない**が、これがないと Linux 上で `swift build` /
+// `swift test` ができない（Xcode の無い環境で型検査できる唯一の層なので、そこを塞がない）
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -11,15 +10,13 @@ import FoundationNetworking
 protocol TokenProviding: Sendable {
     /// Cognito の **ID トークン**を返す。未ログインなら nil。
     ///
-    /// **アクセストークンではない。** API Gateway の JWT オーソライザは
-    /// `audience` に Cognito のクライアント ID を指定している
-    /// （`api-user/serverless.yml`）。アクセストークンの `aud` は空で
-    /// `client_id` に入るため、送ると全部 401 になる。
+    /// **アクセストークンではない。** API Gateway の JWT オーソライザは`audience` に Cognito のクライアント ID を
+    /// 指定している（`api-user/serverless.yml`）。アクセストークンの `aud` は空で`client_id` に入るため、送ると全部 401
+    /// になる。
     func idToken() async throws -> String?
 
-    /// **401 を受けたあと**、手元の控えを使わずに Cognito から取り直した ID トークン。
-    /// nil は「取り直せない（ログインが切れている）」。通信できない回は投げる
-    /// （圏外の人をログアウトさせない）。
+    /// **401 を受けたあと**、手元の控えを使わずに Cognito から取り直した ID トークン。nil は「取り直せない（ログインが
+    /// 切れている）」。通信できない回は投げる（圏外の人をログアウトさせない）。
     ///
     /// 同時に何本 401 になっても、取り直しは1本にまとめること（`TokenRefresher`）
     func refreshedIdToken() async throws -> String?
@@ -27,8 +24,8 @@ protocol TokenProviding: Sendable {
     /// 取り直しても通らなかった（またはそもそも取り直せなかった）。ログアウトに倒す
     func sessionExpired() async
 
-    /// 上と同じ。**どの道で切れたか**（`expiredRefresh`・`expiredRetry`）と口の形を添える（札 #617）。
-    /// 既定は `sessionExpired()` に渡すだけ（試験の差し替えはそのまま）
+    /// 上と同じ。**どの道で切れたか**（`expiredRefresh`・`expiredRetry`）と口の形を添える。既定は `sessionExpired()` に
+    /// 渡すだけ（試験の差し替えはそのまま）
     func sessionExpired(because cause: ExitTrail.SignOutCause, detail: String?) async
 
     /// サーバーが「この人は退会済み」（410・`APIError.isAccountGone`）と答えた。
@@ -59,14 +56,13 @@ actor APIClient {
     /// Web 側（`lib/utils/api.ts`）と同じ考え方で、応答が無いまま待ち続けない。
     static let requestTimeout: TimeInterval = 20
 
-    /// 要求を出す**直前**に待つ口。**本番は nil**（何もしない）。
-    /// 試験が「この口だけ遅い」を作るのに使う——遅さを `URLProtocol` の応答で
-    /// 作ると、Linux の Foundation では別スレッドから `client` を叩いてまれに落ちる
+    /// 要求を出す**直前**に待つ口。**本番は nil**（何もしない）。試験が「この口だけ遅い」を作るのに使う——遅さを
+    /// `URLProtocol` の応答で作ると、Linux の Foundation では別スレッドから `client` を叩いてまれに落ちる
     /// （`PublicGalleryService.beforeLiveRequest` と同じ理由）
     private let beforeRequest: (@Sendable (URLRequest) async -> Void)?
 
-    /// 同時に飛ばす本数の絞り（2026-11-07 判断・`RequestLimiter`）。**通信している間だけ**枠を使う——
-    /// 鍵を待つ間・再試行の待ちの間は枠を握らない
+    /// 同時に飛ばす本数の絞り（`RequestLimiter`）。**通信している間だけ**枠を使う——鍵を待つ間・再試行の待ちの間は枠を
+    /// 握らない
     private let limiter: RequestLimiter
     /// 書く要求(GET 以外)の枠。読む要求の枠とは独立(2026-11-07・`RequestLimiter.defaultWriteLimit`)
     private let writeLimiter: RequestLimiter
@@ -182,15 +178,13 @@ actor APIClient {
             throw APIError.notAuthenticated
         }
 
-        // 🔴 **401 を受けたら、取り直して1回だけやり直す。** ID トークンは1時間で切れる。
-        // Amplify は手元の控えが切れる少し前に更新するが、端末の時計のずれや、
-        // 送っている途中で切れた回はサーバーが 401 を返す。そのまま投げていたので、
-        // 画面は「ログインの有効期限が切れました」を出したまま、ログイン中の見た目で
-        // 何もできなかった（`APIError.isAuthExpired` はどこからも読まれていなかった）。
+        // 🔴 **401 を受けたら、取り直して1回だけやり直す。** ID トークンは1時間で切れる。Amplify は手元の控えが切れる
+        // 少し前に更新するが、端末の時計のずれや、送っている途中で切れた回はサーバーが 401 を返す。そのまま
+        // 投げていたので、画面は「ログインの有効期限が切れました」を出したまま、ログイン中の見た目で何もできなかった
+        // （`APIError.isAuthExpired` はどこからも読まれていなかった）。
         //
-        // **やり直すのは1回だけ。** 取り直しても 401 なら、本当に切れている——
-        // ログアウトに倒す（`TokenProviding.sessionExpired`）。認証の要らない口は上で
-        // 返しているので、ここへは来ない。
+        // **やり直すのは1回だけ。** 取り直しても 401 なら、本当に切れている——ログアウトに倒す
+        // （`TokenProviding.sessionExpired`）。認証の要らない口は上で返しているので、ここへは来ない。
         //
         // `catch … where` の中で await しない（Xcode 26.3 のコンパイラが落ちた・
         // `AuthGateway.idToken` の注記）。答えを `Result` に取ってから分ける
@@ -204,11 +198,10 @@ actor APIClient {
             await tokenProvider.sessionExpired(because: .expiredRefresh, detail: shape)
             throw error
         }
-        // 🔴 **取り直した鍵が別の人のものなら送り直さない。** 期限切れでログアウトし、
-        // 別のアカウントで入り直した直後に古い要求の 401 が返ると、取り直した鍵は
-        // **新しい人の**ものになる——そのまま送り直すと、前の人の操作（いいね・削除）が
-        // 新しい人として通る。同じ人と確かめられた回だけ送り直す（読めない鍵も送らない）。
-        // 新しい人のログインは正しいので、ログアウトには倒さない
+        // 🔴 **取り直した鍵が別の人のものなら送り直さない。** 期限切れでログアウトし、別のアカウントで入り直した直後に
+        // 古い要求の 401 が返ると、取り直した鍵は**新しい人の**ものになる——そのまま送り直すと、前の人の操作
+        // （いいね・削除）が新しい人として通る。同じ人と確かめられた回だけ送り直す（読めない鍵も送らない）。新しい人の
+        // ログインは正しいので、ログアウトには倒さない
         guard Self.isSamePerson(token, fresh) else { throw error }
         let second = await attempt(request, bearer: fresh)
         if case .failure(let retryError) = second, (retryError as? APIError)?.isAuthExpired == true {
@@ -226,12 +219,11 @@ actor APIClient {
 
     /// 鍵を付けて1回送る（失敗も値で返す——上の注記）。
     ///
-    /// 🔴 **退会済み（410）は、どの口でもここで1回だけ知らせる（2026-10-21 判断）。**
-    /// サーバーは 10/18 から退会した人の書く口を 410 で塞ぐ（`liveCaller.ts`）が、アプリが
-    /// 「退会の途中」に入るのは自分のプロフィールの読み込みだけで、投稿・コメント・いいねでは
-    /// 日本語の断り文が出るだけだった。鍵を付けて送るのはここだけなので、ここで拾う。
-    /// 401 の送り直しの2本目もここを通る（知らせるのは 410 を受けた1本ぶんだけ）。
-    /// 付けた鍵を渡す——**いまの人ではなく、送った人**で確かめる（`TokenProviding.accountGone`）
+    /// 🔴 **退会済み（410）は、どの口でもここで1回だけ知らせる。**サーバーは 10/18 から退会した人の書く口を 410 で塞ぐ
+    /// （`liveCaller.ts`）が、アプリが「退会の途中」に入るのは自分のプロフィールの読み込みだけで、
+    /// 投稿・コメント・いいねでは日本語の断り文が出るだけだった。鍵を付けて送るのはここだけなので、ここで拾う。401 の
+    /// 送り直しの2本目もここを通る（知らせるのは 410 を受けた1本ぶんだけ）。付けた鍵を渡す——**いまの人ではなく、送った
+    /// 人**で確かめる（`TokenProviding.accountGone`）
     private func attempt(_ request: URLRequest, bearer token: String) async -> Result<Data, Error> {
         var request = request
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -247,11 +239,10 @@ actor APIClient {
         return result
     }
 
-    /// 1回送る。**503・429（スロットル）のときだけ、読むだけの要求（GET）を1回だけ**待って送り直す
-    /// （2026-11-07 判断）。書く要求（POST/PUT/PATCH/DELETE）は送り直さない——サーバーが
-    /// 処理したあとに 503 を返したのか分からず、二重に書く（二重のいいね・二重の投稿）恐れがある。
-    /// 401 の取り直し（`send`）とは別の層: 401 の送り直しの2本目もここを通るので、それぞれ1回まで。
-    /// 待っている間は枠（`limiter`）を返しているので、ほかの要求を止めない
+    /// 1回送る。**503・429（スロットル）のときだけ、読むだけの要求（GET）を1回だけ**待って送り直す。書く要求
+    /// （POST/PUT/PATCH/DELETE）は送り直さない——サーバーが処理したあとに 503 を返したのか分からず、二重に書く
+    /// （二重のいいね・二重の投稿）恐れがある。401 の取り直し（`send`）とは別の層: 401 の送り直しの2本目もここを
+    /// 通るので、それぞれ1回まで。待っている間は枠（`limiter`）を返しているので、ほかの要求を止めない
     private func perform(_ request: URLRequest) async throws -> Data {
         let first = await performOnce(request)
         guard case .failure(let error) = first else { return try first.get() }
@@ -325,9 +316,8 @@ actor APIClient {
                 throw APIError.notAuthenticated
             }
             if let urlError = error as? URLError, urlError.code == .cancelled {
-                // **取り消しを「通信できません」と言わない。** 画面を離れた・
-                // 引き下げ更新の途中で描き直された回に、失敗の文が残っていた。
-                // 画面は `CancellationError` を失敗として扱わない
+                // **取り消しを「通信できません」と言わない。** 画面を離れた・引き下げ更新の途中で描き直された回に、
+                // 失敗の文が残っていた。画面は `CancellationError` を失敗として扱わない
                 throw CancellationError()
             }
             // つながったあとに切れた、返事を待ち切れなかった（サーバーは処理したかもしれない）
@@ -352,18 +342,16 @@ actor APIClient {
         return data
     }
 
-    /// パスに書いてよい文字。`.urlPathAllowed` に **`%` を足す**——呼び手が先に符号化した
-    /// 部分（行きたい場所の鍵の `/` → `%2F`・`SavedSpotService.pathSegment`）を二重にしない。
-    /// 生の日本語は今までどおりここで1回だけ符号化される
+    /// パスに書いてよい文字。`.urlPathAllowed` に **`%` を足す**——呼び手が先に符号化した部分（行きたい場所の鍵の `/` →
+    /// `%2F`・`SavedSpotService.pathSegment`）を二重にしない。生の日本語は今までどおりここで1回だけ符号化される
     private static let pathAllowed: CharacterSet = {
         var set = CharacterSet.urlPathAllowed
         set.insert("%")
         return set
     }()
 
-    /// 🔴 **`appendingPathComponent` を使わない。** あれは `%` も符号化するので、
-    /// 呼び手が `/` を `%2F` にして渡しても `%252F` に化け、鍵の中の `/` を
-    /// 道の区切りから守る手段が無かった。ほかの口の値は `PathID` が英数字・`-`・`_` に
+    /// 🔴 **`appendingPathComponent` を使わない。** あれは `%` も符号化するので、呼び手が `/` を `%2F` にして渡しても
+    /// `%252F` に化け、鍵の中の `/` を道の区切りから守る手段が無かった。ほかの口の値は `PathID` が英数字・`-`・`_` に
     /// 絞っているので、組み方を変えても同じ URL になる
     private func url(for path: String, query: [String: String]) throws -> URL {
         let normalized = path.hasPrefix("/") ? String(path.dropFirst()) : path
@@ -410,9 +398,9 @@ actor APIClient {
         return code
     }
 
-    /// `APIError.server` に入れる文。**言葉の判定で断られた（`content_rejected`）回だけ、アプリの決まった文に替える**
-    /// （2026-11-26 判断）。`APIError.server` は `code` を持たないので、ここで決まった文にしておけば
-    /// どの送り口も `APIError.isContentRejected` で見分けられ、画面の文（日本語・英語）も1か所で決まる
+    /// `APIError.server` に入れる文。**言葉の判定で断られた（`content_rejected`）回だけ、アプリの決まった文に替える**。
+    /// `APIError.server` は `code` を持たないので、ここで決まった文にしておけばどの送り口も
+    /// `APIError.isContentRejected` で見分けられ、画面の文（日本語・英語）も1か所で決まる
     static func failureMessage(from data: Data) -> String {
         if errorCode(from: data) == APIError.contentRejectedCode { return APIError.contentRejectedMessage }
         return errorMessage(from: data)

@@ -4,15 +4,14 @@ import MetricKit
 import os
 #endif
 
-/// OS が集めた診断（前回までのクラッシュ・ハング・CPU/ディスクの上限超え）と、起動時間の分布を
-/// 受け取って `os.Logger`（category `MetricKit`）に出す（2026-11-07 判断）。
+/// OS が集めた診断（前回までのクラッシュ・ハング・CPU/ディスクの上限超え）と、起動時間の分布を受け取って `os.Logger`
+/// （category `MetricKit`）に出す。
 ///
 /// - **サーバーには送らない。** 端末のログに残すだけ（新しい口は承認が要る）。
 /// - **プライバシーマニフェストは変えない**: 受け取りは端末内で完結し、アプリは何も外へ出さない
-///   （`NSPrivacyCollectedDataTypes` に足すのは「開発者が自分のサーバーなどへ集める」データ。
-///   MetricKit の受信は必須理由 API（`NSPrivacyAccessedAPITypes`）にも当たらない）。
-///   将来サーバーへ送るときは、マニフェスト（クラッシュデータ・性能データ）と App Store Connect の
-///   「App のプライバシー」を同時に直す。
+///   （`NSPrivacyCollectedDataTypes` に足すのは「開発者が自分のサーバーなどへ集める」データ。MetricKit の受信は必須理由
+///   API（`NSPrivacyAccessedAPITypes`）にも当たらない）。将来サーバーへ送るときは、マニフェスト
+///   （クラッシュデータ・性能データ）と App Store Connect の「App のプライバシー」を同時に直す。
 /// - OS は診断を最大1日1回、起動の直後などにまとめて届ける。受け取るには、起動の早い時期に
 ///   購読者を登録しておく必要がある（`AppDelegate.didFinishLaunching` から `start()`）。
 final class MetricKitReceiver: NSObject, @unchecked Sendable {
@@ -45,8 +44,8 @@ extension MetricKitReceiver: MXMetricManagerSubscriber {
     func didReceive(_ payloads: [MXMetricPayload]) {
         for payload in payloads {
             let version = payload.latestApplicationVersion
-            // 前面での終わり方の回数（札 #596・2026-11-14）。メモリの上限で止められた回はクラッシュ報告が出ないので、ここで数を見る。
-            // 端末の足跡に1行残し（`ExitTrail`）、利用者が意見に添えたときだけ外へ出る
+            // 前面での終わり方の回数。メモリの上限で止められた回はクラッシュ報告が出ないので、ここで数を見る。端末の
+            // 足跡に1行残し（`ExitTrail`）、利用者が意見に添えたときだけ外へ出る
             if let exits = payload.applicationExitMetrics?.foregroundExitData {
                 let line = DiagnosticsSummary.foregroundExits(
                     normal: exits.cumulativeNormalAppExitCount,
@@ -84,7 +83,7 @@ extension MetricKitReceiver: MXMetricManagerSubscriber {
                     appVersion: crash.applicationVersion)
                 Self.log.error("\(line, privacy: .public)")
                 emitCallStack(crash.callStackTree)
-                // 落ちたスレッドの上の数個を足跡に残す（札 #596・意見に添えたときだけ外へ出る）
+                // 落ちたスレッドの上の数個を足跡に残す（意見に添えたときだけ外へ出る）
                 let frames = DiagnosticsSummary.crashedFrames(crash.callStackTree.jsonRepresentation()) ?? "-"
                 ExitTrail.keepMetric(line + " frames=" + frames)
             }

@@ -1,19 +1,12 @@
 import Foundation
 
-/// 道の駅のスタンプの読み取りを、**画面の処理とも Swift の並行処理の共有の糸とも別の所で、時間を区切って**走らせる
-/// （札 #829・2026-12-06 Mac run 2196）。
+/// 道の駅のスタンプの読み取りを、専用の列（`DispatchQueue`）で、**時間を区切って**走らせる。
 ///
-/// 2026-12-06 判断（根拠）: run 2196 で、投稿のあと（`UploadViewModel.submit` の終わりで `scanPosted`）に
-/// `CriticalFlowTests` の2本が「App event loop idle notification not received」で固まった。道の駅の入っていない枝
-/// （run 2194）では通る。読み取りは `Task.detached(priority: .utility)` の中で Vision の精度の高い読み取り
-/// （同期・1枚に数秒、模擬機ではもっと長い）を最大10枚続けて回していた。
-/// - 同期で長く止まる仕事を `Task.detached` に置くと、並行処理の共有の糸（CPU の数だけ）を1本占め続ける。
-///   模擬機は CPU が少なく、Vision 自身も中で糸を使うので、投稿のあとの画面（写真の縮小・知らせ・ストーリー）の仕事が待たされる
-/// - 時間の上限が無く、読み終わらない写真があると、いつまでも CPU を使い続ける
+/// 🔴 `Task.detached` に置かない。Vision の読み取りは同期で1枚に数秒かかり、Swift の並行処理の共有の糸（CPU の数だけ）を占め続けて、
+/// 投稿のあとの画面の仕事が待たされる（模擬機では UI テストごと固まった）。
 ///
-/// 直し: 専用の列（`DispatchQueue`・優先度は呼ぶ側が決める。投稿のあとは `.background`）で走らせ、
-/// 上限（`limit` 秒）を過ぎたら待たずに諦める（`nil`）。諦めたら読み取りの頼みを取り消す（`MichiReadDeadline.cancel`）。
-/// 読む側は写真ごと、段ごとに `isOver` を見て、続きを始めない
+/// 上限（`limit` 秒）を過ぎたら待たずに諦め（`nil`）、読み取りの頼みを取り消す（`MichiReadDeadline.cancel`）。読む側は写真ごと、
+/// 段ごとに `isOver` を見て、続きを始めない
 final class MichiReadDeadline: @unchecked Sendable {
     private let lock = NSLock()
     private let end: Date
@@ -53,8 +46,8 @@ final class MichiReadDeadline: @unchecked Sendable {
         let handlers = cancelHandlers
         cancelHandlers = []
         lock.unlock()
-        // 2026-12-06 判断（Mac run 2201）: 後から足した口から先に呼ぶ。読み取りの取り消し（`work` が足す）を、
-        // 呼んだ側へ答える口（`run` が先に足す）より先に済ませ、答えを受けた時には読み取りが止まっているようにする
+        // 後から足した口から先に呼ぶ。読み取りの取り消し（`work` が足す）を、呼んだ側へ答える口（`run` が先に足す）より
+        // 先に済ませ、答えを受けた時には読み取りが止まっているようにする
         handlers.reversed().forEach { $0() }
     }
 }
@@ -93,8 +86,8 @@ enum MichiReadRunner {
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
                 let once = Once(continuation)
-                // 答える口は、読み取りを走らせる前に足す（Mac run 2206）。後に足すと、読み取りが先に足した取り消しの口より
-                // 先に呼ばれ（後から足した口から呼ぶ・`cancel`）、読み取りが止まる前に答えてしまう
+                // 答える口は、読み取りを走らせる前に足す。後に足すと、読み取りが先に足した取り消しの口より先に呼ばれ
+                // （後から足した口から呼ぶ・`cancel`）、読み取りが止まる前に答えてしまう
                 deadline.onCancel { once.resume(nil) }
                 queue.async {
                     let value = deadline.isOver ? nil : work(deadline)

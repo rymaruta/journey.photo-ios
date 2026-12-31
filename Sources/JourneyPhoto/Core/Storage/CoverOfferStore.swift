@@ -1,7 +1,7 @@
 import Foundation
 import Combine
 
-/// 「この1枚をカバーにしますか？」を差し出す頃合いと、断られた覚え（#304・板 51 CoverOffer・51b CoverOfferLiked・2026-10-18）。
+/// 「この1枚をカバーにしますか？」を差し出す頃合いと、断られた覚え（板 51 CoverOffer・51b CoverOfferLiked）。
 ///
 /// - **初めての投稿の直後に一度だけ**（`notePosted`）。カバーを持っている人には出さない。出す順は**通知の説明より前**
 ///   （`RootView` は通知の説明をこれが決め終わるまで待たせる・`isDeciding`）
