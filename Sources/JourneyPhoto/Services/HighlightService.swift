@@ -24,19 +24,14 @@ struct HighlightService {
     /// 1人が持てる輪の数（`HIGHLIGHTS_PER_USER`）
     static let perUser = 20
 
-    /// パスに入れる ID。**英数字・`-`・`_` 以外は要求を出さずに失敗にする**（`PathID`）
-    private func encoded(_ value: String) throws -> String {
-        try PathID.segment(value)
-    }
-
     /// その人の輪の一覧。**追っていなければ空**（404 ではない）
     func list(userId: String) async throws -> [Highlight] {
-        try await api.authorized(.get, "/highlights/\(encoded(userId))", as: HighlightList.self).highlights
+        try await api.authorized(.get, "/highlights/\(PathID.segment(userId))", as: HighlightList.self).highlights
     }
 
     /// 輪の中身。**追っていない人には 404**（在ることも教えない）
     func contents(userId: String, id: String) async throws -> HighlightContents {
-        try await api.authorized(.get, "/highlights/\(encoded(userId))/\(encoded(id))", as: HighlightContents.self)
+        try await api.authorized(.get, "/highlights/\(PathID.segment(userId))/\(PathID.segment(id))", as: HighlightContents.self)
     }
 
     /// 自分のアーカイブ（24時間で消えたあとも本人だけ見られるストーリー）。
@@ -91,13 +86,13 @@ struct HighlightService {
 
     @discardableResult
     func update(id: String, title: String, storyIds: [String], coverStoryId: String?) async throws -> Highlight? {
-        try await api.authorized(.put, "/highlights/\(encoded(id))",
+        try await api.authorized(.put, "/highlights/\(PathID.segment(id))",
                                  body: Body(title: title, storyIds: storyIds, coverStoryId: coverStoryId),
                                  as: Created.self).highlight
     }
 
     func delete(id: String) async throws {
-        try await api.authorizedVoid(.delete, "/highlights/\(encoded(id))")
+        try await api.authorizedVoid(.delete, "/highlights/\(PathID.segment(id))")
     }
 
     /// 編集画面の「保存」を押せるか。名前が要る・1件以上入っている（**サーバーと

@@ -286,16 +286,7 @@ actor PublicGalleryService {
         self.liveURL = liveURL
         self.snapshot = snapshot
         self.beforeLiveRequest = beforeLiveRequest
-        if let session {
-            self.session = session
-        } else {
-            let config = URLSessionConfiguration.default
-            config.timeoutIntervalForRequest = APIClient.requestTimeout
-            // 一覧 JSON はサイト側が no-store で配っている（HTML と同じ扱い）。
-            // 端末側でも溜めない
-            config.requestCachePolicy = .reloadIgnoringLocalCacheData
-            self.session = URLSession(configuration: StoreDemo.guarded(config))
-        }
+        self.session = session ?? .app(cachePolicy: .reloadIgnoringLocalCacheData)
     }
 
     /// 直前に取れた一覧と、その時刻。**短い間だけ使い回す。**

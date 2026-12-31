@@ -58,11 +58,6 @@ struct DMService {
         }
     }
 
-    /// パスに入れる会話 id（`<小さい uid>_<大きい uid>`）。**英数字・`-`・`_` 以外は要求を出さない**（`PathID`）
-    private func encoded(_ id: String) throws -> String {
-        try PathID.segment(id)
-    }
-
     func inbox() async throws -> DMInbox {
         // 控え（URLCache）には載らない: サーバーが `Cache-Control: private, no-store` を付ける（`dm.ts` の `okJson`）
         try await api.authorized(.get, "/dm", as: DMInbox.self)
@@ -71,7 +66,7 @@ struct DMService {
     /// 会話を読む。`since` を渡すと、その時刻より後の分だけ（変化なしは `unchanged`）
     func conversation(_ id: String, since: String? = nil) async throws -> DMConversation {
         try await refusing {
-            try await api.authorized(.get, "/dm/\(encoded(id))", query: since.map { ["since": $0] } ?? [:],
+            try await api.authorized(.get, "/dm/\(PathID.segment(id))", query: since.map { ["since": $0] } ?? [:],
                                      as: DMConversation.self)
         }
     }
@@ -89,7 +84,7 @@ struct DMService {
               tripPlanId: String? = nil) async throws -> DMSendResult {
         struct Body: Encodable { let text: String; let id: String; let photoId: String?; let tripPlanId: String? }
         let sent = try await refusing {
-            try await api.authorized(.post, "/dm/\(encoded(id))/messages",
+            try await api.authorized(.post, "/dm/\(PathID.segment(id))/messages",
                                      body: Body(text: text, id: clientId, photoId: photoId, tripPlanId: tripPlanId),
                                      as: DMSendResult.self)
         }
@@ -109,7 +104,7 @@ struct DMService {
     func unsend(_ id: String, messageId: String) async throws {
         struct Body: Encodable { let unsend: String }
         try await refusing {
-            _ = try await api.authorizedVoid(.post, "/dm/\(encoded(id))/messages", body: Body(unsend: messageId))
+            _ = try await api.authorizedVoid(.post, "/dm/\(PathID.segment(id))/messages", body: Body(unsend: messageId))
         }
     }
 
@@ -119,26 +114,26 @@ struct DMService {
     func react(_ id: String, messageId: String, heart: Bool) async throws {
         struct Body: Encodable { let react: String; let heart: Bool }
         try await refusing {
-            _ = try await api.authorizedVoid(.post, "/dm/\(encoded(id))/messages", body: Body(react: messageId, heart: heart))
+            _ = try await api.authorizedVoid(.post, "/dm/\(PathID.segment(id))/messages", body: Body(react: messageId, heart: heart))
         }
     }
 
     func markRead(_ id: String) async throws {
-        try await refusing { _ = try await api.authorizedVoid(.put, "/dm/\(encoded(id))/read") }
+        try await refusing { _ = try await api.authorizedVoid(.put, "/dm/\(PathID.segment(id))/read") }
     }
 
     func accept(_ id: String) async throws {
-        try await refusing { _ = try await api.authorizedVoid(.post, "/dm/\(encoded(id))/accept") }
+        try await refusing { _ = try await api.authorizedVoid(.post, "/dm/\(PathID.segment(id))/accept") }
     }
 
     /// 自分の側だけ消す（相手の画面には残る）
     func remove(_ id: String) async throws {
-        try await refusing { _ = try await api.authorizedVoid(.delete, "/dm/\(encoded(id))") }
+        try await refusing { _ = try await api.authorizedVoid(.delete, "/dm/\(PathID.segment(id))") }
     }
 
     /// 受け取ったリクエストを削除する（断る）。相手には知らされない
     func decline(_ id: String) async throws {
-        try await refusing { _ = try await api.authorizedVoid(.delete, "/dm/\(encoded(id))/request") }
+        try await refusing { _ = try await api.authorizedVoid(.delete, "/dm/\(PathID.segment(id))/request") }
     }
 
     struct RemovedAll: Decodable { let removed: Int? }
@@ -155,7 +150,7 @@ struct DMService {
             let note: String?
         }
         try await refusing {
-            _ = try await api.authorizedVoid(.post, "/dm/\(encoded(id))/report",
+            _ = try await api.authorizedVoid(.post, "/dm/\(PathID.segment(id))/report",
                                              body: Body(reason: reason.rawValue, note: ModerationService.reportNote(note)))
         }
     }
@@ -181,9 +176,9 @@ struct DMThread: Decodable, Identifiable, Equatable {
     let id: String
     let peerId: String
     let name: String
-    let username: String?
+    var username: String?
     /// 相手が退会した（名前は「退会したユーザー」・プロフィールへは行かない）
-    let deleted: Bool?
+    var deleted: Bool?
     /// 最後のメッセージの時刻（ISO）
     let t: String
     /// 最後のメッセージの抜粋（40字まで）
@@ -192,7 +187,7 @@ struct DMThread: Decodable, Identifiable, Equatable {
     let state: DMEntryState
     /// 最後の1通が自分のものか（2026-11-10 から・journey.photo-web 8b03528db・本番 main 2b9a4384）。**欄の無い行（古い行・
     /// 口がまだ古い）は nil**——そのときは抜粋の頭に「あなた: 」を付けない
-    let lastMine: Bool?
+    var lastMine: Bool?
 
     var isDeleted: Bool { deleted == true }
     var isRequest: Bool { state == .request }
@@ -202,21 +197,9 @@ struct DMThread: Decodable, Identifiable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case id, peerId, name, username, deleted, t, excerpt, unread, state, lastMine
     }
+}
 
-    init(id: String, peerId: String, name: String, username: String? = nil, deleted: Bool? = nil,
-         t: String, excerpt: String, unread: Int, state: DMEntryState, lastMine: Bool? = nil) {
-        self.id = id
-        self.peerId = peerId
-        self.name = name
-        self.username = username
-        self.deleted = deleted
-        self.t = t
-        self.excerpt = excerpt
-        self.unread = unread
-        self.state = state
-        self.lastMine = lastMine
-    }
-
+extension DMThread {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -242,25 +225,21 @@ struct DMInbox: Decodable, Equatable {
 
     static let empty = DMInbox(items: [], unread: 0, requestCount: 0)
 
-    init(items: [DMThread], unread: Int, requestCount: Int) {
-        self.items = items
-        self.unread = unread
-        self.requestCount = requestCount
-    }
-
     private enum CodingKeys: String, CodingKey { case items, unread, requestCount }
 
+    /// 受信箱に並べる会話（リクエスト以外・新しい順はサーバーのまま）
+    var conversations: [DMThread] { items.filter { !$0.isRequest } }
+    /// リクエストの棚
+    var requests: [DMThread] { items.filter(\.isRequest) }
+}
+
+extension DMInbox {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         items = try c.decodeIfPresent([DMThread].self, forKey: .items) ?? []
         unread = max(0, try c.decodeIfPresent(Int.self, forKey: .unread) ?? 0)
         requestCount = max(0, try c.decodeIfPresent(Int.self, forKey: .requestCount) ?? 0)
     }
-
-    /// 受信箱に並べる会話（リクエスト以外・新しい順はサーバーのまま）
-    var conversations: [DMThread] { items.filter { !$0.isRequest } }
-    /// リクエストの棚
-    var requests: [DMThread] { items.filter(\.isRequest) }
 }
 
 /// 会話の1通
@@ -366,19 +345,10 @@ struct DMMessage: Decodable, Identifiable, Equatable {
 struct DMPhotoQuote: Codable, Equatable {
     let id: String
     let state: String
-    let src: String?
-    let title: String?
-    let location: String?
-    let ownerId: String?
-
-    init(id: String, state: String, src: String? = nil, title: String? = nil, location: String? = nil, ownerId: String? = nil) {
-        self.id = id
-        self.state = state
-        self.src = src
-        self.title = title
-        self.location = location
-        self.ownerId = ownerId
-    }
+    var src: String?
+    var title: String?
+    var location: String?
+    var ownerId: String?
 
     /// 見られるか（`live` で絵がある）
     var isLive: Bool { state == "live" && imageURL != nil }
@@ -395,23 +365,19 @@ struct DMPhotoQuote: Codable, Equatable {
 struct DMTripPlanQuote: Codable, Equatable {
     let id: String
     let state: String
-    let title: String?
-    let start: String?
-    let end: String?
+    var title: String?
+    var start: String?
+    var end: String?
     /// か所の数。欠けていたら nil（「0か所」と言い切らない）
-    let places: Int?
-
-    init(id: String, state: String, title: String? = nil, start: String? = nil, end: String? = nil, places: Int? = nil) {
-        self.id = id
-        self.state = state
-        self.title = title
-        self.start = start
-        self.end = end
-        self.places = places
-    }
+    var places: Int?
 
     private enum CodingKeys: String, CodingKey { case id, state, title, start, end, places }
 
+    /// 札に出せる（`live` で題がある）
+    var isLive: Bool { state == "live" && !(title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) }
+}
+
+extension DMTripPlanQuote {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -422,9 +388,6 @@ struct DMTripPlanQuote: Codable, Equatable {
         end = ((try? c.decodeIfPresent(String.self, forKey: .end)) ?? nil)
         places = ((try? c.decodeIfPresent(Int.self, forKey: .places)) ?? nil).map { max($0, 0) }
     }
-
-    /// 札に出せる（`live` で題がある）
-    var isLive: Bool { state == "live" && !(title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) }
 }
 
 /// 会話の中の、ストーリーへの返信の引用札（`GET /dm/{id}` の `items[].story`）。
@@ -434,61 +397,45 @@ struct DMTripPlanQuote: Codable, Equatable {
 struct DMStoryQuote: Decodable, Equatable {
     let id: String
     let state: String
-    let mediaType: String?
+    var mediaType: String?
     /// 止め絵（原寸の CloudFront の URL）。動画には無い
-    let src: String?
-    let expiresAt: String?
-
-    init(id: String, state: String, mediaType: String? = nil, src: String? = nil, expiresAt: String? = nil) {
-        self.id = id
-        self.state = state
-        self.mediaType = mediaType
-        self.src = src
-        self.expiresAt = expiresAt
-    }
+    var src: String?
+    var expiresAt: String?
 }
 
 /// `GET /dm/{id}`
 struct DMConversation: Decodable, Equatable {
     let id: String
     /// 変化なし（`since` より後に何も無い）。このときほかの欄は来ない
-    let unchanged: Bool
+    var unchanged: Bool = false
     let peerId: String?
     let name: String?
-    let username: String?
-    let deleted: Bool?
+    var username: String?
+    var deleted: Bool?
     let state: DMEntryState?
     /// 送れるか（退会した相手・承認待ちの3通を使い切った後は false）
     let canSend: Bool?
     /// 始めた人だけ: 相手が話すまでに送れる残りの通数（0〜3）。相手が話したら来ない
-    let requestRemaining: Int?
+    var requestRemaining: Int?
     /// 会話の最後の更新時刻（次の `since`）
     let t: String?
     /// `since` より後に送信の取り消しがあった: `items` は差分ではなく**全部**（画面は置き換える・2026-11-12）
-    let full: Bool
+    var full: Bool = false
     let items: [DMMessage]
 
     private enum CodingKeys: String, CodingKey {
         case id, unchanged, peerId, name, username, deleted, state, canSend, requestRemaining, t, full, items
     }
 
-    init(id: String, unchanged: Bool = false, peerId: String?, name: String?, username: String? = nil,
-         deleted: Bool? = nil, state: DMEntryState?, canSend: Bool?, requestRemaining: Int? = nil,
-         t: String?, full: Bool = false, items: [DMMessage]) {
-        self.id = id
-        self.unchanged = unchanged
-        self.peerId = peerId
-        self.name = name
-        self.username = username
-        self.deleted = deleted
-        self.state = state
-        self.canSend = canSend
-        self.requestRemaining = requestRemaining
-        self.t = t
-        self.full = full
-        self.items = items
+    /// 手元で承認した姿（受け取ったリクエストを承認した・返信して承認になった）。置き場所だけ `inbox` にし、ほかはそのまま。
+    /// 次の読み直しを待たずに、承認済みの会話の入口（旅行プランの共有など）を開ける
+    var acceptedLocally: DMConversation {
+        DMConversation(id: id, unchanged: unchanged, peerId: peerId, name: name, username: username, deleted: deleted,
+                       state: .inbox, canSend: canSend, requestRemaining: requestRemaining, t: t, full: full, items: items)
     }
+}
 
+extension DMConversation {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
@@ -503,13 +450,6 @@ struct DMConversation: Decodable, Equatable {
         t = try c.decodeIfPresent(String.self, forKey: .t)
         full = try c.decodeIfPresent(Bool.self, forKey: .full) ?? false
         items = try c.decodeIfPresent([DMMessage].self, forKey: .items) ?? []
-    }
-
-    /// 手元で承認した姿（受け取ったリクエストを承認した・返信して承認になった）。置き場所だけ `inbox` にし、ほかはそのまま。
-    /// 次の読み直しを待たずに、承認済みの会話の入口（旅行プランの共有など）を開ける
-    var acceptedLocally: DMConversation {
-        DMConversation(id: id, unchanged: unchanged, peerId: peerId, name: name, username: username, deleted: deleted,
-                       state: .inbox, canSend: canSend, requestRemaining: requestRemaining, t: t, full: full, items: items)
     }
 }
 

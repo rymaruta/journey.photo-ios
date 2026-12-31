@@ -1,9 +1,7 @@
 import Foundation
 
-/// グループの DM（みんなで話す DM・2026-11-20・札 #582。owner 承認 2026-11-12 と 2026-11-20）の口。
-/// サーバーは `api-user/src/groups.ts`（journey.photo-web 枝 `claude/group-dm-server-main` 7cc29632c・別スタック
-/// `serverless.groups.yml`）。**本番にはまだ口が無い**——一覧（`GET /groups`）が読めたときだけ、アプリはグループの入口を出す
-/// （`DMInboxStore.groupsAvailable`。読めなければ今の1対1のまま）。
+/// グループの DM の口。サーバーは `api-user/src/groups.ts`（別スタック `serverless.groups.yml`）。一覧（`GET /groups`）が読めたときだけ、
+/// アプリはグループの入口を出す（`DMInboxStore.groupsAvailable`。読めなければ1対1のまま）。
 ///
 ///     GET    /groups                          一覧 → `GroupInbox`（入っているグループ・外されたグループ・招待）
 ///     POST   /groups                          作る `{memberIds: 2〜29人, name?}` → 201 `GroupChange`
@@ -19,8 +17,7 @@ import Foundation
 ///     GET    /groups/{groupId}/album          グループの写真（共同アルバム）→ `GroupAlbumPage`。まだ無ければ `album: null`
 ///     POST   /groups/{groupId}/album          開く（無ければ作って結ぶ）`{photoIds?}` → `GroupAlbumPage`（足した写真を会話に知らせる）
 ///
-/// 断り（`{error, code}`）は DM と同じ `DMService.Refused` に包む。`code` は `notFound`・`full`・`joinedFull`・
-/// `dailyLimit`・`photoNotFound`・`notOwner`・`badRequest`・`empty`・`messageNotFound`（言葉は `GroupText.refusal`）
+/// 断り（`{error, code}`）は DM と同じ `DMService.Refused` に包む（言葉は `GroupText.refusal`）
 struct GroupService {
 
     private let api: APIClient
@@ -28,8 +25,6 @@ struct GroupService {
     init(api: APIClient) {
         self.api = api
     }
-
-    private func encoded(_ id: String) throws -> String { try PathID.segment(id) }
 
     private func refusing<T>(_ call: () async throws -> T) async throws -> T {
         try await DMService.refusing(call)
@@ -71,13 +66,13 @@ struct GroupService {
     }
 
     func detail(_ groupId: String) async throws -> GroupDetail {
-        try await refusing { try await api.authorized(.get, "/groups/\(encoded(groupId))", as: GroupDetail.self) }
+        try await refusing { try await api.authorized(.get, "/groups/\(PathID.segment(groupId))", as: GroupDetail.self) }
     }
 
     /// 名前を変える（`nil` で名前を外す・名前の無いグループはサーバーの `displayName`）
     func rename(_ groupId: String, to name: String?) async throws -> GroupDetail {
         try await refusing {
-            try await api.authorized(.put, "/groups/\(encoded(groupId))", body: GroupNameBody(name: name), as: GroupDetail.self)
+            try await api.authorized(.put, "/groups/\(PathID.segment(groupId))", body: GroupNameBody(name: name), as: GroupDetail.self)
         }
     }
 
@@ -85,13 +80,13 @@ struct GroupService {
     func setMuted(_ groupId: String, _ muted: Bool) async throws -> GroupDetail {
         struct Body: Encodable { let muted: Bool }
         return try await refusing {
-            try await api.authorized(.put, "/groups/\(encoded(groupId))", body: Body(muted: muted), as: GroupDetail.self)
+            try await api.authorized(.put, "/groups/\(PathID.segment(groupId))", body: Body(muted: muted), as: GroupDetail.self)
         }
     }
 
     func messages(_ groupId: String) async throws -> GroupMessagesPage {
         try await refusing {
-            try await api.authorized(.get, "/groups/\(encoded(groupId))/messages", as: GroupMessagesPage.self)
+            try await api.authorized(.get, "/groups/\(PathID.segment(groupId))/messages", as: GroupMessagesPage.self)
         }
     }
 
@@ -101,7 +96,7 @@ struct GroupService {
         struct Sent: Decodable { let message: GroupMessage }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let sent = try await refusing {
-            try await api.authorized(.post, "/groups/\(encoded(groupId))/messages",
+            try await api.authorized(.post, "/groups/\(PathID.segment(groupId))/messages",
                                      body: Body(text: trimmed.isEmpty ? nil : trimmed, id: clientId, photoId: photoId),
                                      as: Sent.self).message
         }
@@ -112,7 +107,7 @@ struct GroupService {
     func addMembers(_ groupId: String, userIds: [String]) async throws -> GroupChange {
         struct Body: Encodable { let userIds: [String] }
         return try await refusing {
-            try await api.authorized(.post, "/groups/\(encoded(groupId))/members", body: Body(userIds: userIds),
+            try await api.authorized(.post, "/groups/\(PathID.segment(groupId))/members", body: Body(userIds: userIds),
                                      as: GroupChange.self)
         }
     }
@@ -120,16 +115,16 @@ struct GroupService {
     /// 自分なら抜ける（招待中なら断る・外されたグループなら受信箱から消す）。他人を外せるのは作った人だけ（403 `notOwner`）
     func removeMember(_ groupId: String, userId: String) async throws {
         try await refusing {
-            _ = try await api.authorizedVoid(.delete, "/groups/\(encoded(groupId))/members/\(encoded(userId))")
+            _ = try await api.authorizedVoid(.delete, "/groups/\(PathID.segment(groupId))/members/\(PathID.segment(userId))")
         }
     }
 
     func join(_ groupId: String) async throws {
-        try await refusing { _ = try await api.authorizedVoid(.post, "/groups/\(encoded(groupId))/join", body: GroupEmptyBody()) }
+        try await refusing { _ = try await api.authorizedVoid(.post, "/groups/\(PathID.segment(groupId))/join", body: GroupEmptyBody()) }
     }
 
     func decline(_ groupId: String) async throws {
-        try await refusing { _ = try await api.authorizedVoid(.post, "/groups/\(encoded(groupId))/decline", body: GroupEmptyBody()) }
+        try await refusing { _ = try await api.authorizedVoid(.post, "/groups/\(PathID.segment(groupId))/decline", body: GroupEmptyBody()) }
     }
 
     /// 通報（理由は DM・写真と同じ許可リスト）。`messageId` は1通を名指しするとき。サーバーは直近20通を写す
@@ -137,19 +132,19 @@ struct GroupService {
                 note: String?) async throws {
         struct Body: Encodable { let reason: String; let messageId: String?; let note: String? }
         try await refusing {
-            _ = try await api.authorizedVoid(.post, "/groups/\(encoded(groupId))/report",
-                                             body: Body(reason: reason.rawValue, messageId: try messageId.map(encoded),
+            _ = try await api.authorizedVoid(.post, "/groups/\(PathID.segment(groupId))/report",
+                                             body: Body(reason: reason.rawValue, messageId: try messageId.map(PathID.segment),
                                                         note: ModerationService.reportNote(note)))
         }
     }
 }
 
 extension GroupService {
-    /// グループの写真の1頁（2026-12-11・札 #875 の 6）。`before` は前の答えの `next`（写真の id・その写真より古いものから）。
-    /// まだ作っていなければ `album` が nil（読む口では作らない）
+    /// グループの写真の1頁（札 #875 の 6）。`before` は前の答えの `next`（写真の id・その写真より古いものから）。まだ
+    /// 作っていなければ `album` が nil（読む口では作らない）
     func album(_ groupId: String, before: String? = nil) async throws -> GroupAlbumPage {
         try await refusing {
-            try await api.authorized(.get, "/groups/\(encoded(groupId))/album",
+            try await api.authorized(.get, "/groups/\(PathID.segment(groupId))/album",
                                      query: before.map { ["before": $0] } ?? [:], as: GroupAlbumPage.self)
         }
     }
@@ -161,7 +156,7 @@ extension GroupService {
     /// 送り終えたときの、今足した写真——会話に「写真を N 枚足しました」を出す（数は `announcedCount`）
     func openAlbum(_ groupId: String, addedPhotoIds: [String] = []) async throws -> GroupAlbumPage {
         try await refusing {
-            try await api.authorized(.post, "/groups/\(encoded(groupId))/album",
+            try await api.authorized(.post, "/groups/\(PathID.segment(groupId))/album",
                                      body: AlbumAddedBody(photoIds: addedPhotoIds.isEmpty ? nil : addedPhotoIds),
                                      as: GroupAlbumPage.self)
         }
@@ -177,19 +172,14 @@ struct GroupAlbumPage: Decodable, Equatable {
     let photos: [Photo]
     /// 続きの頁の位置（写真の id・この写真より古いものから。無ければ最後の頁）。数で持たないのは、読み直しや
     /// 写真が外れたときに頁の境目がずれないため
-    let next: String?
+    var next: String?
     /// 会話に「足しました」と知らせた枚数（サーバーが数えた数・`POST` で `photoIds` を送ったときだけ。0 なら知らせていない）
-    let announcedCount: Int
-
-    init(album: Info?, photos: [Photo], next: String? = nil, announcedCount: Int = 0) {
-        self.album = album
-        self.photos = photos
-        self.next = next
-        self.announcedCount = announcedCount
-    }
+    var announcedCount: Int = 0
 
     private enum CodingKeys: String, CodingKey { case album, photos, next, announcedCount }
+}
 
+extension GroupAlbumPage {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         album = try? c.decodeIfPresent(Info.self, forKey: .album)
@@ -276,22 +266,13 @@ struct GroupInfo: Decodable, Hashable {
     /// 見る人を除いた2人まで
     let faces: [GroupFace]
     let memberCount: Int
-    let createdAt: String?
-    let planId: String?
-
-    init(groupId: String, name: String?, displayName: String, faces: [GroupFace], memberCount: Int,
-         createdAt: String? = nil, planId: String? = nil) {
-        self.groupId = groupId
-        self.name = name
-        self.displayName = displayName
-        self.faces = faces
-        self.memberCount = memberCount
-        self.createdAt = createdAt
-        self.planId = planId
-    }
+    var createdAt: String?
+    var planId: String?
 
     private enum CodingKeys: String, CodingKey { case groupId, name, displayName, faces, memberCount, createdAt, planId }
+}
 
+extension GroupInfo {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         groupId = try c.decode(String.self, forKey: .groupId)
@@ -309,28 +290,27 @@ struct GroupThread: Decodable, Identifiable, Equatable {
     enum State: String, Decodable { case member, removed }
 
     let info: GroupInfo
-    let state: State
-    let unread: Int
-    let last: GroupLast?
+    var state: State = .member
+    var unread: Int = 0
+    var last: GroupLast?
     /// 並べる時刻（最後の1通か、作った時刻）
     let updatedAt: String
 
     var id: String { info.groupId }
     var isRemoved: Bool { state == .removed }
     /// 未読の点を出すか。**最後の1通が無い行（サーバーが隠した＝ブロックした人の通だけが増えた）は未読にしない**
-    /// （サーバーの `unread` は通し番号の差で、ブロックした人の通も数える・2026-11-20 確かめ役の指摘）
+    /// （サーバーの `unread` は通し番号の差で、ブロックした人の通も数える）
     var showsUnread: Bool { unread > 0 && !isRemoved && last != nil }
-
-    init(info: GroupInfo, state: State = .member, unread: Int = 0, last: GroupLast? = nil, updatedAt: String) {
-        self.info = info
-        self.state = state
-        self.unread = unread
-        self.last = last
-        self.updatedAt = updatedAt
-    }
 
     private enum CodingKeys: String, CodingKey { case state, unread, last, updatedAt }
 
+    /// 読んだ姿（開いた直後に点を消す）
+    func markingRead() -> GroupThread {
+        GroupThread(info: info, state: state, unread: 0, last: last, updatedAt: updatedAt)
+    }
+}
+
+extension GroupThread {
     init(from decoder: Decoder) throws {
         info = try GroupInfo(from: decoder)
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -340,11 +320,6 @@ struct GroupThread: Decodable, Identifiable, Equatable {
         unread = max(0, (try? c.decodeIfPresent(Int.self, forKey: .unread)) ?? 0)
         last = try? c.decodeIfPresent(GroupLast.self, forKey: .last)
         updatedAt = (try? c.decodeIfPresent(String.self, forKey: .updatedAt)) ?? info.createdAt ?? ""
-    }
-
-    /// 読んだ姿（開いた直後に点を消す）
-    func markingRead() -> GroupThread {
-        GroupThread(info: info, state: state, unread: 0, last: last, updatedAt: updatedAt)
     }
 }
 
@@ -356,14 +331,10 @@ struct GroupInvite: Decodable, Identifiable, Hashable {
 
     var id: String { info.groupId }
 
-    init(info: GroupInfo, invitedBy: GroupFace, invitedAt: String) {
-        self.info = info
-        self.invitedBy = invitedBy
-        self.invitedAt = invitedAt
-    }
-
     private enum CodingKeys: String, CodingKey { case invitedBy, invitedAt }
+}
 
+extension GroupInvite {
     init(from decoder: Decoder) throws {
         info = try GroupInfo(from: decoder)
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -413,21 +384,15 @@ struct GroupInbox: Decodable, Equatable {
 struct GroupMember: Decodable, Identifiable, Equatable {
     let id: String
     let name: String
-    let username: String?
-    let owner: Bool
+    var username: String?
+    var owner: Bool = false
     /// 自分がブロックした人（自分の画面にだけ「ブロック中」）
-    let blocked: Bool
-
-    init(id: String, name: String, username: String? = nil, owner: Bool = false, blocked: Bool = false) {
-        self.id = id
-        self.name = name
-        self.username = username
-        self.owner = owner
-        self.blocked = blocked
-    }
+    var blocked: Bool = false
 
     private enum CodingKeys: String, CodingKey { case id, name, username, owner, blocked }
+}
 
+extension GroupMember {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -508,21 +473,16 @@ enum GroupDetail: Decodable, Equatable {
 struct GroupChange: Decodable, Equatable {
     let detail: GroupDetail
     /// そのまま入った人（人を足すときだけ）
-    let added: [String]
+    var added: [String] = []
     /// 招待になった人（相手が足した人をフォローしていない・人を足すときだけ）
-    let invitedNow: [String]
+    var invitedNow: [String] = []
     /// 入れられなかった人の数（理由は言わない・ブロックの関係かは分からない）
-    let notAdded: Int
-
-    init(detail: GroupDetail, added: [String] = [], invitedNow: [String] = [], notAdded: Int = 0) {
-        self.detail = detail
-        self.added = added
-        self.invitedNow = invitedNow
-        self.notAdded = notAdded
-    }
+    var notAdded: Int = 0
 
     private enum CodingKeys: String, CodingKey { case added, invitedNow, notAdded }
+}
 
+extension GroupChange {
     init(from decoder: Decoder) throws {
         detail = try GroupDetail(from: decoder)
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -535,20 +495,15 @@ struct GroupChange: Decodable, Equatable {
 /// 会話の真ん中の1行の中身（`groupChat.ts` の `GroupEvent`）
 struct GroupEvent: Decodable, Equatable, Hashable {
     let type: String
-    let targets: [String]
-    let name: String?
+    var targets: [String] = []
+    var name: String?
     /// `photos`（グループの写真に足した）の枚数
-    let count: Int?
-
-    init(type: String, targets: [String] = [], name: String? = nil, count: Int? = nil) {
-        self.type = type
-        self.targets = targets
-        self.name = name
-        self.count = count
-    }
+    var count: Int?
 
     private enum CodingKeys: String, CodingKey { case type, targets, name, count }
+}
 
+extension GroupEvent {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         type = try c.decode(String.self, forKey: .type)
@@ -566,25 +521,21 @@ struct GroupMessage: Decodable, Identifiable, Equatable {
     let from: String
     let mine: Bool
     let t: String
-    let text: String?
+    var text: String?
     /// 読む人から見た写真の札（DM と同じ形・`DMPhotoQuote`）
-    let photo: DMPhotoQuote?
-    let event: GroupEvent?
-
-    init(id: String, n: Int, from: String, mine: Bool, t: String, text: String? = nil, photo: DMPhotoQuote? = nil,
-         event: GroupEvent? = nil) {
-        self.id = id
-        self.n = n
-        self.from = from
-        self.mine = mine
-        self.t = t
-        self.text = text
-        self.photo = photo
-        self.event = event
-    }
+    var photo: DMPhotoQuote?
+    var event: GroupEvent?
 
     private enum CodingKeys: String, CodingKey { case id, n, from, mine, t, text, photo, event }
 
+    /// DM の会話の部品（吹き出し・写真の札・送る1通の控え `DMThreadLog`）で描くための形。写しを作らないため
+    var asDM: DMMessage {
+        DMMessage(id: id, from: from, mine: mine, text: text ?? "", t: t,
+                  photoId: photo?.id, photoOnly: photo != nil && text == nil, photo: photo, groupEvent: event)
+    }
+}
+
+extension GroupMessage {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -596,35 +547,23 @@ struct GroupMessage: Decodable, Identifiable, Equatable {
         photo = try? c.decodeIfPresent(DMPhotoQuote.self, forKey: .photo)
         event = try? c.decodeIfPresent(GroupEvent.self, forKey: .event)
     }
-
-    /// DM の会話の部品（吹き出し・写真の札・送る1通の控え `DMThreadLog`）で描くための形。写しを作らないため
-    var asDM: DMMessage {
-        DMMessage(id: id, from: from, mine: mine, text: text ?? "", t: t,
-                  photoId: photo?.id, photoOnly: photo != nil && text == nil, photo: photo, groupEvent: event)
-    }
 }
 
 /// `GET /groups/{id}/messages`
 struct GroupMessagesPage: Decodable, Equatable {
     enum State: String { case member, removed }
 
-    let state: State
-    let canSend: Bool
-    let seq: Int
+    var state: State = .member
+    var canSend: Bool = true
+    var seq: Int = 0
     let messages: [GroupMessage]
     /// 名前を引く相手（メンバーと、見えている通を書いた人）
     let members: [GroupFace]
 
-    init(state: State = .member, canSend: Bool = true, seq: Int = 0, messages: [GroupMessage], members: [GroupFace]) {
-        self.state = state
-        self.canSend = canSend
-        self.seq = seq
-        self.messages = messages
-        self.members = members
-    }
-
     private enum CodingKeys: String, CodingKey { case state, canSend, seq, messages, members }
+}
 
+extension GroupMessagesPage {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         state = State(rawValue: (try? c.decodeIfPresent(String.self, forKey: .state)) ?? "member") ?? .removed

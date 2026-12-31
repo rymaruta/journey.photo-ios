@@ -76,25 +76,20 @@ struct TrunkService {
         }
     }
 
-    /// パスに入れる id。**英数字・`-`・`_` 以外は要求を出さずに失敗にする**（`PathID`）
-    private func encoded(_ id: String) throws -> String {
-        try PathID.segment(id)
-    }
-
     func state() async throws -> TrunkState {
         try await api.authorized(.get, "/user/trunk", query: Self.sides, as: TrunkState.self)
     }
 
     func stick(_ id: String) async throws -> TrunkState {
         try await refusing {
-            try await api.authorized(.post, "/user/trunk/labels/\(encoded(id))/stick", query: Self.sides, as: TrunkState.self)
+            try await api.authorized(.post, "/user/trunk/labels/\(PathID.segment(id))/stick", query: Self.sides, as: TrunkState.self)
         }
     }
 
     /// 置き場つきで貼る（自分の手で貼る画面）。置き場はサーバーの細かさに丸めて送る（`TrunkPlacement.clamp`）
     func stick(_ id: String, at pos: TrunkPos) async throws -> TrunkState {
         try await refusing {
-            try await api.authorized(.post, "/user/trunk/labels/\(encoded(id))/stick", query: Self.sides,
+            try await api.authorized(.post, "/user/trunk/labels/\(PathID.segment(id))/stick", query: Self.sides,
                                      body: TrunkPlacement.clamp(pos), as: TrunkState.self)
         }
     }
@@ -102,7 +97,7 @@ struct TrunkService {
     /// 貼ったラベルを置き直す（動かす・回す）
     func place(_ id: String, at pos: TrunkPos) async throws -> TrunkState {
         try await refusing {
-            try await api.authorized(.put, "/user/trunk/labels/\(encoded(id))/place", query: Self.sides,
+            try await api.authorized(.put, "/user/trunk/labels/\(PathID.segment(id))/place", query: Self.sides,
                                      body: TrunkPlacement.clamp(pos), as: TrunkState.self)
         }
     }
@@ -115,9 +110,9 @@ struct TrunkService {
     func unstick(_ id: String, slots: [String: Int] = [:]) async throws -> TrunkState {
         try await refusing {
             if slots.isEmpty {
-                return try await api.authorized(.post, "/user/trunk/labels/\(encoded(id))/unstick", query: Self.sides, as: TrunkState.self)
+                return try await api.authorized(.post, "/user/trunk/labels/\(PathID.segment(id))/unstick", query: Self.sides, as: TrunkState.self)
             }
-            return try await api.authorized(.post, "/user/trunk/labels/\(encoded(id))/unstick", query: Self.sides,
+            return try await api.authorized(.post, "/user/trunk/labels/\(PathID.segment(id))/unstick", query: Self.sides,
                                             body: UnstickBody(slots: slots), as: TrunkState.self)
         }
     }
@@ -127,7 +122,7 @@ struct TrunkService {
     /// 番号を知らない古いサーバーは番号なしで貼る（並びの何番目かで置く・壊れない）
     func stick(_ id: String, slot: Int, take: Bool = false) async throws -> TrunkState {
         try await refusing {
-            try await api.authorized(.post, "/user/trunk/labels/\(encoded(id))/stick", query: Self.sides,
+            try await api.authorized(.post, "/user/trunk/labels/\(PathID.segment(id))/stick", query: Self.sides,
                                      body: SlotBody(slot: slot, take: take ? true : nil), as: TrunkState.self)
         }
     }
@@ -169,7 +164,7 @@ struct TrunkService {
     /// 手持ちから削除（貼ったものは消せない）
     func remove(_ id: String) async throws -> TrunkState {
         try await refusing {
-            try await api.authorized(.delete, "/user/trunk/labels/\(encoded(id))", query: Self.sides, as: TrunkState.self)
+            try await api.authorized(.delete, "/user/trunk/labels/\(PathID.segment(id))", query: Self.sides, as: TrunkState.self)
         }
     }
 
@@ -179,7 +174,7 @@ struct TrunkService {
     /// 新しい種は応答のラベルの `seed`、候補は `candidates`（`cs`）
     func reroll(_ id: String, n: Int) async throws -> TrunkState {
         try await refusing {
-            try await api.authorized(.post, "/user/trunk/labels/\(encoded(id))/reroll", query: Self.sides, body: RerollBody(n: n),
+            try await api.authorized(.post, "/user/trunk/labels/\(PathID.segment(id))/reroll", query: Self.sides, body: RerollBody(n: n),
                                      as: TrunkState.self)
         }
     }
@@ -187,7 +182,7 @@ struct TrunkService {
     /// 好きなデザインで作る（#706）。使える回数を1つ使う（同じデザインの送り直しは使わない）
     func custom(_ id: String, _ custom: TrunkLabelCustom) async throws -> TrunkState {
         try await refusing {
-            try await api.authorized(.post, "/user/trunk/labels/\(encoded(id))/custom", query: Self.sides, body: custom, as: TrunkState.self)
+            try await api.authorized(.post, "/user/trunk/labels/\(PathID.segment(id))/custom", query: Self.sides, body: custom, as: TrunkState.self)
         }
     }
 
@@ -196,7 +191,7 @@ struct TrunkService {
     /// 候補（またはいまの図柄）を選ぶ
     func choose(_ id: String, seed: Int) async throws -> TrunkState {
         try await refusing {
-            try await api.authorized(.post, "/user/trunk/labels/\(encoded(id))/reroll/choose", query: Self.sides,
+            try await api.authorized(.post, "/user/trunk/labels/\(PathID.segment(id))/reroll/choose", query: Self.sides,
                                      body: ChooseBody(seed: seed), as: TrunkState.self)
         }
     }
@@ -266,7 +261,7 @@ struct TrunkService {
     /// 画面も区別しない（段ごと出さない）。人の id の形でない値は要求を出さずに nil（サーバーも 404 にする形）
     func theirs(_ userId: String) async throws -> TheirTrunk? {
         let segment: String
-        do { segment = try encoded(userId) } catch { return nil }
+        do { segment = try PathID.segment(userId) } catch { return nil }
         do {
             return try await api.authorized(.get, "/users/\(segment)/trunk", query: Self.sides, as: TheirTrunk.self)
         } catch let APIError.server(status, _) where status == 404 {

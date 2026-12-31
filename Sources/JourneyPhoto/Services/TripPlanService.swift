@@ -39,11 +39,6 @@ struct TripPlanService {
     /// （2026-09-30・規則は `TripPlanEdit.setNote`）。Web にはまだ無い
     static let noteMax = 200
 
-    /// パスに入れる ID。**英数字・`-`・`_` 以外は要求を出さずに失敗にする**（`PathID`）
-    private func encoded(_ value: String) throws -> String {
-        try PathID.segment(value)
-    }
-
     /// 上限で断られた（サーバーの `TripLimitError`）。**言い分をそのまま出す**。
     ///
     /// サーバーは上限を **403** で返す（50件・1プランの予算・行ぜんぶの予算）。
@@ -126,7 +121,7 @@ struct TripPlanService {
     func update(planId: String, _ patch: Patch) async throws -> TripPlanList {
         if TripPlanFixture.isOn { return TripPlanList(plans: try await TripPlanFixtureStore.shared.update(planId: planId, patch)) }
         return try await refusing {
-            try await api.authorized(.put, "/user/trips/\(encoded(planId))", body: patch, as: TripPlanList.self)
+            try await api.authorized(.put, "/user/trips/\(PathID.segment(planId))", body: patch, as: TripPlanList.self)
         }
     }
 
@@ -136,7 +131,7 @@ struct TripPlanService {
         if TripPlanFixture.isOn {
             list = TripPlanList(plans: await TripPlanFixtureStore.shared.delete(planId: planId))
         } else {
-            list = try await noting { try await api.authorized(.delete, "/user/trips/\(encoded(planId))", as: TripPlanList.self) }
+            list = try await noting { try await api.authorized(.delete, "/user/trips/\(PathID.segment(planId))", as: TripPlanList.self) }
         }
         // 消せたら、このプランの出発の時刻の覚えも消す（札 #677）
         await TripStartStore.shared.forget(planId: planId)

@@ -27,15 +27,7 @@ actor DailyQuizService {
 
     init(session: URLSession? = nil, urlFor: @escaping @Sendable (String) -> URL = { AppConfig.quizURL(date: $0) }) {
         self.urlFor = urlFor
-        if let session {
-            self.session = session
-        } else {
-            let config = URLSessionConfiguration.default
-            config.timeoutIntervalForRequest = APIClient.requestTimeout
-            // 覚えるのは自分で（`memo`）。URLSession の控えに昨日の中身を残さない
-            config.requestCachePolicy = .reloadIgnoringLocalCacheData
-            self.session = URLSession(configuration: StoreDemo.guarded(config))
-        }
+        self.session = session ?? .app(cachePolicy: .reloadIgnoringLocalCacheData)
     }
 
     func fetch(date: String) async throws -> Result {
@@ -65,20 +57,11 @@ actor DailyQuizService {
             throw APIError.server(status: http.statusCode, message: "")
         }
         // 200 の HTML（ホテル・空港の Wi-Fi のログイン画面）は「無い」ではなく「読めなかった」
-        if Self.isHTML(http) {
+        if OfficialSpotService.isHTML(http) {
             throw APIError.decoding("今日の一問の応答が HTML でした")
         }
         guard let quiz = DailyQuiz.parse(data, date: date) else { return .none }
         memo[date] = quiz
         return .ready(quiz)
-    }
-
-    private static func isHTML(_ response: HTTPURLResponse) -> Bool {
-        for (key, value) in response.allHeaderFields {
-            guard let name = key as? String, name.lowercased() == "content-type",
-                  let type = value as? String else { continue }
-            return type.lowercased().hasPrefix("text/html")
-        }
-        return false
     }
 }

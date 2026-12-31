@@ -28,11 +28,6 @@ enum SongStickerPainter {
         let song: Photo.Song
         let loaded: LoadedArtwork?
 
-        init(song: Photo.Song, loaded: LoadedArtwork?) {
-            self.song = song
-            self.loaded = loaded
-        }
-
         /// 描くジャケット。読めていない・別の曲の絵なら nil
         var artwork: UIImage? {
             guard let loaded, let url = song.artwork, loaded.url == url else { return nil }

@@ -9,8 +9,6 @@ struct CompanionService {
 
     init(api: APIClient) { self.api = api }
 
-    private func encoded(_ value: String) throws -> String { try PathID.segment(value) }
-
     struct Companion: Decodable, Equatable, Identifiable {
         let uid: String
         let name: String
@@ -49,18 +47,18 @@ struct CompanionService {
     struct Answer: Decodable { let status: String }
 
     func list(photoId: String) async throws -> Listing {
-        try await api.authorized(.get, "/user/photos/\(encoded(photoId))/companions", as: Listing.self)
+        try await api.authorized(.get, "/user/photos/\(PathID.segment(photoId))/companions", as: Listing.self)
     }
 
     func set(photoId: String, uids: [String]) async throws -> Listing {
         struct Body: Encodable { let uids: [String] }
-        return try await api.authorized(.put, "/user/photos/\(encoded(photoId))/companions",
+        return try await api.authorized(.put, "/user/photos/\(PathID.segment(photoId))/companions",
                                         body: Body(uids: uids.filter(PathID.isSafe)), as: Listing.self)
     }
 
     func answer(photoId: String, accept: Bool) async throws -> Answer {
         struct Body: Encodable { let accept: Bool }
-        return try await api.authorized(.post, "/user/photos/\(encoded(photoId))/companions/answer",
+        return try await api.authorized(.post, "/user/photos/\(PathID.segment(photoId))/companions/answer",
                                         body: Body(accept: accept), as: Answer.self)
     }
 

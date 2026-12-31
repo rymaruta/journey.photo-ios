@@ -25,13 +25,7 @@ actor SpotWantsService {
         self.api = api
         self.url = url
         self.today = today
-        if let session {
-            self.session = session
-        } else {
-            let config = URLSessionConfiguration.default
-            config.timeoutIntervalForRequest = APIClient.requestTimeout
-            self.session = URLSession(configuration: StoreDemo.guarded(config))
-        }
+        self.session = session ?? .app()
     }
 
     /// 今月の数。読めた中身はその日のあいだ覚える。取れなかった・無かった回は覚えない

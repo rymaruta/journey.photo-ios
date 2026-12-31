@@ -101,18 +101,7 @@ actor APIClient {
         self.writeLimiter = writeLimiter ?? RequestLimiter(limit: RequestLimiter.defaultWriteLimit)
         self.afterAcquire = afterAcquire
         self.retryPause = retryPause ?? Self.sleepPause
-        if let session {
-            self.session = session
-        } else {
-            let config = URLSessionConfiguration.default
-            config.timeoutIntervalForRequest = APIClient.requestTimeout
-            // **繋がるまで待たない。** 圏外なら早く諦めて、控えを出す方へ倒す。
-            // Linux の corelibs では読み取り専用なので、Apple 側だけで設定する
-            #if canImport(Darwin)
-            config.waitsForConnectivity = false
-            #endif
-            self.session = URLSession(configuration: StoreDemo.guarded(config))
-        }
+        self.session = session ?? .app()
     }
 
     enum Method: String {
@@ -478,4 +467,19 @@ final class APIErrorBody: @unchecked Sendable {
     private var _isLost = false
     var isLost: Bool { lock.lock(); defer { lock.unlock() }; return _isLost }
     func noteLost() { lock.lock(); _isLost = true; lock.unlock() }
+}
+
+extension URLSession {
+    /// アプリの通信。待つ長さは `APIClient.requestTimeout`。繋がるまでは待たず、圏外なら早く諦めて控えを出す方へ倒す。
+    /// 控えを自分で持つ所は `cachePolicy` に `.reloadIgnoringLocalCacheData` を渡し、URLSession に溜めさせない
+    static func app(cachePolicy: NSURLRequest.CachePolicy = .useProtocolCachePolicy) -> URLSession {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = APIClient.requestTimeout
+        config.requestCachePolicy = cachePolicy
+        // Linux の corelibs では読み取り専用なので、Apple 側だけで設定する
+        #if canImport(Darwin)
+        config.waitsForConnectivity = false
+        #endif
+        return URLSession(configuration: StoreDemo.guarded(config))
+    }
 }

@@ -52,17 +52,9 @@ struct SigninMethod: Decodable, Equatable, Sendable, Identifiable {
     /// 「解除」を出してよいか（メールは解除しない）
     let removable: Bool
     /// 解除できない理由（連携しているのに解除できないときだけ）
-    let blockedReason: String?
+    var blockedReason: String?
     /// メールアドレス（本人の答えだけ・`email` の行だけ）
-    let email: String?
-
-    init(id: String, linked: Bool, removable: Bool, blockedReason: String? = nil, email: String? = nil) {
-        self.id = id
-        self.linked = linked
-        self.removable = removable
-        self.blockedReason = blockedReason
-        self.email = email
-    }
+    var email: String?
 
     var provider: Provider? { Provider(rawValue: id) }
 

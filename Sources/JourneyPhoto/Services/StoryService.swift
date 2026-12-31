@@ -14,11 +14,6 @@ struct StoryService {
         self.uploads = UploadService.app(api: api)
     }
 
-    /// パスに入れる ID。**英数字・`-`・`_` 以外は要求を出さずに失敗にする**（`PathID`）
-    private func encoded(_ value: String) throws -> String {
-        try PathID.segment(value)
-    }
-
     /// 一覧。**応答は配列そのもの**（`{ items: [...] }` ではない）。
     /// ブロックした相手・された相手は両向きに落とされて返る。
     func list() async throws -> [Story] {
@@ -296,12 +291,12 @@ struct StoryService {
     }
 
     func delete(id: String) async throws {
-        try await api.authorizedVoid(.delete, "/stories/\(encoded(id))")
+        try await api.authorizedVoid(.delete, "/stories/\(PathID.segment(id))")
     }
 
     /// 見たことを伝える。**失敗しても画面は止めない**（既読が付かないだけ）。
     func markViewed(id: String) async {
-        _ = try? await api.authorizedVoid(.post, "/stories/\(encoded(id))/view")
+        _ = try? await api.authorizedVoid(.post, "/stories/\(PathID.segment(id))/view")
     }
 
     /// **応答の鍵は `viewers`**（`users` ではない）。`api-user/src/stories.ts`
@@ -310,13 +305,13 @@ struct StoryService {
 
     /// 見た人の一覧。**本人だけが読める**（他人が叩くと 403）。
     func viewers(id: String) async throws -> [StoryViewer] {
-        try await api.authorized(.get, "/stories/\(encoded(id))/viewers", as: ViewerList.self).viewers ?? []
+        try await api.authorized(.get, "/stories/\(PathID.segment(id))/viewers", as: ViewerList.self).viewers ?? []
     }
 
     struct ReplyList: Decodable { let items: [StoryReply]? }
 
     func replies(id: String) async throws -> [StoryReply] {
-        try await api.authorized(.get, "/stories/\(encoded(id))/replies", as: ReplyList.self).items ?? []
+        try await api.authorized(.get, "/stories/\(PathID.segment(id))/replies", as: ReplyList.self).items ?? []
     }
 
     /// 文字の返信。応答の `dm` 欄（2026-11-10・会話に写ったか）を返す。**欄が無い・読めない応答でも返信は成功**
@@ -327,7 +322,7 @@ struct StoryService {
     func reply(id: String, text: String, store: Locked<TypingDrafts> = TypingDrafts.session) async throws -> StoryReplyOutcome {
         struct Body: Encodable { let text: String; let id: String }
         let key = store.withLock { $0.sendKeys.key(for: .storyReply(id), text: text) }
-        let data = try await api.authorizedVoid(.post, "/stories/\(encoded(id))/replies", body: Body(text: text, id: key))
+        let data = try await api.authorizedVoid(.post, "/stories/\(PathID.segment(id))/replies", body: Body(text: text, id: key))
         store.withLock { $0.sendKeys.sent(.storyReply(id), text: text) }
         return (try? JSONDecoder.api.decode(StoryReplyOutcome.self, from: data)) ?? .unknown
     }
@@ -340,7 +335,7 @@ struct StoryService {
     func react(id: String, emoji: String, store: Locked<TypingDrafts> = TypingDrafts.session) async throws {
         struct Body: Encodable { let emoji: String; let id: String }
         let key = store.withLock { $0.sendKeys.key(for: .storyReaction(id), text: emoji) }
-        try await api.authorizedVoid(.post, "/stories/\(encoded(id))/replies", body: Body(emoji: emoji, id: key))
+        try await api.authorizedVoid(.post, "/stories/\(PathID.segment(id))/replies", body: Body(emoji: emoji, id: key))
         store.withLock { $0.sendKeys.sent(.storyReaction(id), text: emoji) }
     }
 
@@ -348,7 +343,7 @@ struct StoryService {
     /// **1人1票・入れ直せない**（サーバーが断る）。返りは入れたあとの票の状態
     func vote(id: String, choice: String) async throws -> StoryVoteState {
         struct Body: Encodable { let choice: String }
-        return try await api.authorized(.post, "/stories/\(encoded(id))/vote", body: Body(choice: choice),
+        return try await api.authorized(.post, "/stories/\(PathID.segment(id))/vote", body: Body(choice: choice),
                                         as: StoryVoteState.self)
     }
 
@@ -358,7 +353,7 @@ struct StoryService {
     @discardableResult
     func keep(id: String) async throws -> String? {
         struct Kept: Decodable { let photoId: String? }
-        let data = try await api.authorizedVoid(.post, "/stories/\(encoded(id))/keep")
+        let data = try await api.authorizedVoid(.post, "/stories/\(PathID.segment(id))/keep")
         return (try? JSONDecoder().decode(Kept.self, from: data))?.photoId
     }
 }

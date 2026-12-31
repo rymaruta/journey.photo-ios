@@ -86,18 +86,8 @@ actor OfficialSpotService {
         self.snapshot = snapshot
         self.beforeRequest = beforeRequest
         self.slowWait = slowWait
-        let used: URLSession
-        if let session {
-            used = session
-        } else {
-            let config = URLSessionConfiguration.default
-            config.timeoutIntervalForRequest = APIClient.requestTimeout
-            // 索引は `public, max-age=3600` で配られるが、端末側の控えは
-            // 自分で持つ（`snapshot` と版の印）ので、URLSession には溜めさせない
-            // （要求の側でも付けている——`ConditionalGet.plainRequest`）
-            config.requestCachePolicy = .reloadIgnoringLocalCacheData
-            used = URLSession(configuration: StoreDemo.guarded(config))
-        }
+        // 端末側の控えは自分で持つ（`snapshot` と版の印）ので、URLSession には溜めさせない
+        let used = session ?? .app(cachePolicy: .reloadIgnoringLocalCacheData)
         self.session = used
         self.bodyLoader = SpotBodyLoader(directory: url.deletingLastPathComponent().appendingPathComponent("spots"),
                                          session: used, store: bodyStore, lifetime: bodyLifetime,

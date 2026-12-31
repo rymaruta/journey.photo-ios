@@ -14,11 +14,6 @@ struct ModerationService {
         self.api = api
     }
 
-    /// パスに入れる ID。**英数字・`-`・`_` 以外は要求を出さずに失敗にする**（`PathID`）
-    private func encoded(_ value: String) throws -> String {
-        try PathID.segment(value)
-    }
-
     /// 通報の理由。**サーバーの許可リストと同じ並び**
     /// （`api-user/src/report.ts` の `REPORT_REASONS`）。
     /// ここに無い値を送ると 400「理由を選んでください」で返る。
@@ -114,7 +109,7 @@ struct ModerationService {
     /// 押し直しは上書き（1人1相手に1件）
     func report(userId: String, reason: ReportReason, note: String?) async throws {
         try await api.authorizedVoid(
-            .post, "/users/\(encoded(userId))/report",
+            .post, "/users/\(PathID.segment(userId))/report",
             body: ReportBody(reason: reason.rawValue, note: Self.reportNote(note))
         )
     }
@@ -123,7 +118,7 @@ struct ModerationService {
     /// 押し直しは上書き（1人1返信に1件）
     func report(storyId: String, replyId: String, reason: ReportReason, note: String?) async throws {
         try await api.authorizedVoid(
-            .post, "/stories/\(encoded(storyId))/replies/\(encoded(replyId))/report",
+            .post, "/stories/\(PathID.segment(storyId))/replies/\(PathID.segment(replyId))/report",
             body: ReportBody(reason: reason.rawValue, note: Self.reportNote(note))
         )
     }
@@ -177,7 +172,7 @@ struct ModerationService {
     /// 自分の投稿は 400 で断られる。
     func report(photoId: String, reason: ReportReason, note: String?) async throws {
         try await api.authorizedVoid(
-            .post, "/photos/\(encoded(photoId))/report",
+            .post, "/photos/\(PathID.segment(photoId))/report",
             body: ReportBody(reason: reason.rawValue, note: Self.reportNote(note))
         )
     }
@@ -185,11 +180,11 @@ struct ModerationService {
     struct BlockResult: Decodable { let blocked: Bool }
 
     func block(userId: String) async throws {
-        _ = try await api.authorized(.post, "/users/\(encoded(userId))/block", as: BlockResult.self)
+        _ = try await api.authorized(.post, "/users/\(PathID.segment(userId))/block", as: BlockResult.self)
     }
 
     func unblock(userId: String) async throws {
-        _ = try await api.authorized(.delete, "/users/\(encoded(userId))/block", as: BlockResult.self)
+        _ = try await api.authorized(.delete, "/users/\(PathID.segment(userId))/block", as: BlockResult.self)
     }
 
     struct BlockList: Decodable {

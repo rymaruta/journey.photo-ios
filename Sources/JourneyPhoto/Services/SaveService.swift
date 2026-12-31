@@ -18,11 +18,6 @@ struct SaveService {
         self.api = api
     }
 
-    /// パスに入れる ID。**英数字・`-`・`_` 以外は要求を出さずに失敗にする**（`PathID`）
-    private func encoded(_ value: String) throws -> String {
-        try PathID.segment(value)
-    }
-
     private struct SavedList: Decodable { let photoIds: [String] }
     /// 自分が保存した写真の id（新しい順）
     func mySaves() async throws -> [String] {
@@ -36,7 +31,7 @@ struct SaveService {
     /// 画面ごとの状態はログインのときにまとめて取った控えで足りるので、
     /// **ここは `save` の 404 の確かめにだけ使う**
     func isSaved(photoId: String) async throws -> Bool {
-        try await api.authorized(.get, "/user/saves/\(encoded(photoId))", as: MySave.self).saved
+        try await api.authorized(.get, "/user/saves/\(PathID.segment(photoId))", as: MySave.self).saved
     }
 
     /// 保存する（冪等）。
@@ -49,7 +44,7 @@ struct SaveService {
         // ⚠️ catch の中で await しない（Xcode 26.3 のコンパイラが落ちる）
         let failure: Error?
         do {
-            try await api.authorizedVoid(.post, "/photos/\(encoded(photoId))/save")
+            try await api.authorizedVoid(.post, "/photos/\(PathID.segment(photoId))/save")
             failure = nil
         } catch {
             failure = error
@@ -60,6 +55,6 @@ struct SaveService {
 
     /// 外す（冪等）
     func unsave(photoId: String) async throws {
-        try await api.authorizedVoid(.delete, "/photos/\(encoded(photoId))/save")
+        try await api.authorizedVoid(.delete, "/photos/\(PathID.segment(photoId))/save")
     }
 }
