@@ -413,24 +413,12 @@ final class TrunkPartsTests: XCTestCase {
         XCTAssertTrue(c.isDone)
         XCTAssertEqual(c.percent, 100)
         XCTAssertEqual(ticks, 12, "30° ごとの目盛り")
-        XCTAssertEqual(c.end(), 0, "回したあとに離したのを「押した」と数えた")
 
         var back = TrunkCrank()
         back.begin(dx: 10, dy: 0)
         back.drag(dx: 0, dy: 10)       // +90
         back.drag(dx: 10, dy: 0)       // -90 は 0.15 倍だけ戻る
         XCTAssertEqual(back.percent, Int(TrunkRGBA.jsRound((90 - 13.5) / 3.6)))
-    }
-
-    func testCrankTapIsAQuarter() {
-        var c = TrunkCrank()
-        XCTAssertEqual(c.tap(), 3)
-        c.begin(dx: 10, dy: 0)
-        XCTAssertEqual(c.end(), 3, "押しただけで 4 分の 1 回らない")
-        c.tap()
-        c.tap()
-        XCTAssertTrue(c.isDone)
-        XCTAssertEqual(c.tap(), 0, "1 周のあとも回った")
     }
 
     // MARK: かけらを硬貨に替えた知らせ（札 #763）

@@ -15,7 +15,6 @@ struct TrunkBezier: Equatable {
     static let linear = TrunkBezier(0, 0, 1, 1)
     static let ease = TrunkBezier(0.25, 0.1, 0.25, 1)
     static let easeOut = TrunkBezier(0, 0, 0.58, 1)
-    static let easeIn = TrunkBezier(0.42, 0, 1, 1)
     static let easeInOut = TrunkBezier(0.42, 0, 0.58, 1)
 
     private static func coord(_ t: Double, _ p1: Double, _ p2: Double) -> Double {

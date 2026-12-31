@@ -17,8 +17,8 @@ enum TrunkGachaArt {
             + "H\(x + q)A\(q) \(q) 0 0 1 \(x) \(y + h - q)V\(y + r)A\(r) \(r) 0 0 1 \(x + r) \(y)Z"
     }
 
-    private static func bead(_ c: GraphicsContext, _ x: Double, _ y: Double, _ w: Double, _ h: Double) {
-        let d = box(x, y, w, h, h / 2)
+    private static func bead(_ c: GraphicsContext, _ x: Double, _ y: Double, _ w: Double, _ h: Double, r: Double? = nil) {
+        let d = box(x, y, w, h, r ?? h / 2)
         c.fill(d, .lin(x, 0, x + w, 0, turned))
         c.fill(d, .lin(0, y, 0, y + h, "FFFFFF 0 .35, FFFFFF .22 0, 000000 .55 0, 000000 1 .45"))
     }
@@ -108,7 +108,7 @@ enum TrunkGachaArt {
         c.fill(dome, .lin(0, -1, 0, 21, "FFFFFF 0 .3, FFFFFF .35 0, 000000 .7 .05, 000000 1 .38"))
         c.line("M121 11Q150 7 179 11", .hex(0x2B1E0C, 0.5), 0.9)
         c.line("M121 12Q150 8 179 12", .hex(0xFFF2CF, 0.35), 0.7)
-        bead(c, 109, 20.5, 82, 6.5)
+        bead(c, 109, 20.5, 82, 6.5, r: 3)
         c.fill("M145 2h10l1.5 -4h-13z", .lin(143, 0, 157, 0, turned))
         c.disc(150, -4.4, 6.4, .rad(147.6, -7.4, 10, "F6E6BC 0, E6CB90 .25, C9A66B .5, 8F6D3A .8, 54401F 1"))
         c.glow(147.7, -7.2, 2.2, 1.4, "FFFFFF 0 .75, FFFFFF 1 .75", turn: -34)
@@ -285,8 +285,8 @@ enum TrunkGachaArt {
         lid.fill("M47 4L53 4L33 65L27 65Z", .hex(0xFFFFFF, 0.05))
         lid.line("M4 44A29 29 0 0 0 29 63.4H71A29 29 0 0 0 96 44", .lin(0, 40, 100, 66, "FFF1C4 0 .75, C9A66B 1 .4"), 1.6)
         bead(c, 3, 1, 94, 4)
-        bead(c, 14, 0, 14, 6)
-        bead(c, 72, 0, 14, 6)
+        bead(c, 14, 0, 14, 6, r: 2)
+        bead(c, 72, 0, 14, 6, r: 2)
         c.line(opening, .lin(0, 0, 100, 66, "5A4322 0, 5A4322 .35, F3DDA8 1"), 1.1)
     }
 

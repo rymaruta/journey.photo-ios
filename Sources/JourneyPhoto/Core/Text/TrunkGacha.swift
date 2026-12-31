@@ -5,7 +5,7 @@ import Foundation
 
 /// ハンドルの回り方（モック Gacha の `crankDown`・`crankMove`・`turnTap`）。
 ///
-/// 指で円を描くと、その角度の差だけ回る（右回りだけ進む・左へは 0.15 倍だけ戻る）。押すたびに 4 分の 1。
+/// 指で円を描くと、その角度の差だけ回る（右回りだけ進む・左へは 0.15 倍だけ戻る）。
 /// 1 周（360°）で出る。**目盛り**は 30° ごと（触覚と音を鳴らす所・2026-10-17 判断）
 struct TrunkCrank: Equatable {
     /// 見た目の角度（0〜360）。2026-11-23（札 #716）: 目盛りで引っかかる（`TrunkCrank.detent(raw:)`）。
@@ -20,7 +20,6 @@ struct TrunkCrank: Equatable {
 
     static let goal: Double = 360
     static let tickStep: Double = 30
-    static let tapStep: Double = 90
     /// 左へ回したときに戻る割合
     static let backDamping: Double = 0.15
     /// これより動かなければ「押した」（モックの `moved > 8`）
@@ -55,22 +54,7 @@ struct TrunkCrank: Equatable {
         return advance(delta)
     }
 
-    /// 指を離した。**押しただけ（動きが少ない）なら 4 分の 1 回す**。越えた目盛りの数を返す
-    @discardableResult
-    mutating func end() -> Int {
-        defer { last = nil }
-        guard last != nil, moved <= Self.tapSlop else { return 0 }
-        return tap()
-    }
-
-    /// 押すたびに 4 分の 1（読み上げの「まわす」もこれ）
-    @discardableResult
-    mutating func tap() -> Int {
-        guard !isDone else { return 0 }
-        return advance(Self.tapStep)
-    }
-
-    /// 指を離した（押しただけでも4分の1は回さない・行き先は `TrunkGachaFlow.release` で決める・2026-11-12）
+    /// 指を離した（行き先は `TrunkGachaFlow.release` で決める）
     mutating func letGo() {
         last = nil
     }
