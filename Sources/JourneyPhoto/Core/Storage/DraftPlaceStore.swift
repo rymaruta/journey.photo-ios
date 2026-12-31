@@ -73,6 +73,8 @@ struct DraftPlaceStore {
     /// 位置情報のある写真と、本人が撮影地を入れた写真は探さない
     @MainActor
     static func searchItems(of draft: UploadDraftStore.Draft) -> [UploadDraftStore.Item] {
+        // 日常の写真の撮影地は探さない
+        guard draft.kind != Photo.dailyKind else { return [] }
         let items = UploadDraftStore.restorable(draft).items
         let oneSet = draft.groupsAsOnePost && draft.writesPerPhoto != true && draft.fromTrip != true
         return (oneSet ? Array(items.prefix(1)) : items).filter { item in
