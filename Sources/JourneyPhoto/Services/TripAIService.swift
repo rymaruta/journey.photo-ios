@@ -140,21 +140,9 @@ enum TripAIFixture {
     /// AI が答えるまでの見本の待ち（秒・既定 2.5。1日目が出る前の骨組みを撮るため）
     static let delayKey = "JPTripAIFixtureDelay"
 
-    static var isOn: Bool {
-        #if DEBUG
-        return UserDefaults.standard.bool(forKey: key)
-        #else
-        return false
-        #endif
-    }
+    static var isOn: Bool { PreviewSession.flag(key) }
 
-    static var mode: String {
-        #if DEBUG
-        return isOn ? (UserDefaults.standard.string(forKey: modeKey) ?? "") : ""
-        #else
-        return ""
-        #endif
-    }
+    static var mode: String { isOn ? (PreviewSession.text(modeKey) ?? "") : "" }
 
     /// 見本の回数。2026-11-20（札 #652）: サーバーの AI で組むのは Pro だけになったので、見本はふだん Pro
     /// （端末の AI の無いシミュレーターでも AI で組んだ形を撮る）。`usedUp` と `free` は無料の人

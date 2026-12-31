@@ -103,13 +103,7 @@ struct CornerTapAreaView<Content: View>: View {
 
     /// UI テストの事実取りだけ: 上へ止めずに 60pt 四方まで広げる（状態バーの帯で触れが取れるかを測る・
     /// `-JPPreviewCornerNoClamp YES`・`ScreenshotTests.testCornerTapAreaStatusBand`）。Release では必ず false
-    private static var noClamp: Bool {
-        #if DEBUG
-        return UserDefaults.standard.bool(forKey: "JPPreviewCornerNoClamp")
-        #else
-        return false
-        #endif
-    }
+    private static var noClamp: Bool { PreviewSession.flag("JPPreviewCornerNoClamp") }
 }
 
 extension View {

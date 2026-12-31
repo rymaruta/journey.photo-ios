@@ -393,11 +393,5 @@ struct ReferenceOverlayState: Equatable {
 enum ComposeGuideAccess {
     static let defaultsKey = "JPComposeGuidePreview"
 
-    static var previewUnlocked: Bool {
-        #if DEBUG
-        return UserDefaults.standard.bool(forKey: defaultsKey)
-        #else
-        return false
-        #endif
-    }
+    static var previewUnlocked: Bool { PreviewSession.flag(defaultsKey) }
 }

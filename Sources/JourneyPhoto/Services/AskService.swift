@@ -57,28 +57,7 @@ struct AskService {
             return text.count <= 40 && text.contains("答えられませんでした")
         }
 
-        init(answer: String, general: Bool, refused: Bool = false, quota: AskUsage? = nil, kind: String? = nil, lead: String? = nil,
-             unreadable: Bool = false) {
-            self.answer = answer
-            self.general = general
-            self.refused = refused
-            self.quota = quota
-            self.kind = kind
-            self.lead = lead
-            self.unreadable = unreadable
-        }
-
         private enum CodingKeys: String, CodingKey { case answer, general, refused, quota, kind, lead, unreadable }
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            answer = try c.decode(String.self, forKey: .answer)
-            general = (try? c.decode(Bool.self, forKey: .general)) ?? false
-            refused = (try? c.decode(Bool.self, forKey: .refused)) ?? false
-            quota = try? c.decode(AskUsage.self, forKey: .quota)
-            kind = try? c.decode(String.self, forKey: .kind)
-            lead = try? c.decode(String.self, forKey: .lead)
-            unreadable = (try? c.decode(Bool.self, forKey: .unreadable)) ?? false
-        }
     }
 
     /// サーバーの AI に渡す行（公開の物だけ）。観光スポットの行か、使い方の頁の抜き書き
@@ -232,6 +211,19 @@ struct AskService {
     }
 }
 
+extension AskService.ServerAnswer {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        answer = try c.decode(String.self, forKey: .answer)
+        general = (try? c.decode(Bool.self, forKey: .general)) ?? false
+        refused = (try? c.decode(Bool.self, forKey: .refused)) ?? false
+        quota = try? c.decode(AskUsage.self, forKey: .quota)
+        kind = try? c.decode(String.self, forKey: .kind)
+        lead = try? c.decode(String.self, forKey: .lead)
+        unreadable = (try? c.decode(Bool.self, forKey: .unreadable)) ?? false
+    }
+}
+
 /// UI テストの見本（`-JPAskFixture YES`・Debug のときだけ）。サーバーへは送らない。
 /// `-JPAskFixtureMode` で状態を替える: `usedUpDay`・`usedUpMonth`・`global`（取れない）、`pro`（Pro）、無ければ無料で今日あと2回。
 /// `one` は1か所の答え（札1枚を広く）、`bullets` は箇条の答え（札 #663）
@@ -239,21 +231,9 @@ enum AskFixture {
     static let key = "JPAskFixture"
     static let modeKey = "JPAskFixtureMode"
 
-    static var isOn: Bool {
-        #if DEBUG
-        return UserDefaults.standard.bool(forKey: key)
-        #else
-        return false
-        #endif
-    }
+    static var isOn: Bool { PreviewSession.flag(key) }
 
-    static var mode: String {
-        #if DEBUG
-        return isOn ? (UserDefaults.standard.string(forKey: modeKey) ?? "") : ""
-        #else
-        return ""
-        #endif
-    }
+    static var mode: String { isOn ? (PreviewSession.text(modeKey) ?? "") : "" }
 
     static func reserve(kind: AskService.Kind, via: AskService.Via) throws -> AskUsage {
         switch mode {

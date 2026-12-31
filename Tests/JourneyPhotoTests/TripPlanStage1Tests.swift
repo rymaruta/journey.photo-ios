@@ -535,11 +535,12 @@ final class TripPlanStage1FollowUpTests: XCTestCase {
         XCTAssertEqual(plans.first?.days.map(\.items.count), [3, 2])
         XCTAssertEqual(plans.last?.days.map(\.items.count), [1, 1, 0, 1], "1 日 1 か所・空の日・ブラジル（2026-11-11）")
         XCTAssertEqual(plans.first?.startDate, "2026-12-10")
-        let text = try AppSources.text("Sources/JourneyPhoto/Services/TripPlanFixture.swift")
-        for name in ["isOn", "offline", "failing"] {
-            let body = text.components(separatedBy: "static var \(name): Bool {").dropFirst().first ?? ""
-            XCTAssertTrue(body.prefix(200).contains("#if DEBUG") && body.prefix(260).contains("#else\n        return false"),
-                          "\(name) が Release で false にならない")
+        // 見本のプランを頼んだ回だけ効く（Release で効かないことは `InspiredByTests.testPreviewKeysAreDebugOnly`）
+        PreviewDefaults.with([TripPlanFixture.offlineKey: "YES", TripPlanFixture.failKey: "YES"]) {
+            XCTAssertFalse(TripPlanFixture.isOn || TripPlanFixture.offline || TripPlanFixture.failing)
+            PreviewDefaults.with([TripPlanFixture.key: "YES"]) {
+                XCTAssertTrue(TripPlanFixture.isOn && TripPlanFixture.offline && TripPlanFixture.failing)
+            }
         }
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Services/TripPlanService.swift").contains("if TripPlanFixture.isOn { return TripPlanList(plans: try await TripPlanFixtureStore.shared.update"))
     }

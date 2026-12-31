@@ -4,21 +4,17 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 「サインインの方法」（札 #601・2026-11-23 owner「設定に『サインインの方法』を足し、Apple と Google を解除できるようにする」）。
+/// 「サインインの方法」（owner「設定に『サインインの方法』を足し、Apple と Google を解除できるようにする」）。
 ///
 /// - 口が無いサーバー（Apple のスタックを配っていない本番）では設定の行を出さない（`list` が nil）
 /// - 解除は `DELETE /user/signin-methods/{provider}`。最後の1つはサーバーが断り、その文をそのまま出す
-/// - 文は「外す」ではなく「解除」（2026-11-23 owner）。中黒で区切らない
+/// - 文は「外す」ではなく「解除」。中黒で区切らない
 /// - 知らせ（`{type: "signin_methods"}`）を押すとこの画面が開く
 @MainActor
 final class SigninMethodsTests: XCTestCase {
 
     private func api() -> APIClient {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        return APIClient(baseURL: URL(string: "https://api.example.test")!,
-                         tokenProvider: StubTokenProvider(token: "t"),
-                         session: URLSession(configuration: config))
+        return APIClient.stub(StubProtocol.session())
     }
 
     override func setUp() async throws {
@@ -131,8 +127,8 @@ final class SigninMethodsTests: XCTestCase {
         }
     }
 
-    /// 失敗の文（2026-11-23 確かめ役の指摘: `localizedDescription` をそのまま出さない）。
-    /// 圏外は決まった文、サーバーが理由を書いた断りはその文、ほかは決まった文
+    /// 失敗の文（確かめ役の指摘: `localizedDescription` をそのまま出さない）。圏外は決まった文、サーバーが理由を書いた
+    /// 断りはその文、ほかは決まった文
     func testFailureTextIsFixedForNetworkAndUnknown() async {
         XCTAssertEqual(SigninMethodsText.failure(APIError.unreachable, fallback: "x"), SigninMethodsText.unreachable)
         XCTAssertEqual(SigninMethodsText.failure(URLError(.notConnectedToInternet), fallback: "x"), SigninMethodsText.unreachable)
@@ -183,12 +179,13 @@ final class SigninMethodsTests: XCTestCase {
         XCTAssertEqual(PreviewBackend.signinMethodsReply(method: "DELETE", parts: ["user", "signin-methods", "apple"], shape: "linked")?.status, 200)
     }
 
-    /// 見本の答え（`-JPPreviewSigninMethods`）は見本の通信の中だけで効く。画面写真の試験は見本の通信も一緒に渡す
-    /// （2026-11-23・Mac run 1769: 渡さずに本物のサーバーへ聞き、設定に行が出なかった）
+    /// 見本の答え（`-JPPreviewSigninMethods`）は見本の通信の中だけで効く。画面写真の試験は見本の通信も一緒に渡す（Mac
+    /// run 1769: 渡さずに本物のサーバーへ聞き、設定に行が出なかった）
     func testScreenshotLaunchUsesLocalBackend() async throws {
-        let preview = try AppSources.text("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift")
-        XCTAssertTrue(preview.contains("guard localBackend else { return nil }\n        return UserDefaults.standard.string(forKey: signinMethodsKey)"),
-                      "見本の答えが見本の通信なしでも効くように変わった（この試験を見直す）")
+        PreviewDefaults.with(["JPPreviewSigninMethods": "linked", PreviewSession.defaultsKey: "u1"]) {
+            XCTAssertNil(PreviewSession.signinMethods, "見本の答えが見本の通信なしでも効くように変わった（この試験を見直す）")
+            XCTAssertEqual(PreviewDefaults.with([PreviewSession.localBackendKey: "YES"]) { PreviewSession.signinMethods }, "linked")
+        }
         let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         let lines = shots.components(separatedBy: "\n").filter { $0.contains("\"-JPPreviewSigninMethods\"") }
         XCTAssertFalse(lines.isEmpty, "サインインの方法の画面写真の試験が無い")
@@ -197,7 +194,7 @@ final class SigninMethodsTests: XCTestCase {
         }
     }
 
-    /// 行の名前は行を入れ物の要素にしてから付ける（並びに直に付けると「解除」のボタンの名前が上書きされる・Mac run 1771）
+    /// 行の名前は行を入れ物の要素にしてから付ける（並びに直に付けると「解除」のボタンの名前が上書きされる）
     func testRowIdentifierDoesNotOverrideRemoveButton() async throws {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Settings/SigninMethodsView.swift")
         let row = try XCTUnwrap(view.range(of: ".accessibilityIdentifier(\"signinMethods.row."))

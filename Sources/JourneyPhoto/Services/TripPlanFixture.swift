@@ -29,65 +29,23 @@ enum TripPlanFixture {
     static let noneKey = "JPTripPlanFixtureNone"
 
     /// 見本のプランを1つも持たない（`-JPTripPlanFixtureNone YES`・旅行プランが無い人の画面を撮る・2026-12-11 札 #875）
-    static var none: Bool {
-        #if DEBUG
-        return isOn && UserDefaults.standard.bool(forKey: noneKey)
-        #else
-        return false
-        #endif
-    }
+    static var none: Bool { isOn && PreviewSession.flag(noneKey) }
 
     /// 出発の近い見本を足す（ホームの上の札に「出発まで 2 日」を出す）
-    static var soon: Bool {
-        #if DEBUG
-        return isOn && UserDefaults.standard.bool(forKey: soonKey)
-        #else
-        return false
-        #endif
-    }
+    static var soon: Bool { isOn && PreviewSession.flag(soonKey) }
 
-    static var isOn: Bool {
-        #if DEBUG
-        return UserDefaults.standard.bool(forKey: key)
-        #else
-        return false
-        #endif
-    }
+    static var isOn: Bool { PreviewSession.flag(key) }
 
-    static var offline: Bool {
-        #if DEBUG
-        return isOn && UserDefaults.standard.bool(forKey: offlineKey)
-        #else
-        return false
-        #endif
-    }
+    static var offline: Bool { isOn && PreviewSession.flag(offlineKey) }
 
-    static var failing: Bool {
-        #if DEBUG
-        return isOn && UserDefaults.standard.bool(forKey: failKey)
-        #else
-        return false
-        #endif
-    }
+    static var failing: Bool { isOn && PreviewSession.flag(failKey) }
 
     /// 見本のプラン。台帳に在る撮影スポットの鍵（`content/spots.json` の石川県・福井県）
     /// 金沢のプランを仲間と共有している見本（`-JPTripShareFixture YES`・2026-11-12・`TripShareFixtureStore`）
-    static var shared: Bool {
-        #if DEBUG
-        return isOn && UserDefaults.standard.bool(forKey: "JPTripShareFixture")
-        #else
-        return false
-        #endif
-    }
+    static var shared: Bool { isOn && PreviewSession.flag("JPTripShareFixture") }
 
     /// 共有の見本に、お金の記録も入れておくか（`-JPTripMoneyFixture YES`・2026-12-23。1人あたりと精算が出る姿を撮る）
-    static var money: Bool {
-        #if DEBUG
-        return shared && UserDefaults.standard.bool(forKey: "JPTripMoneyFixture")
-        #else
-        return false
-        #endif
-    }
+    static var money: Bool { shared && PreviewSession.flag("JPTripMoneyFixture") }
 
     static func initialPlans(today: Date, soon: Bool = TripPlanFixture.soon) -> [TripPlan] {
         if none { return [] }
@@ -208,13 +166,7 @@ enum TripPlanFixture {
 
     /// 旅の途中の見本を先頭に足す（`-JPTripPlanFixtureOnTrip YES`・2026-11-16 使い勝手の見直し A2）。
     /// 昨日出発・明日帰着の3日の旅で、**今日は2日目**（ホームの札「旅の最中 2日目」→ 押すと今日の日まで送った日程）
-    static var onTrip: Bool {
-        #if DEBUG
-        return isOn && UserDefaults.standard.bool(forKey: onTripKey)
-        #else
-        return false
-        #endif
-    }
+    static var onTrip: Bool { isOn && PreviewSession.flag(onTripKey) }
 
     /// 旅の途中の見本。今日は**端末の時刻帯の今日**（`HomeTopCard.today` と同じ・日本の朝に1日ずれない）
     static func onTripPlan(now: Date = Date(), zone: TimeZone = .current) -> TripPlan {

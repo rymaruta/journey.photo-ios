@@ -1,7 +1,7 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// デザインの案 第2章「画面の状態とそろえ」（1.1.83・2026-11-12）。
+/// デザインの案 第2章「画面の状態とそろえ」（1.1.83）。
 ///
 /// 読み込み中・失敗・空・電波なしを、どの画面も同じ5つの部品（失敗・空・骨格・中央の電波なし・状態の帯）で出す。
 /// 部品は Linux では描けないので、**値は数で**、**画面のつなぎは元のファイルを読んで**見張る
@@ -18,18 +18,6 @@ final class ScreenStatesTests: XCTestCase {
         let rest = text[start.lowerBound...]
         let end = rest.range(of: to, range: rest.index(after: rest.startIndex)..<rest.endIndex)?.lowerBound ?? rest.endIndex
         return String(rest[..<end])
-    }
-
-    private func assertInOrder(_ parts: [String], in text: String, _ what: String,
-                               file: StaticString = #filePath, line: UInt = #line) {
-        var cursor = text.startIndex
-        for part in parts {
-            guard let found = text.range(of: part, range: cursor..<text.endIndex) else {
-                XCTFail("\(what): 「\(part)」が無いか、順が違う", file: file, line: line)
-                return
-            }
-            cursor = found.upperBound
-        }
     }
 
     // MARK: - 01 共通の部品
@@ -184,12 +172,9 @@ final class ScreenStatesTests: XCTestCase {
                        "reloadAfterReconnect = false", "retryHome()"], in: land, "戻ったときの読み直し")
     }
 
-    /// 電波なしの絵の口は Debug だけ。Release では必ず false、強制した回は見張りを始めない
-    func testPreviewOfflineIsDebugOnly() throws {
-        let preview = try AppSources.code("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift")
-        let forced = slice(preview, from: "static var forcesOffline: Bool {", to: "static var userId")
-        assertInOrder(["#if DEBUG", "UserDefaults.standard.bool(forKey: offlineKey)", "#else", "return false", "#endif"],
-                      in: forced, "電波なしの絵の口")
+    /// 電波なしを強制した回は見張りを始めない（Release で効かないことは `InspiredByTests.testPreviewKeysAreDebugOnly`）
+    func testPreviewOfflineDoesNotStartTheMonitor() throws {
+        XCTAssertTrue(PreviewDefaults.with(["JPPreviewOffline": "YES"]) { PreviewSession.forcesOffline })
         let connectivity = try AppSources.code("Sources/JourneyPhoto/Core/Networking/Connectivity.swift")
         let start = slice(connectivity, from: "func start() {", to: "deinit")
         assertInOrder(["started = true", "if PreviewSession.forcesOffline {", "isOffline = true", "return", "}",
@@ -213,7 +198,7 @@ final class ScreenStatesTests: XCTestCase {
 
     // MARK: - 02 主要画面
 
-    /// 探す: 場所の札の件数は読み込み中は骨格（札は写真のまま）・失敗は帯。電波が無いときは上に帯（札 #797）
+    /// 探す: 場所の札の件数は読み込み中は骨格（札は写真のまま）・失敗は帯。電波が無いときは上に帯
     func testSearchStates() throws {
         let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView+Discovery.swift")
         let places = slice(search, from: "var placesSection: some View {", to: "func refreshRecentSpots(")
@@ -254,7 +239,7 @@ final class ScreenStatesTests: XCTestCase {
         // 🔴 打っている間、下の段がキーボードの上まで上がって「もしかして」の行に重なり、押しを取った
         assertInOrder(["if searchFocused && model.searchesCloseSpots {", "EmptyView()", "} else if seasonOn {",
                        "bottomControls.viewTypeBoundary()"], in: map, "打っている間の下の段")
-        // 右の操作列に重ねない（2026-12-11: 帯と操作列を同じ段に横に並べる）
+        // 右の操作列に重ねない（帯と操作列を同じ段に横に並べる）
         let controls = slice(map, from: "private var topControls: some View", to: "// MARK: - 地図")
         assertInOrder(["HStack(alignment: .top, spacing: JPSpace.xs) {", "statusLine", "mapControls"], in: controls, "帯と操作列")
     }

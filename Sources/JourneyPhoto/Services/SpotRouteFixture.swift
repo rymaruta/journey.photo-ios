@@ -15,13 +15,7 @@ enum SpotRouteFixture {
         case car, transit, nolocation, offline
     }
 
-    static var current: Kind? {
-        #if DEBUG
-        return UserDefaults.standard.string(forKey: key).flatMap(Kind.init(rawValue:))
-        #else
-        return nil
-        #endif
-    }
+    static var current: Kind? { PreviewSession.text(key).flatMap(Kind.init(rawValue:)) }
 
     /// 画面に渡す中身
     struct Sample {

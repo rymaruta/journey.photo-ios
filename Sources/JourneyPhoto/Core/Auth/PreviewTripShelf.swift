@@ -30,13 +30,7 @@ extension PreviewSession {
 
     /// 本棚が出た直後の主の糸の重さを分けて測るための切り替え（`-JPPreviewShelfCost nogroup|noart`・Debug のみ・Mac run 2239）。
     /// `nogroup`: 背と壁の描き置き（`drawingGroup`）を外す。`noart`: 背の絵を読まない（月の色の無地のまま）
-    static var shelfCostMode: String? {
-        #if DEBUG
-        return UserDefaults.standard.string(forKey: "JPPreviewShelfCost")?.lowercased()
-        #else
-        return nil
-        #endif
-    }
+    static var shelfCostMode: String? { PreviewSession.text("JPPreviewShelfCost")?.lowercased() }
 
     static var shelfSkipsDrawingGroup: Bool { shelfCostMode == "nogroup" }
     static var shelfSkipsArt: Bool { shelfCostMode == "noart" }

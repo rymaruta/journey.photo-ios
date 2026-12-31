@@ -511,13 +511,7 @@ enum LightForecastText {
 
     enum Preview: String { case sample, empty }
 
-    static var preview: Preview? {
-        #if DEBUG
-        return UserDefaults.standard.string(forKey: previewDefaultsKey).flatMap(Preview.init(rawValue:))
-        #else
-        return nil
-        #endif
-    }
+    static var preview: Preview? { PreviewSession.text(previewDefaultsKey).flatMap(Preview.init(rawValue:)) }
 
     // MARK: - 札と撮影スポット（2026-10-11）
 

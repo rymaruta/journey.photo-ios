@@ -41,13 +41,7 @@ enum StoreDemo {
     static let localImageHosts: Set<String> = [host, "preview-local.invalid"]
 
     /// 見本の表示か（Debug のみ・Release はいつも false）
-    static var isOn: Bool {
-        #if DEBUG
-        return UserDefaults.standard.bool(forKey: key)
-        #else
-        return false
-        #endif
-    }
+    static var isOn: Bool { PreviewSession.flag(key) }
 
     /// **この画像の URL を読んでよいか**（画像の入口の見張り）。見本でなければいつも true（本番の動きは変えない）。
     /// 見本の間は、見本の置き場・端末の中のファイル・data: だけ。ほかの URL（本番の写真・Commons・曲のジャケット）は読まない
