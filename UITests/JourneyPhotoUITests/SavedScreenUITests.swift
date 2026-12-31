@@ -46,6 +46,41 @@ final class SavedScreenUITests: JPUITestCase {
         app.buttons["\(name)を行きたい場所から外す"].firstMatch
     }
 
+    /// 測るだけ: 払って替えた札の中身が、本当に指で押せないか。候補ごとに比べる
+    func testProbeSwipedTabTouch() { probeTouch([(0, true), (0, false)]) }
+    func testProbeSwipedTabTouchFixes() { probeTouch([(1, true), (2, true)]) }
+
+    private func probeTouch(_ cases: [(Int, Bool)]) {
+        for (probe, swipes) in cases {
+            let app = openSaved(["-JPProbePager", "\(probe)"])
+            let places = app.buttons["saved.tab.places"].firstMatch
+            if swipes { app.swipeLeft() } else { places.tap() }
+            _ = waitForPredicate(places, "selected == true")
+            let row = flag("伏見稲荷大社", app)
+            _ = row.waitForExistence(timeout: 15)
+            let trip = app.buttons["mypage.wishlistTrip"].firstMatch
+            _ = waitUntilStill(trip)
+            let map = app.buttons["mypage.wishlistMap"].firstMatch
+            print("[tabTouch] probe=\(probe) swipe=\(swipes) hittable trip=\(trip.isHittable) map=\(map.isHittable) flag=\(row.isHittable) frame=\(trip.frame)")
+            for attempt in 1...3 {
+                guard row.exists else { break }
+                coordinate(CGPoint(x: row.frame.midX, y: row.frame.midY), in: app).tap()
+                let gone = waitUntilGone(row, timeout: 4)
+                print("[tabTouch] probe=\(probe) swipe=\(swipes) flagTap\(attempt) worked=\(gone)")
+                if gone { break }
+                // 少し縦に動かしたら戻るか
+                app.swipeUp()
+                app.swipeDown()
+                _ = waitUntilStill(row)
+                print("[tabTouch] probe=\(probe) swipe=\(swipes) afterScroll hittable flag=\(row.exists && row.isHittable)")
+            }
+            coordinate(CGPoint(x: trip.frame.midX, y: trip.frame.midY), in: app).tap()
+            print("[tabTouch] probe=\(probe) swipe=\(swipes) tripTap worked=\(waitForPredicate(trip, "hittable == false", timeout: 5)) sheetButtons=\(app.buttons.count)")
+            shoot(app, "probe-\(probe)-\(swipes)")
+            app.terminate()
+        }
+    }
+
     /// 写真 → 払って行きたい場所。「旅行プランに入れる」と「地図で見る」があり、旗で外して「元に戻す」で戻る
     func testWantToGoKeepsEverything() {
         let app = openSaved()

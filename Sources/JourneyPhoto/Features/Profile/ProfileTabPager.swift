@@ -70,6 +70,7 @@ struct ProfileTabPager<Tab: PagedTab, Page: View>: View {
 
     /// 横の量の箱。外から分け合う箱（`control`）があればそれ、無ければ自分の箱
     private var dragBox: ProfileTabDrag { control?.drag ?? drag }
+    private static var probe: Int { UserDefaults.standard.integer(forKey: "JPProbePager") }
 
     /// 払っている間（毎フレーム）: 隣の札を下げる量を写し、まだ作っていなければ作る（指の後ろから空の札が出てこない）。
     /// 状態を書くのは変わるときだけ
@@ -99,7 +100,7 @@ struct ProfileTabPager<Tab: PagedTab, Page: View>: View {
                     // 払い始めに札の行を先に上端へ送る案は採らない——指の下の一覧が縦に飛ぶ
                     .offset(y: shown ? 0 : lift)
                     .environment(\.isShownTabPage, shown)
-                    .allowsHitTesting(shown)
+                    .allowsHitTesting(shown || Self.probe == 1)
                     .accessibilityHidden(!shown)
                 }
             }
@@ -227,7 +228,7 @@ struct ProfileTabDragOffset<Content: View>: View {
     let content: Content
 
     var body: some View {
-        content.offset(x: drag.offset)
+        content.offset(x: UserDefaults.standard.integer(forKey: "JPProbePager") == 2 ? 0 : drag.offset)
     }
 }
 

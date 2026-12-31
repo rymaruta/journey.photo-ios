@@ -107,6 +107,24 @@ final class MyPagePhotoTests: JPUITestCase {
         XCTAssertTrue(last.isHittable, "戻ったら格子の位置が変わった")
     }
 
+    /// 測るだけ: 札を払って行って戻ったあと、写真が指で開くか
+    func testProbeSwipeBackThenOpen() {
+        for probe in [0, 1, 2] {
+            let app = launchMyPage(["-JPProbePager", "\(probe)"])
+            reveal(cell(1, app), app)
+            app.swipeLeft()
+            _ = waitUntilStill(cell(1, app), timeout: 3)
+            print("[tabTouch] mypage probe=\(probe) away hittable=\(cell(1, app).exists && cell(1, app).isHittable)")
+            app.swipeRight()
+            let photo = cell(1, app)
+            _ = waitUntilStill(photo)
+            print("[tabTouch] mypage probe=\(probe) back hittable=\(photo.isHittable) frame=\(photo.frame)")
+            coordinate(CGPoint(x: photo.frame.midX, y: photo.frame.midY), in: app).tap()
+            print("[tabTouch] mypage probe=\(probe) tap opened=\(app.buttons["photo.menu"].firstMatch.waitForExistence(timeout: 6))")
+            app.terminate()
+        }
+    }
+
     /// 押した指が左へ少しずれても開く（札の横の払いに取られない）
     func testOpensWhenFingerDriftsSideways() {
         let app = launchMyPage()
