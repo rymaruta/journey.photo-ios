@@ -245,23 +245,21 @@ final class TripBookReadingTests: XCTestCase, TripShelfFixture {
                        L("投稿した日でまとめた一冊です", "Put together by the day you posted"))
     }
 
-    /// 🔴 前と次の一冊は撮った順の前後。人の一冊では、自分だけの一冊（と端末の一冊）を飛ばす
-    func testNeighborsFollowTheShelfAndSkipPrivateForOthers() throws {
+    /// 🔴 前と次の一冊は撮った順の前後（自分だけの一冊も入る）
+    func testNeighborsFollowTheShelf() throws {
         let books = [
             TripBookshelf.book(try trip("jan", year: 2026, month: 1)),
             TripBookshelf.book(try trip("mar", year: 2026, month: 3, isPrivate: true)),
             TripBookshelf.book(try trip("may", year: 2026, month: 5)),
             TripBookshelf.book(try trip("sep", year: 2025, month: 9)),
         ]
-        let mine = TripBookReading.neighbors(of: "posted-may", in: books, isMine: true)
+        let mine = TripBookReading.neighbors(of: "posted-may", in: books)
         XCTAssertEqual(mine.previous?.id, "posted-mar")
         XCTAssertNil(mine.next, "いちばん新しい一冊に次がある")
-        let theirs = TripBookReading.neighbors(of: "posted-may", in: books, isMine: false)
-        XCTAssertEqual(theirs.previous?.id, "posted-jan", "人の一冊で自分だけの一冊を出した")
-        let oldest = TripBookReading.neighbors(of: "posted-sep", in: books, isMine: false)
+        let oldest = TripBookReading.neighbors(of: "posted-sep", in: books)
         XCTAssertNil(oldest.previous)
         XCTAssertEqual(oldest.next?.id, "posted-jan", "年をまたいで並んでいない")
-        let missing = TripBookReading.neighbors(of: "posted-none", in: books, isMine: true)
+        let missing = TripBookReading.neighbors(of: "posted-none", in: books)
         XCTAssertNil(missing.previous)
         XCTAssertNil(missing.next)
     }
@@ -353,18 +351,6 @@ final class TripBookReadingTests: XCTestCase, TripShelfFixture {
         XCTAssertEqual(stops.count, TripBookReading.routeStopLimit)
         XCTAssertEqual(stops.first?.place, "金沢")
         XCTAssertEqual(stops.last?.place, "城崎")
-    }
-
-    // MARK: - ほかの人の一冊
-
-    /// 表紙の下の持ち主: 写真の持ち主と、写真に添えられた名前
-    func testOwnerOfOthersBook() throws {
-        let trip = try XCTUnwrap(TripBook.trips(from: [
-            try shot("a", user: "mika"), try shot("b", user: "mika", name: "mika_trip"),
-        ], timeZone: tokyo).first)
-        let owner = try XCTUnwrap(TripBookView.owner(of: trip))
-        XCTAssertEqual(owner.userId, "mika")
-        XCTAssertEqual(owner.name, "mika_trip")
     }
 
     // MARK: - 写真の下の字

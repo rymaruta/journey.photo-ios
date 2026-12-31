@@ -53,7 +53,7 @@ final class MyPageScrollPerfTests: XCTestCase {
 
     }
 
-    /// 人のページの旅の記録・棚も控えから（写真かブロックが変わったときだけ）
+    /// 人のページの旅の記録の数も控えから（写真かブロックが変わったときだけ）
     func testOthersTravelIsMemoized() throws {
         let memo = OthersTravelMemo()
         let photos = try sample()
@@ -62,9 +62,6 @@ final class MyPageScrollPerfTests: XCTestCase {
         XCTAssertEqual(memo.summary.computeCount, 1)
         XCTAssertTrue(memo.othersSummary(photos, blocked: true).isEmpty)
         XCTAssertEqual(memo.summary.computeCount, 2, "ブロックしたのに前の答えを返している")
-        _ = memo.othersShelf(photos, blocked: false)
-        _ = memo.othersShelf(photos, blocked: false)
-        XCTAssertEqual(memo.shelf.computeCount, 1)
     }
 
     /// 🔴 並べ替えを1回にした数え方が、今までの別々の数え方と同じ答え

@@ -2282,7 +2282,7 @@ struct PhotoDetailView: View {
         guard !likeCounts.isSending(current.id) else { return nil }
         clearNotices()
         guard acceptsReactions else {
-            model.errorMessage = PhotoDetailRules.privateLikeNotice
+            model.errorMessage = PhotoDetailRules.notice(PhotoDetailRules.privateLikeNotice, for: shown)
             return nil
         }
         // 🔴 **未ログインは「ログインする」を出す**（2026-10-11）。以前は赤字だけで、
@@ -2475,7 +2475,7 @@ struct PhotoDetailView: View {
     /// 無い写真では節ごと出さない**——「0枚」の見出しを置かない。
     ///
     /// 拾うのは読み込み済みの公開写真だけ（`NearbyPhotos.around`・通信しない）。
-    /// 「地図で見る」はこの写真と近くの写真だけの地図（`MyPhotosMap` を流用）
+    /// 「地図で見る」はこの写真と近くの写真だけの地図（`MyPhotosMap`）
     @ViewBuilder
     private var nearbySection: some View {
         if !nearby.isEmpty {
@@ -2637,7 +2637,7 @@ struct PhotoDetailView: View {
                     commentSignInLine
                 }
             } else {
-                Text(PhotoDetailRules.privateCommentNotice)
+                Text(PhotoDetailRules.notice(PhotoDetailRules.privateCommentNotice, for: shown))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -3466,8 +3466,7 @@ struct PhotoDetailView: View {
 
 /// 「地図で見る」の行き先: この写真と近くの写真だけの地図。
 ///
-/// 地図の部品はプロフィールの「マップ」（`MyPhotosMap`）をそのまま使う
-/// ——初期の枠取り（`MapFraming`）もピンを押したときの一覧も同じでよい
+/// 地図の部品は `MyPhotosMap`
 private struct NearbyMapScreen: View {
     let opened: Photo
     let nearby: [Photo]
@@ -3479,8 +3478,7 @@ private struct NearbyMapScreen: View {
 
     var body: some View {
         ScrollView {
-            // 近くの写真は他人のものも混ざる（「投稿するときに…」と言わない）
-            MyPhotosMap(photos: [opened] + nearby, isMine: false, fromPublicFeed: { photo in
+            MyPhotosMap(photos: [opened] + nearby, fromPublicFeed: { photo in
                 NearbyPhotos.fromPublicFeed(photo, openedId: opened.id,
                                             openedFromPublicFeed: openedFromPublicFeed)
             })
@@ -3788,6 +3786,11 @@ enum PhotoDetailRules {
     }
     static var privateCommentNotice: String {
         L("非公開の写真にはコメントできません。公開すると受け付けます", "Private photos can't receive comments. Publish the photo first.")
+    }
+
+    /// 運営が非公開にした写真では「公開すると」と言わず、その理由を出す
+    static func notice(_ text: String, for photo: Photo) -> String {
+        photo.isHiddenByAdmin ? APIError.hiddenByAdminText() : text
     }
 
     /// コメントの行の「…」に何を出すか（2026-10-11）。

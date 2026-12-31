@@ -9,6 +9,7 @@ extension PreviewBackend {
     static func adminReply(parts: [String], feed: [[String: Any]], me: String, now: Date) -> Reply? {
         // 管理 API の根はユーザー API と違うので、道の終わりで見分ける
         if parts.suffix(2) == ["admin", "photos"] { return .json(adminPhotos(feed, me: me, now: now)) }
+        if parts == ["user", "photos"] { return .json(ownPhotos(feed, me: me, now: now)) }
         guard parts.count == 3, parts[0] == "user", parts[1] == "admin" else { return nil }
         func at(_ hours: Double) -> [String: Any] {
             let date = now.addingTimeInterval(-hours * 3600)
@@ -37,12 +38,21 @@ extension PreviewBackend {
         }
     }
 
-    /// 確認待ちになる写真を3枚と、自分の写真を1枚（確認待ちに入らない）。1枚目は長い説明とタグのある、その人の初めての投稿
+    /// 自分の写真。いちばん新しい1枚は、運営が非公開にした写真（編集の画面の理由の1行を見る）
+    private static func ownPhotos(_ feed: [[String: Any]], me: String, now: Date) -> [[String: Any]] {
+        var mine = feed.filter { $0["userId"] as? String == me }
+        guard !mine.isEmpty else { return [] }
+        mine[0].merge(["published": false, "hiddenByAdmin": true, "createdAt": ServerDate.string(now)]) { $1 }
+        mine[0]["groupId"] = nil
+        return mine
+    }
+
+    /// 確認待ちになる写真を3枚と、自分の写真を1枚（確認待ちに入らない）、非公開の写真を2枚（運営の印あり、なし）。1枚目は長い説明とタグのある、その人の初めての投稿
     private static func adminPhotos(_ feed: [[String: Any]], me: String, now: Date) -> [[String: Any]] {
         var photos = Array(feed.filter { $0["id"] is String && $0["src"] is String }.prefix(20))
         // 1枚目は、名前からプロフィールを開けるように本物の人（自分ではない人）の写真にする
         if let other = photos.firstIndex(where: { ($0["userId"] as? String).map { $0 != me } ?? false }) { photos.swapAt(0, other) }
-        return photos.prefix(4).enumerated().map { index, source in
+        return photos.prefix(6).enumerated().map { index, source in
             var row = source
             row["createdAt"] = ServerDate.string(now.addingTimeInterval(-Double(index + 1) * 3600))
             row["published"] = true
@@ -58,6 +68,8 @@ extension PreviewBackend {
             default:
                 row["userId"] = dmPeers[0].id
                 row["displayName"] = dmPeers[0].name
+                if index > 3 { row["published"] = false }
+                if index == 4 { row["hiddenByAdmin"] = true }
             }
             return row
         }

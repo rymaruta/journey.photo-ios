@@ -44,6 +44,8 @@ struct EditPhotoView: View {
     /// 古いアプリが**意図しない範囲へ広げる**。
     @State private var audience: Audience
     private let audienceKnown: Bool
+    /// 運営が非公開にした写真（2026-12-30）。公開範囲を選ばせない。印を知らずに送って断られた回にも立てる（`stopSaving`）
+    @State private var hiddenByOperator: Bool
     /// 開いたときの範囲（知らない値なら nil）。変えたときだけ送るために覚える
     private let openedAudience: Audience?
     @State private var isSaving = false
@@ -118,7 +120,7 @@ struct EditPhotoView: View {
     init(photo: Photo, posting: Bool = false, post: [Photo]? = nil,
          onSaved: @escaping ([String]) -> Void = { _ in }) {
         self.photo = photo
-        self.posting = posting
+        self.posting = posting && !photo.isHiddenByAdmin
         self.onSaved = onSaved
         let mates = Self.mates(of: photo, in: post)
         _mates = State(initialValue: mates)
@@ -135,6 +137,7 @@ struct EditPhotoView: View {
         _published = State(initialValue: opened.published)
         _audience = State(initialValue: opened.audience)
         _song = State(initialValue: opened.song)
+        _hiddenByOperator = State(initialValue: opened.hiddenByOperator)
         let known = EditPhotoChanges.openedAudience(photo)
         audienceKnown = known != nil
         openedAudience = known
@@ -373,12 +376,13 @@ struct EditPhotoView: View {
                     .disabled(isBusy)
                     .accessibilityIdentifier("editPhoto.song")
                 JPCardDivider()
-                PostVisibilityRow(published: published, audience: audience, audienceKnown: audienceKnown) { choice in
+                PostVisibilityRow(published: published, audience: audience, audienceKnown: audienceKnown,
+                                  hiddenByOperator: hiddenByOperator) { choice in
                     published = choice.published
                     if let picked = choice.audience { audience = picked }
                 }
                 .disabled(isBusy)
-                .accessibilityIdentifier("editPhoto.audience")
+                .accessibilityIdentifier(hiddenByOperator ? "editPhoto.hiddenByOperator" : "editPhoto.audience")
                 if published && audienceKnown && audience == .closeFriends {
                     JPCardDivider()
                     // 保存・差し替えの最中は開かせない（左上の「閉じる」と同じ）
@@ -392,7 +396,8 @@ struct EditPhotoView: View {
             }
             // 付けた曲は試し聴きできる形で出す
             if let song { SongRow(song: song) }
-            if let note = EditPhotoChanges.visibilityNote(openedPublished: photo.published != false, published: published,
+            if !hiddenByOperator,
+               let note = EditPhotoChanges.visibilityNote(openedPublished: photo.published != false, published: published,
                                                           audience: audienceKnown ? audience : nil) {
                 Text(note)
                     .font(.caption)
@@ -711,7 +716,7 @@ struct EditPhotoView: View {
         EditPhotoChanges.Fields(title: title, caption: caption, location: location,
                                 pickedCoords: pickedCoords, tagsText: tagsText, category: category,
                                 date: date, published: published, audience: audience,
-                                removeInspired: removeInspired, song: song)
+                                removeInspired: removeInspired, song: song, hiddenByOperator: hiddenByOperator)
     }
 
     /// 「閉じる」・下へ払うの扱い（`EditPhotoChanges.leave`）
@@ -987,18 +992,30 @@ struct EditPhotoView: View {
         return EditVisibilityRules.publicIds(try await environment.photos.myPhotos())
     }
 
-    /// 送れずに残った写真（`left`）を知らせる
+    /// 送れずに残った写真（`left`）を知らせる。
+    /// 運営が非公開にした写真だと断られたら（印を知らずに公開を押した回）、公開の選びだけを元へ戻す。
+    /// 直した題や説明は欄に残し、もう一度「保存」で送れる
     private func stopSaving(_ left: [EditPhotoChanges.Job], total: Int, error: Error) {
         let reason = (error as? LocalizedError)?.errorDescription ?? L("もう一度お試しください", "Please try again")
+        let isHidden = (error as? APIError)?.isHiddenByAdmin == true
         if left.count == total {
+            if isHidden {
+                hiddenByOperator = true
+                published = false
+                audience = openedAudience ?? .everyone
+            }
             saveError = reason
         } else {
-            stopped = StoppedSave(jobs: left, total: total, reason: reason)
+            // 断られたのは先頭の写真。続けるときに同じ断りで止まらないよう、公開だけ外す
+            let rest = isHidden ? left.prefix(1).map { $0.withoutVisibility() } + left.dropFirst() : left
+            stopped = StoppedSave(jobs: rest, total: total, reason: reason)
             showStopped = true
         }
     }
 
     private func send(_ job: EditPhotoChanges.Job, publicNow: Set<String>, owner: String?) async throws {
+        // 公開を外したら何も残らなかった写真（`stopSaving`）
+        guard !job.patch.isEmpty else { return }
         let patch = EditVisibilityRules.patchToSend(job.patch, isPublicNow: publicNow.contains(job.photo.id))
         let dealt: TrunkDealt
         do {

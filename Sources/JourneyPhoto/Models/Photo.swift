@@ -29,6 +29,10 @@ struct Photo: Identifiable, Decodable, Equatable {
     let tags: [String]?
     let location: String?
     let published: Bool?
+    /// 運営が非公開にした印（2026-12-30）。**自分の一覧と管理の一覧だけが返す**。読むのは `isHiddenByAdmin`
+    let hiddenByAdmin: Lenient<Bool>?
+    /// 運営が非公開にした写真か。投稿した人は公開に戻せない（サーバーが 403 `HIDDEN_BY_ADMIN` で断る）
+    var isHiddenByAdmin: Bool { published == false && hiddenByAdmin?.value == true }
 
     /// いいねの数。**並び替えの「人気順」で使う。**
     /// `scripts/sync-photos-from-ddb.js` が公開 JSON に載せている

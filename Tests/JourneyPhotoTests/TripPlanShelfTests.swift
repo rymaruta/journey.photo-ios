@@ -203,17 +203,6 @@ final class TripPlanShelfTests: XCTestCase, TripShelfFixture {
 
     // MARK: - だれの棚か
 
-    /// 🔴 人の棚には、旅行プランを1つも出さない
-    @MainActor
-    func testOthersShelfNeverShowsPlans() throws {
-        let shown = Shelf.Shown(plans: [try plan(draft(), today: "2026-12-23")], isKnown: true)
-        XCTAssertEqual(shown.plans(isMine: true).count, 1)
-        XCTAssertTrue(shown.plans(isMine: false).isEmpty)
-        // 渡さなければ何も出ない（人のページは渡さない）
-        XCTAssertTrue(TripShelfList(trips: [], isMine: false).upcoming.plans.isEmpty)
-        XCTAssertNil(TripShelfList(trips: [], isMine: false).onNewTrip)
-    }
-
     func testSharedPlansOnlyWhenIAmIn() {
         func shared(_ members: [String]) -> TripPlan {
             TripPlan(planId: "s", title: "", share: TripShare(ownerId: "owner", memberIds: members, rev: 1))
@@ -350,7 +339,7 @@ final class TripPlanShelfTests: XCTestCase, TripShelfFixture {
     func testPlansAreNotNeighborsOfABook() throws {
         let a = try photoBook("a", "2026-05-01", "2026-05-02"), b = try photoBook("b", "2026-12-05", "2026-12-06")
         let books = Shelf.shelf([b, a], plans: [try plan(draft(), today: "2026-12-23")])
-        let near = TripBookReading.neighbors(of: b.id, in: books, isMine: true)
+        let near = TripBookReading.neighbors(of: b.id, in: books)
         XCTAssertEqual(near.previous?.id, "posted-a")
         XCTAssertNil(near.next, "一冊の頁の無い白い本を、次の一冊に出した")
     }

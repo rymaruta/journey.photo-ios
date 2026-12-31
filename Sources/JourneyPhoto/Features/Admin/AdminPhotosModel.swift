@@ -325,12 +325,18 @@ final class AdminPhotosModel: ObservableObject {
 
     // MARK: - 非公開・おすすめ
 
+    /// 公開を切り替える。もう非公開で印の無い写真に `false` を送ると、公開に戻さず運営の印だけが付く。
+    /// 🔴 本人が隠した物かもしれない写真（`mayBeHiddenByOwner`）では「元に戻す」を出さない
+    /// ——公開に戻したあとなら運営の印が付いて本人が公開できなくなり、印を付けたあとなら公開になる
     func setPublished(_ id: String, _ published: Bool) async {
+        let mayBeHiddenByOwner = row(id)?.mayBeHiddenByOwner == true
         guard let page = await sendPublished(id, published) else { return }
         record(published ? .republished : .hidden, [id])
         successTick += 1
-        post(published ? L("公開に戻しました", "Published again") : page.notice(L("非公開にしました", "Made private")),
-             undo: .setPublished([id], !published))
+        let text = published ? L("公開に戻しました", "Published again")
+            : mayBeHiddenByOwner ? AdminPhotoText.hiddenByOperator
+            : page.notice(L("非公開にしました", "Made private"))
+        post(text, undo: mayBeHiddenByOwner ? nil : .setPublished([id], !published))
     }
 
     func setFeatured(_ id: String, _ featured: Bool) async {
@@ -346,7 +352,7 @@ final class AdminPhotosModel: ObservableObject {
             try await self.service.setPublished(id, published)
         } apply: { book in
             // 下書きに戻した写真のおすすめは、サーバーでは残る（公開に戻すと出る）。印は触らない
-            book.update(id) { $0.published = published }
+            book.update(id) { $0.setPublished(published) }
         }
     }
 

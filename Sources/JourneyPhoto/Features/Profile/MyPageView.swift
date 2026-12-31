@@ -93,6 +93,8 @@ struct MyPageView: View {
     @State private var wishlistTrip = WishlistTripStep.idle
     /// 棚の点線の背「旅を計画する」から旅行プランの画面を積む（2026-12-30。前は行きたい場所から直に作り始めていた）
     @State private var showTripPlans = false
+    /// 投稿か保存の格子で押した写真
+    @State private var openedPhoto: PageBox<ZoomedPhotoPage>?
     /// 旅のトランクの口が在るか（無い間は入口を出さない・2026-10-17）
     @ObservedObject private var trunkAvailability = TrunkAvailability.shared
     @State private var trunkForeground = TrunkForegroundGate()
@@ -137,6 +139,7 @@ struct MyPageView: View {
         // 行きたい場所を旅行プランに入れる流れも格子の外から積む（新しく作ったプランの日程の画面を積む・`wishlistTripAdd`）
         .wishlistTripAdd(step: $wishlistTrip)
         .navigationDestination(isPresented: $showTripPlans) { TripPlansView() }
+        .boxedDestination(item: $openedPhoto, input: NoPageInput())
         // 下書きの一覧は格子の外から積む（遅延の格子の中の `navigationDestination` は効かないことがある）
         .navigationDestination(isPresented: $showDraftsList) {
             DraftsView(presentation: .pushed,
@@ -994,14 +997,16 @@ struct MyPageView: View {
             // 板 v2 MyPage（保存）: 投稿と同じ 3 列・縦長 4:5 の格子と、何の一覧かの一行
             LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
                 ForEach(saved) { photo in
-                    PhotoZoomLink(photo: photo) {
-                        PhotoDetailView(photo: photo, fromPublicFeed: isPublic(photo), context: saved)
+                    PhotoZoomButton(photo: photo) { space in
+                        ZoomedPhotoPage(photo: photo, fromPublicFeed: isPublic(photo), context: saved, space: space)
+                            .open(in: $openedPhoto)
                     } label: {
                         PhotoFrame(photo: photo, aspect: ProfileV2.gridAspect, corner: 0)
                             .background(WebTheme.card)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(PhotoSpoken.label(photo))
+                    .accessibilityIdentifier("mypage.saved.photo")
                 }
             }
             // 押したマスから写真の詳細が広がる（`PhotoZoom`）
@@ -1624,8 +1629,9 @@ struct MyPageView: View {
                 // はじめの読み込み: 下書きの札は残したまま、続きのマスに骨組み（あとから写真が現れても形が変わらない）
                 if postsState == .bones { postBones }
                 ForEach(model.photos) { photo in
-                    PhotoZoomLink(photo: photo) {
-                        PhotoDetailView(photo: photo, fromPublicFeed: false, context: model.photos)
+                    PhotoZoomButton(photo: photo) { space in
+                        ZoomedPhotoPage(photo: photo, fromPublicFeed: false, context: model.photos, space: space)
+                            .open(in: $openedPhoto)
                     } label: {
                         gridCell(photo, multiple: multiple.contains(photo.id))
                     }
@@ -1799,9 +1805,9 @@ private struct MyPageTripsShelf: View {
     /// 点線の背「旅を計画する」（旅行プランの画面へ）
     let onNewTrip: () -> Void
 
-    /// 棚に出す端末の旅。見本の「旅が無いとき」と人の棚（`others`）では出さない（`PreviewSession.tripShelfSample`）
+    /// 棚に出す端末の旅。見本の「旅が無いとき」は出さない（`PreviewSession.tripShelfSample`）
     static func shownDeviceBooks(_ store: DeviceTripShelfStore, posted: [LibraryTrips.PostedShot]) -> [LibraryTrip] {
-        PreviewSession.hidesDeviceTrips || PreviewSession.showsShelfAsOthers ? [] : store.books(posted: posted, isMine: true)
+        PreviewSession.hidesDeviceTrips ? [] : store.books(posted: posted, isMine: true)
     }
 
     /// 写真を読み終えたら、棚の一冊と木目の絵を主の糸の外で先に作り、一冊は自分の棚の控え（`BookMemo.mine`）に入れる（2026-12-10 判断・札 #857）。
@@ -1821,17 +1827,16 @@ private struct MyPageTripsShelf: View {
 
     /// 棚に出す「旅が見つかりませんでした」。投稿した旅があれば棚が埋まっているので言わない
     static func shownNotFound(_ store: DeviceTripShelfStore, hasTrips: Bool) -> DeviceTripNotFound? {
-        hasTrips || PreviewSession.hidesDeviceTrips || PreviewSession.showsShelfAsOthers ? nil : store.notFound
+        hasTrips || PreviewSession.hidesDeviceTrips ? nil : store.notFound
     }
 
     var body: some View {
         let notFound = Self.shownNotFound(deviceTrips, hasTrips: !trips.isEmpty)
         VStack(alignment: .leading, spacing: 20) {
             // 背表紙の棚と、旅が無いときの1行は `TripShelfList`（旅の側の部品）
-            // 見本の `others` だけ、人の棚として開く（UI テストで人の一冊を撮る・Release では必ず自分の棚）
             // これからの旅行プラン（白い本）は、棚が出たあとに足す（`TripPlanShelfLoader`・2026-12-23）
             TripPlanShelfLoader(photos: photos) { upcoming in
-                TripShelfList(trips: trips, isPublic: isPublic, isMine: !PreviewSession.showsShelfAsOthers,
+                TripShelfList(trips: trips, isPublic: isPublic,
                               deviceBooks: Self.shownDeviceBooks(deviceTrips, posted: posted), deviceNames: deviceTrips.names,
                               deviceNotFound: notFound, upcoming: upcoming, onNewTrip: onNewTrip, sharedMemo: .mine)
             }

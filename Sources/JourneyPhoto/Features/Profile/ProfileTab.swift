@@ -1,7 +1,7 @@
 import Foundation
 
 /// プロフィールの表示切り替え。本人は 投稿 / 旅の記録 / 行きたい場所 / お気に入り
-/// （整理案 05c）、他人のページは 投稿 / マップ。
+/// （整理案 05c）、他人のページは 投稿だけ（旅の記録と地図は本人だけのもの・2026-12-31 owner）。
 ///
 /// **年表は外した。** 同じ写真を日付で並べ直すだけの見せ方で、
 /// **「旅」の一冊**（`TripBook`——表紙・時間順のページ・足取り）が
@@ -13,7 +13,6 @@ enum ProfileTab: String, CaseIterable, Identifiable {
     case trips
     /// 行きたいスポット（`WishlistStore`）。**本人の一覧だけ**（`/user/spots` は本人しか読めない）
     case wishlist
-    case map
     case favorites
 
     var id: String { rawValue }
@@ -23,7 +22,6 @@ enum ProfileTab: String, CaseIterable, Identifiable {
         case .posts: return L("投稿", "Posts")
         case .trips: return L("旅の記録", "Trips")
         case .wishlist: return L("行きたい場所", "Want to go")
-        case .map: return L("マップ", "Map")
         // 2026-10-16: 「お気に入り」→「保存」。メニューの「保存した写真」・写真の詳細のしおり（保存）と呼び名をそろえた
         case .favorites: return L("保存", "Saved")
         }
@@ -35,7 +33,6 @@ enum ProfileTab: String, CaseIterable, Identifiable {
         case .trips: return "book.closed"
         // 2026-11-13（#187・案 B）: ハートから旗へ。ハートはいいねの印で意味が重なる。写真の詳細の「行きたい」も旗
         case .wishlist: return "flag"
-        case .map: return "map"
         case .favorites: return "bookmark"
         }
     }
@@ -48,12 +45,8 @@ enum ProfileTab: String, CaseIterable, Identifiable {
     /// ページにも「お気に入り」の札を出して、押すと「本人だけが見られます」と
     /// 返していた——押しても何も出ない札は、壊れているのと見分けが付かない。
     /// 出さない方が正直。
-    ///
-    /// **本人のページに「マップ」は出さない**（整理案 05c・2026-09-26）。
-    /// 下の札の「マップ」と入口が重なっていた。代わりに「旅の記録」を置く
-    /// ——旅の一冊にも足取りの地図がある。他人のページは今まで通り
     static func tabs(isMe: Bool) -> [ProfileTab] {
-        isMe ? [.posts, .trips, .wishlist, .favorites] : [.posts, .map]
+        isMe ? [.posts, .trips, .wishlist, .favorites] : [.posts]
     }
 }
 
@@ -88,7 +81,7 @@ extension ProfileTab: PagedTab {
         switch self {
         case .trips: return L("旅の\n記録", "Trips")
         case .wishlist: return L("行きたい\n場所", "Want to\ngo")
-        case .posts, .map, .favorites: return nil
+        case .posts, .favorites: return nil
         }
     }
 }
@@ -122,6 +115,12 @@ extension PagedTab {
         abs(dx) > abs(dy) * swipeStartRatio && neighbor(of: current, in: tabs, towards: dx) != nil
     }
 
+    /// 払いの受け口にまだ指を渡さないか。UIKit のパンはおよそ 10pt で始まり、始まると写真の押しを取り消す。
+    /// 少しずれて押しても開くように、`swipeStartDistance` までは払いと見ない。縦の動きは待たせない（縦の送りが遅れる）
+    static func holdsForTap(from current: Self, in tabs: [Self], dx: Double, dy: Double) -> Bool {
+        abs(dx) < swipeStartDistance && startsSwipe(from: current, in: tabs, dx: dx, dy: dy)
+    }
+
     /// 動いている間、中身をどれだけ横へずらすか。指の量そのまま（画面の幅まで）。隣が無い向きへは 0
     static func followOffset(from current: Self, in tabs: [Self], dx: Double, width: Double) -> Double {
         guard neighbor(of: current, in: tabs, towards: dx) != nil else { return 0 }
@@ -146,6 +145,8 @@ extension PagedTab {
 
     /// 離したときにこれだけ動かしていれば替える（中身の幅に対する割合）
     static var swipeCommitFraction: Double { 0.3 }
+    /// 横にこれだけ動くまでは、押しかもしれないので払いを始めない
+    static var swipeStartDistance: Double { 18 }
     /// 払いを始める横と縦の比（2026-10-28 判断・確かめ役の見直し）。45°（1.0）だと、親指で斜めに流す縦送りの
     /// 出だしが横に寄ったときに札の払いが始まり、縦に送れなくなる（始まったらその指の間は縦に送らない）。
     /// 以前の 1.5 は厳しすぎて普通の払いが効かなかった。その間の 1.2（約 40°）

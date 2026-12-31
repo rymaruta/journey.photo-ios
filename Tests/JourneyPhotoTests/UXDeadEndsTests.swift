@@ -204,8 +204,8 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertEqual(MyPageEmpty.postTitle, "写真を投稿する")
 
         let shelf = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripShelf.swift")
-        XCTAssertTrue(shelf.contains("actionTitle: isMine ? Self.startTripTitle : nil"), "人の棚にも出している／自分の棚に無い")
-        XCTAssertTrue(shelf.contains("action: isMine ? { TabRouter.shared.openPost(.trip) } : nil"))
+        XCTAssertTrue(shelf.contains("actionTitle: Self.startTripTitle"), "空の棚に次の一手が無い")
+        XCTAssertTrue(shelf.contains("action: { TabRouter.shared.openPost(.trip) }"))
         XCTAssertEqual(TripShelfList.startTripTitle, "旅の写真からまとめて")
 
         let book = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassBookView.swift")

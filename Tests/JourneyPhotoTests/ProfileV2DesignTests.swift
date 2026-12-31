@@ -81,7 +81,7 @@ final class ProfileV2DesignTests: XCTestCase {
     /// （メニューの「保存した写真」と呼び名をそろえた・板 v2 の「保存」。プロフィールの編集の「保存」と同じ字になる点は承知の上）
     func testMyPageTabNames() {
         XCTAssertEqual(ProfileTab.tabs(isMe: true).map(\.label), ["投稿", "旅の記録", "行きたい場所", "保存"])
-        XCTAssertEqual(ProfileTab.tabs(isMe: false).map(\.label), ["投稿", "マップ"])
+        XCTAssertEqual(ProfileTab.tabs(isMe: false).map(\.label), ["投稿"])
     }
 
     // MARK: - マイページ・人のページ

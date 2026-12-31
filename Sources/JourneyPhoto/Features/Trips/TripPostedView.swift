@@ -41,7 +41,7 @@ struct TripPostedView: View {
     @ViewBuilder
     private var page: some View {
         if let made = center.finished[plan.id] {
-            TripBookView(trip: made.book, isMine: true, arrival: made.arrival)
+            TripBookView(trip: made.book, arrival: made.arrival)
         } else {
             sending.viewTypeBoundary()
         }

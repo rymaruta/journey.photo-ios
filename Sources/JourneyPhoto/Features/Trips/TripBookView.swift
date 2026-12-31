@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 旅の一冊（板 03）。
+/// 旅の一冊（板 03）。**見られるのは本人だけ**（2026-12-31 owner）
 ///
 /// **表紙 → 数字 → たどった場所 → 日ごとのページ → 終わりの所**の順に、下へ流れる1本の読み物にする。
 /// 写真を「並べる」のではなく「読ませる」——ここが一覧との違い。
@@ -18,11 +18,6 @@ struct TripBookView: View {
     /// 写真から作るので、投稿直後の写真はページがまだ無い。一覧を持たない入口は既定の偽
     /// （必ず開ける `/?photo=` に落ちる）
     var isPublic: (Photo) -> Bool = { _ in false }
-    /// 自分の一冊か。人のプロフィールから開いた一冊は偽で、「この一冊を送る」を出さない
-    /// （`TripBook.canShare(_:isMine:)`・2026-10-16 判断）。
-    /// **既定の値を置かない**（2026-11-23 判断）: 前は既定が真で、入口が渡し忘れると人の一冊でも画像を送れる形だった。
-    /// 開く側が、自分の写真から作った一冊かを必ず書く（`OthersPhotoExportGuardTests`）
-    var isMine: Bool
     /// 投稿したすぐあとに開いた一冊だけ: 新しい県に色がついた1行（`TripPostedView`）
     var arrival: NewPrefecture? = nil
 
@@ -51,21 +46,15 @@ struct TripBookView: View {
     /// 縦の動画にする中身（`TripReel.plan`）。一冊を数えるときに一緒に作る。公開した写真が2枚未満なら nil（入口を出さない）
     @State private var reelPlan: TripReel.Plan?
     @State private var showReel = false
-    /// 日の見出しの下の「その日のことば」（デザインの頁24 案4・自分の一冊だけ）
+    /// 日の見出しの下の「その日のことば」（デザインの頁24 案4）
     @StateObject private var dayWords = DayWordsModel()
     /// 書く、直すシートで開いている日
     @State private var editingWords: DayWordsEdit?
-    /// ほかの人の一冊の「同じ順で旅行プランにする」を押した（`TripRouteCopyHost` が受けて false に戻す）
-    @State private var copyingRoute = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
                 cover
-                // ほかの人の一冊は、表紙の下に持ち主（押すとプロフィール）
-                if !isMine, let owner = Self.owner(of: book) {
-                    TripBookOwnerRow(userId: owner.userId, name: owner.name)
-                }
                 // 旅のひとこと（先頭の写真の説明・`TripBook.word`）と、新しく色がついた県
                 TripBookWordLine(text: TripBook.word(of: book)?.text ?? "")
                     .padding(.top, JPSpace.s)
@@ -82,9 +71,6 @@ struct TripBookView: View {
                         .padding(.top, JPSpace.xl)
                 }
                 pages
-                if !isMine {
-                    TripRouteCopyHost(book: book, isRequested: $copyingRoute)
-                }
                 TripBookColophon(note: TripBookReading.colophonNote(byUploadDate: TripStyle.groupedByUploadDate(book.photos)))
                     .padding(.horizontal, JPSpace.gutter)
                     .padding(.top, CGFloat(TripBook.daySpacing))
@@ -100,7 +86,7 @@ struct TripBookView: View {
         // 右上の印は探しにくく、何を配るのか分からなかった。写真のある画面なので主ボタンは白
         // （`JPPillStyle.main(onPhoto: true)`）。自分だけの一冊は出さない（`TripBook.canShare`）
         .safeAreaInset(edge: .bottom) {
-            if TripBook.canShare(book, isMine: isMine) {
+            if TripBook.canShare(book) {
                 HStack(spacing: JPSpace.xs) {
                     shareButton
                     storyButton
@@ -109,8 +95,6 @@ struct TripBookView: View {
                 .opacity(summary == nil ? 0.35 : 1)
                 .allowsHitTesting(summary != nil)
                 .jpBottomBar()
-            } else if !isMine {
-                TripRouteCopyBar(book: book) { copyingRoute = true }
             }
         }
         // 旅をストーリーに（第9章・2026-11-12 判断）。一冊はもう帰ってきた旅なので、搭乗券は「ただいま」から
@@ -123,10 +107,10 @@ struct TripBookView: View {
         .sheet(item: $editingWords) { edit in
             DayWordsEditorSheet(edit: edit, model: dayWords, backend: dayWordsBackend)
         }
-        // 自分のことばを読む（人が替わったら前の人の分を消して読み直す）。人の一冊では読まない
-        .task(id: isMine ? auth.userId : nil) {
+        // 自分のことばを読む（人が替わったら前の人の分を消して読み直す）
+        .task(id: auth.userId) {
             dayWords.isPro = auth.isAdmin || MyProfileCache.shared.profile(for: auth.userId)?.isPro == true
-            await dayWords.open(owner: isMine ? auth.userId : nil, backend: dayWordsBackend)
+            await dayWords.open(owner: auth.userId, backend: dayWordsBackend)
         }
         .sheet(isPresented: $showStory) {
             if let story = storySource {
@@ -182,10 +166,10 @@ struct TripBookView: View {
     }
 
     /// 「15秒の動画にする」（次のおすすめ6案の案2・2026-12-13 判断）。数字の下に置く——下の帯は「送る」と
-    /// 「ストーリーに」で埋まっているので、帯を詰めずに一冊の流れの中に置いた。自分の一冊で、公開した写真が2枚以上のときだけ
+    /// 「ストーリーに」で埋まっているので、帯を詰めずに一冊の流れの中に置いた。公開した写真が2枚以上のときだけ
     @ViewBuilder
     private var reelButton: some View {
-        if TripBook.canShare(book, isMine: isMine), reelPlan != nil {
+        if TripBook.canShare(book), reelPlan != nil {
             Button { showReel = true } label: {
                 Label(L("15秒の動画にする", "Make a 15-second video"), systemImage: "play.rectangle")
                     .jpOutlineButton(.inline)
@@ -335,12 +319,12 @@ struct TripBookView: View {
 
     /// 日の見出し（眉と右の枚数 → 明朝の地名・`TripBookDayHeading`）。地名は画面に出す形（`LocationMatch.display`）
     ///
-    /// 自分の一冊だけ、見出しの下に「その日のことば」（`TripBookDayWordsRow`）
+    /// 見出しの下に「その日のことば」（`TripBookDayWordsRow`）
     private func dayHeader(_ day: TripBook.Day) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             TripBookDayHeading(number: day.number, monthDay: TripBook.monthDay(day.date), place: day.place,
                                count: day.photos.count, flipID: TripBookPageFlip.headerID(day: day.number))
-            if isMine, auth.userId != nil {
+            if auth.userId != nil {
                 TripBookDayWordsRow(day: day, isFirstDay: TripBookPageFlip.headerID(day: day.number) == summary?.dayIDs.first,
                                     model: dayWords, backend: dayWordsBackend) { text in
                     let key = DayWords.key(day)
@@ -456,15 +440,5 @@ struct TripBookView: View {
     nonisolated static func hasCaption(_ photo: Photo, dayPlace: String, toldOnCover: Bool = false) -> Bool {
         !photo.displayTitle.isEmpty || (!toldOnCover && !photo.paragraphs.isEmpty) || TripStyle.pageMeta(photo) != nil
             || TripBookReading.extraPlace(photo, dayPlace: dayPlace) != nil || photo.song != nil
-    }
-
-    /// ほかの人の一冊の持ち主（表紙の下の行）。写真の持ち主の id と、写真に添えられた名前（無ければ「ユーザー」）。
-    /// 持ち主の分からない一冊は nil（行を出さない）
-    nonisolated static func owner(of trip: TripBook.Trip) -> (userId: String, name: String)? {
-        guard let userId = trip.photos.lazy.compactMap({ $0.userId ?? $0.uploadedBy }).first(where: { !$0.isEmpty }) else {
-            return nil
-        }
-        let named = trip.photos.first { !($0.displayName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        return (userId, AuthorName.shown(profile: nil, photoDisplayName: named?.displayName))
     }
 }
