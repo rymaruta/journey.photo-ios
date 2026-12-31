@@ -17,6 +17,8 @@ struct MyPageView: View {
     /// 「保存」の画面（右上のしおり）
     @State private var openedSaved: PageBox<SavedPage>?
     @State private var tab: ProfileTab = .posts
+    /// 「見る」で日常を頼まれたが、まだ札が無い（写真を読み終えたら開く）
+    @State private var wantsDaily = false
     /// 札の中身の計算の控え（保持した札の分まで描き直しのたびに計算しない・2026-10-24）
     @State private var tabMemo = MyPageTabMemo()
     /// 札の行の上端（スクロールの見えている枠から）と高さ。替えたとき頭から見せるか・最低の高さに使う
@@ -107,6 +109,13 @@ struct MyPageView: View {
         .overlay(alignment: .bottom) { DraftUndoBar(deleter: draftDeleter, identifier: "mypage.drafts.undo") }
         // 下書きが変わったら（保存・削除・元に戻す）件数と枠をすぐ描き直す（#408）
         .background { DraftRevisionWatcher { refreshDraftCount() } }
+        // 旅と日常を入れ替えた（長押し、詳細の「…」、「元に戻す」）。画面に出ている間だけ並べ直す
+        .onChange(of: shelves.showsDaily) { _, shows in
+            guard shows, wantsDaily else { return }
+            wantsDaily = false
+            tab = .daily
+        }
+        .background { DailyMoveWatcher { if isOnScreen { model.applyMoves() } } }
         .navigationDestination(isPresented: $showTripPlans) { TripPlansView() }
         .boxedDestination(item: $openedPhoto, input: NoPageInput())
         .boxedDestination(item: $openedSaved, input: NoPageInput())
@@ -145,7 +154,7 @@ struct MyPageView: View {
             await model.load(for: auth.userId)
             PerfRecorder.shared.event("mypage.load<")
             // 本棚の一冊を、主の糸の外で先に作っておく（棚を開いたときに県を引かない・札 #857）
-            await MyPageTripsShelf.prewarm(photos: model.photos, deviceTrips: deviceTrips)
+            await MyPageTripsShelf.prewarm(photos: model.photos, all: model.allPhotos, deviceTrips: deviceTrips)
         }
         // 端末の検索に、自分の旅と公開の写真だけを載せ直す（案8・`OwnSpotlightSync`）
         .modifier(OwnSpotlightSync(photos: model.photos, loaded: model.hasLoadedPhotos, ownerId: auth.userId))
@@ -292,6 +301,7 @@ struct MyPageView: View {
             refreshDraftCount()
             feed = []
             openedSaved = nil
+            wantsDaily = false
             model.forgetPhotos(for: auth.userId)
             takeRequested()
         }
@@ -302,6 +312,7 @@ struct MyPageView: View {
         isOnScreen = true
         tabRouter.myPageRootOnScreen = true
         dropped = hidden.snapshot
+        model.applyMoves()
         takeRequested()
         guard reload, auth.userId != nil else { return }
         Task { await model.load(for: auth.userId) }
@@ -487,6 +498,7 @@ struct MyPageView: View {
         .refreshable { await reloadAll() }
         // 深く送ってから札を替えたら、新しい札は頭から（札の行を上端へ）。まだ送っていなければそのまま
         .onChange(of: tab) { _, _ in
+            wantsDaily = false
             guard ProfileTabScroll.scrollsToRow(rowMinY: tabRow.minY, visibleTop: visibleTop) else { return }
             let anchor = UnitPoint(x: 0.5, y: ProfileTabScroll.anchorY(visibleTop: visibleTop, viewport: scrollHeight,
                                                                        rowHeight: tabRowHeight))
@@ -824,8 +836,11 @@ struct MyPageView: View {
     }
 
     private var tabs: [ProfileTab] {
-        ProfileTab.tabs(isMe: true, showsPopular: popular.showsTab(open: tab))
+        ProfileTab.tabs(isMe: true, showsDaily: shelves.showsDaily, showsPopular: popular.showsTab(open: tab))
     }
+
+    /// 「投稿」と「日常」の札に並べる写真
+    private var shelves: ProfileShelves { ProfileShelves(trips: model.photos, daily: model.daily) }
 
     /// 区分の札。`stuck` は上に留まった姿（地を黒 100%・下の線を白 12%・2026-10-30 owner 採用 #418）
     /// 2026-11-13 owner 承認（#187・案 B「絵と字」）: 幅を札の数で等しく割り、印の下に名前・高さ 56。
@@ -863,7 +878,8 @@ struct MyPageView: View {
         // 計算は控えから（入力が変わったときだけ計算し直す・`MyPageTabMemo`）
         let trips = tabMemo.shelfTrips(model.photos)
         // 端末の写真の一冊（2026-10-16・`DeviceTripSection`）。投稿済みの日がある旅は外す
-        let posted = tabMemo.postedShots(model.photos)
+        // 載せたコマを端末の一冊から外す。日常に載せた写真も外す
+        let posted = tabMemo.postedShots(model.allPhotos)
         shelfHeader.viewTypeBoundary()
         if trips.isEmpty && model.isLoading {
             // **読み込み中に「空」の文言を出さない**（初回は写真がまだ0枚）。v2: 行の骨格
@@ -954,7 +970,7 @@ struct MyPageView: View {
     }
 
     private var postsState: ProfileSections.Posts {
-        ProfileSections.posts(isEmpty: model.photos.isEmpty, isLoading: model.isLoading, hasLoaded: model.hasLoadedPhotos,
+        ProfileSections.posts(isEmpty: shelves.posts.isEmpty, isLoading: model.isLoading, hasLoaded: model.hasLoadedPhotos,
                               reloadFailed: model.reloadError != nil)
     }
 
@@ -987,8 +1003,10 @@ struct MyPageView: View {
             // **写真の有無とは無関係に、ここで空の理由まで言う**
             tripsArea
         } else if tab == .daily {
-            // 日常の写真は次の段で入れる。いまは札を出さない（`tabs`）
-            EmptyView()
+            LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) { photoCells(shelves.dailyTab, tab: .daily) }
+                // 押したマスから写真の詳細が広がる（`PhotoZoom`）
+                .photoZoomScope(shelves.dailyTab)
+                .viewTypeBoundary()
         } else if tab == .popular {
             ProfilePopularGrid(photos: popular.photos, isMine: true, opened: $openedPhoto)
         } else if postsState == .empty {
@@ -1006,46 +1024,66 @@ struct MyPageView: View {
             MyPageEmptyPosts(deviceTrips: deviceTrips, onPost: { tabRouter.openPost(.photo) },
                              onShowTrips: { self.tab = .trips })
         } else {
-            let multiple = tabMemo.multiPhotoIds(model.photos)
             LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
                 // 写真の並びの先頭に「下書き」の札（インスタのプロフィールと同じ置き方・2026-10-29・#400）
                 if draftCount > 0 { draftsTile }
                 // はじめの読み込み: 下書きの札は残したまま、続きのマスに骨組み（あとから写真が現れても形が変わらない）
                 if postsState == .bones { postBones }
-                ForEach(model.photos) { photo in
-                    PhotoZoomButton(photo: photo) { space in
-                        ZoomedPhotoPage(photo: photo, fromPublicFeed: false, context: model.photos, space: space)
-                            .open(in: $openedPhoto)
-                    } label: {
-                        gridCell(photo, multiple: multiple.contains(photo.id))
-                    }
-                    .buttonStyle(.plain)
-                    // 撮影の試験が自分の写真を開く目印（`ScreenshotTests`）
-                    .accessibilityIdentifier("mypage.photo")
-                    // 何の写真か（題）を名前に、印（ピン・下書き・複数枚）を値にして読む。
-                    // 名前だけ差し替えると中の印が読まれなくなる
-                    .accessibilityLabel(PhotoSpoken.label(photo, showsAuthor: false))
-                    .accessibilityValue(ProfileLine.gridState(
-                        pinned: model.isPinned(photo.id),
-                        draft: photo.published == false,
-                        multiple: multiple.contains(photo.id)))
-                    // **長押しでピン留め**（Web の「先頭にピン留め」と同じ操作）。
-                    // 一覧の見た目は変えず、操作だけ足す
-                    .contextMenu {
-                        let pinned = model.isPinned(photo.id)
-                        Button {
-                            Task { await model.setPinned(photo.id, pinned: !pinned) }
-                        } label: {
-                            Label(pinned ? L("ピン留めを解除", "Unpin")
-                                         : L("先頭にピン留め", "Pin to top"),
-                                  systemImage: pinned ? "pin.slash" : "pin")
-                        }
-                    }
-                }
+                photoCells(shelves.posts, tab: .posts)
             }
             // 押したマスから写真の詳細が広がる（`PhotoZoom`）
-            .photoZoomScope(model.photos)
+            .photoZoomScope(shelves.posts)
             .viewTypeBoundary()
+        }
+    }
+
+    /// 自分の写真のマス（「投稿」と「日常」で同じ）
+    private func photoCells(_ photos: [Photo], tab: ProfileTab) -> some View {
+        let multiple = tabMemo.multiPhotoIds(photos, tab: tab)
+        return ForEach(photos) { photo in
+            PhotoZoomButton(photo: photo) { space in
+                ZoomedPhotoPage(photo: photo, fromPublicFeed: false, context: photos, space: space)
+                    .open(in: $openedPhoto)
+            } label: {
+                gridCell(photo, multiple: multiple.contains(photo.id))
+            }
+            .buttonStyle(.plain)
+            // 撮影の試験が自分の写真を開く目印（`ScreenshotTests`）
+            .accessibilityIdentifier("mypage.photo")
+            // 何の写真か（題）を名前に、印（ピン・下書き・複数枚）を値にして読む。
+            // 名前だけ差し替えると中の印が読まれなくなる
+            .accessibilityLabel(PhotoSpoken.label(photo, showsAuthor: false))
+            .accessibilityValue(ProfileLine.gridState(
+                pinned: model.isPinned(photo.id),
+                draft: photo.published == false,
+                multiple: multiple.contains(photo.id)))
+            // **長押しで、旅と日常の入れ替えとピン留め**（Web の「先頭にピン留め」と同じ操作）。
+            // 一覧の見た目は変えず、操作だけ足す
+            .contextMenu { cellMenu(photo) }
+        }
+    }
+
+    @ViewBuilder
+    private func cellMenu(_ photo: Photo) -> some View {
+        if DailyAvailability.shared.isAvailable {
+            Button {
+                let post = PhotoGroups.siblings(of: photo, in: model.allPhotos)
+                Task {
+                    await DailyMove.shared.run(post, toDaily: !photo.isDaily, ledger: environment.gallery.edits, toasts: toasts,
+                                               send: environment.photos.sendPatch)
+                }
+            } label: {
+                Label(DailyMove.menuTitle(toDaily: !photo.isDaily), systemImage: DailyMove.menuSymbol)
+            }
+            .accessibilityIdentifier("mypage.move")
+        }
+        let pinned = model.isPinned(photo.id)
+        Button {
+            Task { await model.setPinned(photo.id, pinned: !pinned) }
+        } label: {
+            Label(pinned ? L("ピン留めを解除", "Unpin")
+                         : L("先頭にピン留め", "Pin to top"),
+                  systemImage: pinned ? "pin.slash" : "pin")
         }
     }
 
@@ -1076,7 +1114,7 @@ struct MyPageView: View {
         switch tabRouter.pendingMyPage {
         case .tab(let requested)?:
             _ = tabRouter.takePendingMyPage()
-            if ProfileTab.tabs(isMe: true).contains(requested) { tab = requested }
+            if tabs.contains(requested) { tab = requested } else { wantsDaily = requested == .daily }
         case .saved(let requested)?:
             guard auth.userId != nil, isOnScreen else { return }
             _ = tabRouter.takePendingMyPage()
@@ -1131,6 +1169,7 @@ struct MyPageView: View {
             ("qrLink", D.type { (v: V) in v.qrLink() }),
             ("editLink", D.type { (v: V) in v.editLink() }),
             ("profileSetupNotice", D.type { (v: V, p: UserProfile) in v.profileSetupNotice(p) }),
+            ("photoCells", D.type { (v: V, a: [Photo]) in v.photoCells(a, tab: .posts) }),
             ("tabContent", D.type { (v: V, t: ProfileTab) in v.tabContent(t) }),
         ]
     }
@@ -1148,7 +1187,7 @@ struct OwnPhotosRefetch: ViewModifier {
             var gate = SignedImageRefetchGate()
             for await url in SignedImageExpiry.signals() {
                 // **この画面の写真のときだけ**・15秒に1回まで（ホームの1枚でマイページを読み直さない）
-                guard model.photos.containsImageURL(url), gate.shouldRefetch(after: url, now: Date()) else { continue }
+                guard model.allPhotos.containsImageURL(url), gate.shouldRefetch(after: url, now: Date()) else { continue }
                 await model.load(for: auth.userId)
             }
         }
@@ -1219,11 +1258,11 @@ private struct MyPageTripsShelf: View {
     /// 写真を読み終えたら、棚の一冊と木目の絵を主の糸の外で先に作り、一冊は自分の棚の控え（`BookMemo.mine`）に入れる（2026-12-10 判断・札 #857）。
     /// 棚を開いた時に一冊を作ると、作り終えるまで骨組みを挟み、そのあと棚を一度に組むことになる（Mac run 2306・2311 の塞がりが
     /// main より大きかった）。旅をまとめる計算も外で行う。旅が無ければ何もしない
-    static func prewarm(photos: [Photo], deviceTrips: DeviceTripShelfStore) async {
+    static func prewarm(photos: [Photo], all: [Photo], deviceTrips: DeviceTripShelfStore) async {
         guard !photos.isEmpty else { return }
         // 棚の木目の絵も先に作る（本棚を初めて描く1コマで作らない）
         await WoodGrain.prepare()
-        let grouped = await OffMain.run { (trips: TripBook.shelfTrips(from: photos, labels: TripBookNames.own), posted: LibraryTrips.postedShots(of: photos)) }
+        let grouped = await OffMain.run { (trips: TripBook.shelfTrips(from: photos, labels: TripBookNames.own), posted: LibraryTrips.postedShots(of: all)) }
         let input = TripShelfList.ShelfInput(posted: PreviewSession.tripShelfSample(grouped.trips, photos: photos),
                                              device: shownDeviceBooks(deviceTrips, posted: grouped.posted).filter(TripBookshelf.showsOnShelf),
                                              names: deviceTrips.names)
@@ -1271,7 +1310,12 @@ final class MyPageViewModel: ObservableObject {
     /// 留めている写真。**サーバーが返した一覧をそのまま持つ**
     /// （増減の結果は向こうが決める——3枚の上限も、消えた写真の掃除も）
     @Published private(set) var pinnedIds: [String] = []
+    /// 旅の写真（下書きも）。日常は `daily`
     @Published private(set) var photos: [Photo] = []
+    /// 日常の写真（下書きも・2026-12-31）。地図、県、本棚、人気、端末の検索には渡さない
+    @Published private(set) var daily: [Photo] = []
+    /// 旅と日常の両方（保存の引き当て、投稿済みの見分け）
+    var allPhotos: [Photo] { daily.isEmpty ? photos : photos + daily }
     /// **サーバーから読めた**自分の写真（公開中の id と、取りに行った時刻）。
     /// 画面はこれで「消した・非公開にした」印を外す（`ModerationStore.confirmPublished`）。
     /// `photos` の変化で見ない——ピン留めの並べ替えでも変わり、読み直しに失敗した古い
@@ -1301,6 +1345,7 @@ final class MyPageViewModel: ObservableObject {
 
     private let profiles: ProfileService
     private let photoService: PhotoService
+    private let api: APIClient
     private let social: SocialService
 
     /// フォロワー／フォロー中の数（提案の絵の並び）。
@@ -1314,7 +1359,8 @@ final class MyPageViewModel: ObservableObject {
 
     /// 画面に出す写真の数。**読み終えるまで言わず、取れなければ「—」**（`ProfileLine.PhotoCount`）
     var photoCount: ProfileLine.PhotoCount {
-        if hasLoadedPhotos { return .loaded(photos.count) }
+        // 旅と日常の合計（枚数の上限と同じ数え方）
+        if hasLoadedPhotos { return .loaded(photos.count + daily.count) }
         return errorMessage != nil ? .failed : .pending
     }
     var followerCount: ProfileLine.PhotoCount { followCount(followers) }
@@ -1339,6 +1385,7 @@ final class MyPageViewModel: ObservableObject {
          gallery: PublicGalleryService = PublicGalleryService(liveURL: AppConfig.livePhotosURL)) {
         self.profiles = ProfileService(api: api)
         self.photoService = PhotoService(api: api)
+        self.api = api
         self.social = SocialService(api: api)
         self.gallery = gallery
     }
@@ -1394,7 +1441,8 @@ final class MyPageViewModel: ObservableObject {
             profileRequestSeq += 1
             let seq = profileRequestSeq
             async let profile = self.profiles.myProfile()
-            async let photos = self.photoService.myPhotos()
+            // 旅と日常を1回で読み、下で分ける
+            async let photos = self.photoService.allMyPhotos()
             let loaded = try await profile
             // 🔴 **返ってくる間に人が替わっていたら、何も入れない。**
             // `onAppear` などの Task は人が替わっても止まらず、`forgetPhotos` で
@@ -1424,10 +1472,11 @@ final class MyPageViewModel: ObservableObject {
                 // 投稿したばかりでまだ索引に無い写真も残す（`showPosted`・id で重複を除く）
                 let merged = PostedPhotos.merge(loaded: loadedPhotos, posted: justPosted?.photos(at: Date()) ?? [],
                                                 owner: activeUser)
-                self.photos = PhotoPinning.pinnedFirst(merged, pinned: self.pinnedIds)
+                place(DailyMove.shared.applied(to: merged))
                 hasLoadedPhotos = true
                 serverRead = ServerRead(owner: activeUser, publishedIds: loadedPhotos.filter { $0.published != false }.map(\.id),
-                                        openIds: loadedPhotos.filter { PassExchange.isPublicCard($0) }.map(\.id),
+                                        // 日常の写真は乗車券にしない
+                                        openIds: loadedPhotos.filter { !$0.isDaily && PassExchange.isPublicCard($0) }.map(\.id),
                                         startedAt: startedAt)
             }
             let loadedStats = await stats
@@ -1486,9 +1535,10 @@ final class MyPageViewModel: ObservableObject {
         self.profile = publicProfile
         self.pinnedIds = publicProfile?.pinnedPhotoIds ?? []
         let all = try? await self.gallery.fetchPhotos()
+        let sample = await previewDaily(userId)
         if let all, gen == generation {
             let mine = all.filter { ($0.userId ?? $0.uploadedBy) == userId }
-            self.photos = PhotoPinning.pinnedFirst(mine, pinned: self.pinnedIds)
+            place(mine + sample)
             hasLoadedPhotos = true
         } else if all == nil, !Task.isCancelled, gen == generation, !hasLoadedPhotos {
             // 取れなかった回を言う（言わないと「読めた」にも「失敗」にもならず、輪のまま残る）
@@ -1502,6 +1552,12 @@ final class MyPageViewModel: ObservableObject {
         } else if gen == generation, followStatsRead != true, !Task.isCancelled {
             followStatsRead = false
         }
+    }
+
+    /// 見本の日常（`-JPPreviewMyDaily` のときだけ）
+    private func previewDaily(_ userId: String) async -> [Photo] {
+        guard PreviewSession.myDailyCount != nil else { return [] }
+        return (try? await DailyService(api: api).of(userId: userId, cursor: nil, signedIn: true).items) ?? []
     }
 
     /// 人が替わったとき、前の人の写真を手放す。次の人の読み込みが落ちても、
@@ -1519,6 +1575,7 @@ final class MyPageViewModel: ObservableObject {
         generation += 1
         isLoading = false
         photos = []
+        daily = []
         justPosted = nil
         pinnedIds = []
         profile = nil
@@ -1547,8 +1604,21 @@ final class MyPageViewModel: ObservableObject {
         guard let userId, userId == activeUser, !shown.isEmpty else { return }
         justPosted = PostedPhotos.Pending(photos: shown, receivedAt: now)
         guard hasLoadedPhotos else { return }
-        photos = PhotoPinning.pinnedFirst(PostedPhotos.merge(loaded: photos, posted: shown, owner: userId),
-                                          pinned: pinnedIds)
+        place(PostedPhotos.merge(loaded: allPhotos, posted: shown, owner: userId))
+    }
+
+    /// 旅と日常に分けて並べる。留めた写真は、それぞれの先頭
+    private func place(_ all: [Photo]) {
+        photos = PhotoPinning.pinnedFirst(all.filter { !$0.isDaily }, pinned: pinnedIds)
+        daily = PhotoPinning.pinnedFirst(all.filter(\.isDaily), pinned: pinnedIds)
+    }
+
+    /// 旅と日常を入れ替えた分を、読み直しを待たずに並べ直す
+    func applyMoves(_ move: DailyMove = .shared) {
+        let moved = move.applied(to: allPhotos)
+        guard moved != allPhotos else { return }
+        // 移った写真を、投稿した順の場所へ入れる
+        place(GallerySort.new.apply(moved))
     }
 
     func isPinned(_ photoId: String) -> Bool { pinnedIds.contains(photoId) }
@@ -1590,7 +1660,7 @@ final class MyPageViewModel: ObservableObject {
             guard still() else { return }
             pinnedIds = ids
             pinWrites += 1
-            photos = PhotoPinning.pinnedFirst(photos, pinned: pinnedIds)
+            place(allPhotos)
             actionMessage = nil
         } catch {
             guard still() else { return }
@@ -1613,7 +1683,7 @@ final class MyPageViewModel: ObservableObject {
             if let ids = fresh?.pinnedPhotoIds {
                 pinnedIds = ids
                 pinWrites += 1
-                photos = PhotoPinning.pinnedFirst(photos, pinned: pinnedIds)
+                place(allPhotos)
             }
         }
     }
@@ -1632,7 +1702,7 @@ final class MyPageViewModel: ObservableObject {
         // 写真の詳細の ⋯ でピン留めを変えた（2026-11-12・説明なしで分かる 項目9）。並びもそろえる
         if let ids = fresh.pinnedPhotoIds, ids != pinnedIds {
             pinnedIds = ids
-            photos = PhotoPinning.pinnedFirst(photos, pinned: pinnedIds)
+            place(allPhotos)
         }
     }
 }

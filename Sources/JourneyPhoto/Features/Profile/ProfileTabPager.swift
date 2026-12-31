@@ -719,6 +719,7 @@ final class MyPageTabMemo {
     let travel = DerivedMemo<[Photo], ProfileTravelRecord.Summary>()
     /// 投稿の格子の「複数枚」の印の写真（同じく写真が変わったときだけ）
     let multiple = DerivedMemo<[Photo], Set<String>>()
+    let multipleDaily = DerivedMemo<[Photo], Set<String>>()
     /// 札「人気」の並べ替え（同じく写真が変わったときだけ）
     let popular = DerivedMemo<[Photo], ProfilePopular>()
     /// 行きたい場所の観光スポットの行と、行けた場所（2026-12-13 判断: 索引 1,000 件超の表を描き直しのたびに作っていた）
@@ -754,8 +755,9 @@ final class MyPageTabMemo {
         travel.value(for: photos) { ProfileTravelRecord.Summary(photos: photos) }
     }
 
-    func multiPhotoIds(_ photos: [Photo]) -> Set<String> {
-        multiple.value(for: photos) { PhotoGroups.multiPhotoIds(photos) }
+    /// - Parameter tab: 「投稿」と「日常」の札はどちらも持ち続けるので、控えも分ける
+    func multiPhotoIds(_ photos: [Photo], tab: ProfileTab = .posts) -> Set<String> {
+        (tab == .daily ? multipleDaily : multiple).value(for: photos) { PhotoGroups.multiPhotoIds(photos) }
     }
 
     func shelfTrips(_ photos: [Photo]) -> [TripBook.Trip] {

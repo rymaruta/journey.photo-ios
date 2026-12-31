@@ -13,7 +13,7 @@ enum PhotoPools {
     struct Loaded {
         /// 公開一覧。取れなければ nil
         var feed: [Photo]?
-        /// 自分の写真（非公開も含む）。未ログイン・取れなければ nil
+        /// 自分の写真（非公開も、日常も含む）。未ログイン・取れなければ nil
         var mine: [Photo]?
     }
 
@@ -22,7 +22,7 @@ enum PhotoPools {
         async let feedTask = environment.gallery.fetchPhotos(force: force)
         var mine: [Photo]?
         if signedIn {
-            mine = try? await environment.photos.myPhotos()
+            mine = try? await environment.photos.allMyPhotos()
         }
         let feed = try? await feedTask
         return Loaded(feed: feed, mine: mine)

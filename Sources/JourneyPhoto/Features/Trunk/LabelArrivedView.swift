@@ -361,7 +361,8 @@ struct LabelArrivedView: View {
         #endif
         sentence = ArrivalFact.sentence(label: label, photos: nil)
         if sentence != nil { return }
-        let mine = await ProfileImageFromPhoto.myPhotos(environment: environment)
+        // 一文は旅の写真から作る
+        let mine = await ProfileImageFromPhoto.myPhotos(environment: environment)?.filter { !$0.isDaily }
         sentence = ArrivalFact.sentence(label: label, photos: mine)
     }
 

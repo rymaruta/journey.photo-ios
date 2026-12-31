@@ -9,12 +9,15 @@ import FoundationNetworking
 /// 真鍮の下線（タブと同じ）、選んでいない方は text-3。押せる高さは 44
 struct HomeSideSwitch: View {
     @Binding var side: DiscoverFeedMemory.Side
+    /// 「日常」を出すか（自分とフォロー中の人の日常が1枚でもある間だけ・2026-12-31 owner）
+    var showsDaily = false
 
     var body: some View {
         HStack(spacing: JPSpace.l) {
             // 2026-12-16 owner「一覧が左、フィードは右」。開いたときにどちらを出すかは `DiscoverFeedMemory` のまま
             item(.list, DiscoverFeed.listTab).viewTypeBoundary()
             item(.feed, DiscoverFeed.feedTab).viewTypeBoundary()
+            if showsDaily { item(.daily, ProfileTab.daily.label).viewTypeBoundary() }
         }
         .frame(maxWidth: .infinity)
         .frame(height: WebTheme.minTapTarget)
@@ -42,7 +45,7 @@ struct HomeSideSwitch: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(chosen ? [.isSelected, .isButton] : .isButton)
-        .accessibilityIdentifier(value == .feed ? "home.side.feed" : "home.side.list")
+        .accessibilityIdentifier("home.side.\(value.rawValue)")
     }
 
     /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）

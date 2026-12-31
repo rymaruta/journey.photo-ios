@@ -178,7 +178,16 @@ struct FavoritesView: View {
         // 取れなかった回は、同じ人なら前の一覧を残す（圏外で戻っても、ほかの端末の
         // いいねを消さない）。人が替わった直後は残さない（`LikedPhotosScreen.Materials.absorbing`）。
         // 画面に出ていなければ取っておき、戻ったときに入れる（詳細を閉じない）
-        let fetch = LikedPhotosScreen.Fetch(user: user, feed: pools.feed, mine: pools.mine,
+        // ほかの人の日常は一覧に無いので、1枚ずつ引く
+        var mine = pools.mine
+        if let feed = pools.feed, let own = mine {
+            let photos = environment.photos
+            let loose = await LoosePhotos.shared.photos(favorites.listedIds(server: fetched), missingFrom: [feed, own],
+                                                        owner: user, force: force) { try await photos.photo(id: $0) }
+            guard !Task.isCancelled else { return }
+            mine = own + hidden.visible(loose)
+        }
+        let fetch = LikedPhotosScreen.Fetch(user: user, feed: pools.feed, mine: mine,
                                             serverIds: fetched, serverFailed: failed)
         if screen.receive(fetch, key: key) { refilter() }
     }

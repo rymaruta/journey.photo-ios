@@ -29,6 +29,18 @@ enum ProfileTab: String, CaseIterable, Identifiable {
     }
 }
 
+/// 「投稿」と「日常」の札に並べる写真（2026-12-31 owner・マイページと人のページで同じ）。
+/// 「日常」の札は旅と日常の両方がある人だけ。日常だけの人は、「投稿」にそのまま並べる（中身の無い札を出さない）
+struct ProfileShelves: Equatable {
+    let trips: [Photo]
+    let daily: [Photo]
+
+    var showsDaily: Bool { !trips.isEmpty && !daily.isEmpty }
+    var posts: [Photo] { trips.isEmpty ? daily : trips }
+    /// 「日常」の札の中身（札を出さない人は空）
+    var dailyTab: [Photo] { showsDaily ? daily : [] }
+}
+
 /// 下線の札で切り替える区分（`ProfileTabBar`・`ProfileTabPager`・`ProfileTabSwipe`）。
 ///
 /// **2026-10-31 判断（#426・owner「ホームのタブの切り替えもマイページと同じようにスムーズに。同じような機能の

@@ -277,7 +277,8 @@ struct EditPhotoView: View {
                 photoHeader
                 notices
                 postSection
-                placeFields
+                // 日常の写真は、ひとことと撮影日、曲、公開範囲だけ（題、撮影地、カテゴリ、タグは持たない・2026-12-31 owner）
+                if !photo.isDaily { placeFields }
                 textFields
                 dateField
                 // 「この写真を見て撮影」の元の写真（付いている写真だけ）。外すだけ（付け直しは投稿の画面から）
@@ -285,7 +286,7 @@ struct EditPhotoView: View {
                     inspiredSection.viewTypeBoundary()
                 }
                 settingsCard.viewTypeBoundary()
-                TagField(tagsText: $tagsText)
+                if !photo.isDaily { TagField(tagsText: $tagsText) }
             }
             .padding(16)
             .viewTypeBoundary()
@@ -348,6 +349,19 @@ struct EditPhotoView: View {
     /// 題と説明（欄の上に 12pt の名前・`JPField`）。見本の字も投稿の画面と同じ
     @ViewBuilder
     private var textFields: some View {
+        if !photo.isDaily { titleField }
+        JPField(photo.isDaily ? L("ひとこと", "A few words") : L("説明", "Description"), multiline: true) {
+            // 🔴 **説明は欄で止めない**（Web の `/user/edit` と同じ）。送る形で上限が変わり、
+            // 全体を 2000 で切ると英語の説明がある写真で後ろの段落が消えた。超えていれば
+            // 保存の前に知らせる（`LocalizedEdit.descriptionOverLimit`）
+            JPTextField(photo.isDaily ? L("書かなくてもかまいません", "Optional") : L("どんな写真ですか", "What is this photo about?"),
+                        text: $caption, axis: .vertical)
+                .lineLimit(3...8)
+        }
+        .accessibilityIdentifier("editPhoto.caption")
+    }
+
+    private var titleField: some View {
         JPField(L("題", "Title")) {
             // 題は投稿の画面と同じ上限で止める（超えたぶんはサーバーが黙って切る）
             JPTextField(L("例: 高屋神社の雲海", "e.g. Sea of clouds at Takaya"), text: $title)
@@ -357,14 +371,6 @@ struct EditPhotoView: View {
                 }
         }
         .accessibilityIdentifier("editPhoto.title")
-        JPField(L("説明", "Description"), multiline: true) {
-            // 🔴 **説明は欄で止めない**（Web の `/user/edit` と同じ）。送る形で上限が変わり、
-            // 全体を 2000 で切ると英語の説明がある写真で後ろの段落が消えた。超えていれば
-            // 保存の前に知らせる（`LocalizedEdit.descriptionOverLimit`）
-            JPTextField(L("どんな写真ですか", "What is this photo about?"), text: $caption, axis: .vertical)
-                .lineLimit(3...8)
-        }
-        .accessibilityIdentifier("editPhoto.caption")
     }
 
     /// 曲、公開範囲、カテゴリの札（投稿の「詳しい設定」の中と同じ行・`PostSettingRows`）。
@@ -389,16 +395,18 @@ struct EditPhotoView: View {
                     PostCloseFriendsRow { openSheet = .closeFriends }
                         .disabled(isBusy)
                 }
-                JPCardDivider()
-                PostCategoryRow(category: $category) { openSheet = .category }
-                    .disabled(isBusy)
-                    .accessibilityIdentifier("editPhoto.category")
+                if !photo.isDaily {
+                    JPCardDivider()
+                    PostCategoryRow(category: $category) { openSheet = .category }
+                        .disabled(isBusy)
+                        .accessibilityIdentifier("editPhoto.category")
+                }
             }
             // 付けた曲は試し聴きできる形で出す
             if let song { SongRow(song: song) }
             if !hiddenByOperator,
                let note = EditPhotoChanges.visibilityNote(openedPublished: photo.published != false, published: published,
-                                                          audience: audienceKnown ? audience : nil) {
+                                                          audience: audienceKnown ? audience : nil, daily: photo.isDaily) {
                 Text(note)
                     .font(.caption)
                     .foregroundStyle(WebTheme.text3)
@@ -517,7 +525,7 @@ struct EditPhotoView: View {
     /// 同じ投稿のほかの写真を、**自分の一覧から**引く（開いた一覧には一部しか居ないことがある）
     private func loadMates() async {
         guard mates == .loading else { return }
-        let loaded = try? await environment.photos.myPhotos()
+        let loaded = try? await environment.photos.allMyPhotos()
         guard !Task.isCancelled, mates == .loading else { return }
         guard let loaded else {
             mates = .failed
@@ -989,7 +997,7 @@ struct EditPhotoView: View {
     /// 読めなければ投げる——公開か分からないまま範囲だけを送ると、一覧に出ない写真になる
     private func publicIds(for jobs: [EditPhotoChanges.Job]) async throws -> Set<String> {
         guard jobs.contains(where: { EditVisibilityRules.needsCurrentVisibility($0.patch) }) else { return [] }
-        return EditVisibilityRules.publicIds(try await environment.photos.myPhotos())
+        return EditVisibilityRules.publicIds(try await environment.photos.allMyPhotos())
     }
 
     /// 送れずに残った写真（`left`）を知らせる。

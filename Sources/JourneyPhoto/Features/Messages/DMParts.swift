@@ -617,6 +617,12 @@ enum DMPhotoOpen {
             do { own = try await environment.photos.myPhoto(id: quote.id) } catch { missed = true }
             if let own { return .found(own, isPublic: false) }
         }
+        // ほかの人の日常は、どの一覧にも無い。1枚だけ引く
+        if me != nil {
+            do {
+                if let one = try await environment.photos.photo(id: quote.id) { return .found(one, isPublic: false) }
+            } catch { missed = true }
+        }
         return missed ? .failed : .notFound
     }
 }

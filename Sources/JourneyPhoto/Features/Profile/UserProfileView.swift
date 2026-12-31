@@ -26,6 +26,8 @@ struct UserProfileView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
     @StateObject private var model = UserProfileViewModel()
+    /// この人の日常（`GET /user/daily/{id}`・2026-12-31）。口の無いサーバー、読めなかった回は空＝札を出さない
+    @StateObject private var daily = DailyPages()
     /// この人の旅のトランク（板 ProfileTrunk・2026-10-18）。見せていない（404）・読めないときは段ごと出さない
     @StateObject private var trunk = TheirTrunkModel()
     @EnvironmentObject private var connectivity: Connectivity
@@ -161,6 +163,7 @@ struct UserProfileView: View {
             if isOnScreen {
                 dropped = hidden.snapshot
                 Task { await model.load(userId: userId, environment: environment, viewerId: auth.userId) }
+                Task { await loadDaily() }
                 Task { await loadTrunk() }
             } else {
                 reloadOnAppear = true
@@ -178,6 +181,8 @@ struct UserProfileView: View {
             afterSignIn = followUp
             Task { await runAfterSignIn() }
         })
+        // 日常も別に読む
+        .task(id: "daily|\(userId)|\(auth.userId ?? "")") { await loadDaily() }
         // トランクは写真の一覧と別に読む（遅くても見出し・格子を待たせない）
         .task(id: "trunk|\(userId)|\(auth.userId ?? "")") { await loadTrunk() }
         // 共通のフォロー（案8・`MutualFollowers`）。プロフィールの読み込みと並べて読む（格子を待たせない）
@@ -211,8 +216,15 @@ struct UserProfileView: View {
         if reloadOnAppear {
             reloadOnAppear = false
             Task { await model.load(userId: userId, environment: environment, viewerId: auth.userId) }
+            Task { await loadDaily() }
             Task { await loadTrunk() }
         }
+    }
+
+    private func loadDaily() async {
+        let service = environment.daily
+        let (owner, signedIn) = (userId, auth.userId != nil)
+        await daily.load(keepingPages: true) { try await service.of(userId: owner, cursor: $0, signedIn: signedIn) }
     }
 
     private func scroll(topInset: CGFloat, viewport: CGFloat) -> some View {
@@ -363,7 +375,22 @@ struct UserProfileView: View {
     @State private var popularMemo = DerivedMemo<[Photo], ProfilePopular>()
 
     private var tabs: [ProfileTab] {
-        ProfileTab.tabs(isMe: false, showsPopular: popular.showsTab(open: tab))
+        ProfileTab.tabs(isMe: false, showsDaily: shelves.showsDaily, showsPopular: popular.showsTab(open: tab))
+    }
+
+    /// 「投稿」と「日常」の札に並べる写真
+    private var shelves: ProfileShelves {
+        ProfileShelves(trips: shownPhotos,
+                       daily: isBlocked ? [] : PhotoPinning.pinnedFirst(dropped.visible(daily.photos ?? []),
+                                                                        pinned: model.profile?.pinnedPhotoIds ?? []))
+    }
+
+    /// 写真の数。旅と日常の合計なので、日常の答えが出るまで言わない
+    private var photoCount: ProfileLine.PhotoCount {
+        guard daily.photos != nil else { return .pending }
+        let shelves = shelves
+        if case .failed = model.photoCount, !shelves.daily.isEmpty { return .loaded(shelves.daily.count) }
+        return model.photoCount.shown(shelves.trips.count + shelves.daily.count)
     }
 
     struct ShownPhotosKey: Equatable {
@@ -404,9 +431,11 @@ struct UserProfileView: View {
     /// 札ごとの中身。**`tab` ではなく渡された札で分ける**——選んでいない札も持ち続ける（`ProfileTabPager`）
     @ViewBuilder
     private func tabContent(_ tab: ProfileTab) -> some View {
+        let shelves = shelves
         switch UserProfileContent.resolve(errorMessage: model.errorMessage, isBlocked: isBlocked,
-                                          photoCount: model.photoCount,
-                                          fetched: model.photos.count, shown: shownPhotos.count) {
+                                          // 旅が1枚も無い間は、日常の答えも待ってから「まだありません」と言う
+                                          photoCount: shelves.trips.isEmpty && daily.photos == nil ? .pending : model.photoCount,
+                                          fetched: model.photos.count + shelves.daily.count, shown: shelves.posts.count) {
         case .error(let message):
             ErrorBanner(message: message) {
                 Task { await model.load(userId: userId, environment: environment, viewerId: auth.userId) }
@@ -433,10 +462,18 @@ struct UserProfileView: View {
         case .photos where tab == .popular:
             ProfilePopularGrid(photos: popular.photos, isMine: false, opened: $openedPhoto)
         case .photos:
+            photoGrid(tab == .daily ? shelves.dailyTab : shelves.posts).viewTypeBoundary()
+        }
+    }
+
+    /// 写真の格子（「投稿」と「日常」で同じ）。日常は下まで送ると続きを読む
+    private func photoGrid(_ photos: [Photo]) -> some View {
+        VStack(spacing: JPSpace.xs) {
             LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
-                ForEach(shownPhotos) { photo in
+                ForEach(photos) { photo in
                     PhotoZoomButton(photo: photo) { space in
-                        ZoomedPhotoPage(photo: photo, context: shownPhotos, space: space).open(in: $openedPhoto)
+                        // 日常は、作り置きの頁が無い（公開の一覧の写真ではない）
+                        ZoomedPhotoPage(photo: photo, fromPublicFeed: !photo.isDaily, context: photos, space: space).open(in: $openedPhoto)
                     } label: {
                         PhotoFrame(photo: photo, aspect: ProfileV2.gridAspect, corner: 0)
                             .background(WebTheme.card)
@@ -446,10 +483,15 @@ struct UserProfileView: View {
                     .accessibilityLabel(PhotoSpoken.label(photo))
                     // 写真を開いて閉じる試験が人のページの写真を見分ける目印（`testPhotoZoomReturnsToGridCell`）
                     .accessibilityIdentifier("profile.photo")
+                    // 最後のマスが出たら続きを読む（読めなかった回は、下の「もう一度」に任せる）
+                    .onAppear {
+                        if photo.id == photos.last?.id, photo.isDaily, !daily.moreFailed { Task { await daily.loadMore() } }
+                    }
                 }
             }
             // 押したマスから写真の詳細が広がる（`PhotoZoom`）
-            .photoZoomScope(shownPhotos)
+            .photoZoomScope(photos)
+            if photos.first?.isDaily == true { DailyMoreRow(pages: daily) }
         }
     }
 
@@ -609,7 +651,7 @@ struct UserProfileView: View {
 
     private var countCells: some View {
         ForEach(ProfileLine.counts(followers: model.followerCount, following: model.followingCount,
-                                   photos: isBlocked ? nil : model.photoCount.shown(shownPhotos.count))) { item in
+                                   photos: isBlocked ? nil : photoCount, photosHaveMore: daily.hasMore)) { item in
             switch item.kind {
             case .followers:
                 countLink(item, kind: .followers, count: model.followers)
@@ -761,6 +803,7 @@ struct UserProfileView: View {
     /// （ストーリーは読めなければ前の控えのまま・失敗の控えで圏外のたびには読まない・`StoryRingDirectory`）
     private func refreshAfterFollow() async {
         await model.reloadPhotosIfFollowChanged(userId: userId, environment: environment)
+        await loadDaily()
         await StoryRingDirectory.shared.refresh(environment: environment, auth: auth)
     }
 
@@ -1182,6 +1225,7 @@ extension UserProfileView {
             ("scroll", D.type { (v: V, a: CGFloat, b: CGFloat) in v.scroll(topInset: a, viewport: b) }),
             ("theirTrunk", D.type { (v: V) in v.theirTrunk }),
             ("travelRecord", D.type { (v: V) in v.travelRecord }),
+            ("photoGrid", D.type { (v: V, a: [Photo]) in v.photoGrid(a) }),
             ("tabContent", D.type { (v: V, a: ProfileTab) in v.tabContent(a) }),
             ("header", D.type { (v: V) in v.header }),
             ("faceRow", D.type { (v: V) in v.faceRow }),

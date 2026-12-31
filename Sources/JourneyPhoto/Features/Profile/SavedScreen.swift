@@ -46,6 +46,9 @@ struct SavedScreen: View {
     /// 公開一覧を読み終えたか（「まだ」と「0件」を混ぜない）
     @State private var feedLoaded = false
     @State private var feedFailed = false
+    /// 一覧に無い保存（ほかの人の日常）。1枚ずつ引く（`LoosePhotos`）
+    @State private var loose: [Photo] = []
+    @State private var looseLoaded = false
     /// 出す保存の ID と行きたい場所の鍵の写し。**描くたびに控えを読まない**——積んだ先で外した瞬間に
     /// 元の行が消え、見ている画面が閉じる。取り直すのは画面に出ている間だけ（`landOnScreen`）
     @State private var savedIds: Set<String> = []
@@ -181,6 +184,14 @@ struct SavedScreen: View {
         feed = fetched ?? feed
         feedLoaded = true
         if isOnScreen { savedIds = savedPhotos.ids }
+        if fetched != nil {
+            let photos = environment.photos
+            let found = await LoosePhotos.shared.photos(savedPhotos.ids, missingFrom: [feed, model.allPhotos], owner: auth.userId,
+                                                        force: force) { try await photos.photo(id: $0) }
+            guard !Task.isCancelled else { return }
+            loose = found
+        }
+        looseLoaded = true
     }
 
     /// 引き下げと「もう一度」。保存の ID は端末の控えを写すだけで、サーバーには聞き直さない——一覧の読み取りは
@@ -250,7 +261,7 @@ struct SavedScreen: View {
         // 使われずに、非公開にした自分の写真が保存から消えた
         // 計算は控えから（入力が変わったときだけ計算し直す・`MyPageTabMemo`）
         let publicPool = memo.visibleFeed(feed, hidden: dropped)
-        let saved = memo.savedPhotos(ids: savedIds, publicPool: publicPool, mine: model.photos)
+        let saved = memo.savedPhotos(ids: savedIds, publicPool: publicPool, mine: savedPool)
         if let emptyState = savedEmptyState {
             switch emptyState {
             case .loading:
@@ -302,11 +313,14 @@ struct SavedScreen: View {
         }
     }
 
+    /// 公開一覧のほかに保存を引き当てる写真: 自分の旅と日常、1枚ずつ引いたほかの人の日常
+    private var savedPool: [Photo] { loose.isEmpty ? model.allPhotos : model.allPhotos + dropped.visible(loose) }
+
     /// 写真が1枚も並ばない理由（並ぶなら nil）
     private var savedEmptyState: LikedPhotos.EmptyState? {
         let publicPool = memo.visibleFeed(feed, hidden: dropped)
-        guard memo.savedPhotos(ids: savedIds, publicPool: publicPool, mine: model.photos).isEmpty else { return nil }
-        return LikedPhotos.emptyState(idCount: savedIds.count, loaded: feedLoaded && !model.isLoading, failed: feedFailed)
+        guard memo.savedPhotos(ids: savedIds, publicPool: publicPool, mine: savedPool).isEmpty else { return nil }
+        return LikedPhotos.emptyState(idCount: savedIds.count, loaded: looseLoaded && !model.isLoading, failed: feedFailed)
     }
 
     // MARK: - 行きたい場所
