@@ -5,7 +5,7 @@ import Foundation
 /// - 並べるのは、出発日が今日より後か、旅の途中のプランだけ。日付の無いプランと終わったプランは「旅行プラン」の一覧に残る
 /// - 出発の年の段に、写真の背と同じ並び（新しい旅が左）で立てる。高さも写真の背と同じく旅の日数で決まる
 /// - **同じ旅を2冊出さない**（2026-12-10 の決まり・`sameTrip`）
-/// - 自分の棚だけ。人の棚には渡さない（`TripPlanShelfLoader` を通すのはマイページだけ）。共有したプランは自分が入っているものだけ
+/// - 共有したプランは自分が入っているものだけ
 ///
 /// 画面は `TripPlanSpine.swift`。ここには決まりと言葉だけを置く（`TripPlanShelfTests`）
 enum TripPlanShelf {
@@ -179,9 +179,6 @@ enum TripPlanShelf {
         var plans: [Plan] = []
         /// 旅行プランの一覧を読めたか（読めるまでは「これからの旅は無い」と言い切らない）
         var isKnown = false
-
-        /// 棚に出す分。🔴 **人の棚には、渡されても1つも出さない**（旅の予定は本人だけのもの）
-        func plans(isMine: Bool) -> [Plan] { isMine ? plans : [] }
     }
 
     struct DayRow: Equatable, Identifiable {
@@ -402,6 +399,7 @@ enum TripPlanShelf {
         plansKnown && shelf.count <= 1 && shelf.allSatisfy { !$0.isPlan && $0.band == nil }
     }
 
+    /// 押すと旅行プランの画面を開く（2026-12-30。前は、行きたい場所からここで直に作り始めていた）
     static var newTripTitle: String { L("旅を計画する", "Plan a trip") }
 
     // MARK: - 読み上げ

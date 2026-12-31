@@ -51,6 +51,7 @@ final class ServerDateTests: XCTestCase {
         ParsedDates.shared.removeAll()
         let texts = (0..<200).map { "2026-11-26T09:\(String(format: "%02d", $0 % 60)):15.\(String(format: "%03d", $0))Z" }
         let results = Locked<[Int: Date?]>([:])
+        let base = self.base  // 閉包に試験のクラスを持ち込まない（Swift 6.3・2026-12-31）
         DispatchQueue.concurrentPerform(iterations: texts.count) { i in
             let date = ServerDate.parse(texts[i])
             _ = ServerDate.string(Date(timeIntervalSince1970: base), fractionalSeconds: i.isMultiple(of: 2))

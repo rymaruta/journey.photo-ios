@@ -163,7 +163,7 @@ enum TrunkPrivacyText {
         if !settings.enabled {
             return joined + L("いまはすれちがい乗車券がオフなので入りません。", "Pass tickets are off, so it isn\u{2019}t in the trunk now.")
         }
-        if settings.cardPhotoId == nil {
+        if settings.livePhotoId == nil {
             return joined + L("乗車券を選ぶと入ります。", "Choose a ticket to put it in.")
         }
         return base

@@ -19,6 +19,8 @@ final class AdminInboxModel<Item: Identifiable & Equatable & Sendable>: Observab
     }
 
     typealias Fetch = @Sendable (_ before: String?) async throws -> AdminInboxPage<Item>
+    /// 読めるたびに、いま持っている全部の件と続きの目印を渡す（管理トップの「新しい通報」などの札を消すのに使う）
+    typealias OnRead = @MainActor (_ items: [Item], _ next: String?) -> Void
 
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var items: [Item] = []
@@ -29,11 +31,13 @@ final class AdminInboxModel<Item: Identifiable & Equatable & Sendable>: Observab
     @Published private(set) var notice: String?
 
     private let fetch: Fetch
+    private let onRead: OnRead?
     /// いちばん新しい読み込みだけが答えを書く
     private var token = 0
 
-    init(fetch: @escaping Fetch) {
+    init(fetch: @escaping Fetch, onRead: OnRead? = nil) {
         self.fetch = fetch
+        self.onRead = onRead
     }
 
     /// 空の答えに続きがあるとき、続けて読む回数の上限（口は1回に最大14日分しか見ない。直近が空でも、先に件がある）
@@ -56,6 +60,7 @@ final class AdminInboxModel<Item: Identifiable & Equatable & Sendable>: Observab
             next = result.next
             notice = nil
             phase = .loaded
+            onRead?(items, next)
         } catch {
             guard mine == token else { return }
             if Task.isCancelled || error is CancellationError {
@@ -78,6 +83,7 @@ final class AdminInboxModel<Item: Identifiable & Equatable & Sendable>: Observab
             guard mine == token else { return }
             items += result.items
             next = result.next
+            onRead?(items, next)
         } catch {
             guard mine == token, !Task.isCancelled, !(error is CancellationError) else { return }
             fail(error)

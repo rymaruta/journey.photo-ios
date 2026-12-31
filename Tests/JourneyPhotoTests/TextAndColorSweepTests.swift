@@ -17,7 +17,7 @@ final class TextAndColorSweepTests: XCTestCase {
         "Features/Profile/StampBookView.swift": "スタンプの数字 8pt×倍率（飾りの数字か未確認）",
         "Features/Trunk/TrunkBoxView.swift": "7pt は硬貨の COIN の刻印（CLAUDE.md の例外）。9pt・6pt は紙のラベルの刷りの字（飾りか未確認）",
         "Features/Trunk/TrunkFaceView.swift": "9pt bold（紙のラベルの刷りの字か未確認）",
-        "Features/Trunk/TrunkGachaView.swift": "7pt は硬貨の COIN の刻印（CLAUDE.md の例外）",
+        "Features/Trunk/TrunkGachaArt.swift": "7pt は硬貨の COIN の刻印（CLAUDE.md の例外）",
         "Features/Trunk/TrunkInsideView.swift": "11pt の数字（眉ラベルに当たるか未確認）",
     ]
 

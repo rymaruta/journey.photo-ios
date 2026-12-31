@@ -2049,69 +2049,44 @@ final class UploadViewModel: ObservableObject {
     ///
     /// 🔴 **JPEG にするのも画面の処理の外で**（`CameraCapture` の注記）。撮影日・機種は
     /// カメラが付けた撮影情報から付け直す（無ければ撮った時刻・`ImagePreparer.applyingCaptureInfo`）
-    ///
-    /// 続けて撮って何枚か残したとき（`CameraCapture.following`・2026-12-22）は、撮った順に1枚ずつ整えて並べる
     func accept(capture: CameraCapture) {
-        let captures = [capture] + capture.following
-        preparingCaptures += captures.count
+        preparingCaptures += 1
         let prepare = prepareData
         Task { [weak self] in
-            var failure: Error?
-            for capture in captures {
-                let keep = self?.keepEditSource
-                let result: Result<(ImagePreparer.Prepared, URL?), Error> = await Task.detached(priority: .userInitiated) {
-                    Result {
-                        guard let data = capture.jpegData() else { throw ImagePreparer.PrepareError.unreadable }
-                        let prepared = try prepare(data)
-                        // 編集の元は撮った JPEG（撮影情報は持たない。`prepared` は付け直したもの）
-                        return (ImagePreparer.applyingCaptureInfo(prepared, metadata: capture.metadata,
-                                                                  capturedAt: capture.capturedAt),
-                                keep?(data))
-                    }
-                }.value
-                guard let self else {
-                    // 画面が先に閉じた。残した元は誰も消さないので、ここで消す
-                    if case .success(let (_, url)) = result, let url { try? FileManager.default.removeItem(at: url) }
-                    return
+            let keep = self?.keepEditSource
+            let result: Result<(ImagePreparer.Prepared, URL?), Error> = await Task.detached(priority: .userInitiated) {
+                Result {
+                    guard let data = capture.jpegData() else { throw ImagePreparer.PrepareError.unreadable }
+                    let prepared = try prepare(data)
+                    // 編集の元は撮った JPEG（撮影情報は持たない。`prepared` は付け直したもの）
+                    return (ImagePreparer.applyingCaptureInfo(prepared, metadata: capture.metadata,
+                                                              capturedAt: capture.capturedAt),
+                            keep?(data))
                 }
-                self.preparingCaptures -= 1
-                switch result {
-                case .success(let (prepared, source)):
-                    // 旅の下書きの写真が1枚も無い所から撮った（一覧から選び直した回と同じ・`loadLibraryAssets`）。
-                    // 旅の写真を読んでいる途中なら、旅の投稿のまま
-                    if self.items.isEmpty, !self.isLoadingPicked { self.endDraftTripForNewPhotos() }
-                    self.append(prepared, editSource: source)
-                case .failure(let error): failure = error
-                }
+            }.value
+            guard let self else {
+                // 画面が先に閉じた。残した元は誰も消さないので、ここで消す
+                if case .success(let (_, url)) = result, let url { try? FileManager.default.removeItem(at: url) }
+                return
             }
-            guard let self else { return }
-            if let failure {
-                self.songFailuresShown = 0
-                self.errorMessage = (failure as? LocalizedError)?.errorDescription
-                    ?? L("写真を読み込めませんでした", "Couldn't load the photo")
-            } else {
+            self.preparingCaptures -= 1
+            switch result {
+            case .success(let (prepared, source)):
+                // 旅の下書きの写真が1枚も無い所から撮った（一覧から選び直した回と同じ・`loadLibraryAssets`）。
+                // 旅の写真を読んでいる途中なら、旅の投稿のまま
+                if self.items.isEmpty, !self.isLoadingPicked { self.endDraftTripForNewPhotos() }
+                self.append(prepared, editSource: source)
                 // **読めなかったライブラリの写真が選ばれたままなら、それを言い直す。**
                 // ただ消すと、その写真が抜けていることが二度と出ない（写真を外しても
                 // 読み直さない）。前の知らせを残すと、撮り直しで直ったカメラの失敗や
                 // 「全部読めなかった」の文言が、今の状態と合わないまま残る
                 self.errorMessage = UploadSummary.afterCapture(unreadable: self.unreadable.count,
                                                                songFailures: self.songFailuresShown)
-                if let earlier = capture.earlierPhotoId { await self.loadEarlierPhoto(earlier) }
+            case .failure(let error):
+                self.songFailuresShown = 0
+                self.errorMessage = (error as? LocalizedError)?.errorDescription
+                    ?? L("写真を読み込めませんでした", "Couldn't load the photo")
             }
-        }
-    }
-
-    /// 「2枚で投稿する」の、前に撮った写真（2026-12-22）。**撮った1枚を並べてから**読み、その前（先頭）に差し込む。
-    /// 前の写真が iCloud にあって遅い・読めないときも、撮った1枚は先に並んでいて失わない。読めなければ
-    /// 写真の一覧の分と同じく「もう一度読み込む」で読み直せる（`loadLibraryAssets`）
-    private func loadEarlierPhoto(_ id: String) async {
-        // 整えている間に「追加」で選んだ写真を読んでいたら、終わるのを待つ（読み込みは1本ずつ）
-        if isLoadingPicked { await loadTask?.value }
-        unreadableAnchors[id] = UnreadableOrder.Anchor(after: nil)
-        let loaded = await loadLibraryAssets([id])
-        // 受けてもらえなかった・途中で選び直された。黙って1枚にしない
-        if !loaded, !unreadableAssets.contains(id), !items.contains(where: { $0.pickerItem?.itemIdentifier == id }) {
-            unreadableAssets.append(id)
         }
     }
 
@@ -2935,7 +2910,7 @@ final class UploadViewModel: ObservableObject {
     /// 待っているのはこの写真より後ろの写真。前の写真がまた読めなかったときだけ、この写真の後ろへ回る——割り切り）。
     /// 🔴 1組だけ書いている間に先頭へ入るなら、書いた撮影地・題・説明を新しい先頭へ写す（欄は先頭の写真のもの・
     /// `loadPicked` で先頭を外すときと同じ）。写した欄を撮影地の引き直しで上書きしない。
-    /// 1枚だけの所へ先頭が入る回も同じ（「2枚で投稿する」で、前の写真を待つ間に書いた題が2枚目だけに残らない・2026-12-22）
+    /// 1枚だけの所へ先頭が入る回も同じ（先頭を読み直す間に書いた題が、2枚目だけに残らない）
     private func insert(_ photo: PendingPhoto, at anchor: UnreadableOrder.Anchor) {
         var photo = photo
         let index = UnreadableOrder.insertIndex(items: items.map(\.id), anchor: anchor)
@@ -3024,6 +2999,8 @@ final class UploadViewModel: ObservableObject {
         var songFailures = 0
         /// 前の送信の保存が通っていた（「保存済み」の 409）枚数。上がったものとして外し、知らせる
         var savedEarlier = 0
+        /// そのあと運営が非公開にしていた（`UploadOutcome.hiddenByAdmin`）。これも上がったものとして外し、知らせる
+        var hiddenByAdmin = false
         /// 編集した写真を共有用に書き出せず、共有から外した枚数（`UploadOutcome.shareSkipped`）
         var shareSkipped = 0
         /// 元の写真が付かなかった（`UploadOutcome.inspiredDropped`）。投稿は成功なので失敗に数えない
@@ -3090,6 +3067,7 @@ final class UploadViewModel: ObservableObject {
                 let outcome = try await upload(item, exported: exported[item.id])
                 if !outcome.songAttached { songFailures += 1 }
                 if outcome.savedEarlier { savedEarlier += 1 }
+                if outcome.hiddenByAdmin { hiddenByAdmin = true }
                 if outcome.shareSkipped { shareSkipped += 1 }
                 if outcome.inspiredDropped { inspiredDropped = true }
                 if let label = outcome.label { dealtLabels.append((label, outcome.title, outcome.photoURL, outcome.shareable)) }
@@ -3193,7 +3171,7 @@ final class UploadViewModel: ObservableObject {
             // 前の公開範囲で投稿済みだった回も閉じない（その知らせを見せる）
             // 共有から外した写真がある回も閉じない（共有の画面は出さず、そのことを知らせる）
             // 元の写真が付かなかった回も閉じない（そのことを知らせる）
-            if songFailures == 0 && savedEarlier == 0 && shareSkipped == 0 && !inspiredDropped {
+            if songFailures == 0 && savedEarlier == 0 && !hiddenByAdmin && shareSkipped == 0 && !inspiredDropped {
                 // **いまの欄でも入切が見えているときだけ**（失敗のあと公開範囲を絞ってやり直すと、
                 // 行が消えて入切が見えないまま共有の画面が開いた・6c6c42a7 のレビュー）。
                 // 曲が付かなかった回は出さない（警告を共有の画面で覆い隠す）
@@ -3231,7 +3209,7 @@ final class UploadViewModel: ObservableObject {
                 errorMessage = UploadSummary.withInspiredDropped(UploadEditRules.withShareSkipped(UploadSummary.withSavedEarlier(
                     UploadSummary.message(done: done.count, failures: failures,
                                           cancelled: cancelled, songFailures: songFailures),
-                    savedEarlier: savedEarlier), skipped: shareSkipped), dropped: inspiredDropped)
+                    savedEarlier: savedEarlier, hiddenByAdmin: hiddenByAdmin), skipped: shareSkipped), dropped: inspiredDropped)
                 songFailuresShown = songFailures
             }
             // 全部上がった。送信の控えは1枚ずつ外れて空のはずだが、念のため消す（次に開いて尋ねない）
@@ -3246,7 +3224,7 @@ final class UploadViewModel: ObservableObject {
             errorMessage = UploadSummary.withInspiredDropped(UploadEditRules.withShareSkipped(UploadSummary.withSavedEarlier(
                 UploadSummary.message(done: done.count, failures: failures,
                                       cancelled: cancelled, songFailures: songFailures),
-                savedEarlier: savedEarlier), skipped: shareSkipped), dropped: inspiredDropped)
+                savedEarlier: savedEarlier, hiddenByAdmin: hiddenByAdmin), skipped: shareSkipped), dropped: inspiredDropped)
             songFailuresShown = songFailures
             if stoppedByNetwork {
                 // アプリを離れている間に止まったら知らせる（許可は新しく求めない・`UploadDoneNotifier`・2026-12-21）
@@ -3302,6 +3280,8 @@ final class UploadViewModel: ObservableObject {
         var songAttached = true
         /// 前の送信の保存が通っていた（「保存済み」の 409）。公開範囲は前に選んだもの
         var savedEarlier = false
+        /// 前の送信で上がり、そのあと運営が非公開にした写真（送り直しは 403 `HIDDEN_BY_ADMIN`）
+        var hiddenByAdmin = false
         /// 編集した写真を共有用に書き出せず、共有に回さなかった（元の絵を黙って渡さない）
         var shareSkipped = false
         /// 元の写真を送ったのに付かなかった（非公開・削除・ブロック。投稿は成功・`InspiredBy.wasDropped`）
@@ -3390,13 +3370,16 @@ final class UploadViewModel: ObservableObject {
             // 🔴 **「保存済み」の 409 は、前の送信の保存が通っていた印。** 上がったものとして外す
             // （残すと押し直しても同じ鍵・同じ 409 で抜けられない・`visibilityLocked` の注記）。
             // 公開範囲は前に選んだもの——今回の値では無いので、共有・スポットの数には入れない
-            guard case .server(409, let message) = error, UploadSummary.isSavedAlready(message) else { throw error }
+            // 運営が非公開にした断り（403）も、サーバーに写真があるときだけ返る。押し直しても同じ断りなので、同じく外す
+            let isHidden = error.isHiddenByAdmin
+            guard isHidden || UploadSummary.isSavedAlready(error) else { throw error }
             if let id = placed.main.photoId {
                 PhotoSizeLedger.shared.note(photoId: id, src: placed.main.publicUrl, size: placedSize)
             }
             staged[item.id] = nil
             stagedEdits[item.id] = nil
-            outcome.savedEarlier = true
+            outcome.savedEarlier = !isHidden
+            outcome.hiddenByAdmin = isHidden
             // 前の保存に元の写真を載せていたなら、それで付いている（付いたかは分からない）——もう付けない
             if draft.inspiredBy != nil { inspiredSaved(item.id) }
             if let song {

@@ -254,6 +254,7 @@ enum PreviewBackend {
                       followNone: Bool = false,
                       commentNotice: Bool = false,
                       faceSamples: Bool = false,
+                      admin: Bool = false,
                       // 2026-11-25（Swift 6）: 呼んだ側（試験はメインアクタ）から別の糸へ渡すので @Sendable
                       publicFeed: @Sendable () async -> [[String: Any]] = { [] },
                       publicLikes: @Sendable (String) async -> Int?) async -> Reply {
@@ -306,6 +307,12 @@ enum PreviewBackend {
                                        albumSample: albumSample) {
                 return answer
             }
+        }
+
+        // 管理画面の読む口（`-JPPreviewAdmin` のときだけ・2026-12-30）
+        if admin, method == "GET", parts.contains("admin") || parts == ["user", "photos"] {
+            let feed = parts.last == "photos" ? await publicFeed() : []
+            if let answer = adminReply(parts: parts, feed: feed, me: uid, now: now) { return answer }
         }
 
         // 自分のアルバム（`-JPPreviewGroups` のときだけ・2026-12-27 札 #1099）。中の写真は公開の一覧の写真
@@ -581,6 +588,7 @@ enum PreviewBackend {
             followNone: PreviewSession.followNone,
             commentNotice: PreviewSession.commentNotice,
             faceSamples: PreviewSession.faceSamples,
+            admin: PreviewSession.admin,
             publicFeed: { demo ? StoreDemo.feed() : await readPublicFeed() },
             publicLikes: { id in
                 if demo { return StoreDemo.photos.first { StoreDemo.photoId($0.asset) == id }?.likes ?? 0 }

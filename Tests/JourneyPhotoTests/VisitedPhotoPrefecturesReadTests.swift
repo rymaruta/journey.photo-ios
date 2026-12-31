@@ -18,7 +18,6 @@ final class VisitedPhotoPrefecturesReadTests: XCTestCase {
     }
 
     override func setUp() async throws {
-        try await super.setUp()
         StubProtocol.reset()
         StampBookModel.forget()
         let config = URLSessionConfiguration.ephemeral
@@ -33,7 +32,6 @@ final class VisitedPhotoPrefecturesReadTests: XCTestCase {
         StampBookModel.forget()
         StubProtocol.reset()
         AppConfig.testOverrides = nil
-        try await super.tearDown()
     }
 
     // MARK: - 札: 自分の写真から県を出す

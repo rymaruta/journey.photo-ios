@@ -176,7 +176,7 @@ struct PassCardPickView: View {
         let mine = try? await environment.profiles.myProfile()
         if let mine {
             profile = mine
-            pass.noteHome(mine.homeLocation)
+            PassCoordinator.shared.noteHome(mine.homeLocation)
             // 印を外した Pro の人だけ、自分の公開プロフィールを読んで `passFace` があるかを見る（注記を出すか）
             if mine.isPro, mine.proMarkRemoved {
                 let shown = try? await environment.profiles.publicProfile(userId: me)
@@ -524,14 +524,15 @@ struct PassCardPickView: View {
             // 券面は Pro のときだけ変える（Pro でないときは前に選んだ値を残す・2026-10-17）
             if isPro { settings.faceStyle = face == .mars ? nil : face.rawValue }
             settings.cardPhotoId = selected
+            // 公開一覧にある写真を選び直したら、止めていた分もまた配る（一覧を読めなかった回は止めたまま）
+            if photos.contains(where: { $0.id == selected }) { settings.heldPhotoId = nil }
             settings.note = note
             // 「自分で書く」を空のまま保存したら、発は「出さない」・着は「すれちがった所」に戻す（`setOrigin`・`setDestination`）
             settings.setOrigin(originChoice, text: originText)
             settings.setDestination(custom: destinationCustom, text: destinationText)
         }
         PassCoordinator.shared.refresh()
-        // トランクに入れる乗車券（本人が選んだときだけ）は、すれちがいの画面が設定の変化を見て揃える
-        // （`PassSettingsView` の `TrunkTicketSync`）
+        // トランクに入れる乗車券（本人が選んだときだけ）は、設定が変わった後ろで揃う（`PassStore.onSettingsChanged`）
         dismiss()
     }
 }

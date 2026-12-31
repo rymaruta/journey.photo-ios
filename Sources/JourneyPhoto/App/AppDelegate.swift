@@ -49,6 +49,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
+    /// 日付や時間帯が変わった（裏に居る間の分は、前面に戻ったときに届く）
+    func applicationSignificantTimeChange(_ application: UIApplication) {
+        MainActor.assumeIsolated { PassCoordinator.shared.dayChanged() }
+    }
+
     #if canImport(Darwin)
     /// アイコン長押しの「ストーリーを撮る」（札 #500）。**場面の係を指定する**——起動のときに選ばれた項目は
     /// ここ（`options.shortcutItem`）に来て、起動中に選ばれた項目は `StorySceneDelegate` に来る

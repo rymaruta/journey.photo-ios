@@ -323,8 +323,9 @@ final class TrunkPartsTests: XCTestCase {
         XCTAssertFalse(TrunkPartsBoxText.allCollected(all.subtracting(["key.12"])), "1つ足りないのに機械を止める")
         XCTAssertFalse(TrunkPartsBoxText.allCollected([]))
         // 全部そろった機械では、硬貨の数の行のもらい方を出さない（札 #763）
-        XCTAssertEqual(TrunkGachaText.coinRowNote(complete: false), "公開の投稿1件で1枚")
-        XCTAssertNil(TrunkGachaText.coinRowNote(complete: true), "止めた機械にもらい方が残る")
+        XCTAssertEqual(TrunkGachaText.coinRowNote(coins: 2, complete: false), "公開の投稿1件で1枚")
+        XCTAssertNil(TrunkGachaText.coinRowNote(coins: 2, complete: true), "止めた機械にもらい方が残る")
+        XCTAssertNil(TrunkGachaText.coinRowNote(coins: 0, complete: false), "0枚のもらい方が2か所に出る")
         // 全部そろったら、トランクの最初の画面のカプセルに硬貨の数を付けない（止めた機械へ向けない・2026-12-12 案1）
         let complete = TrunkSample.state(isPro: false, coins: 3).copy(pocket: [], parts: Array(all))
         XCTAssertNil(TrunkHome.badge(.gacha, state: complete), "止めた機械に硬貨の数が付く")
@@ -412,34 +413,12 @@ final class TrunkPartsTests: XCTestCase {
         XCTAssertTrue(c.isDone)
         XCTAssertEqual(c.percent, 100)
         XCTAssertEqual(ticks, 12, "30° ごとの目盛り")
-        XCTAssertEqual(c.end(), 0, "回したあとに離したのを「押した」と数えた")
 
         var back = TrunkCrank()
         back.begin(dx: 10, dy: 0)
         back.drag(dx: 0, dy: 10)       // +90
         back.drag(dx: 10, dy: 0)       // -90 は 0.15 倍だけ戻る
         XCTAssertEqual(back.percent, Int(TrunkRGBA.jsRound((90 - 13.5) / 3.6)))
-    }
-
-    func testCrankTapIsAQuarter() {
-        var c = TrunkCrank()
-        XCTAssertEqual(c.tap(), 3)
-        c.begin(dx: 10, dy: 0)
-        XCTAssertEqual(c.end(), 3, "押しただけで 4 分の 1 回らない")
-        c.tap()
-        c.tap()
-        XCTAssertTrue(c.isDone)
-        XCTAssertEqual(c.tap(), 0, "1 周のあとも回った")
-    }
-
-    func testCapsulesStayInTheGlobe() {
-        let all = TrunkCapsules.all
-        XCTAssertEqual(all, TrunkCapsules.all)
-        XCTAssertGreaterThan(all.count, 12)
-        for c in all {
-            let dx = c.x + 23 - 130, dy = c.y + 23 - 130
-            XCTAssertLessThanOrEqual((dx * dx + dy * dy).squareRoot(), 130, "球の外のカプセル")
-        }
     }
 
     // MARK: かけらを硬貨に替えた知らせ（札 #763）
@@ -497,14 +476,41 @@ final class TrunkPartsTests: XCTestCase {
         for line in (help?.lines ?? []) + [TrunkGachaText.oddsNote] { XCTAssertFalse(line.contains("かけら"), line) }
     }
 
-    /// 🔴 持っている部品が出た画面（模型の案3）: 影の部品の右に硬貨、一行の下に手持ちの硬貨の数
+    /// 🔴 持っている部品が出た画面: どの部品も、右に戻った硬貨と重ならず、舞台（390）の中に収まる
     func testRefundScreenValues() {
         XCTAssertEqual(TrunkGachaText.coinsInHand(3), "手持ちの硬貨3枚")
         XCTAssertEqual(TrunkGachaText.coinsInHand(-1), "手持ちの硬貨0枚")
-        let l = TrunkGachaText.refundLayout
-        // 舞台 390 の中で、影の部品（160）と硬貨が重ならず、どちらも舞台の中
-        XCTAssertLessThanOrEqual(l.partX + 160, l.coinX, "部品と硬貨が重なる")
-        XCTAssertLessThanOrEqual(l.coinX + l.coinSize, 390, "硬貨が舞台からはみ出す")
-        XCTAssertGreaterThanOrEqual(l.partX, 0)
+        let pose = TrunkMotion.open(elapsed: TrunkMotion.openSeconds), at = pose.part(duplicate: true), k = 186 / TrunkPartDrawing.size
+        XCTAssertLessThanOrEqual(pose.coin.x + 40, 390, "硬貨が舞台からはみ出す")
+        for part in TrunkPartCatalog.all {
+            guard let box = TrunkPartDrawing.contentBounds(TrunkPartDrawing.ops(part)) else { continue }
+            XCTAssertGreaterThanOrEqual(at.x - 93 + box.x * k, 0, part.id)
+            XCTAssertLessThanOrEqual(at.x - 93 + (box.x + box.w) * k, pose.coin.x - 40, "\(part.id) と硬貨が重なる")
+        }
+    }
+
+    /// 🔴 飛んだ部品は、付けたあとの絵と同じ所に重なる。見えない内張りは飛ばない
+    func testFlyingPartLandsWhereItIsDrawn() throws {
+        for model in TrunkModel.allCases {
+            let look = TrunkLooks.look(model, stage: 0)
+            for part in TrunkPartCatalog.all {
+                let on = TrunkEquipText.equipping(part, on: TrunkEquipped(pins: ["pin.1"])).equipped
+                guard part.kind != .lining else {
+                    XCTAssertNil(TrunkEquipText.landing(part, on: on, look: look))
+                    continue
+                }
+                let at = try XCTUnwrap(TrunkEquipText.landing(part, on: on, look: look), part.id)
+                if let drawn = TrunkFittings(on).placements.first(where: { $0.part.id == part.id })?.frame,
+                   let box = TrunkPartDrawing.contentBounds(TrunkPartDrawing.ops(part)) {
+                    let k = at.side / 96, mine = TrunkRect(x: at.x + (box.x - 48) * k, y: at.y + (box.y - 48) * k, w: box.w * k, h: box.h * k)
+                        .rotated(at.turn, aroundX: at.x, y: at.y)
+                    XCTAssertEqual(mine.midX, drawn.midX, accuracy: 0.01, part.id)
+                    XCTAssertEqual(mine.midY, drawn.midY, accuracy: 0.01, part.id)
+                } else if let spot = TrunkEquipText.outline(part.kind) {
+                    XCTAssertEqual(at.x, spot.midX, accuracy: 12, "\(model) \(part.id)")
+                    XCTAssertEqual(at.y, spot.midY, accuracy: 24, "\(model) \(part.id)")
+                }
+            }
+        }
     }
 }

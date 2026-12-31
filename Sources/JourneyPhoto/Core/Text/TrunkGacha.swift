@@ -5,7 +5,7 @@ import Foundation
 
 /// ハンドルの回り方（モック Gacha の `crankDown`・`crankMove`・`turnTap`）。
 ///
-/// 指で円を描くと、その角度の差だけ回る（右回りだけ進む・左へは 0.15 倍だけ戻る）。押すたびに 4 分の 1。
+/// 指で円を描くと、その角度の差だけ回る（右回りだけ進む・左へは 0.15 倍だけ戻る）。
 /// 1 周（360°）で出る。**目盛り**は 30° ごと（触覚と音を鳴らす所・2026-10-17 判断）
 struct TrunkCrank: Equatable {
     /// 見た目の角度（0〜360）。2026-11-23（札 #716）: 目盛りで引っかかる（`TrunkCrank.detent(raw:)`）。
@@ -20,7 +20,6 @@ struct TrunkCrank: Equatable {
 
     static let goal: Double = 360
     static let tickStep: Double = 30
-    static let tapStep: Double = 90
     /// 左へ回したときに戻る割合
     static let backDamping: Double = 0.15
     /// これより動かなければ「押した」（モックの `moved > 8`）
@@ -28,7 +27,7 @@ struct TrunkCrank: Equatable {
 
     init() {}
 
-    /// 1周した（見せる角度が 360 に届いた。指は目盛りの間の 72% で次へ跳ぶので、最後の目盛りも同じ）
+    /// 1周した（見せる角度が 360 に届いた。指は歯の途中で次へ跳ぶので、最後の目盛りも同じ）
     var isDone: Bool { angle >= Self.goal }
     var isHolding: Bool { last != nil }
 
@@ -55,22 +54,7 @@ struct TrunkCrank: Equatable {
         return advance(delta)
     }
 
-    /// 指を離した。**押しただけ（動きが少ない）なら 4 分の 1 回す**。越えた目盛りの数を返す
-    @discardableResult
-    mutating func end() -> Int {
-        defer { last = nil }
-        guard last != nil, moved <= Self.tapSlop else { return 0 }
-        return tap()
-    }
-
-    /// 押すたびに 4 分の 1（読み上げの「まわす」もこれ）
-    @discardableResult
-    mutating func tap() -> Int {
-        guard !isDone else { return 0 }
-        return advance(Self.tapStep)
-    }
-
-    /// 指を離した（押しただけでも4分の1は回さない・行き先は `TrunkGachaFlow.release` で決める・2026-11-12）
+    /// 指を離した（行き先は `TrunkGachaFlow.release` で決める）
     mutating func letGo() {
         last = nil
     }
@@ -86,42 +70,6 @@ struct TrunkCrank: Equatable {
         // 越えた目盛りは見せる角度で数える（跳んだときに1回だけカチッ）
         return max(0, Int(floor(angle / Self.tickStep + 1e-9)) - Int(floor(before / Self.tickStep + 1e-9)))
     }
-}
-
-/// ガラスの球の中のカプセル（モック Gacha の `pos`・`colors`）
-enum TrunkCapsules {
-
-    struct Capsule: Equatable {
-        let x: Double
-        let y: Double
-        /// 上の半分の色・下の半分の色
-        let top: TrunkRGBA
-        let bottom: TrunkRGBA
-        let rot: Double
-    }
-
-    static let colors: [(UInt32, UInt32)] = [(0xC8352A, 0xF4F1EA), (0x1F4E8C, 0xF4F1EA), (0xE3B23C, 0xF4F1EA),
-                                             (0x2E5D50, 0xF4F1EA), (0x6F5A8E, 0xF4F1EA), (0xC9A66B, 0x1A1A1A),
-                                             (0x8C2F2B, 0xEFE3C8), (0x5B8FC9, 0xF4F1EA)]
-
-    /// 260×260 の球の中の並び（左上の点・46×46）
-    static let all: [Capsule] = {
-        var pos: [(Double, Double)] = []
-        let r = 130.0, cx = 130.0, cy = 130.0
-        for (y, off) in [(206.0, 0.0), (176, 22), (146, 6), (118, 26), (92, 12)] {
-            let dy = y + 23 - cy
-            let half = max(0, (r - 10) * (r - 10) - dy * dy).squareRoot()
-            var x = cx - half + off
-            while x + 46 <= cx + half + 4 {
-                pos.append((TrunkRGBA.jsRound(x), y))
-                x += 44
-            }
-        }
-        return pos.enumerated().map { i, p in
-            let c = colors[i % colors.count]
-            return Capsule(x: p.0, y: p.1, top: TrunkRGBA(c.0), bottom: TrunkRGBA(c.1), rot: Double((i * 47) % 180))
-        }
-    }()
 }
 
 /// カプセルの機械まわりの言葉
@@ -168,19 +116,15 @@ enum TrunkGachaText {
             : L("持っている部品でした", "You already had this.")
     }
 
-    /// 機械の下の硬貨の数の行に添えるもらい方（「公開の投稿1件で1枚」）。
-    /// 2026-11-29 判断（札 #763）: 部品が全部そろって機械を止めたら出さない（回せないのに、もらい方だけ残さない）
-    static func coinRowNote(complete: Bool) -> String? {
-        complete ? nil : L("公開の投稿1件で1枚", "One per public post")
+    /// 硬貨の数の行に添えるもらい方。回せないとき（全部そろった、0枚、まだ分からない）は出さない（0枚は下の1行が言う）
+    static func coinRowNote(coins: Int?, complete: Bool) -> String? {
+        complete || (coins ?? 0) == 0 ? nil : L("公開の投稿1件で1枚", "One per public post")
     }
 
     /// 持っている部品が出た画面の、硬貨の行（「手持ちの硬貨 3 枚」・模型の案3）
     static func coinsInHand(_ n: Int) -> String {
         L("手持ちの硬貨\(max(0, n))枚", "\(Plural.count(max(0, n), "coin")) on hand")
     }
-
-    /// 持っている部品が出た画面の舞台の置き場（影の部品は左へ寄せ、右に戻った硬貨。舞台は 390×360）
-    static let refundLayout = (partX: 70.0, coinSize: 88.0, coinX: 236.0, coinY: 116.0)
 
     /// 「中身と確率」の下の説明（2026-11-29 判断（札 #763）: 硬貨が戻ることと、残りが少ないときの決まり）
     static var oddsNote: String {
@@ -195,6 +139,14 @@ enum TrunkGachaText {
 
     /// 部品の札の右（古び方）
     static var agingNote: String { L("トランクと一緒に\n古びていきます", "Ages along\nwith your trunk") }
+
+    /// 閉じたトランクでは見えない部品（内張り）の札の右
+    static var insideNote: String { L("ふたを開けたときに\n見えます", "You\u{2019}ll see it when\nyou open the lid") }
+
+    /// 「トランクに付ける」を押したあとの、ボタンの所の字
+    static func attachTitle(done: Bool) -> String {
+        done ? L("付けました", "It\u{2019}s on") : L("付けています", "Putting it on")
+    }
 
     /// 開けた画面の副ボタン（新しい部品）
     static var keepTitle: String { L("部品箱に入れる", "Put it in the parts box") }
@@ -338,5 +290,19 @@ enum TrunkEquipText {
         case .charm: return TrunkRect(x: 126, y: 6, w: 36, h: 58)
         case .key: return TrunkRect(x: 200, y: 10, w: 52, h: 62)
         }
+    }
+
+    /// 飛んできた部品が重なる所（部品1点の絵の中心、一辺、傾き。360×300 の絵の座標）。見えない内張りは nil
+    static func landing(_ part: TrunkPart, on equipped: TrunkEquipped,
+                        look: TrunkLook) -> (x: Double, y: Double, side: Double, turn: Double)? {
+        let fittings = TrunkFittings(equipped)
+        if let p = fittings.placements.first(where: { $0.part.id == part.id }) {
+            let a = p.rot * .pi / 180, dx = p.x + p.side / 2 - p.hangX, dy = p.y + p.side / 2 - p.hangY
+            return (p.hangX + dx * cos(a) - dy * sin(a), p.hangY + dx * sin(a) + dy * cos(a), p.side, p.rot)
+        }
+        if part.kind == .lock, let m = fittings.lockMount(look) {
+            return (m.x + m.side / 2, m.y + m.side / 2 + TrunkLooks.bodyTop, m.side, 0)
+        }
+        return outline(part.kind).map { ($0.midX, $0.midY, $0.w, 0) }
     }
 }

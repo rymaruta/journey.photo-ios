@@ -73,6 +73,8 @@ struct JourneyPhotoApp: App {
         PerfRecorder.shared.event("app.init.tabBarStyle")
         // 消したとおまわり号の、端末全体の控えを1回だけ消す（2026-11-23・札 #709。2回目からは鍵を1つ読むだけ）
         LeftoverCamperData.removeDeviceDataOnce()
+        // お知らせでまとめて返す画面が残した控えも1回だけ消す（2026-12-30）
+        LeftoverCommentReplies.removeOnce()
         defer { PerfRecorder.shared.event("app.init.end") }
         do {
             try AuthGateway.configure()
@@ -181,6 +183,13 @@ struct JourneyPhotoApp: App {
             beforeWishes: beforeWishes)
     }
 
+    /// 圏外で外せなかった（置けなかった）トランクの乗車券を揃える。揃っていれば何も送らない
+    private func settleTrunkTicket() {
+        guard auth.userId != nil, PassStore.shared.userId == auth.userId else { return }
+        let trunk = environment.trunk
+        Task { await TrunkTicketSync.shared.settle(PassStore.shared, service: trunk) }
+    }
+
     /// いいね・保存の一覧を合わせ終えたので、ログインの前に押したいいね・保存を済ませる（`SignInReactions`）
     private func finishSignInReactions(for owner: String) {
         guard !Task.isCancelled, auth.userId == owner else { return }
@@ -242,7 +251,10 @@ struct JourneyPhotoApp: App {
                 .task {
                     try? await Task.sleep(nanoseconds: 5_000_000_000)
                     guard !Task.isCancelled else { return }
-                    await Task.detached(priority: .background) { _ = TempFileSweep.run() }.value
+                    await Task.detached(priority: .background) {
+                        _ = TempFileSweep.run()
+                        TempFileSweep.forgetRetiredSettings()
+                    }.value
                 }
                 // 意見箱: 電波が戻ったら、圏外で残した下書きを送る（2026-11-11 札 #546）。ログインの確認中は待つ
                 .onChange(of: connectivity.isOffline) { _, offline in
@@ -255,6 +267,7 @@ struct JourneyPhotoApp: App {
                     FeedbackOutboxRunner.flush(environment: environment, userId: auth.userId)
                     // 送れていない旅行プランの直しも送る（2026-12-22）
                     TripPlanUnsentCenter.shared.sendWaiting(trips: environment.trips, toasts: toasts)
+                    settleTrunkTicket()
                 }
                 // すれちがいの設定が変わったら、旅のトランクに入れた乗車券を揃える（本人がオンにしたときだけ置き、
                 // 外れたら外す・断られたら一言・`TrunkTicketSync`）。設定の画面に頼らず、変えた所の後ろで必ず走る
@@ -336,6 +349,7 @@ struct JourneyPhotoApp: App {
                     FeedbackOutboxRunner.flush(environment: environment, userId: userId)
                     // 送れていない旅行プランの直しも送る（2026-12-22）
                     TripPlanUnsentCenter.shared.sendWaiting(trips: environment.trips, toasts: toasts)
+                    settleTrunkTicket()
                     // **渡し損ねた購入も、裏から戻るたびに送り直す**（2026-10-09 判断）。買った時に圏外・
                     // サーバーの不調だった回は、案内に「アプリを開いたときに自動でやり直します」と出すが、
                     // 送り直すのはログインした時（人が決まるたびに走る下の task）と、起動し直した時に
@@ -462,6 +476,7 @@ struct JourneyPhotoApp: App {
                     PassStore.shared.use(userId: auth.userId)
                     // 起動したときの前面は `onChange(of: scenePhase)` に来ないので、ここで渡す
                     PassCoordinator.shared.setForeground(scenePhase == .active)
+                    settleTrunkTicket()
                     if auth.userId != nil { TripPlanFixture.tapReminderOnce() }
                     // 見本のカード（絵の撮影・Debug のみ）
                     if PreviewSession.passSample, auth.userId != nil {

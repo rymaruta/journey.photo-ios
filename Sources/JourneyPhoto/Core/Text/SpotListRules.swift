@@ -161,7 +161,7 @@ enum SpotListRules {
         var id: String { spot.spotId }
     }
 
-    /// 県の一覧のチップ。先頭は「すべて」、季節、その続きに種類（多い順。1種類しか無い範囲では出さない）。
+    /// 県と近くの一覧のチップ。先頭は「すべて」、季節、その続きに種類（多い順。1種類しか無い範囲では出さない）。
     /// 季節と種類は1つずつ重ねて選べる。件数は**いまの相手と重ねて押したときの行の数**で、**0件のチップは出さない**
     /// （季節と種類の両方を選んで0か所にならない）。行が無ければ空（チップの帯を置かない）
     static func chips(_ spots: [OfficialSpot], state: SpotListState = SpotListState(), month: Int) -> [Chip] {
@@ -231,7 +231,7 @@ enum SpotListRules {
                       by: state.sort, month: month, here: here)
     }
 
-    /// 国と近くの一覧の種類のチップ。「すべて」が先、あとは**その範囲に多い順**（同じ数なら名前の順）
+    /// 国の一覧の種類のチップ。「すべて」が先、あとは**その範囲に多い順**（同じ数なら名前の順）
     static func categoryChips(_ spots: [OfficialSpot]) -> [Chip] {
         guard !spots.isEmpty else { return [] }
         return [Chip(count: spots.count)]
@@ -357,12 +357,12 @@ enum SpotListKind: Hashable, Sendable {
 struct SpotListBuild: Equatable, Sendable {
     /// 絞る前の件数（題の下の「観光スポット 75件」）
     var total = 0
-    /// 県の一覧の季節と種類のチップ、国と近くの一覧の種類のチップ
+    /// 県と近くの一覧の季節と種類のチップ、国の一覧の種類のチップ
     var chips: [SpotListRules.Chip] = []
     /// 季節の一覧の県のチップ（多い県から8つ）
     var prefectureChips: [SpotListRules.PrefectureChip] = []
     var rows: [SpotListRules.Row] = []
-    /// 近くの一覧で、いちばん近い所まで（種類で絞る前。「いまから回る」は種類を選んでも同じに出す）
+    /// 近くの一覧で、いちばん近い所まで（季節と種類で絞る前。「いまから回る」は絞っても同じに出す）
     var nearestKm: Double?
 
     /// 作るときの入力（替わったら作り直す）
@@ -395,11 +395,14 @@ struct SpotListBuild: Equatable, Sendable {
             if let p = input.prefectureChip { base = base.filter { $0.japanPrefecture == p } }
             out.rows = SpotListRules.rows(base, state: input.state, month: input.month, here: input.here, aliases: aliases)
         case .near:
-            out.chips = SpotListRules.categoryChips(scope)
-            let near = SpotListRules.sorted(SpotListRules.named(base, query: input.state.name, aliases: aliases),
-                                            by: .nearest, month: input.month, here: input.here)
-            out.nearestKm = near.first?.km
-            out.rows = input.state.category.map { c in near.filter { SpotListRules.categoryName($0.spot) == c } } ?? near
+            out.chips = SpotListRules.chips(scope, state: input.state, month: input.month)
+            // 近くはいつも近い順（県の一覧で選んだ並びを持ち込まない）
+            var state = input.state
+            state.sort = .nearest
+            out.rows = SpotListRules.rows(base, state: state, month: input.month, here: input.here, aliases: aliases)
+            if let here = input.here {
+                out.nearestKm = scope.compactMap { $0.coords.map { TravelDistance.kilometers(from: here, to: $0) } }.min()
+            }
         case .matched:
             // 候補と同じ並び（名前の頭で当たった物から）
             out.rows = SpotListRules.named(base, query: input.state.name, aliases: aliases)
@@ -413,7 +416,7 @@ struct SpotListBuild: Equatable, Sendable {
 /// 観光スポットの頁から戻ったときもそのまま（画面が持ち続ける・`SpotListRulesTests`）
 struct SpotListState: Equatable, Sendable {
     var filter: SpotListFilter?
-    /// 選んでいる種類（nil は絞らない）。県の一覧では季節と重ねて選べる
+    /// 選んでいる種類（nil は絞らない）。県と近くの一覧では季節と重ねて選べる
     var category: String?
     var name: String = ""
     var sort: SpotListSort = .recommended

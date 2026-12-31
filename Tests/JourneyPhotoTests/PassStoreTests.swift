@@ -162,6 +162,156 @@ final class PassStoreTests: XCTestCase {
         XCTAssertNil(again.payload)
     }
 
+    // MARK: - 前の版で保存した帳
+
+    /// 端末に残っている帳のファイル（人は「me」）
+    private var bookURL: URL { root.appendingPathComponent(OfflineTripStore.hex("me") + ".json") }
+
+    /// 文字で書いた帳を端末に置いて読む
+    private func openBook(_ json: String) throws -> PassStore {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: bookURL)
+        let store = PassStore(root: root, defaults: defaults, calendar: calendar, schedule: recorder())
+        store.use(userId: "me")
+        return store
+    }
+
+    /// 必ずある欄だけの1枚。日付は 1970 年からの秒（2026-10-16 15:00 と 18:00・日本）
+    private static let oldestCard = #"""
+    {"id":"c1","photoId":"p1","note":"霧の朝","showsFrom":true,"metHour":1792130400,"deliverAt":1792141200,"number":1,"opened":false}
+    """#
+
+    /// 🔴 **いちばん古い形の帳（必ずある欄だけ）を読める。** 後から足した欄は、どれも無くてよい
+    func testOldestBookStillOpens() async throws {
+        let store = try openBook(#"""
+        {"settings":{"enabled":true,"mode":"traveling","note":"こんにちは","showsFrom":false},"encounters":[\#(Self.oldestCard)]}
+        """#)
+        XCTAssertTrue(store.settings.enabled)
+        XCTAssertEqual(store.settings.mode, .traveling)
+        XCTAssertEqual(store.settings.note, "こんにちは")
+        XCTAssertFalse(store.settings.showsFrom)
+        XCTAssertNil(store.settings.cardPhotoId)
+        let card = try XCTUnwrap(store.encounters.first)
+        XCTAssertEqual(card.photoId, "p1")
+        XCTAssertEqual(card.metHour, at(16, 15), "日付の読み方が変わった")
+        XCTAssertEqual(card.deliverAt, at(16, 18))
+        XCTAssertEqual(card.shownNote, "霧の朝")
+        XCTAssertNil(card.face)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: bookURL.appendingPathExtension("corrupt").path))
+    }
+
+    /// 発・着と券面はあるが、届き方・知らせた時・持ち主の控えが無い帳
+    func testBookWithoutDeliveryAndOwnersStillOpens() async throws {
+        let store = try openBook(#"""
+        {"settings":{"enabled":true,"mode":"always","cardPhotoId":"mine","note":"","showsFrom":false,
+          "originLabel":"雪国","destinationLabel":"金沢","faceStyle":3,"ticketInTrunk":true},
+         "encounters":[\#(Self.oldestCard),
+          {"id":"c2","photoId":"p2","note":"","showsFrom":false,"metHour":1792130400,"deliverAt":1792130400,"number":2,
+           "opened":true,"ownerId":"a","placeName":"京都市","placeLat":35,"placeLng":135.8,"noteHidden":true,
+           "originLabel":"東京","destinationLabel":"北陸","labelsHidden":false,"face":5}],
+         "awayDay":"2026-10-16","awayValue":true,"homeLocation":"東京都"}
+        """#)
+        XCTAssertEqual(store.encounters.map(\.id), ["c1", "c2"])
+        XCTAssertEqual(store.settings.origin, .custom)
+        XCTAssertEqual(store.settings.destinationLabel, "金沢")
+        XCTAssertEqual(store.settings.faceStyle, 3)
+        XCTAssertEqual(store.settings.ticketInTrunk, true)
+        XCTAssertEqual(store.payload?.photoId, "mine")
+        XCTAssertEqual(store.encounters[1].shownOrigin, "東京")
+        XCTAssertEqual(store.encounters[1].face, 5)
+        XCTAssertEqual(store.encounters[1].place, Photo.Coords(lat: 35, lng: 135.8))
+        XCTAssertEqual(store.homePrefecture, "東京都")
+        XCTAssertEqual(store.awayToday(now: at(16, 20)), true)
+        XCTAssertNil(store.noticeAt)
+    }
+
+    /// 1.7.11 が書く欄が全部ある帳
+    func testFullBookStillOpens() async throws {
+        let store = try openBook(#"""
+        {"settings":{"enabled":true,"mode":"foreground","cardPhotoId":"mine","note":"霧","showsFrom":true,
+          "originLabel":"雪国","destinationLabel":"金沢","faceStyle":2,"ticketInTrunk":false,"delivery":"evening"},
+         "encounters":[{"id":"c1","photoId":"p1","note":"kiri","showsFrom":true,"metHour":1792130400,"deliverAt":1792141200,
+           "number":7,"opened":true,"ownerId":"a","placeName":"京都市","placeLat":35,"placeLng":135.8,"noteHidden":false,
+           "noteReported":true,"originLabel":"東京","destinationLabel":"北陸","labelsHidden":true,"face":1,
+           "noteContact":false,"originContact":false,"destinationContact":false}],
+         "awayDay":"2026-10-16","awayValue":false,"homeLocation":"京都府京都市","noticeAt":1792131300,
+         "owners":{"a":{"displayName":"みお","username":"mio","homeLocation":"北海道","passFace":true,"at":1792131000}}}
+        """#)
+        XCTAssertEqual(store.settings.mode, .foreground)
+        XCTAssertEqual(store.settings.deliveryMode, .evening)
+        XCTAssertEqual(store.settings.ticketInTrunk, false)
+        XCTAssertEqual(store.encounters.first?.number, 7)
+        XCTAssertEqual(store.encounters.first?.noteReported, true)
+        XCTAssertNil(store.encounters.first?.shownOrigin)
+        XCTAssertEqual(store.noticeAt, at(16, 15, 15))
+        XCTAssertEqual(store.ownerNames, ["a": "みお"])
+        XCTAssertEqual(store.ownerPrefectures, ["a": "北海道"])
+        XCTAssertEqual(store.awayToday(now: at(16, 20)), false)
+    }
+
+    // MARK: - 一部だけ壊れた帳・読めない帳
+
+    /// 🔴 **1枚だけ壊れた帳で、ほかの券と設定を失わない。** 元のファイルは写して残す
+    func testOneBrokenTicketDoesNotLoseTheBook() async throws {
+        let json = #"""
+        {"settings":{"enabled":true,"mode":"always","cardPhotoId":"mine","note":"","showsFrom":true},
+         "encounters":[\#(Self.oldestCard),{"id":"broken","photoId":7},
+          {"id":"c3","photoId":"p3","note":"","showsFrom":true,"metHour":1792130400,"deliverAt":1792130400,"number":3,"opened":true}],
+         "homeLocation":"東京都"}
+        """#
+        let store = try openBook(json)
+        XCTAssertEqual(store.encounters.map(\.id), ["c1", "c3"], "1枚壊れただけで、集めた券が全部見えなくなった")
+        XCTAssertEqual(store.payload?.photoId, "mine")
+        XCTAssertEqual(store.homePrefecture, "東京都")
+        XCTAssertEqual(try Data(contentsOf: bookURL.appendingPathExtension("corrupt")), Data(json.utf8), "元のファイルを残していない")
+        // 続けて書ける・次は普通に読める
+        store.update { $0.note = "霧の朝" }
+        let again = PassStore(root: root, defaults: defaults, calendar: calendar) { _, _, _, _ in }
+        again.use(userId: "me")
+        XCTAssertEqual(again.encounters.map(\.id), ["c1", "c3"])
+        XCTAssertEqual(again.settings.note, "霧の朝")
+    }
+
+    /// 🔴 知らない値の設定（新しい版から戻した）で、券を失わない。設定は既定（オフ）に戻る
+    func testUnreadableSettingsKeepTheTickets() async throws {
+        let store = try openBook(#"""
+        {"settings":{"enabled":true,"mode":"weekends","cardPhotoId":"mine","note":"","showsFrom":true},"encounters":[\#(Self.oldestCard)]}
+        """#)
+        XCTAssertEqual(store.encounters.map(\.id), ["c1"], "設定が読めないだけで券を失った")
+        XCTAssertFalse(store.settings.enabled, "読めない設定でオンになった")
+        XCTAssertNil(store.payload)
+    }
+
+    /// 🔴 **在るのに読めない帳は、読めるようになったら戻る。** それまで空の帳を書かない
+    func testUnreadableBookComesBackWhenItCanBeRead() async throws {
+        // 読めない形を作る（同じ名前のフォルダーは「在る」が、中身は読めない）
+        try FileManager.default.createDirectory(at: bookURL, withIntermediateDirectories: true)
+        let store = PassStore(root: root, defaults: defaults, calendar: calendar, schedule: recorder())
+        store.use(userId: "me")
+        XCTAssertTrue(store.encounters.isEmpty)
+        store.noteHome("東京都")
+        store.rereadIfBlocked()
+        XCTAssertTrue(store.encounters.isEmpty)
+
+        try FileManager.default.removeItem(at: bookURL)
+        let json = #"""
+        {"settings":{"enabled":true,"mode":"always","cardPhotoId":"mine","note":"","showsFrom":true},"encounters":[\#(Self.oldestCard)]}
+        """#
+        try Data(json.utf8).write(to: bookURL)
+        store.update { $0.note = "上書き" }
+        XCTAssertEqual(try Data(contentsOf: bookURL), Data(json.utf8), "読めていない帳を空の帳で上書きした")
+        store.rereadIfBlocked()
+        XCTAssertEqual(store.encounters.map(\.id), ["c1"], "読めるようになっても帳が戻らない")
+        XCTAssertEqual(store.payload?.photoId, "mine")
+        // 戻った後は書ける。もう読み直さない
+        store.update { $0.note = "霧の朝" }
+        store.rereadIfBlocked()
+        XCTAssertEqual(store.settings.note, "霧の朝")
+        let again = PassStore(root: root, defaults: defaults, calendar: calendar) { _, _, _, _ in }
+        again.use(userId: "me")
+        XCTAssertEqual(again.settings.note, "霧の朝")
+    }
+
     func testRemoveDataDeletesTheBook() async {
         let store = makeStore()
         store.record(payload("p1"), at: at(16, 10))
@@ -211,6 +361,66 @@ final class PassStoreTests: XCTestCase {
         store.markOpened(store.unopened(blocked: [], now: evening).map(\.id))
         XCTAssertTrue(store.unopened(blocked: [], now: evening).isEmpty)
         XCTAssertEqual(store.book(blocked: [], now: evening).count, 3, "開いたら帳から消えた")
+    }
+
+    /// 🔴 **知らせを押したら、新しい券の写真を引けるまで待って開く**（前の券の写真があると、引く前に諦めていた）。
+    /// 引き終えて見せる物が無ければ、待ち続けない
+    func testPressedNoticeWaitsForTheNewTicket() async throws {
+        let store = makeStore()
+        func decide(finished: Bool = false, now: Date) -> PassOpenDecision {
+            .decide(showable: store.unopened(blocked: [], now: now).count, hasUnopened: store.hasUnopened(now: now),
+                    hasUnchecked: store.hasUnchecked(now: now), finished: finished)
+        }
+        XCTAssertEqual(decide(now: at(16, 9)), .giveUp, "届いた券が無いのに待った")
+        store.record(payload("old"), at: at(16, 10))
+        store.applyResolved(all: [try photo("old", owner: "a")], now: at(16, 10, 1))
+        store.markOpened(store.encounters.map(\.id))
+        XCTAssertEqual(decide(now: at(16, 10, 2)), .giveUp, "全部開いた後に待った")
+
+        let now = at(16, 11, 1)
+        store.record(payload("new"), at: at(16, 11))
+        XCTAssertEqual(decide(now: now), .wait, "新しい券の写真を引く前に諦めた")
+        XCTAssertEqual(decide(finished: true, now: now), .giveUp, "読めなかったのに待ち続けた")
+        store.applyResolved(all: [try photo("old", owner: "a"), try photo("new", owner: "b")], now: now)
+        XCTAssertEqual(decide(now: now), .open)
+
+        // 一覧に無い写真は、引き直しが終わったら待たない
+        store.markOpened(store.encounters.map(\.id))
+        store.record(payload("gone"), at: at(16, 12))
+        XCTAssertEqual(decide(now: at(16, 12, 1)), .wait)
+        store.applyResolved(all: [try photo("new", owner: "b")], now: at(16, 12, 1))
+        XCTAssertEqual(decide(finished: true, now: at(16, 12, 1)), .giveUp)
+
+        // 🔴 前に確かめて無かった券の知らせを押した回は、引き直しを待つ（電波が戻って写真が引けることがある）
+        XCTAssertEqual(decide(now: at(16, 12, 1)), .wait, "引き直す前に諦めた")
+        store.applyResolved(all: [try photo("gone", owner: "b")], now: at(16, 12, 2))
+        XCTAssertEqual(decide(finished: true, now: at(16, 12, 2)), .open)
+    }
+
+    /// 🔴 **端末に残した古い一覧（圏外）では「写真が無い」と決めない。** 引けた写真は出し、前の印は外す
+    func testUnconfirmedListDecidesNothingAboutMissingPhotos() async throws {
+        let store = makeStore()
+        store.record(payload("old"), at: at(16, 10))
+        store.applyResolved(all: [], now: at(16, 10, 1))
+        XCTAssertEqual(store.instantNoticeCount(now: at(16, 10, 1)), 0)
+        store.record(payload("new"), at: at(16, 11))
+        store.applyResolved(all: [try photo("old", owner: "a")], confirmed: false, now: at(16, 11, 1))
+        XCTAssertEqual(store.encounters.map(\.photoMissing), [nil, nil])
+        XCTAssertEqual(store.instantNoticeCount(now: at(16, 11, 1)), 2, "新しい写真の券を枚数から落とした")
+        XCTAssertTrue(store.hasUnchecked(now: at(16, 11, 1)), "古い一覧で確かめ終えたことにした")
+        XCTAssertEqual(store.unopened(blocked: [], now: at(16, 11, 1)).map(\.photoId), ["old"])
+        // 網で確かめて無かった印は、次に古い一覧しか読めなくても残す
+        store.applyResolved(all: [try photo("old", owner: "a")], now: at(16, 11, 2))
+        store.applyResolved(all: [try photo("old", owner: "a")], confirmed: false, now: at(16, 11, 3))
+        XCTAssertEqual(store.instantNoticeCount(now: at(16, 11, 3)), 1)
+    }
+
+    /// 前に確かめた券が見せられる間に新しい券が届いた回も、そろうのを待つ。読めなければ、見せられる分だけ開く
+    func testPressedNoticeOpensWhatItCanAfterAFailure() async {
+        XCTAssertEqual(PassOpenDecision.decide(showable: 2, hasUnopened: true, hasUnchecked: true, finished: false), .wait)
+        XCTAssertEqual(PassOpenDecision.decide(showable: 2, hasUnopened: true, hasUnchecked: true, finished: true), .open)
+        XCTAssertEqual(PassOpenDecision.decide(showable: 2, hasUnopened: true, hasUnchecked: false, finished: false), .open)
+        XCTAssertEqual(PassOpenDecision.decide(showable: 0, hasUnopened: true, hasUnchecked: true, finished: true), .giveUp)
     }
 
     /// 通報した写真のカードは見せない・帳から外したカードは記録ごと消える（カードの「…」・審査 1.2）
@@ -411,6 +621,69 @@ final class PassStoreTests: XCTestCase {
         XCTAssertEqual(scheduled.last?.at, at(16, 10, 2), "見せないカードの分で間を空けた")
     }
 
+    /// 🔴 **もう見られない写真の券を、知らせの枚数に入れない。** 引いて無かった券だけ（まだ引いていない券は数える）。
+    /// 一覧に戻れば、また数える
+    func testInstantNoticeSkipsTicketsWhosePhotoIsGone() async throws {
+        let store = makeStore()
+        store.record(payload("gone"), at: at(16, 10, 0))
+        XCTAssertEqual(store.instantNoticeCount(now: at(16, 10, 1)), 1, "まだ引いていない券を数えない")
+        store.applyResolved(all: [], now: at(16, 10, 1))
+        XCTAssertEqual(store.instantNoticeCount(now: at(16, 10, 1)), 0, "もう見られない券まで数えた")
+        store.record(payload("p1"), at: at(16, 11))
+        XCTAssertEqual(store.instantNoticeCount(now: at(16, 11)), 1)
+
+        // 読み直しても覚えている。一覧に戻れば数える
+        let again = PassStore(root: root, defaults: defaults, calendar: calendar) { _, _, _, _ in }
+        again.use(userId: "me")
+        XCTAssertEqual(again.instantNoticeCount(now: at(16, 11)), 1)
+        again.applyResolved(all: [try photo("gone", owner: "a")], now: at(16, 11))
+        XCTAssertNil(again.encounters.first?.photoMissing)
+        XCTAssertEqual(again.encounters.count, 2, "見られない券を消した")
+        // 戻った「gone」と入れ替わりに、一覧に無い「p1」を数えなくなる
+        XCTAssertEqual(again.encounters.map(\.photoMissing), [nil, true])
+        XCTAssertEqual(again.instantNoticeCount(now: at(16, 11)), 1)
+    }
+
+    // MARK: - 自分の乗車券の写真を消した
+
+    /// 🔴 **消した・非公開にした自分の写真を配り続けない。** 選んだ写真は覚えていて、公開に戻せばまた配る。
+    /// トランクに入れた1枚も外す
+    func testDeletedOwnTicketIsHeldUntilPublishedAgain() async throws {
+        let store = makeStore()
+        store.update { $0.ticketInTrunk = true }
+        store.holdTicket(gone: ["else"], for: "me")
+        XCTAssertNotNil(store.payload, "ほかの写真を消しただけで止めた")
+        store.holdTicket(gone: ["else", "mine"], for: "me")
+        XCTAssertNil(store.payload, "消した写真を配り続けた")
+        XCTAssertNil(TrunkTicket.wanted(store.settings), "消した写真をトランクに残した")
+        XCTAssertEqual(store.settings.cardPhotoId, "mine")
+
+        // 起動し直しても止めたまま（端末の「消した」印は7日で消えるので、設定の側で覚える）
+        let again = PassStore(root: root, defaults: defaults, calendar: calendar) { _, _, _, _ in }
+        again.use(userId: "me")
+        XCTAssertNil(again.payload)
+        again.releaseTicket(published: ["else"], for: "me")
+        XCTAssertNil(again.payload)
+        again.releaseTicket(published: ["mine"], for: "me")
+        XCTAssertEqual(again.payload?.photoId, "mine", "公開に戻しても配らない")
+
+        // 別の写真を選べば配る
+        again.holdTicket(gone: ["mine"], for: "me")
+        again.update { $0.cardPhotoId = "other" }
+        XCTAssertEqual(again.payload?.photoId, "other")
+    }
+
+    /// 待っている間に人が替わったら、次の人の乗車券を止めない・戻さない
+    func testHoldingTheTicketStaysWithThePerson() async {
+        let store = makeStore()
+        store.holdTicket(gone: ["mine"], for: "someone")
+        store.holdTicket(gone: ["mine"], for: nil)
+        XCTAssertNotNil(store.payload)
+        store.holdTicket(gone: ["mine"], for: "me")
+        store.releaseTicket(published: ["mine"], for: "someone")
+        XCTAssertNil(store.payload)
+    }
+
     /// 🔴 **最後に残る予約は、最後に受けた枚数**（2026-11-10）。予約（OS への add）は待つ処理なので、前の予約の
     /// 入れ終わりが遅れると、古い枚数が後から入って残りうる。ここでは2枚目の予約だけ入れ終わりを遅らせて再現する。
     /// 予約は受けた順に1つずつ入れる（`PassStore.announceInstant` の順番待ち）
@@ -458,6 +731,51 @@ final class PassStoreTests: XCTestCase {
         XCTAssertEqual(scheduled.last?.count, 1)
     }
 
+    /// 🔴 夕方の束も、最後に残る予約は最後に受けた枚数（すぐ届く形と同じ順番待ち・2026-12-30）
+    func testEveningNoticeKeepsTheLatestCount() async {
+        let store = PassStore(root: root, defaults: defaults, calendar: calendar) { [weak self] day, at, count, instant in
+            if count == 2 { try? await Task.sleep(nanoseconds: 100_000_000) }
+            await MainActor.run { self?.scheduled.append((day, at, count, instant)) }
+        }
+        store.use(userId: "me")
+        store.update {
+            $0.enabled = true
+            $0.cardPhotoId = "mine"
+            $0.delivery = .evening
+        }
+        store.record(payload("p1"), at: at(16, 10, 0))
+        store.record(payload("p2"), at: at(16, 10, 5))
+        store.record(payload("p3"), at: at(16, 10, 10))
+        await waitForSchedule(3)
+        XCTAssertEqual(scheduled.map(\.count), [1, 2, 3], "夕方の予約が受けた順に入らない")
+        XCTAssertTrue(scheduled.allSatisfy { !$0.instant })
+    }
+
+    /// 🔴 消した後に、並んでいた夕方の予約が入らない（人を替える・オフにする・「すぐ」に替える）。
+    /// **束を開いても、夕方の予約は残る**
+    func testQueuedEveningNoticeIsDroppedAfterCancel() async throws {
+        let a = makeStore(delivery: .evening)
+        a.record(payload("p1"), at: at(16, 10))
+        a.use(userId: "other")
+        let b = makeStore(user: "me2", delivery: .evening)
+        b.record(payload("p2"), at: at(16, 10))
+        b.update { $0.enabled = false }
+        // 「すぐ」に替えるのは、いまより先に届く分だけが対象
+        let c = makeStore(user: "me3", delivery: .evening)
+        c.record(payload("p3"), at: Date())
+        c.update { $0.delivery = .instant }
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(scheduled.filter { !$0.instant }.isEmpty,
+                      "消した後に夕方の予約が入った: \(scheduled.filter { !$0.instant }.map(\.day))")
+
+        scheduled = []
+        let d = makeStore(user: "me4", delivery: .evening)
+        d.record(payload("p4"), at: at(16, 10))
+        d.markOpened(d.encounters.map(\.id))
+        await waitForSchedule(1)
+        XCTAssertEqual(scheduled.map(\.instant), [false], "束を開いたら夕方の予約まで消えた")
+    }
+
     func testNoticeDate() async {
         let base = at(16, 10)
         XCTAssertEqual(PassExchange.noticeInterval, 15 * 60)
@@ -466,6 +784,42 @@ final class PassStoreTests: XCTestCase {
                        base.addingTimeInterval(14 * 60))
         XCTAssertEqual(PassExchange.noticeDate(now: base, last: base.addingTimeInterval(-15 * 60)), base)
         XCTAssertEqual(PassExchange.noticeDate(now: base, last: base.addingTimeInterval(300)), base.addingTimeInterval(300))
+        XCTAssertEqual(PassExchange.noticeDate(now: base, last: base.addingTimeInterval(15 * 60)),
+                       base.addingTimeInterval(15 * 60))
+        XCTAssertEqual(PassExchange.noticeDate(now: base, last: base.addingTimeInterval(86_400)), base,
+                       "時計を進めて戻した跡で、次の日まで知らせが来ない")
+    }
+
+    /// 🔴 **オフにして戻しても、夕方の知らせが来る。** オフの間に「すぐ」へ替えたら、オンにした時に届く
+    func testTurningBackOnSchedulesTheEveningAgain() async throws {
+        let store = makeStore(delivery: .evening)
+        store.record(payload("p1"), at: Date())
+        await waitForSchedule(1)
+        store.update { $0.enabled = false }
+        scheduled = []
+        store.update { $0.enabled = true }
+        await waitForSchedule(1)
+        XCTAssertEqual(scheduled.map(\.count), [1], "オフにして戻すと、夕方の知らせが来ない")
+        XCTAssertEqual(scheduled.first?.instant, false)
+
+        store.update { $0.enabled = false }
+        store.update { $0.delivery = .instant }
+        scheduled = []
+        XCTAssertFalse(store.hasDelivered())
+        store.update { $0.enabled = true }
+        XCTAssertTrue(store.hasDelivered(), "「すぐ」に替えてオンにしても、夕方まで届かない")
+        await waitForSchedule(1)
+        XCTAssertEqual(scheduled.map(\.instant), [true])
+    }
+
+    /// 予約の部品から、券が届く時と同じ瞬間に戻る（別の時間帯の国へ動いた端末でも）
+    func testTriggerPartsKeepTheMoment() async throws {
+        var paris = Calendar(identifier: .gregorian)
+        paris.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Paris"))
+        let evening = PassExchange.deliveryDate(for: at(16, 20), delivery: .evening, calendar: paris)
+        let parts = PassBundleNotifier.triggerParts(for: evening, calendar: paris)
+        XCTAssertEqual(parts.hour, 18)
+        XCTAssertEqual(calendar.date(from: parts), evening, "日本に戻った端末で、違う時に鳴る")
     }
 
     /// 「夕方にまとめて受け取る」を選べば今までどおり 18 時（それまでは帳にもホームにも出ない）
@@ -581,6 +935,20 @@ final class PassStoreTests: XCTestCase {
                       number: n, opened: false, ownerId: owner)
     }
 
+    /// 届いた数（帳とホームの引き直しの合図）: 夕方を待つ券は届くまで数えず、届いたら増える。開いても減らない
+    func testDeliveredCountGrowsWhenTicketsArrive() async {
+        let store = makeStore(delivery: .evening)
+        store.record(payload("p1"), at: at(16, 10))
+        store.record(payload("p2"), at: at(16, 11))
+        XCTAssertEqual(store.deliveredCount(now: at(16, 17)), 0, "届く前の券を数えた")
+        XCTAssertEqual(store.deliveredCount(now: at(16, 18)), 2)
+        store.markOpened(store.encounters.map(\.id))
+        XCTAssertEqual(store.deliveredCount(now: at(16, 18)), 2)
+        store.record(payload("p3"), at: at(16, 19))
+        XCTAssertEqual(store.deliveredCount(now: at(16, 20)), 2)
+        XCTAssertEqual(store.deliveredCount(now: at(17, 18)), 3)
+    }
+
     func testEmptySlotsFillThePage() async {
         XCTAssertEqual(PassBook.emptySlots(for: 0), 9)
         XCTAssertEqual(PassBook.emptySlots(for: 6), 3)
@@ -604,9 +972,54 @@ final class PassStoreTests: XCTestCase {
         XCTAssertEqual(person.first?.id, "person-a", "よく会う人が先頭に来ない")
         XCTAssertEqual(person.first?.cards.count, 3)
         XCTAssertTrue(person.first?.title.contains("mio.k") ?? false)
+    }
 
-        XCTAssertEqual(PassBook.meetingCount(of: cards[2], in: cards), 2)
-        XCTAssertEqual(PassBook.meetingCount(of: cards[1], in: cards), 1)
+    /// 何度目か: 1枚ずつ数えた答えと同じ（並びがばらばら、番号が飛んだ帳、同じ番号、持ち主の無い券）
+    func testMeetingCountsMatchCountingOneByOne() async {
+        let cards = [card(9, day: 16, owner: "a", place: nil), card(1, day: 15, owner: "a", place: nil),
+                     card(4, day: 16, owner: "b", place: nil), card(6, day: 16, owner: "a", place: nil),
+                     card(6, day: 16, owner: "a", place: nil), card(6, day: 16, owner: "b", place: nil),
+                     card(7, day: 16, owner: nil, place: nil), card(2, day: 15, owner: nil, place: nil)]
+            .enumerated().map { index, card in
+                var card = card
+                card.id = "c\(index)"
+                return card
+            }
+        let counts = PassBook.meetingCounts(cards)
+        for card in cards {
+            let expected = card.ownerId.map { owner in
+                cards.filter { $0.ownerId == owner && $0.number <= card.number }.count
+            } ?? 1
+            XCTAssertEqual(counts[card.id], expected, "番号 \(card.number)")
+        }
+        XCTAssertEqual(counts["c0"], 4)
+        XCTAssertEqual(counts["c3"], 3)
+        XCTAssertEqual(counts["c6"], 1)
+    }
+
+    /// 🔴 **日付と時刻は、受け取った所のもの。** パリで夕方に受けた券が、日本に帰ると次の日の0時と出ていた。
+    /// 時差の記録が無い前の券は、今までどおり端末の時間帯で出す
+    func testDateStaysWhereTheTicketWasReceived() async throws {
+        var paris = Calendar(identifier: .gregorian)
+        paris.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Paris"))
+        let store = PassStore(root: root, defaults: defaults, calendar: paris) { _, _, _, _ in }
+        store.use(userId: "me")
+        store.update {
+            $0.enabled = true
+            $0.cardPhotoId = "mine"
+        }
+        let evening = try XCTUnwrap(paris.date(from: DateComponents(year: 2026, month: 10, day: 17, hour: 17, minute: 20)))
+        let morning = try XCTUnwrap(paris.date(from: DateComponents(year: 2026, month: 10, day: 17, hour: 9)))
+        store.record(payload("p1"), at: morning)
+        var received = try XCTUnwrap(store.record(payload("p2"), at: evening))
+        XCTAssertEqual(PassTicket.dateLabel(received.metHour, calendar: received.metCalendar(calendar)),
+                       PassTicket.dateLabel(evening, calendar: paris))
+        let sections = PassBook.sections(store.encounters, order: .bound, names: [:], calendar: calendar)
+        XCTAssertEqual(sections.map(\.title), ["2026.10.17"], "同じ日に受けた券が、日本の暦で2日に分かれた")
+
+        received.metOffset = nil
+        XCTAssertEqual(received.metCalendar(calendar).timeZone, calendar.timeZone)
+        XCTAssertEqual(PassBook.sections([received], order: .bound, names: [:], calendar: calendar).map(\.title), ["2026.10.18"])
     }
 
     /// 都道府県は**相手が出すと決めたものだけ**数える

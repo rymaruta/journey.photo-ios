@@ -1567,7 +1567,7 @@ struct RootView: View {
                 signedIn: auth.userId != nil,
                 anotherScreenShown: { !PostRequestGate.opens(busy: postScreensShown) || ModalProbe.isPresenting() },
                 open: {
-                    storyStartsWithCamera = StoryCameraView.isAvailable
+                    storyStartsWithCamera = CameraPicker.isAvailable
                     showStoryComposer = true
                 }))
     }

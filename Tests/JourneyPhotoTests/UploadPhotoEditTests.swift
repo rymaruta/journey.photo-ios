@@ -17,7 +17,6 @@ final class UploadPhotoEditTests: XCTestCase {
     private var session: URLSession!
 
     override func setUp() async throws {
-        try await super.setUp()
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [ScriptedProtocol.self]
         session = URLSession(configuration: config)
@@ -26,7 +25,6 @@ final class UploadPhotoEditTests: XCTestCase {
 
     override func tearDown() async throws {
         ScriptedProtocol.reset()
-        try await super.tearDown()
     }
 
     private func api() -> APIClient {

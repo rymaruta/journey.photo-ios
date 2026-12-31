@@ -66,7 +66,7 @@ struct SiteMenuView: View {
                         if auth.userId != nil {
                             NavigationLink { WishlistMapScreen() } label: {
                                 SiteMenuRow(title: L("行きたい場所", "Want to go"), systemImage: "flag",
-                                            note: L("地図で選んで、旅行プランを作る", "Pick on the map and plan a trip"))
+                                            note: L("行きたい場所を地図で見る", "See your places on a map"))
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("menu.wishlist")

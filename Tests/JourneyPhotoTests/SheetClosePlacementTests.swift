@@ -239,8 +239,8 @@ final class SheetClosePlacementTests: XCTestCase {
              ["SheetCloseButton(onContent: true)", "\"\\(copy.id).close\"", "Spacer()"]),
             ("Features/Trunk/LabelArrivedView.swift",        // ラベルが届いた（投稿のお礼）
              ["SheetCloseButton(onContent: true)", "\"trunk.arrived.close\"", "Spacer()"]),
-            ("Features/Trunk/TrunkGachaView.swift",          // カプセルを開けた
-             ["SheetCloseButton(onContent: true)", "\"trunk.gachaOpen.close\"", "Spacer()"]),
+            ("Features/Trunk/TrunkGachaOpenView.swift",      // カプセルを開けた
+             ["SheetCloseButton(onContent: true, action: close)", "\"trunk.gachaOpen.close\"", "Spacer()"]),
             ("Features/Trunk/TrunkCustomView.swift",         // 好きなデザインで作る（#706・作り直しの画面はやめた）
              ["SheetCloseButton(onContent: true)", "\"trunk.custom.close\"", "Spacer()"]),
             // 部品を押したシート（trunk.partSheet）は #711 でやめ、部品箱でその場で付ける。眉は和文の字間（Text(eyebrow:)）
@@ -317,7 +317,7 @@ final class SheetClosePlacementTests: XCTestCase {
             ("Features/Spots/CompositionPicker.swift", "composition.close"),
             ("Features/Trunk/TrunkWelcomeView.swift", "\\(copy.id).close"),
             ("Features/Trunk/LabelArrivedView.swift", "trunk.arrived.close"),
-            ("Features/Trunk/TrunkGachaView.swift", "trunk.gachaOpen.close"),
+            ("Features/Trunk/TrunkGachaOpenView.swift", "trunk.gachaOpen.close"),
             ("Features/Trunk/TrunkCustomView.swift", "trunk.custom.close"),
             ("Features/Trunk/TrunkPartsBoxView.swift", "trunk.missingSheet.close"),
         ]

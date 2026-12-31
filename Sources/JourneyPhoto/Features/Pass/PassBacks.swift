@@ -464,13 +464,8 @@ struct PassBrassPlateBack: View {
     let face: PassTicketBackFace
     let light: PassFaceLight.Point
 
-    /// 彫り込み（表の `PassBrassPlateFace.engraved` と同じ値）
-    private var engraved: [PassFaceTextShadow] {
-        [PassFaceTextShadow(color: PassFaceColor.of(0xFFF4D6, 0.55), y: 1),
-         PassFaceTextShadow(color: Color.black.opacity(0.25), y: -1)]
-    }
-
     var body: some View {
+        let engraved = PassFaceTextShadow.engraved
         let ink = PassFaceColor.of(PassFacePalette.brassInk)
         let small = PassFaceColor.of(PassFacePalette.brassInk, PassFacePalette.brassSmallInkOpacity)
         let style = PassBackInk(head: AnyShapeStyle(ink), number: AnyShapeStyle(ink), numberWeight: .bold,
@@ -584,15 +579,8 @@ struct PassFoilHardBack: View {
                 PassFoilRule(vertical: false)
             } ornament: {
                 if let embossed = PassTicket.embossedNumber(face.number) {
-                    // 空押し（色なしの型押し）: 表と同じ（右下に明るい縁・左上に暗い縁だけ）
-                    ZStack {
-                        Text(embossed).foregroundStyle(Color.black.opacity(0.9)).offset(x: -1, y: -1)
-                        Text(embossed).foregroundStyle(Color.white.opacity(0.06)).offset(x: 1, y: 1)
-                    }
-                    .font(.custom(JPFont.displayName, fixedSize: Self.embossSize))
-                    .lineLimit(1)
-                    .fixedSize()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                    PassEmbossedNumber(text: embossed, size: Self.embossSize)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
                 }
             } dash: {
                 PassBackDash(color: WebTheme.accent.opacity(0.6))
@@ -617,21 +605,12 @@ struct PassUrushiBack: View {
 
     var body: some View {
         let foil = AnyShapeStyle(PassFaceColor.foil(light))
-        let stop = PassFaceLight.rimStop(light)
         let ink = PassBackInk(head: foil, number: foil, title: AnyShapeStyle(Color.white), note: Color.white.opacity(0.96),
                               small: PassFaceColor.of(PassFacePalette.text3), value: Color.white.opacity(0.96))
         ZStack(alignment: .topLeading) {
             PassLacquerMaterial(light: light, dust: false)
-            // 金の覆輪（表と同じ金・同じ太さ 3。傾けると光る所が動く）
-            RoundedRectangle(cornerRadius: 9)
-                .strokeBorder(LinearGradient(stops: [
-                    Gradient.Stop(color: PassFaceColor.of(PassFacePalette.rimDark), location: 0),
-                    Gradient.Stop(color: PassFaceColor.of(PassFacePalette.rimLight), location: stop),
-                    Gradient.Stop(color: PassFaceColor.of(PassFacePalette.rimDark), location: 1),
-                ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 3)
-                .frame(width: Self.rimSize.width, height: Self.rimSize.height)
+            PassGoldRim(light: light, size: Self.rimSize)
                 .offset(x: Self.rimInset, y: Self.rimInset)
-                .accessibilityHidden(true)
             PassBackLayout(face: face, ink: ink, fields: .hairline(WebTheme.accent.opacity(0.28)),
                            ornamentMinHeight: PassHirame.size.height) {
                 Color.clear

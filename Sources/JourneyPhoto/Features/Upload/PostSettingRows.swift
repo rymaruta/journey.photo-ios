@@ -33,6 +33,24 @@ struct PostVisibilityChoice: Equatable, Identifiable {
     }
 }
 
+/// 運営が非公開にした写真で、公開範囲の代わりに出す1行（2026-12-30）。押すと問い合わせのメール（設定の「問い合わせ」と同じ）
+private struct HiddenByOperatorRow: View {
+    var body: some View {
+        if let contact = LegalConsent.contactURL {
+            Link(destination: contact) { label(external: true) }
+                .buttonStyle(JPRowButtonStyle())
+                .accessibilityHint(L("メールを開きます", "Opens email"))
+        } else {
+            label(external: false)
+        }
+    }
+
+    private func label(external: Bool) -> some View {
+        JPRowLabel(title: APIError.hiddenByAdminText(), systemImage: "lock",
+                   detail: external ? L("メールで送ります", "Opens email") : nil, chevron: false, external: external)
+    }
+}
+
 /// 公開範囲の1行。押すとメニューから選ぶ
 struct PostVisibilityRow: View {
 
@@ -40,11 +58,17 @@ struct PostVisibilityRow: View {
     let audience: Audience
     var audienceKnown = true
     var title = L("公開範囲", "Visibility")
+    /// 運営が非公開にした写真（選ばせず、理由の1行に替える）
+    var hiddenByOperator = false
     let onChoose: (PostVisibilityChoice) -> Void
 
     var body: some View {
+        if hiddenByOperator { HiddenByOperatorRow() } else { menu }
+    }
+
+    private var menu: some View {
         let current = PostVisibilityChoice.current(published: published, audience: audience, audienceKnown: audienceKnown)
-        Menu {
+        return Menu {
             ForEach(PostVisibilityChoice.all(audienceKnown: audienceKnown)) { choice in
                 Button { onChoose(choice) } label: {
                     PostChoiceLabel(title: choice.label, selected: choice == current)

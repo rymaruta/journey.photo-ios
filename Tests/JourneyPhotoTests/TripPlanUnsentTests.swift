@@ -408,7 +408,7 @@ final class TripPlanUnsentTests: XCTestCase {
         let server = Server([plan([[item("a")]])])
         center.keep(base: plan([[item("a")]]), mine: draft([[item("a"), item("b")]]))
         let plans = try await plansToAdd(center, server).get()
-        XCTAssertEqual(TripAddSheet.daysAdding(item("c"), to: "p", day: 0, shown: server.plans[0].days, in: plans), [TripDay(items: [item("a"), item("b"), item("c")])],
+        XCTAssertEqual(TripAddSheet.daysAdding([item("c")], to: "p", day: 0, shown: server.plans[0].days, in: plans), [TripDay(items: [item("a"), item("b"), item("c")])],
                        "残した直しを追い越して足した")
         XCTAssertNil(center.unsent("p"))
         XCTAssertEqual(server.patches.count, 1)

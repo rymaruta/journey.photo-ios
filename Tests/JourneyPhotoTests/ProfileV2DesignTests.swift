@@ -40,7 +40,9 @@ final class ProfileV2DesignTests: XCTestCase {
         XCTAssertEqual(stops.map(\.opacity), [0.25, 0, 0, 0.03, 0.10, 0.22, 0.42, 0.70, 1.0],
                        "段（80% から 0, .03, .10, .22, .42, .70, 1.0）でない")
         let locations = stops.map(\.location)
-        let want: [CGFloat] = [0, 0.4, 0.8] + (1...6).map { 0.8 + 0.2 * CGFloat($0) / 6 }
+        // 型を書いて分ける（1つの式だと Swift 6.3 が型の確かめを諦める・2026-12-31）
+        let steps: [CGFloat] = (1...6).map { (n: Int) -> CGFloat in 0.8 + 0.2 * CGFloat(n) / 6 }
+        let want: [CGFloat] = [0, 0.4, 0.8] + steps
         XCTAssertEqual(locations.count, want.count)
         for (got, expected) in zip(locations, want) {
             XCTAssertEqual(got, expected, accuracy: 0.0001, "段の位置がずれている（80% から下端まで等間隔）")
@@ -81,7 +83,7 @@ final class ProfileV2DesignTests: XCTestCase {
     /// （メニューの「保存した写真」と呼び名をそろえた・板 v2 の「保存」。プロフィールの編集の「保存」と同じ字になる点は承知の上）
     func testMyPageTabNames() {
         XCTAssertEqual(ProfileTab.tabs(isMe: true).map(\.label), ["投稿", "旅の記録", "行きたい場所", "保存"])
-        XCTAssertEqual(ProfileTab.tabs(isMe: false).map(\.label), ["投稿", "マップ"])
+        XCTAssertEqual(ProfileTab.tabs(isMe: false).map(\.label), ["投稿"])
     }
 
     // MARK: - マイページ・人のページ

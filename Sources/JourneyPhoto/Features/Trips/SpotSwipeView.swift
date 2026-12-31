@@ -9,7 +9,7 @@ import SwiftUI
 ///  - **未ログインでも開ける。** 払った「行きたい」は `WishlistSync` → `WishlistStore`（未ログインは端末の
 ///    共有の鍵・ログインした回にその人へ引き継いで次の同期で送る）。新しい置き場は作らない
 ///  - **足元**: 「行きたい n か所」と、未ログインは「地図で見る」（押すとログインの板 `SignInSheet`）、
-///    ログイン中は「旅行プランにする」（今の作る流れ `TripCreateView` に、この回に選んだ場所を渡す）
+///    ログイン中は「終わる」（この画面を閉じる。選んだ場所は「行きたい場所」に残る）
 ///  - **挟む札**: 5枚払って「行きたい」が1つ以上なら、山の中に1枚（`SpotSwipe.showsPause`）。
 ///    窓で止めない・左へ払えば続く・次は10枚あと。ログインの板を閉じたら、この画面のまま
 ///
@@ -21,17 +21,12 @@ struct SpotSwipeView: View {
 
     /// 札の山と決めごと（この画面が生きている間）
     @StateObject private var model = TripPickerModel()
-    /// 旅行プランにする流れ（`TripCreateView`）と、作ったプランの画面に渡す一覧
-    @StateObject private var plans = TripPlansModel()
     /// 開いた時点で、前に払った札の鍵（山から除く）。開いている間は変えない（山を作り直さない）
     @State private var baseSeen: Set<String>
     /// 挟んだ札を払って続けたときの枚数（次に挟むのは10枚あと）
     @State private var continuedAt: Int?
     @State private var signIn: SignInRequest?
-    @State private var showCreate = false
-    /// 作る流れで保存したプラン。**板が閉じ切ってから積む**（`SavedSpotsMapView` と同じ）
-    @State private var pendingPlanId: String?
-    @State private var createdPlanId: String?
+    @Environment(\.dismiss) private var dismiss
 
     private let progress: SpotSwipeProgress
 
@@ -54,23 +49,9 @@ struct SpotSwipeView: View {
                     ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
                 }
                 .safeAreaInset(edge: .bottom) { footer }
-                .navigationDestination(item: $createdPlanId) { planId in
-                    TripPlanDetailView(planId: planId, model: plans)
-                }
         }
         .sheet(item: $signIn) { request in
             SignInSheet(reason: request.reason, entry: request.entry)
-        }
-        .fullScreenCover(isPresented: $showCreate, onDismiss: {
-            guard let planId = pendingPlanId else { return }
-            pendingPlanId = nil
-            createdPlanId = planId
-        }) {
-            let initial = model.picked.map { TripDraft.place(spot: $0) }
-            TripCreateView(plans: plans, initial: initial, startAtDates: !initial.isEmpty) { planId in
-                pendingPlanId = planId
-                showCreate = false
-            }
         }
         // 全画面の上では、アプリの下の知らせ（`RootView`）が隠れるので、ここにも置く
         .sheetToasts(tabMoves: false, bottom: 140)
@@ -91,13 +72,14 @@ struct SpotSwipeView: View {
 
     /// 挟む札（出す回だけ）
     private var pause: TripPickerPause? {
-        let wants = model.picked.count
+        // ログイン中の札は「入れました」と言うので、入れられなかった場所は数えない
+        let wants = signedIn ? model.wishedCount : model.picked.count
         guard SpotSwipe.showsPause(decisions: model.decisions.count, wants: wants, continuedAt: continuedAt) else {
             return nil
         }
         // 未ログインだけ、下に「ログインして見る」の文字のボタンを添える
         let login: (() -> Void)? = signedIn ? nil : { signInFromFooter() }
-        return TripPickerPause(title: SpotSwipe.pauseTitle(wants: wants),
+        return TripPickerPause(title: SpotSwipe.pauseTitle(wants: wants, signedIn: signedIn),
                                line: SpotSwipe.pauseLine(signedIn: signedIn),
                                actionTitle: SpotSwipe.actionTitle(signedIn: signedIn),
                                action: mainAction,
@@ -107,11 +89,10 @@ struct SpotSwipeView: View {
                                secondaryAction: login)
     }
 
-    /// 未ログインはログインの板を**登録の側**で（札 #630）、ログイン中は旅行プランにする流れ
+    /// 未ログインはログインの板を**登録の側**で（札 #630）、ログイン中はこの画面を閉じる（選んだ場所はもう「行きたい場所」に入っている）
     private func mainAction() {
         if signedIn {
-            pendingPlanId = nil
-            showCreate = true
+            dismiss()
         } else {
             signIn = SignInRequest(reason: SpotSwipe.signUpReason, entry: .signUp)
         }
@@ -122,7 +103,7 @@ struct SpotSwipeView: View {
         signIn = SignInRequest(reason: SpotSwipe.signInReason)
     }
 
-    /// 足元: 「行きたい n か所」と「地図で見る」／「旅行プランにする」（黒地の上の文字ボタンなので真鍮）
+    /// 足元: 「行きたい n か所」と「地図で見る」／「終わる」（黒地の上の文字ボタンなので真鍮）
     private var footer: some View {
         HStack(spacing: JPSpace.s) {
             Text(SpotSwipe.footerCount(wishlist.spotIds.count))
@@ -133,7 +114,8 @@ struct SpotSwipeView: View {
             Button(action: { signedIn ? mainAction() : signInFromFooter() }) {
                 HStack(spacing: JPSpace.xxs) {
                     Text(SpotSwipe.footerAction(signedIn: signedIn))
-                    Image(systemName: "chevron.right").accessibilityHidden(true)
+                    // 「終わる」は先へ進むボタンではないので付けない
+                    if !signedIn { Image(systemName: "chevron.right").accessibilityHidden(true) }
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(WebTheme.accent)

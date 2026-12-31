@@ -139,6 +139,13 @@ enum EditVisibilityRules {
         return patch
     }
 
+    /// 保存した後、その写真を全員が見られるか（すれちがいの乗車券にしてよいか）。公開も範囲も触っていなければ nil。
+    /// `isPublicNow` を見るのは範囲だけを変えた回（公開を切り替えた回は、送った値で決まる）
+    static func isOpenToEveryone(after patch: PhotoPatch, photo: Photo, isPublicNow: Bool) -> Bool? {
+        guard patch.published != nil || patch.audience != nil else { return nil }
+        return PassExchange.isPublicCard(published: patch.published ?? isPublicNow, audience: patch.audience ?? photo.audience)
+    }
+
     /// 自分の写真の一覧のうち、いま公開中の写真の id
     static func publicIds(_ mine: [Photo]) -> Set<String> {
         Set(mine.filter { $0.published != false }.map(\.id))

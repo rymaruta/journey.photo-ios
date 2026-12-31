@@ -19,6 +19,36 @@ final class PassViewerPagerTests: XCTestCase {
         XCTAssertFalse(PassViewerPager.canGoForward(index: 0, count: 0))
     }
 
+    /// 券が抜けたあとの位置: 見ていた券、無ければ次に残っている券、後ろに無ければいちばん後ろ
+    func testPositionAfterRemoval() {
+        func after(_ index: Int, _ old: [String], _ new: [String]) -> String? {
+            PassViewerPager.position(after: index, from: old, to: new).map { new[$0] }
+        }
+        // 同じ人の券が前にもある人をブロック（数で詰めると D へ飛ぶ）
+        XCTAssertEqual(after(2, ["A1", "B", "A2", "C", "D"], ["B", "C", "D"]), "C")
+        XCTAssertEqual(after(1, ["A", "B", "C"], ["A", "C"]), "C", "1枚だけ抜けたら同じ位置")
+        XCTAssertEqual(after(2, ["A", "B", "C"], ["A", "B"]), "B", "最後の1枚が抜けたら1つ前")
+        XCTAssertEqual(after(2, ["A", "B", "C"], ["B", "C"]), "C", "見ている券が残っているのに動いた")
+        XCTAssertNil(after(0, ["A"], []), "1枚も無いのに閉じない")
+    }
+
+    /// 「ありがとう」の送りかけと失敗は、押した券の写真だけに出る
+    func testThanksAreKeptPerPhoto() {
+        var thanks = PassThanks()
+        XCTAssertTrue(thanks.begin("a"))
+        XCTAssertFalse(thanks.begin("a"), "二重に送る")
+        XCTAssertTrue(thanks.begin("b"), "ほかの券のボタンまで止まる")
+        thanks.fail("a")
+        thanks.end("a")
+        XCTAssertTrue(thanks.hasFailed("a"))
+        XCTAssertFalse(thanks.hasFailed("b"), "失敗の文が別の券に出る")
+        XCTAssertTrue(thanks.isSending("b"))
+        thanks.dismissFailure("b")
+        XCTAssertTrue(thanks.hasFailed("a"), "別の券から移ったら、まだ見ていない失敗の文が消えた")
+        XCTAssertTrue(thanks.begin("a"))
+        XCTAssertFalse(thanks.hasFailed("a"), "送り直している間も前の失敗が残る")
+    }
+
     /// 枚数の字・読み上げの名前は「乗車券」・押せない側は板の 32%
     func testWordsAndDim() {
         let parts = PassViewerPager.countParts(index: 1, count: 7)

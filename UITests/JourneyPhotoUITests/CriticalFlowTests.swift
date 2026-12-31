@@ -1719,6 +1719,16 @@ final class CriticalFlowTests: JPUITestCase {
         wish.tap()
         XCTAssertTrue(waitForPredicate(wish, "selected == %@", [wantedBefore], timeout: 10), "もう一度押しても「行きたい」が戻らない")
 
+        // 札の名前を押しても観光スポットの頁が開き、戻ると札はそのまま（2026-12-30）
+        let name = app.buttons["map.officialCard.name"].firstMatch
+        XCTAssertTrue(name.exists && name.isHittable, "札の名前が押せない")
+        XCTAssertGreaterThanOrEqual(name.frame.height, 44, "札の名前の当たりが 44pt 未満")
+        name.tap()
+        XCTAssertTrue(app.buttons["spot.official.wish"].firstMatch.waitForExistence(timeout: 20), "札の名前を押しても観光スポットの頁が開かない")
+        goBack(app)
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "観光スポットの頁から戻ったら札が消えた")
+        waitUntilStill(pin, timeout: 3)
+
         // 地図の空いている所（ピンの上 150pt）を押すと札が閉じる
         let empty = app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: pin.frame.midX, dy: max(pin.frame.midY - 150, 260)))
@@ -1865,6 +1875,27 @@ final class CriticalFlowTests: JPUITestCase {
         }
         XCTAssertTrue(app.descendants(matching: .any)["placeList.header"].firstMatch.waitForExistence(timeout: 30),
                       "\(prefecture)の札を押しても県の一覧が開かない")
+    }
+
+    /// **季節の一覧でも並びを替えられる**（2026-12-30）。県の一覧で選んだ並びは季節の一覧にも効くので、ここで戻せないと困る。
+    /// 並びは覚えるので、最後に おすすめ へ戻す
+    func testSeasonListCanBeSorted() {
+        let app = launch()
+        tab(app, 1)
+        let tile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search.sight.'")).firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 20), "「季節で探す」の札が無い")
+        reveal(tile, in: app, "「季節で探す」の札")
+        tile.tap()
+        XCTAssertTrue(app.buttons.matching(identifier: "placeList.row").firstMatch.waitForExistence(timeout: 20), "季節の一覧に行が無い")
+        let sort = app.buttons["placeList.sort"].firstMatch
+        XCTAssertTrue(sort.waitForExistence(timeout: 5), "季節の一覧に「並び」が無い")
+        for (id, label) in [("name", "名前順"), ("recommended", "おすすめ")] {
+            sort.tap()
+            let choice = app.buttons["placeList.sort.\(id)"].firstMatch
+            XCTAssertTrue(choice.waitForExistence(timeout: 5), "並びのメニューに\(label)が無い")
+            choice.tap()
+            XCTAssertTrue(waitForPredicate(sort, "label CONTAINS '\(label)'", timeout: 10), "\(label)を選んでも変わらない（\(sort.label)）")
+        }
     }
 
     /// **探す → 北海道 → 冬 → 観光スポット → 行きたい → 戻る**（札 #797）。

@@ -65,7 +65,7 @@ struct PassHomeCard: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: Self.gap) {
-                PassMiniStack(faces: cards.prefix(3).map { $0.face() }, compact: true)
+                PassMiniStack(faces: cards.prefix(3).map { $0.face() })
                 VStack(alignment: .leading, spacing: 1) {
                     Text(eyebrow: L("乗車券が届きました", "Tickets have arrived"))
                         .jpEyebrow()

@@ -20,7 +20,6 @@ final class NotificationsFirstTests: XCTestCase {
     }
 
     override func setUp() async throws {
-        try await super.setUp()
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StubProtocol.self]
         session = URLSession(configuration: config)
@@ -43,7 +42,6 @@ final class NotificationsFirstTests: XCTestCase {
         watchdogs = []
         StubProtocol.reset()
         AppConfig.testOverrides = nil
-        try await super.tearDown()
     }
 
     /// 自分の下書き、公開の写真、消えた写真へのいいね
@@ -250,44 +248,6 @@ final class NotificationsFirstTests: XCTestCase {
         XCTAssertNil(old, "先に押した写真が開く")
         guard case .found(.photo(let photo, true))? = await second.value else { return XCTFail("あとから押した写真が開かない") }
         XCTAssertEqual(photo.id, "pub")
-    }
-
-    /// 🔴 お知らせが先、写真が後に届いても「コメントに続けて返す」の入口が出る
-    func testCommentAnswersEntranceAppearsAfterPhotosArrive() async throws {
-        StubProtocol.reset()
-        StubProtocol.respond(path: "/app/data/photos.json", status: 200, body: "[]")
-        StubProtocol.respond(path: "/user/photos", status: 200, body: Self.mine)
-        StubProtocol.respond(path: "/user/following", status: 200, body: #"{"following":[]}"#)
-        StubProtocol.respond(path: "/user/notifications", status: 200, body: """
-        {"items":[{"type":"comment","byId":"a","photoId":"draft","commentId":"c1","t":"2026-12-27T10:00:00.000Z"},
-                  {"type":"comment","byId":"b","photoId":"draft","commentId":"c2","t":"2026-12-27T09:00:00.000Z"}],"unread":0}
-        """)
-        StubProtocol.respond(path: "/user/comments/draft", status: 200, body: """
-        {"items":[{"id":"c1","uid":"a","name":"A","text":"すてき","t":"2026-12-27T10:00:00.000Z"},
-                     {"id":"c2","uid":"b","name":"B","text":"どこですか","t":"2026-12-27T09:00:00.000Z"}],"count":2}
-        """)
-        let suite = "NotificationsFirstTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let mine = gate()
-        let env = environment(mine: mine)
-        let model = NotificationsViewModel(), answers = CommentAnswersModel(defaults: defaults)
-        func trigger() -> CommentAnswersTrigger { CommentAnswersTrigger(model, me: "me", blocked: [], gone: []) }
-        func refresh() async {
-            await answers.refresh(rows: model.rows, me: "me", blocked: [], gone: [], social: env.social,
-                                  source: { model.commentSource($0) })
-        }
-        _ = await model.load(environment: env, viewerId: "me")
-        await until("公開の一覧が届かない") { model.feedState == .loaded }
-        let before = trigger()
-        await refresh()
-        XCTAssertEqual(answers.entrance, .hidden, "前提: 写真が届く前は、どの写真のコメントか分からない")
-        await mine.open()
-        await until("自分の写真が届かない") { model.mineState == .loaded }
-        // 画面は、きっかけが変わった時だけ決め直す
-        XCTAssertNotEqual(trigger(), before, "写真が届いても入口を決め直さない")
-        if trigger() != before { await refresh() }
-        XCTAssertEqual(answers.entrance, .ready(count: 2))
     }
 
     /// 🔴 プッシュ通知の読み込み中に人が行を押したら、あとから通知の行き先を開かない。

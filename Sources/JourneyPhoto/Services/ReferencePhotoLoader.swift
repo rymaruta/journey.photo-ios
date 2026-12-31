@@ -16,9 +16,4 @@ enum ReferencePhotoLoader {
         // EXIF の向きを画素に焼き込み、撮影位置等のメタデータを残さない。
         return try ImagePreparer.encodeStripped(image)
     }
-
-    /// 縮めて画面に出せる絵にする（読めなければ nil）。**画面の処理の外で**呼ぶ
-    static func previewImage(from data: Data) -> UIImage? {
-        (try? previewJPEG(from: data)).flatMap { UIImage(data: $0) }
-    }
 }

@@ -38,6 +38,8 @@ struct PassViewerView: View {
     @State private var yaw: Double = 0
     /// 指を置いた時の回りと時刻（回すか払うかを決める・`PassSpinGesture`）。自分のカードの見本と同じ手つき
     @State private var spin = PassSpinDrag()
+    /// 指が券か余白に乗っているか。着信などで操作が取り消されると `onEnded` は来ず、これだけが false に戻る
+    @GestureState private var touching = false
     /// 「視差効果を減らす」・きっぷの外で払っている間の横のずれ
     @State private var drag: CGFloat = 0
     /// **UI テストの事実取りだけ**（`PreviewSession.layoutProbe`・2026-11-14 Mac run 1317）: 指を離すたびの決め方の材料
@@ -45,8 +47,7 @@ struct PassViewerView: View {
     @State private var dragProbe = PassViewerDragProbe()
 
     private var showsBack: Bool { SpinMotion.showsBack(yaw) }
-    @State private var thanking = false
-    @State private var errorMessage: String?
+    @State private var thanks = PassThanks()
     @State private var didStart = false
     /// この画面で外した・ブロックしたカード（並びから落とす）
     @State private var removed: Set<String> = []
@@ -147,6 +148,7 @@ struct PassViewerView: View {
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 12)
+                        .updating($touching) { _, state, _ in state = true }
                         .onChanged { value in
                             spin.begin(yaw: yaw)
                             if PreviewSession.layoutProbe { dragProbe.changed(Double(value.translation.width)) }
@@ -157,6 +159,9 @@ struct PassViewerView: View {
                                     predicted: Double(value.predictedEndTranslation.width), onCard: false)
                         }
                 )
+                .onChange(of: touching) { _, down in
+                    if !down { cancelDrag() }
+                }
             // UI テストのときだけ: 指を離すたびの決め方の材料（`PassViewerDragProbe`）
             LayoutProbe(identifier: "pass.viewer.dragProbe", value: dragProbe.value)
             VStack(spacing: 0) {
@@ -182,8 +187,8 @@ struct PassViewerView: View {
                         .frame(width: space.size.width, height: space.size.height, alignment: .top)
                     }
                 }
-                if let errorMessage {
-                    Text(errorMessage)
+                if let current, thanks.hasFailed(current.photo.id) {
+                    Text(PassViewerText.thankFailed)
                         .font(JPFont.caption)
                         .foregroundStyle(WebTheme.danger)
                         .padding(.horizontal, JPSpace.gutter)
@@ -200,9 +205,9 @@ struct PassViewerView: View {
         // 字の伸びを xxxLarge で止める（ストーリーの飾りの `StoryViewerView.chromeTypeLimit` と同じ考え）
         .dynamicTypeSize(...Self.typeLimit)
         // 並びが減った（外した・ブロックした・通報した）: 位置を詰め、空になったら閉じる
-        .onChange(of: shown.count) { _, count in
-            if count == 0 { dismiss(); return }
-            if index >= count { index = count - 1 }
+        .onChange(of: shown.map(\.id)) { old, new in
+            guard let next = PassViewerPager.position(after: index, from: old, to: new) else { dismiss(); return }
+            index = next
             yaw = 0
         }
     }
@@ -264,6 +269,7 @@ struct PassViewerView: View {
             .onTapGesture { flip() }
             .gesture(
                 DragGesture(minimumDistance: 12)
+                    .updating($touching) { _, state, _ in state = true }
                     .onChanged { value in
                         spin.begin(yaw: yaw)
                         if PreviewSession.layoutProbe { dragProbe.changed(Double(value.translation.width)) }
@@ -349,8 +355,7 @@ struct PassViewerView: View {
             dragProbe.ended(translation: translation, predicted: predicted, duration: duration, onCard: onCard,
                             outcome: outcome)
         }
-        // 指の速さのおよそ（勢いの見込みは、離してから約 0.25 秒ぶん）
-        let velocity = SpinMotion.releaseVelocity(vx: (rawPredicted - rawTranslation) / 0.25,
+        let velocity = SpinMotion.releaseVelocity(vx: SpinMotion.fingerSpeed(translation: rawTranslation, predicted: rawPredicted),
                                                   width: Double(PassCardStyle.deckSize.width), reduceMotion: reduceMotion)
         // 払いと決まったら、回りを見せずに（動かさずに）指を置いた時の面へ戻してから次へ替える
         if outcome == .next || outcome == .previous, let base { yaw = SpinMotion.nearestFace(base) }
@@ -369,12 +374,22 @@ struct PassViewerView: View {
         }
     }
 
+    /// 指の操作が取り消された（着信、通知センターなど）。離した回は `endDrag` が先に片づけているので何もしない。
+    /// 覚えを残すと、次の払いが前の時刻から数えられて払いと読めなかった（2026-12-30）
+    private func cancelDrag() {
+        guard spin.cancel() else { return }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.82)) {
+            drag = 0
+            yaw = SpinMotion.nearestFace(yaw)
+        }
+    }
+
     private func move(by step: Int) {
         let next = index + step
         guard shown.indices.contains(next) else { return }
+        if let current { thanks.dismissFailure(current.photo.id) }
         index = next
         yaw = 0
-        errorMessage = nil
     }
 
     // MARK: - 下
@@ -456,7 +471,7 @@ struct PassViewerView: View {
             .passActionFace(thanked ? .outline : .main(onPhoto: true))
         }
         .buttonStyle(.plain)
-        .disabled(thanked || thanking)
+        .disabled(thanked || thanks.isSending(content.photo.id))
         .accessibilityLabel(thanked ? PassViewerText.thankedSpoken : PassViewerText.thank)
         .accessibilityHint(L("相手にありがとうを送ります", "Sends your thanks to them"))
         .accessibilityIdentifier("pass.viewer.thanks")
@@ -564,10 +579,8 @@ struct PassViewerView: View {
     }
 
     private func thank(_ content: PassCardContent) async {
-        guard !thanking, !favorites.contains(content.photo.id) else { return }
-        thanking = true
-        defer { thanking = false }
-        errorMessage = nil
+        guard !favorites.contains(content.photo.id), thanks.begin(content.photo.id) else { return }
+        defer { thanks.end(content.photo.id) }
         // 押した人。失敗の戻しは、この人の控えにだけ書く
         let owner = favorites.owner
         favorites.set(content.photo.id, favorite: true)
@@ -582,8 +595,7 @@ struct PassViewerView: View {
             // 同期のあとにも残る印になる（`FavoritesStore.set(_:favorite:for:)`）
             favorites.set(content.photo.id, favorite: false, for: owner)
             guard Self.keepsThanks(owner: owner, viewer: favorites.owner) else { return }
-            errorMessage = L("ありがとうを送れませんでした。通信できる所で、もう一度お試しください。",
-                             "Couldn\u{2019}t send your thanks. Please try again when you\u{2019}re online.")
+            thanks.fail(content.photo.id)
         }
     }
 
@@ -609,14 +621,16 @@ enum PassViewerText {
     static var thank: String { L("ありがとう", "Thank you") }
     static var thanked: String { L("送りました", "Sent") }
     static var thankedSpoken: String { L("ありがとうを送りました", "Thanks sent") }
+    static var thankFailed: String {
+        L("ありがとうを送れませんでした。通信できる所で、もう一度お試しください。",
+          "Couldn\u{2019}t send your thanks. Please try again when you\u{2019}re online.")
+    }
     /// 押さなくても乗車券は帳に残る。押して起きるのは「閉じて帳を開く」なので、そのとおりに言う（2026-12-23）
     static var file: String { L("すれちがい帳を開く", "Open Pass book") }
-    /// 切れの数を取るときだけ比べる前の名前
-    static var oldThanked: String { L("ありがとうを返しました", "Thanks sent") }
 }
 
 /// **UI テストの事実取りだけ**（`-JPPreviewLayoutProbe YES`・Debug のみ）: 束の下の2つのボタンの名前が、
-/// 等分した幅に1行で入るか。値は `old=<前の名前の要る幅> thanked=<今の名前> thank=<押す前> file=<帳を開く> column=<1つの幅>`。
+/// 等分した幅に1行で入るか。値は `thanked=<送ったあと> thank=<押す前> file=<帳を開く> column=<1つの幅>`。
 /// 要る幅はボタンと同じ組み方（ハート・すき間・字・左右の内側）で1行に組んだ幅
 struct PassThanksFitProbe: View {
     @State private var widths: [String: CGFloat] = [:]
@@ -631,7 +645,6 @@ struct PassThanksFitProbe: View {
             }
             .background(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 0) {
-                    measured("old", heart: true, PassViewerText.oldThanked)
                     measured("thanked", heart: true, PassViewerText.thanked)
                     measured("thank", heart: true, PassViewerText.thank)
                     measured("file", heart: false, PassViewerText.file)
@@ -648,7 +661,7 @@ struct PassThanksFitProbe: View {
     private var value: String {
         let column = ActionTilesLayout.column(available: rowWidth, count: 2, spacing: JPSpace.xs)
         func w(_ key: String) -> String { String(format: "%.1f", widths[key] ?? -1) }
-        return "old=\(w("old")) thanked=\(w("thanked")) thank=\(w("thank")) file=\(w("file")) "
+        return "thanked=\(w("thanked")) thank=\(w("thank")) file=\(w("file")) "
             + String(format: "column=%.1f", column)
     }
 

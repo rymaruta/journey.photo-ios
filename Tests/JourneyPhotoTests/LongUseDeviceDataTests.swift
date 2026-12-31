@@ -52,6 +52,18 @@ final class LongUseDeviceDataTests: XCTestCase {
         XCTAssertEqual(PhotoEditSources.directory.lastPathComponent, PhotoEditSources.folderName)
     }
 
+    /// やめた機能の設定だけを消す（続けて撮れることを伝えた印）
+    func testRetiredSettingsAreForgotten() throws {
+        let name = "LongUseDeviceDataTests.retired"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(true, forKey: "composeGuide.burstHintShown")
+        defaults.set("thirds", forKey: "composition.last")
+        TempFileSweep.forgetRetiredSettings(defaults)
+        XCTAssertNil(defaults.object(forKey: "composeGuide.burstHintShown"))
+        XCTAssertEqual(defaults.string(forKey: "composition.last"), "thirds")
+    }
+
     // MARK: - 退会
 
     /// 🔴 ホームの札と輪・運営の画面の控えも、退会した人の分だけ消える

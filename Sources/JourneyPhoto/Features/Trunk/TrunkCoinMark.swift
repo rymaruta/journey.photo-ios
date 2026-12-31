@@ -277,8 +277,7 @@ struct TrunkCoinShowcase: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: TrunkOpenClock.loopInterval,
-                                paused: TrunkOpenClock.paused(started: !reduceMotion, visible: visible))) { ctx in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || !visible)) { ctx in
             let p = ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: TrunkMotion.tiltSeconds) / TrunkMotion.tiltSeconds
             // 0 → 50% → 100% を ease-in-out で行って戻る（rotateY -24 → 24、rotateX 6 → -4）
             let half = p < 0.5 ? TrunkBezier.easeInOut.value(p * 2) : TrunkBezier.easeInOut.value((1 - p) * 2)

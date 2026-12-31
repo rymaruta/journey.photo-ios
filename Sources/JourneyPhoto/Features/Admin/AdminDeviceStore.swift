@@ -1,12 +1,13 @@
 import Foundation
 
-/// 管理画面が**この端末だけ**に覚えるもの（確認の位置と、最近の操作）。端末の外へは送らない。
+/// 管理画面が**この端末だけ**に覚えるもの（確認の位置、通報とご意見を見た時刻、最近の操作）。端末の外へは送らない。
 ///
 /// 2026-12-18 判断（案 `iOS 管理画面案`）: サーバーに「確認済み」の欄は無い（足すのは DB の変更で承認が要る）。
 /// 運営が2人いると、確認待ちの数は端末ごとに別になる。同じ写真を2人が確認することはありうるが、害はない。
 /// 覚えるのは写真の ID と時刻と操作の種類だけ（題、投稿した人、場所は入れない）
 
 /// 確認待ちの数え方。**ここまで確認した位置（baseline）より新しい公開の写真のうち、確認済みに入れていないもの**。
+/// 自分の写真は入れない（自分で出した物を自分で確かめる手間を作らない・2026-12-30）。
 /// 初めて開いた端末は、7日前を位置にする（全部の写真を確認待ちにしない）
 struct AdminReviewState: Codable, Equatable {
 
@@ -23,7 +24,7 @@ struct AdminReviewState: Codable, Equatable {
     }
 
     func isPending(_ row: AdminPhotoRow) -> Bool {
-        guard row.isPublic, let date = row.createdDate else { return false }
+        guard row.isPublic, !row.isOwn, let date = row.createdDate else { return false }
         return date > baseline && !reviewed.contains(row.id)
     }
 
@@ -45,6 +46,40 @@ struct AdminReviewState: Codable, Equatable {
         let kept = Set(dated.filter { $0.1 > baseline }.map { $0.0.id })
         reviewed = reviewed.intersection(kept)
     }
+}
+
+/// 届く物の種類（管理トップの「今日やること」が、見たかどうかを分けて覚える）
+enum AdminInboxKind: String, CaseIterable, Sendable { case reports, feedback }
+
+/// 通報とご意見を、この端末で**どこまで見たか**。覚えるのは受けた時刻だけ（番号は日の中の位置なので、新しい件が来るとずれる）。
+/// 初めて開いた端末は7日前（確認待ちと同じ。昔の分を全部「新しい」にしない）
+struct AdminInboxSeen: Codable, Equatable {
+
+    /// この時刻までに受けた件は見た
+    var at: Date
+
+    static func initial(now: Date) -> AdminInboxSeen {
+        AdminInboxSeen(at: AdminReviewState.initial(now: now).baseline)
+    }
+
+    /// 新しい順に読んできて、前に見た所まで届いたか。`last` は読んだ最後の件の時刻、`next` は続きの目印（無ければ終わり）。
+    /// 続きにあるのは、目印の日（日本の暦）と、それより前の件だけ
+    func isReached(last: Date?, next: String?) -> Bool {
+        guard let next else { return true }
+        if let last, isSeen(last) { return true }
+        guard let day = Self.startOfDay(String(next.prefix(10))) else { return false }
+        return at >= day.addingTimeInterval(86_400)
+    }
+
+    /// 見た件か。時刻はサーバーのミリ秒までなので、端末に書いて読み戻したときの端数のずれ（1秒の数百万分の1）を許す
+    /// （許さないと、読んだ件が次に開いたときに「新しい」へ戻ることがある）。時刻の分からない件は数えない
+    func isSeen(_ date: Date?) -> Bool {
+        guard let date else { return true }
+        return date <= at.addingTimeInterval(0.0005)
+    }
+
+    /// "2026-12-18" の初め（口の日は日本の暦）
+    static func startOfDay(_ day: String) -> Date? { ServerDate.parse("\(day)T00:00:00+09:00") }
 }
 
 /// 最近の操作の1件
@@ -104,6 +139,7 @@ struct AdminDeviceStore {
 
     private var reviewKey: String { "admin.review.v1.\(suffix)" }
     private var logKey: String { "admin.log.v1.\(suffix)" }
+    private func inboxKey(_ kind: AdminInboxKind) -> String { "admin.inbox.v1.\(kind.rawValue).\(suffix)" }
 
     func review(now: Date = Date()) -> AdminReviewState {
         read(reviewKey) ?? .initial(now: now)
@@ -115,11 +151,18 @@ struct AdminDeviceStore {
 
     func save(_ log: AdminActionLog) { write(log, logKey) }
 
+    func inboxSeen(_ kind: AdminInboxKind, now: Date = Date()) -> AdminInboxSeen {
+        read(inboxKey(kind)) ?? .initial(now: now)
+    }
+
+    func save(_ seen: AdminInboxSeen, _ kind: AdminInboxKind) { write(seen, inboxKey(kind)) }
+
     /// 退会した人の控えを消す（`AccountLocalData`）
     static func removeData(for userId: String, defaults: UserDefaults = .standard) {
         let store = AdminDeviceStore(defaults: defaults, userId: userId)
         defaults.removeObject(forKey: store.reviewKey)
         defaults.removeObject(forKey: store.logKey)
+        for kind in AdminInboxKind.allCases { defaults.removeObject(forKey: store.inboxKey(kind)) }
     }
 
     private func read<T: Decodable>(_ key: String) -> T? {

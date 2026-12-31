@@ -89,8 +89,10 @@ struct MyPageView: View {
     @StateObject private var draftDeleter = DraftDeleteUndo()
     /// 枠から下書きの一覧を積む（押す・長押しのメニューの「下書きの一覧を開く」）
     @State private var showDraftsList = false
-    /// 行きたい場所の「この中から旅行プランを作る」（2026-12-11 札 #875・ホームの先頭の旅行プランの札と同じ行き先）
-    @State private var showWishlistCreate = false
+    /// 行きたい場所の「旅行プランに入れる」（2026-12-11 札 #875、2026-12-30）
+    @State private var wishlistTrip = WishlistTripStep.idle
+    /// 棚の点線の背「旅を計画する」から旅行プランの画面を積む（2026-12-30。前は行きたい場所から直に作り始めていた）
+    @State private var showTripPlans = false
     /// 投稿か保存の格子で押した写真
     @State private var openedPhoto: PageBox<ZoomedPhotoPage>?
     /// 旅のトランクの口が在るか（無い間は入口を出さない・2026-10-17）
@@ -134,8 +136,9 @@ struct MyPageView: View {
         .overlay(alignment: .bottom) { DraftUndoBar(deleter: draftDeleter, identifier: "mypage.drafts.undo") }
         // 下書きが変わったら（保存・削除・元に戻す）件数と枠をすぐ描き直す（#408）
         .background { DraftRevisionWatcher { refreshDraftCount() } }
-        // 行きたい場所から旅行プランを作る流れも格子の外から積む（作ったプランの日程の画面を積む・`wishlistTripCreate`）
-        .wishlistTripCreate(isPresented: $showWishlistCreate)
+        // 行きたい場所を旅行プランに入れる流れも格子の外から積む（新しく作ったプランの日程の画面を積む・`wishlistTripAdd`）
+        .wishlistTripAdd(step: $wishlistTrip)
+        .navigationDestination(isPresented: $showTripPlans) { TripPlansView() }
         .boxedDestination(item: $openedPhoto, input: NoPageInput())
         // 下書きの一覧は格子の外から積む（遅延の格子の中の `navigationDestination` は効かないことがある）
         .navigationDestination(isPresented: $showDraftsList) {
@@ -348,6 +351,9 @@ struct MyPageView: View {
             guard let read else { return }
             let before = hidden.revision
             hidden.confirmPublished(read.publishedIds, for: read.owner, readStartedAt: read.startedAt)
+            // 印が残った写真（消した・非公開にした直後の古い答え）は、公開中と読まない
+            PassCoordinator.shared.ownPhotosPublished(read.openIds.filter { hidden.goneMarks[$0] == nil },
+                                                      for: read.owner)
             // 実際に外したときだけ一覧へ渡す
             if hidden.revision != before {
                 Task { await environment.gallery.setHidden(hidden.snapshot) }
@@ -1088,15 +1094,19 @@ struct MyPageView: View {
                     tabRouter.openMap()
                 }
             case .list:
-                // 先頭に「この中から旅行プランを作る」（2026-12-11 札 #875・12-02 の決定）。押すと行きたい場所を全部選んだ状態で
-                // 日付の画面（ホームの先頭の旅行プランの札と同じ行き先・押す回数 1）。写真のある画面の主ボタン＝白
+                // 先頭に「旅行プランに入れる」（2026-12-11 札 #875・12-02 の決定、言葉は 2026-12-30）。まだ終わっていないプランが無い人は、
+                // 行きたい場所を全部選んだ状態で日付の画面（押す回数 1）。写真のある画面の主ボタン＝白
                 Button {
-                    showWishlistCreate = true
+                    wishlistTrip = .asked([])
                 } label: {
-                    Text(MyPageWishlistText.makeTrip)
-                        .jpPillButton(.main(onPhoto: true))
+                    HStack(spacing: JPSpace.xs) {
+                        if wishlistTrip == .working { ProgressView().tint(WebTheme.accentText) }
+                        Text(SavedSpotsTrip.addLabel())
+                    }
+                    .jpPillButton(.main(onPhoto: true))
                 }
                 .buttonStyle(.plain)
+                .disabled(wishlistTrip == .working)
                 .padding(.horizontal, ProfileV2.gutter)
                 .accessibilityIdentifier("mypage.wishlistTrip")
                 // 「地図で見る」（保存を地図で見る・2026-10-03）。並べるのは下の一覧と同じ行
@@ -1126,7 +1136,7 @@ struct MyPageView: View {
                 }
                 // 2026-12-21（最高の案「新しい案」4）: まだ行っていない所を上に、行った所を下に（撮影地とスポットをまたいで）。
                 // 行を長押しすると「地図で見る」「行きたい場所から外す」（見た目は変えない）。
-                // 「旅行プランに入れる」はマイページに置かない（2026-11-10 owner「マイページはかえなくていい」・札 #519）
+                // 「旅行プランに入れる」は行には置かない（2026-11-10 owner「マイページはかえなくていい」・札 #519）
                 ForEach(wanted.filter { visits[$0.slug] == nil }) { place in
                     wantedPlaceLink(place, pool: pool, visit: nil).viewTypeBoundary()
                 }
@@ -1435,7 +1445,7 @@ struct MyPageView: View {
             MyPageTripsShelf(deviceTrips: deviceTrips, trips: PreviewSession.tripShelfSample(trips, photos: model.photos),
                              posted: posted,
                              isPublic: LikedPhotos.fromPublicFeed(tabMemo.visibleFeed(feed, hidden: dropped)),
-                             photos: model.photos, onNewTrip: { showWishlistCreate = true })
+                             photos: model.photos, onNewTrip: { showTripPlans = true })
         }
     }
 
@@ -1792,12 +1802,12 @@ private struct MyPageTripsShelf: View {
     let isPublic: (Photo) -> Bool
     /// 自分の写真（旅の途中の旅行プランの背の写真）
     let photos: [Photo]
-    /// 点線の背「旅を計画する」（行きたい場所から旅行プランを作る画面へ）
+    /// 点線の背「旅を計画する」（旅行プランの画面へ）
     let onNewTrip: () -> Void
 
-    /// 棚に出す端末の旅。見本の「旅が無いとき」と人の棚（`others`）では出さない（`PreviewSession.tripShelfSample`）
+    /// 棚に出す端末の旅。見本の「旅が無いとき」は出さない（`PreviewSession.tripShelfSample`）
     static func shownDeviceBooks(_ store: DeviceTripShelfStore, posted: [LibraryTrips.PostedShot]) -> [LibraryTrip] {
-        PreviewSession.hidesDeviceTrips || PreviewSession.showsShelfAsOthers ? [] : store.books(posted: posted, isMine: true)
+        PreviewSession.hidesDeviceTrips ? [] : store.books(posted: posted, isMine: true)
     }
 
     /// 写真を読み終えたら、棚の一冊と木目の絵を主の糸の外で先に作り、一冊は自分の棚の控え（`BookMemo.mine`）に入れる（2026-12-10 判断・札 #857）。
@@ -1817,17 +1827,16 @@ private struct MyPageTripsShelf: View {
 
     /// 棚に出す「旅が見つかりませんでした」。投稿した旅があれば棚が埋まっているので言わない
     static func shownNotFound(_ store: DeviceTripShelfStore, hasTrips: Bool) -> DeviceTripNotFound? {
-        hasTrips || PreviewSession.hidesDeviceTrips || PreviewSession.showsShelfAsOthers ? nil : store.notFound
+        hasTrips || PreviewSession.hidesDeviceTrips ? nil : store.notFound
     }
 
     var body: some View {
         let notFound = Self.shownNotFound(deviceTrips, hasTrips: !trips.isEmpty)
         VStack(alignment: .leading, spacing: 20) {
             // 背表紙の棚と、旅が無いときの1行は `TripShelfList`（旅の側の部品）
-            // 見本の `others` だけ、人の棚として開く（UI テストで人の一冊を撮る・Release では必ず自分の棚）
             // これからの旅行プラン（白い本）は、棚が出たあとに足す（`TripPlanShelfLoader`・2026-12-23）
             TripPlanShelfLoader(photos: photos) { upcoming in
-                TripShelfList(trips: trips, isPublic: isPublic, isMine: !PreviewSession.showsShelfAsOthers,
+                TripShelfList(trips: trips, isPublic: isPublic,
                               deviceBooks: Self.shownDeviceBooks(deviceTrips, posted: posted), deviceNames: deviceTrips.names,
                               deviceNotFound: notFound, upcoming: upcoming, onNewTrip: onNewTrip, sharedMemo: .mine)
             }
@@ -1864,6 +1873,8 @@ final class MyPageViewModel: ObservableObject {
         /// 答えの持ち主（受け取った時点の `auth.userId` ではなく、取りに行った人）
         let owner: String?
         let publishedIds: [String]
+        /// 公開中のうち、全員が見られる写真（範囲を絞った写真は乗車券にしない）
+        let openIds: [String]
         let startedAt: Date
     }
     @Published private(set) var serverRead: ServerRead?
@@ -2009,6 +2020,7 @@ final class MyPageViewModel: ObservableObject {
                 self.photos = PhotoPinning.pinnedFirst(merged, pinned: self.pinnedIds)
                 hasLoadedPhotos = true
                 serverRead = ServerRead(owner: activeUser, publishedIds: loadedPhotos.filter { $0.published != false }.map(\.id),
+                                        openIds: loadedPhotos.filter { PassExchange.isPublicCard($0) }.map(\.id),
                                         startedAt: startedAt)
             }
             let loadedStats = await stats
@@ -2065,8 +2077,11 @@ final class MyPageViewModel: ObservableObject {
         let publicProfile = try? await self.profiles.publicProfile(userId: userId)
         guard gen == generation else { return }
         self.profile = publicProfile
-        self.pinnedIds = publicProfile?.pinnedPhotoIds ?? []
-        let all = try? await self.gallery.fetchPhotos()
+        // 見本の管理者（`-JPPreviewAdmin`）は、非公開の写真も入った自分の一覧を見本の通信から読む
+        // （公開の一覧には、運営が非公開にした写真が無い）。いちばん新しい1枚を先頭で見るので、留めた写真は並べない
+        let sample = PreviewSession.admin
+        self.pinnedIds = sample ? [] : publicProfile?.pinnedPhotoIds ?? []
+        let all = try? await (sample ? self.photoService.myPhotos() : self.gallery.fetchPhotos())
         if let all, gen == generation {
             let mine = all.filter { ($0.userId ?? $0.uploadedBy) == userId }
             self.photos = PhotoPinning.pinnedFirst(mine, pinned: self.pinnedIds)

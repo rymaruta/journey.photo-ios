@@ -249,21 +249,6 @@ final class AfterTripTests: XCTestCase {
         XCTAssertTrue(shelf.added.isEmpty, "別の人の写真を足した")
     }
 
-    /// 端末で付けた名前は、人のプロフィールの棚には出さない（同じ端末でログインし直した人に見えてしまう）
-    func testNamesStayOffOtherPeoplesShelf() throws {
-        let owner = "after-trip-\(UUID().uuidString)"
-        TripBookNames().set("内緒の旅", groupId: "trip-A", for: owner)
-        defer { TripBookNames().removeData(for: owner) }
-        let photos = try ["1", "2"].map { id -> Photo in
-            let fields: [String: Any] = ["id": id, "src": "https://x/\(id).jpg", "userId": owner, "groupId": "trip-A",
-                                         "date": "2026-12-27", "published": true, "createdAt": "2026-12-28T12:00:00Z"]
-            return try JSONDecoder.api.decode(Photo.self, from: JSONSerialization.data(withJSONObject: fields))
-        }
-        XCTAssertEqual(TripBook.shelfTrips(from: photos, labels: TripBookNames.own).first?.name, "内緒の旅")
-        let others = try XCTUnwrap(ProfileTravelRecord.othersShelf(photos, blocked: false).trips.first)
-        XCTAssertNil(others.name)
-    }
-
     /// 残りの写真にもひとことを書いて足しても、はじめのひとことが表紙に残る
     func testFirstWordStaysOnTheCover() throws {
         let suite = "AfterTripTests.\(UUID().uuidString)"

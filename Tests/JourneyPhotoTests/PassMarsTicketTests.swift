@@ -46,6 +46,12 @@ final class PassMarsTicketTests: XCTestCase {
         // 持ち主が分からない → 数えない（「—」）・種類はふつう＝「乗車券」
         let unknown = try content(placeName: "京都市", ownerId: nil).face(calendar: calendar)
         XCTAssertEqual(unknown.fields[2].value, PassTicket.blank)
+        // 番号で引く欄（特別な券面）: 値と読み上げ。無い番号は空の印で、落ちない
+        XCTAssertEqual((0...2).map(face.fieldValue), face.fields.map(\.value))
+        XCTAssertEqual(face.spokenField(0), PassTicket.spokenField(face.fields[0]))
+        XCTAssertEqual(unknown.spokenField(2), "回数 なし")
+        XCTAssertEqual(face.fieldValue(3), PassTicket.blank)
+        XCTAssertEqual(face.spokenField(3), "")
         XCTAssertEqual(unknown.headline, "乗車券")
     }
 
@@ -66,7 +72,7 @@ final class PassMarsTicketTests: XCTestCase {
         XCTAssertEqual(try content(placeName: "京都市").face(calendar: calendar).via, "経由 京都市のあたり")
         XCTAssertNil(try content(placeName: nil).face(calendar: calendar).via, "記録が無いのに経由の行を出す")
         // 前の「〇〇のあたり 下車」の行は無くなった
-        XCTAssertFalse(try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassCards.swift").contains("下車"))
+        XCTAssertFalse(try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassTicketFace.swift").contains("下車"))
     }
 
     // MARK: - 区間の発・着
@@ -142,7 +148,7 @@ final class PassMarsTicketTests: XCTestCase {
     func testBackShape() throws {
         let cards = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
         guard let start = cards.range(of: "struct PassCardBack"),
-              let end = cards.range(of: "/// 帳の綴じの小さなきっぷ") else { return XCTFail("裏が無い") }
+              let end = cards.range(of: "/// 束の画面で写真を押したときの全面") else { return XCTFail("裏が無い") }
         let back = String(cards[start.lowerBound..<end.lowerBound])
         for part in [".frame(height: PassCardStyle.bandHeight)", ".background(WebTheme.accentSoft)",
                      "PassTicketRule(opacity: PassCardStyle.bandRuleOpacity, shine: shine)",

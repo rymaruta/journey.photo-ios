@@ -28,7 +28,7 @@ enum TripPlanFixture {
     static let soonKey = "JPTripPlanFixtureSoon"
     static let noneKey = "JPTripPlanFixtureNone"
 
-    /// 見本のプランを1つも持たない（`-JPTripPlanFixtureNone YES`・ホームの先頭の旅行プランの札の「旅行プランを作る」を撮る・2026-12-11 札 #875）
+    /// 見本のプランを1つも持たない（`-JPTripPlanFixtureNone YES`・旅行プランが無い人の画面を撮る・2026-12-11 札 #875）
     static var none: Bool {
         #if DEBUG
         return isOn && UserDefaults.standard.bool(forKey: noneKey)
