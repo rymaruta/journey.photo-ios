@@ -112,4 +112,13 @@ final class PhotoZoomTests: XCTestCase {
         XCTAssertFalse(PhotoZoom.holdsPull(dx: -40, dy: 10), "束の写真を送る横の指を止めた")
         XCTAssertFalse(PhotoZoom.holdsPull(dx: 0, dy: -20), "説明へ送る上向きの指を止めた")
     }
+
+    /// 事実取りの記録: 指の問い合わせが多くても、あとから来る状態の移り（端からの戻るが始まったか）を落とさない
+    @MainActor
+    func testProbeKeepsStatesAfterManyAsks() {
+        let probe = DetailPullProbe()
+        for n in 0..<500 { probe.trace("ask/failBy/pan/\(n)/n1/0") }
+        probe.trace("state/edge/began/n1")
+        XCTAssertTrue(probe.value.hasSuffix("state/edge/began/n1"), "問い合わせだけで記録が埋まり、指の状態が残らない")
+    }
 }

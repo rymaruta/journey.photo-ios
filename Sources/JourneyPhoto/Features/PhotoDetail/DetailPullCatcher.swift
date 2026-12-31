@@ -79,7 +79,11 @@ final class PhotoDetailPullHolder: ObservableObject {
 /// - `trace`: 見張りへの問い合わせと、指の状態の移り（`|` 区切り・詳細が窓に載ってからの ms・2026-12-02 Mac の回 2094）。
 ///   `<ms>:ask/<問い>/<こちらの指>/<相手の型>/n<相手の指の本数>/<答え 1/0>` と `<ms>:state/<指の型>/<状態>/n<指の本数>`。
 ///   回 2094 で、つまむと移りが詳細を閉じたのに `held` が空だった。閉じる指の正体と、いつ何本の指で始まったかを数で見る
+///   2026-12-31 iOS 26.5 で「左端から払って戻る」が時々戻らない事実取り: `<ms>:touch/<x>x<y>`（指の触れた所）と、パンの状態の移り（動いている間を除く）の
+///   後ろに `/d<横の量>/v<横の速さ>`。端からの戻る（`_UIParallaxTransitionPanGestureRecognizer`）が始まらなかったのか、
+///   始まって取り消されたのか、終わったのに戻らなかったのかを見分ける
 /// - `ancestors`: 詳細が窓に載ったときに、送りの祖先（窓まで）に付いていた指の型と、付いていた部品の型（`,` 区切り）。
+///   端のパンには `!edge<端の値>`、止めてある指には `!off` が付く。
 ///   問い合わせの来ない指も、状態の移りを `trace` に出す
 @MainActor  // 指の操作の受け手（メインスレッド）からだけ書く（2026-11-25 Swift 6）
 final class DetailPullProbe: ObservableObject {
@@ -169,12 +173,14 @@ final class DetailPullProbe: ObservableObject {
     private var zoom = false, source = "", presented = false
     /// 見張りが待たせたほかの指の型の名前（UI テストの事実取り・2026-12-02 Mac の回 2085）
     private var heldKinds: [String] = []
-    /// 指の問い合わせと状態の移り（`trace`）。多すぎると目印の値が長くなるので 120 件まで
+    /// 指の問い合わせと状態の移り（`trace`）。多すぎると目印の値が長くなるので 400 件まで。
+    /// 問い合わせは1回の指で 100 件を超えるので 120 件で止め、あとの状態の移りを残す
     private var traces: [String] = []
     private var lastTrace = ""
     private var traceStart: Date?
     private var ancestorKinds: [String] = []
-    private static let traceLimit = 120
+    private static let traceLimit = 400, askLimit = 120
+    private var asks = 0
     /// 指が写真に触れた時の器の上端（窓の向き）
     private(set) var baseline: Double?
 
@@ -223,6 +229,7 @@ final class DetailPullProbe: ObservableObject {
         self.presented = presented
         heldKinds = []
         traces = []
+        asks = 0
         lastTrace = ""
         traceStart = Date()
         ancestorKinds = []
@@ -238,6 +245,10 @@ final class DetailPullProbe: ObservableObject {
     /// 指の問い合わせ・状態の移りを1つ足す（同じ行が続くときは足さない）
     func trace(_ entry: String) {
         guard entry != lastTrace, traces.count < Self.traceLimit else { return }
+        if entry.hasPrefix("ask/") {
+            guard asks < Self.askLimit else { return }
+            asks += 1
+        }
         lastTrace = entry
         let start = traceStart ?? Date()
         traceStart = start
@@ -634,7 +645,13 @@ struct DetailPullPanHost: UIViewRepresentable {
 
         /// 写真の枠の中で始まった指だけ（説明・コメントの上の指には関わらない）
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            if gestureRecognizer === pinchHold { return handlers?.holdsOtherPulls == true && probe?.window != nil }
+            if gestureRecognizer === pinchHold {
+                if PreviewSession.pullProbe {
+                    let at = touch.location(in: nil)
+                    DetailPullProbe.shared.trace("touch/\(Int(at.x))x\(Int(at.y))")
+                }
+                return handlers?.holdsOtherPulls == true && probe?.window != nil
+            }
             if gestureRecognizer === hold {
                 guard handlers?.holdsOtherPulls == true, let probe, probe.window != nil else { return false }
                 // UI テストの事実取り: 写真の外（説明・コメント）の指でも器の下がりを数える（シートが下がったか）。
@@ -773,7 +790,8 @@ struct DetailPullPanHost: UIViewRepresentable {
             while let current = view {
                 let viewName = NSStringFromClass(type(of: current)).split(separator: ".").last.map(String.init) ?? ""
                 for recognizer in current.gestureRecognizers ?? [] {
-                    kinds.append("\(traceName(recognizer))@\(viewName)")
+                    let edge = (recognizer as? UIScreenEdgePanGestureRecognizer).map { "!edge\($0.edges.rawValue)" } ?? ""
+                    kinds.append("\(traceName(recognizer))@\(viewName)\(edge)\(recognizer.isEnabled ? "" : "!off")")
                     watch(recognizer)
                 }
                 view = current.superview
@@ -802,7 +820,11 @@ struct DetailPullPanHost: UIViewRepresentable {
             case .failed: state = "failed"
             @unknown default: state = "other"
             }
-            DetailPullProbe.shared.trace("state/\(traceName(recognizer))/\(state)/n\(recognizer.numberOfTouches)")
+            var entry = "state/\(traceName(recognizer))/\(state)/n\(recognizer.numberOfTouches)"
+            if recognizer.state != .changed, let pan = recognizer as? UIPanGestureRecognizer {
+                entry += "/d\(Int(pan.translation(in: nil).x))/v\(Int(pan.velocity(in: nil).x))"
+            }
+            DetailPullProbe.shared.trace(entry)
         }
     }
 }

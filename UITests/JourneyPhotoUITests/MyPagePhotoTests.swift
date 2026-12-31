@@ -10,12 +10,12 @@ final class MyPagePhotoTests: JPUITestCase {
         continueAfterFailure = false
     }
 
-    private func launchMyPage() -> XCUIApplication {
+    private func launchMyPage(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0", "-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
         app.launchArguments += ["-JPStoreDemo", "YES", "-JPPreviewDisplayName", "わたしの旅"]
         app.launchArguments += ["-foundingGift.done.\(Self.userId)", "YES"]
-        app.launchArguments += ["-JPPreviewMyPhotos", "55", "-JPPreviewDrafts", "YES"]
+        app.launchArguments += ["-JPPreviewMyPhotos", "55", "-JPPreviewDrafts", "YES"] + extra
         app.launch()
         let agree = app.buttons["legal.agree"].firstMatch
         XCTAssertTrue(agree.waitForExistence(timeout: 25), "同意の画面が出ない")
@@ -55,9 +55,32 @@ final class MyPagePhotoTests: JPUITestCase {
         XCTAssertTrue(waitUntilGone(app.buttons["photo.menu"].firstMatch), "詳細が閉じない")
     }
 
+    /// 左端から払い、詳細が消えたか。指の状態の移り（`detail.pull.probe` の `trace`）を「[edgeSwipe]」の行で記録に残す
+    /// （通った回も残し、落ちた回と比べる）
+    private func edgeSwipe(_ app: XCUIApplication, _ name: String, y: CGFloat = 0.5, press: TimeInterval = 0.01,
+                           velocity: XCUIGestureVelocity = .fast) -> Bool {
+        let frame = app.frame
+        let height = frame.minY + frame.height * y
+        coordinate(CGPoint(x: frame.minX + 2, y: height), in: app)
+            .press(forDuration: press, thenDragTo: coordinate(CGPoint(x: frame.maxX - 40, y: height), in: app),
+                   withVelocity: velocity, thenHoldForDuration: 0)
+        let gone = waitUntilGone(app.buttons["photo.menu"].firstMatch)
+        let probe = app.descendants(matching: .any)["detail.pull.probe"].firstMatch
+        print("[edgeSwipe] \(name): 戻った=\(gone)・目印=\((probe.exists ? probe.value as? String : nil) ?? "-")")
+        return gone
+    }
+
+    /// 払っても戻らなかったときだけ、払い方を1つずつ変えて比べる。**試験は落ちたまま**（2026-12-31 iOS 26.5 で3回中2回戻らなかった。
+    /// 試験の指の速さのせいか、人の指でも戻れないのかを記録で決める）
+    private func compareEdgeSwipes(_ app: XCUIApplication) {
+        _ = edgeSwipe(app, "同じ指でもう一度")
+            || edgeSwipe(app, "人に近いゆっくりの指", press: 0.05, velocity: XCUIGestureVelocity(rawValue: 350))
+            || edgeSwipe(app, "写真の下でゆっくりの指", y: 0.7, press: 0.05, velocity: XCUIGestureVelocity(rawValue: 350))
+    }
+
     /// ピン留め（まとめて出した投稿の1枚）→ 戻ってすぐ別の写真 → 同じ写真をもう一度 → 端から払って戻って次 → 深く送った最後の1枚
     func testOpensEveryTimeFromPosts() {
-        let app = launchMyPage()
+        let app = launchMyPage(["-JPPreviewPullProbe", "YES"])
         XCTAssertTrue(app.buttons["mypage.drafts"].firstMatch.exists, "下書きの札が無い")
         for (n, when) in [(5, "ピン留めの1枚"), (1, "戻ってすぐ別の写真"), (1, "同じ写真をもう一度")] {
             reveal(cell(n, app), app)
@@ -69,11 +92,9 @@ final class MyPagePhotoTests: JPUITestCase {
         reveal(cell(2, app), app)
         cell(2, app).tap()
         assertOpened(2, app, "端から払って戻る前")
-        let frame = app.frame
-        coordinate(CGPoint(x: frame.minX + 2, y: frame.midY), in: app)
-            .press(forDuration: 0.01, thenDragTo: coordinate(CGPoint(x: frame.maxX - 40, y: frame.midY), in: app),
-                   withVelocity: .fast, thenHoldForDuration: 0)
-        XCTAssertTrue(waitUntilGone(app.buttons["photo.menu"].firstMatch), "端から払っても戻らない")
+        let closed = edgeSwipe(app, "1回目")
+        if !closed { compareEdgeSwipes(app) }
+        XCTAssertTrue(closed, "端から払っても戻らない")
         cell(1, app).tap()
         assertOpened(1, app, "端から払って戻ったあと")
         back(app)
