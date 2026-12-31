@@ -3630,7 +3630,7 @@ final class ScreenshotTests: JPUITestCase {
             let ready = mode == "sample"
                 ? app.buttons["lightForecast.card"].firstMatch
                 : app.links["lightForecast.attribution"].firstMatch
-            _ = ready.waitForExistence(timeout: 10)
+            XCTAssertTrue(ready.waitForExistence(timeout: 20), "札か出典が出ない（\(mode)）")
             // 見本は索引の本物のスポットで組むので、札の写真が読み込まれるのを待つ
             Thread.sleep(forTimeInterval: mode == "sample" ? 4 : 1)
             shoot(app, name)
@@ -4667,8 +4667,10 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(add.isEnabled, "場所を1つも選んでいないのに押せる")
         waitUntilStill(newPlan)
         shoot(app, "64a-旅行プランに入れる（行きたい場所の一覧から）")
+        // プランが多いと一覧は画面の下にあり、送るまで作られない
         let choice = app.buttons["tripCreate.choice"].firstMatch
-        guard choice.waitForExistence(timeout: 10) else { return unreached(app, "tripCreate.choice") }
+        for _ in 0..<4 where !choice.waitForExistence(timeout: 3) { app.swipeUp() }
+        guard choice.exists else { return unreached(app, "tripCreate.choice") }
         if !choice.isHittable { app.swipeUp() }
         waitUntilStill(choice)
         choice.tap()
