@@ -1,6 +1,7 @@
 import SwiftUI
 #if os(iOS)
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 #endif
 
 /// プロフィールの下の札（投稿 / 旅の記録 / 行きたい場所 / 保存・人のページは 投稿 / マップ）の中身を
@@ -378,6 +379,7 @@ struct ProfileTabSwipe<Tab: PagedTab>: ViewModifier {
                             + "dy=\(ProfileTabSwipeLog.n(dy)) -> \(starts)")
                         return starts
                     },
+                    holdsForTap: { dx, dy in Tab.holdsForTap(from: selection, in: tabs, dx: dx, dy: dy) },
                     onChange: { dx, width in
                         if let next = Tab.neighbor(of: selection, in: tabs, towards: dx) { willShow?(next) }
                         follow?.width = CGFloat(width)
@@ -410,6 +412,8 @@ struct ProfileSwipeCatcher: View {
     var yieldsToHorizontalScrollers: Bool = true
     /// 動き始めの横・縦の量で、始めるか
     var shouldBegin: (Double, Double) -> Bool
+    /// 触れた所からの横・縦の量で、まだ押しかもしれないか（`PagedTab.holdsForTap`）
+    var holdsForTap: (Double, Double) -> Bool
     /// 動いている間（横の量・枠の幅）
     var onChange: (Double, Double) -> Void
     /// 離した・取り消された（横の量・横の速さ・枠の幅）。取り消しは量も速さも 0
@@ -425,6 +429,32 @@ struct ProfileSwipeCatcher: View {
 }
 
 #if os(iOS)
+/// 押しかもしれない間（`PagedTab.holdsForTap`）は指の動きを受け取らないパン。始まらないので、写真の押しを取り消さない
+final class ProfileSwipePan: UIPanGestureRecognizer {
+
+    /// 触れた所からの量（横、縦）で、まだ待つか
+    var holds: (Double, Double) -> Bool = { _, _ in false }
+    private var start: CGPoint?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if start == nil { start = touches.first?.location(in: nil) }
+        super.touchesBegan(touches, with: event)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        if state == .possible, let start, let point = touches.first?.location(in: nil),
+           holds(Double(point.x - start.x), Double(point.y - start.y)) {
+            return
+        }
+        super.touchesMoved(touches, with: event)
+    }
+
+    override func reset() {
+        super.reset()
+        start = nil
+    }
+}
+
 /// `ProfileSwipeCatcher` の UIKit の部分（`isUserInteractionEnabled = false` の見えない UIView）
 struct ProfileSwipePanHost: UIViewRepresentable {
 
@@ -466,9 +496,10 @@ struct ProfileSwipePanHost: UIViewRepresentable {
         private weak var probe: UIView?
         private weak var host: UIScrollView?
         private lazy var pan: UIPanGestureRecognizer = {
-            let pan = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
+            let pan = ProfileSwipePan(target: self, action: #selector(handle(_:)))
             pan.maximumNumberOfTouches = 1
             pan.delegate = self
+            pan.holds = { [weak self] dx, dy in self?.handlers?.holdsForTap(dx, dy) ?? false }
             return pan
         }()
 

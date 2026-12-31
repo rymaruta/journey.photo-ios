@@ -694,6 +694,15 @@ enum PreviewSession {
     /// 入っている見本の利用者のときだけ効く。Release では必ず false
     static let draftsSampleKey = "JPPreviewDrafts"
 
+    /// UI テストで、見本（`-JPStoreDemo`）の利用者に自分の写真を持たせる枚数。`-JPPreviewMyPhotos 55`（Debug のみ）
+    static var myPhotoCount: Int {
+        #if DEBUG
+        return max(0, UserDefaults.standard.integer(forKey: "JPPreviewMyPhotos"))
+        #else
+        return 0
+        #endif
+    }
+
     static var seedsDraftsSample: Bool {
         #if DEBUG
         guard userId != nil,

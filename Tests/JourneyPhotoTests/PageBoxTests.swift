@@ -50,6 +50,7 @@ final class PageBoxTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<PageHost<TravelPage>>.size, one)
         XCTAssertEqual(MemoryLayout<PageHost<YearRecapPage>>.size, one)
         XCTAssertEqual(MemoryLayout<PageHost<AppPage>>.size, one)
+        XCTAssertEqual(MemoryLayout<PageHost<ZoomedPhotoPage>>.size, one)
         XCTAssertEqual(MemoryLayout<PageHost<DiscoverFeedView.Opened>>.size, one)
         XCTAssertEqual(MemoryLayout<PageHost<DMRoutePage>>.size, one)
         XCTAssertEqual(MemoryLayout<PageHost<GroupDetailPage>>.size, one)
