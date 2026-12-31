@@ -145,9 +145,7 @@ struct SpotListMapView: View {
     }
 
     private static func position(_ frame: MapFraming.Frame) -> MapCameraPosition {
-        .region(MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: frame.latitude, longitude: frame.longitude),
-            span: MKCoordinateSpan(latitudeDelta: frame.latitudeSpan, longitudeDelta: frame.longitudeSpan)))
+        .region(MKCoordinateRegion(frame))
     }
 
     // MARK: - 詳細（ピンと下の行の写真）

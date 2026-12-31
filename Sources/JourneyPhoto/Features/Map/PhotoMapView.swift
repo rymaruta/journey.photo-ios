@@ -2320,11 +2320,7 @@ struct PhotoMapView: View {
     /// 枠へ動かすだけ（＋−から。続け押しの控えは残す）
     private func move(to frame: MapFraming.Frame?) {
         guard let frame else { return }
-        camera = .region(MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: frame.latitude, longitude: frame.longitude),
-            span: MKCoordinateSpan(latitudeDelta: frame.latitudeSpan,
-                                   longitudeDelta: frame.longitudeSpan)
-        ))
+        camera = .region(MKCoordinateRegion(frame))
     }
 }
 

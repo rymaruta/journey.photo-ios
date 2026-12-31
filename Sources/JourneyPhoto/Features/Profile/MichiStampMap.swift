@@ -256,8 +256,6 @@ struct MichiStampMapView: View {
         framedKey = key
         let coords = visited.map(\.station.coords) + notYet.map(\.coords)
         guard let frame = SavedSpotsMap.frame(for: coords) else { return }
-        camera = .region(MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: frame.latitude, longitude: frame.longitude),
-            span: MKCoordinateSpan(latitudeDelta: frame.latitudeSpan, longitudeDelta: frame.longitudeSpan)))
+        camera = .region(MKCoordinateRegion(frame))
     }
 }

@@ -111,10 +111,6 @@ struct MyPhotosMap: View {
         guard let frame = MapFraming.frame(for: pins.map {
             (latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude)
         }, weights: pins.map(\.photos.count)) else { return }
-        camera = .region(MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: frame.latitude, longitude: frame.longitude),
-            span: MKCoordinateSpan(latitudeDelta: frame.latitudeSpan,
-                                   longitudeDelta: frame.longitudeSpan)
-        ))
+        camera = .region(MKCoordinateRegion(frame))
     }
 }

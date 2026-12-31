@@ -144,9 +144,7 @@ private struct TripPickMap: View {
     }
 
     private static func position(_ frame: MapFraming.Frame) -> MapCameraPosition {
-        .region(MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: frame.latitude, longitude: frame.longitude),
-            span: MKCoordinateSpan(latitudeDelta: frame.latitudeSpan, longitudeDelta: frame.longitudeSpan)))
+        .region(MKCoordinateRegion(frame))
     }
 
     private func redraw() async {

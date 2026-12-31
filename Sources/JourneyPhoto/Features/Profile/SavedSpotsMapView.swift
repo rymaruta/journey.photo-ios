@@ -223,11 +223,7 @@ struct SavedSpotsMapView: View {
         guard framedKeys != keys else { return }
         framedKeys = keys
         guard let frame = SavedSpotsMap.frame(for: split.pinned.compactMap(\.coords)) else { return }
-        camera = .region(MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: frame.latitude, longitude: frame.longitude),
-            span: MKCoordinateSpan(latitudeDelta: frame.latitudeSpan,
-                                   longitudeDelta: frame.longitudeSpan)
-        ))
+        camera = .region(MKCoordinateRegion(frame))
     }
 
     // MARK: - 下の札（案7）
