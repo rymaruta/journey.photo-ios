@@ -6,8 +6,7 @@ import Foundation
 ///     ビューア上  1 / 3（読み上げは「3枚中1枚目」）
 ///     ビューア下  SONY ILCE-7M3 · E 28-200mm · f/3.2 · 1/400s · ISO 500
 ///
-/// **持っているものだけを繋ぐ。** 空の欠片に区切りだけが残る
-/// （「 · 17:42」）行を作らない。
+/// **持っているものだけを繋ぐ。** 空の欠片に区切りだけが残る（「 · 17:42」）行を作らない。
 enum PhotoMetaLine {
 
     /// 区切り（板の ` · `）
@@ -15,20 +14,12 @@ enum PhotoMetaLine {
 
     // MARK: - 撮影日時
 
-    /// 「9月12日 17:42」（今年）か「2025年9月12日 17:42」。
+    /// 「9月12日 17:42」（今年）か「2025年9月12日 17:42」（書き方は `TakenDay.label`）。
     ///
-    /// 2026-11-30 判断: 日付はアプリで1つの書き方（`TakenDay.label`・今年なら年を省く）。
-    /// 前は板 02 の「2026.09.12」で、ここだけ別の形だった。
+    /// **日付は `date`、時刻は EXIF の `dateTimeOriginal` からだけ取る。** `date` に付いている時刻は撮った時刻とは限らない。
+    /// EXIF の日付が `date` と食い違うときは時刻を出さない（持ち主が撮影日を直した写真に、別の日の時刻を添えない）。
     ///
-    /// **日付は `date`、時刻は EXIF の `dateTimeOriginal` からだけ取る。**
-    /// `date` に時刻が付いている行はあるが、それは撮った時刻とは限らない
-    /// （`TakenDay` の注記）。カメラが書いた撮影時刻なら出してよい。
-    ///
-    /// EXIF の日付が `date` と食い違うときは**時刻を出さない**
-    /// ——持ち主が撮影日を直した写真に、別の日の時刻を添えることになる。
-    ///
-    /// 書式は2通り来る: Web は `2024-10-12T09:00:00`、アプリは
-    /// EXIF の生の `2024:10:12 09:00:00`（`ImagePreparer`）。
+    /// 書式は2通り来る: Web は `2024-10-12T09:00:00`、アプリは EXIF の生の `2024:10:12 09:00:00`
     static func stamp(date: String?, exifDateTime: String?, now: Date = Date(),
                       calendar: Calendar = .current) -> String? {
         let exif = parts(exifDateTime)
@@ -42,8 +33,7 @@ enum PhotoMetaLine {
         return line
     }
 
-    /// 同じ投稿の何枚目か（「1/3枚」）。**1枚だけの投稿には出さない**
-    /// ——「1/1枚」は何も伝えない
+    /// 同じ投稿の何枚目か（「1/3枚」）。**1枚だけの投稿には出さない**——「1/1枚」は何も伝えない
     static func groupPosition(_ position: Int, of total: Int) -> String? {
         guard total > 1 else { return nil }
         let p = min(max(position, 1), total)
@@ -63,8 +53,8 @@ enum PhotoMetaLine {
     /// ビューアの上の「1枚目 / 3」（板 14）。**送る先が無ければ出さない**。
     /// - Parameter index: 0 始まり
     ///
-    /// **v2（2026-10-14・板 PhotoViewer）: 画面の字は「1 / 3」**（等幅の数字だけ）。読み上げは
-    /// 「3枚中1枚目」（`viewerPositionSpoken`）——数字と斜線だけでは何の数か伝わらない
+    /// **v2（板 PhotoViewer）: 画面の字は「1 / 3」**（等幅の数字だけ）。読み上げは「3枚中1枚目」
+    /// （`viewerPositionSpoken`）——数字と斜線だけでは何の数か伝わらない
     static func viewerPosition(_ index: Int, of total: Int) -> String? {
         guard total > 1 else { return nil }
         let p = min(max(index + 1, 1), total)
@@ -80,9 +70,8 @@ enum PhotoMetaLine {
 
     /// ビューアの下の撮影情報の1行（板 14: 機種 · レンズ · f · s · ISO）。
     ///
-    /// 機種は `CameraName.deduped` を通す（二重のメーカー名を出さない）。
-    /// シャッターはアプリが `1/400`、Web が `1/400s` で保存しているので
-    /// **秒の「s」を揃える**。絞りは `f/` の付かない値も受け止める
+    /// 機種は `CameraName.deduped` を通す（二重のメーカー名を出さない）。シャッターはアプリが `1/400`、Web が `1/400s`
+    /// で保存しているので**秒の「s」を揃える**。絞りは `f/` の付かない値も受け止める
     static func exifLine(_ exif: Photo.Exif?) -> String? {
         guard let exif else { return nil }
         let items = [CameraName.deduped(exif.camera), trimmed(exif.lens), aperture(exif), exposure(exif), iso(exif)]
@@ -106,14 +95,12 @@ enum PhotoMetaLine {
         return items.isEmpty ? nil : items.joined(separator: separator)
     }
 
-    /// 撮影情報を開いたときの升目（v2 の板 PhotoDetail: 焦点距離・絞り・シャッター・ISO）。
-    /// **無いものは詰める**——空の升を立てない
-    /// 撮影設定の升の段の分け方（2026-11-14 判断・人間工学の点検「追加の点検 4」）。
+    /// 撮影情報を開いたときの升目（v2 の板 PhotoDetail: 焦点距離・絞り・シャッター・ISO）。**無いものは詰める**——空の
+    /// 升を立てない撮影設定の升の段の分け方（人間工学の点検「追加の点検 4」）。
     ///
-    /// ふだんは1段に並べる（最大4つ）。**アクセシビリティの文字の大きさでは2列ずつの段に積む**——前は
-    /// 文字の大きさの上限（xxxLarge）で止めて4列に押し込めていたが、上限を外した（HIG「少なくとも 200%」・
-    /// 板 06「アクセシビリティの大きさでは横に並べた札を縦に積む。格子は列を減らす」）。
-    /// 返すのは各段の升の位置（`cells` の添え字）
+    /// ふだんは1段に並べる（最大4つ）。**アクセシビリティの文字の大きさでは2列ずつの段に積む**——前は文字の大きさの上限
+    /// （xxxLarge）で止めて4列に押し込めていたが、上限を外した（HIG「少なくとも 200%」・板 06「アクセシビリティの
+    /// 大きさでは横に並べた札を縦に積む。格子は列を減らす」）。返すのは各段の升の位置（`cells` の添え字）
     static func settingsRows(count: Int, accessibilitySize: Bool) -> [[Int]] {
         guard count > 0 else { return [] }
         let columns = accessibilitySize ? 2 : count

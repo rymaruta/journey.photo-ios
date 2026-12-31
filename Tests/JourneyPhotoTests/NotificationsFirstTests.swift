@@ -4,8 +4,8 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// お知らせの一覧は、写真の一覧と自分の写真を待たずに出す（1.6.29・2026-12-27）。
-/// 写真が届く前に押した行は、届くのを待ってから開く。「消えた」と間違って言わない
+/// お知らせの一覧は、写真の一覧と自分の写真を待たずに出す（1.6.29）。写真が届く前に押した行は、届くのを待ってから開く。
+/// 「消えた」と間違って言わない
 @MainActor
 final class NotificationsFirstTests: XCTestCase {
 
@@ -20,18 +20,9 @@ final class NotificationsFirstTests: XCTestCase {
     }
 
     override func setUp() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
+        session = StubProtocol.session()
         StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
         StubProtocol.respond(path: "/app/data/photos.json", status: 200, body: #"[{"id":"pub","src":"https://x/pub.jpg","userId":"me"}]"#)
         StubProtocol.respond(path: "/user/notifications", status: 200, body: Self.page)
         StubProtocol.respond(path: "/user/following", status: 200, body: #"{"following":[]}"#)
@@ -89,7 +80,7 @@ final class NotificationsFirstTests: XCTestCase {
         await mine.open()
         await feed.open()
         _ = await loading.value
-        // 届いたら、写真へ直に。どちらにも無い写真も押せる（押すと「見られなくなった」と言う・2026-12-28）
+        // 届いたら、写真へ直に。どちらにも無い写真も押せる（押すと「見られなくなった」と言う）
         await until("写真が届かない") { model.feedState == .loaded && model.mineState == .loaded }
         guard case .photo(let draft, false)? = model.route(for: try row("draft", in: model)) else { return XCTFail("下書きを直に開けない") }
         XCTAssertEqual(draft.id, "draft")

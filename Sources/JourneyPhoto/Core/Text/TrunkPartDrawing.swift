@@ -1,11 +1,11 @@
 import Foundation
 
-// 部品1点の描き方（モック Part.dc.html の CSS と SVG を、96×96 の枠の「描く手順」に写したもの・2026-10-17）。
+// 部品1点の描き方（モック Part.dc.html の CSS と SVG を、96×96 の枠の「描く手順」に写したもの）。
 //
 // 画面（`Features/Trunk/TrunkPartView.swift`）は手順を上から順に描くだけ。形・位置・色の計算は全部ここ
 // （Linux でテストできるように）。**同じ部品なら必ず同じ手順**（乱数・時刻を使わない）。
 //
-// 写し方の決まり（2026-10-17 判断）:
+// 写し方の決まり:
 // - `border … transparent` ＋ `mask-composite: exclude` の輪・U の字は、外の形から内の形を抜く（even-odd）
 // - CSS の角丸は、辺より大きい半径を CSS と同じ比で縮める（`cssRect`）
 // - 影（`drop-shadow`）は部品全体に1つ（画面の側）。内側の影は上の 1px の光と下の暗がりだけ写す
@@ -289,7 +289,7 @@ enum TrunkPartDrawing {
 
     static func cornerShape(_ box: TrunkRect) -> [SVGPath.Segment] {
         // 角丸 22 4 4 4 の四角を、L の字の多角形（`polygon(0 0, 100% 0, 100% 34%, 34% 34%, 34% 100%, 0 100%)`）で切る。
-        // 角丸は枠の大きさ（96 の枠の 72）に比べて縮める（トランクに付けた小さい角金具でも同じ形・#305）
+        // 角丸は枠の大きさ（96 の枠の 72）に比べて縮める（トランクに付けた小さい角金具でも同じ形）
         let arm = box.w * 0.34
         let u = box.w / 72
         let big = 22 * u, small = 4 * u
@@ -324,9 +324,8 @@ enum TrunkPartDrawing {
     static let mountedMinHole: Double = 1.6
     static let mountedMinRivet: Double = 1.8
 
-    /// 角金具を枠 `box` に描く（96 の枠では 12・12 から 72 角）。**トランクの角に付けたときも同じ L の字・透かし・
-    /// 鋲で描く**（#305: 前は塗りだけを型の角の札に塗り、形と透かしと鋲が出なかった）。
-    /// 縮めると穴と鋲は `mountedMin…` で止め、鋲は L の腕からはみ出さないよう内へ寄せる
+    /// 角金具を枠 `box` に描く（96 の枠では 12・12 から 72 角）。**トランクの角に付けたときも同じ L の字・透かし・鋲で
+    /// 描く**。縮めると穴と鋲は `mountedMin…` で止め、鋲は L の腕からはみ出さないよう内へ寄せる
     static func corner(_ c: TrunkPartLook.Corner, box: TrunkRect) -> [TrunkPartOp] {
         let u = box.w / 72
         let arm = box.w * 0.34
@@ -701,8 +700,8 @@ enum TrunkPartDrawing {
         return out
     }
 
-    /// 手順が実際に塗る所の外接の四角（96 の枠の座標・置き方を畳んで・線は太さの半分を足す・字は字の枠）。
-    /// トランクに吊るす部品どうしが重ならないかを、枠（96×96）ではなく描いた中身で見る（#305）
+    /// 手順が実際に塗る所の外接の四角（96 の枠の座標・置き方を畳んで・線は太さの半分を足す・字は字の枠）。トランクに
+    /// 吊るす部品どうしが重ならないかを、枠（96×96）ではなく描いた中身で見る
     static func contentBounds(_ ops: [TrunkPartOp], _ outer: TrunkPartTransform = .identity) -> TrunkRect? {
         var minX = Double.infinity, minY = Double.infinity, maxX = -Double.infinity, maxY = -Double.infinity
         func add(_ p: SVGPath.Point, pad: Double) {
@@ -803,7 +802,7 @@ struct TrunkFittings: Equatable {
         return l.metal
     }
 
-    /// 付けた角金具の形（L の字・彫り・透かし・鋲。トランクの角にも部品1点の絵と同じ形で描く・#305）
+    /// 付けた角金具の形（L の字・彫り・透かし・鋲。トランクの角にも部品1点の絵と同じ形で描く）
     var cornerLook: TrunkPartLook.Corner? {
         guard let corner, case .corner(let c) = corner.look else { return nil }
         return c
@@ -813,11 +812,10 @@ struct TrunkFittings: Equatable {
     /// 大きすぎると帯からはみ出す）
     static let lockMountScale: ClosedRange<Double> = 0.55...0.8
 
-    /// 付けた錠前を、部品1点の絵（96 の枠）を縮めてトランクの錠前の場所に置く（#305）。
-    /// 返すのは縮めた枠の一辺と左上（胴 360×268 の座標）。錠前の胴の真ん中（双子は2枚の真ん中）を型の錠前の真ん中に。
-    /// **南京錠だけは、つるの上の端を型の錠前の上の端に**（留め金から吊るす形）。胴の真ん中にそろえると、つるが
-    /// 型の錠前より 20 ほど上へ伸び、立体の正面で吊るしたチャームの下端にかかった（#305 の見直し）。
-    /// 前は部品の金属で型の錠前を塗るだけで、南京錠・ダイヤル・双子の形も紋も出なかった
+    /// 付けた錠前を、部品1点の絵（96 の枠）を縮めてトランクの錠前の場所に置く。返すのは縮めた枠の一辺と左上（胴 360×268
+    /// の座標）。錠前の胴の真ん中（双子は2枚の真ん中）を型の錠前の真ん中に。**南京錠だけは、つるの上の端を型の錠前の
+    /// 上の端に**（留め金から吊るす形）。胴の真ん中にそろえると、つるが型の錠前より 20 ほど上へ伸び、立体の正面で
+    /// 吊るしたチャームの下端にかかった。
     func lockMount(_ look: TrunkLook) -> (side: Double, x: Double, y: Double)? {
         guard let lock, case .lock(let l) = lock.look else { return nil }
         let body = TrunkPartDrawing.lockBody(l.shape).box
@@ -828,8 +826,8 @@ struct TrunkFittings: Equatable {
         return (TrunkPartDrawing.size * k, cx - all.midX * k, y)
     }
 
-    /// 吊るす部品の紐（立体で、上の面の持ち手から正面の上の縁まで渡す・#305）の太さと色。部品の紐・鎖の色と太さを
-    /// 縮みに合わせて（手荷物タグは紐、チャームは鎖、鍵は輪）
+    /// 吊るす部品の紐（立体で、上の面の持ち手から正面の上の縁まで渡す）の太さと色。部品の紐・鎖の色と太さを縮みに
+    /// 合わせて（手荷物タグは紐、チャームは鎖、鍵は輪）
     static func cord(_ p: Placement) -> (width: Double, color: TrunkRGBA)? {
         switch p.part.look {
         case .tag(let t): return (3 * p.scale, t.string)
@@ -869,7 +867,7 @@ struct TrunkFittings: Equatable {
         }
     }
 
-    /// 吊るす部品の置き場（#305 の 2026-10-18 判断）。
+    /// 吊るす部品の置き場。
     ///
     /// 板 Equip のチャーム（112,26）と鍵（196,30）は、ラベルからできる手荷物タグ（x 216・252・278・`TrunkLooks.tagSlots`）
     /// と、後から足した部品の手荷物タグ（84,34）に重なっていた（鳥居のチャームが「FIRST CLASS」の札に、鍵が行き先の
@@ -910,16 +908,16 @@ struct TrunkFittings: Equatable {
                              anchorX: ax, anchorY: ay, onBody: body)
         }
         var out: [Placement] = []
-        // ピン: 左のベルトに縦に（モックの 2 つは 132・186。3つ目は同じ間で下へ・2026-10-17 判断）
+        // ピン: 左のベルトに縦に（モックの 2 つは 132・186。3つ目は同じ間で下へ）
         for (i, pin) in pins.enumerated() {
             out.append(place(pin, 92, 132 + Double(i) * 54, 0.52, 0, 0, 0, body: true))
         }
-        // ワッペン: 右下（モック）・2つ目は左下（モックに無い・2026-10-17 判断）
+        // ワッペン: 右下（モック）・2つ目は左下（モックに無い）
         for (i, patch) in patches.enumerated() {
             out.append(i == 0 ? place(patch, 252, 224, 0.58, -8, 0, 0, body: true)
                               : place(patch, 18, 216, 0.58, 7, 0, 0, body: true))
         }
-        // 吊るす部品（手荷物タグ・チャーム・鍵）: 重ならない置き場（`Hang`・#305）
+        // 吊るす部品（手荷物タグ・チャーム・鍵）: 重ならない置き場（`Hang`）
         if let tag { let h = Hang.tag; out.append(place(tag, h.left, h.top, h.scale, h.rot, h.ax, h.ay, body: false)) }
         if let charm { let h = Hang.charm; out.append(place(charm, h.left, h.top, h.scale, h.rot, h.ax, h.ay, body: false)) }
         if let key { let h = Hang.key; out.append(place(key, h.left, h.top, h.scale, h.rot, h.ax, h.ay, body: false)) }

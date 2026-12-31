@@ -26,14 +26,6 @@ final class StoryUploadCenterTests: XCTestCase {
     /// テスト用: いまログインしている人（既定は投稿した本人）
     private var currentUser: String? = "me"
 
-    /// 係の中の `Task` が片付くまで待つ（送っている間は `.sending`）
-    private func settle(_ center: StoryUploadCenter) async {
-        for _ in 0..<200 {
-            if case .sending = center.phase { await Task.yield(); continue }
-            return
-        }
-    }
-
     func testSendsInOrderThenGoesIdleAndCountsFinished() async {
         let center = StoryUploadCenter()
         var sent: [UInt8] = []

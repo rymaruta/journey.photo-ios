@@ -1,13 +1,8 @@
 import SwiftUI
 
-/// 部品箱（モック PartsBox.dc.html・2026-10-17 次の版）。
-///
-/// **2026-11-23 判断（札 #711・案「トランクを見やすく」版3・owner 承認）**: 前は部品箱にトランクが見えず、付けた姿を
-/// 見るには「付け替える」の別の画面（同じ部品の一覧がもう1つ）か、前の画面に戻る必要があった。いまは:
-/// 上に小さいトランク（集めた数つき）→ 種類のタブ（真鍮の字と下線・板 05）→ 格子。
-/// **持っている部品を押すとその場で付く**（トランクが少し弾み、軽く震える。下に「付けました」と「元に戻す」を 3 秒）。
-/// もう一度押すと外す。持っていない部品を押すと手に入れ方と「カプセルを回す」（部品はカプセルからだけ出る・#763）。
-/// 「付け替える」の画面と入口はなくした（付けるまで 3 回 → 1 回）。硬貨は下の帯
+/// 部品箱。上に小さいトランク（集めた数つき）→ 種類のタブ → 格子。
+/// **持っている部品を押すとその場で付く**（下に「付けました」と「元に戻す」を 3 秒）。もう一度押すと外す。
+/// 持っていない部品を押すと手に入れ方と「カプセルを回す」（部品はカプセルからだけ出る）。硬貨は下の帯
 struct TrunkPartsBoxView: View {
     @ObservedObject var model: TrunkViewModel
     var ownerName: String?
@@ -72,7 +67,7 @@ struct TrunkPartsBoxView: View {
         return VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 0) {
-                    // 圏外は上の帯（前に見た部品箱を出したまま・2026-11-12 判断。回る輪や字だけにしない）
+                    // 圏外は上の帯（前に見た部品箱を出したまま。回る輪や字だけにしない）
                     if connectivity.isOffline {
                         OfflineBanner(title: TrunkPartsOfflineCopy.title, detail: TrunkPartsOfflineCopy.detail)
                             .padding(.horizontal, 20)
@@ -106,7 +101,7 @@ struct TrunkPartsBoxView: View {
 
     // MARK: 上の小さいトランク
 
-    /// 付けた姿をその場で見る（2026-11-23）。左上に集めた数（数は白の等幅、残りは text-2）。足元に真鍮の淡い光
+    /// 付けた姿をその場で見る。左上に集めた数（数は白の等幅、残りは text-2）。足元に真鍮の淡い光
     private func preview(_ state: TrunkState) -> some View {
         let c = TrunkPartsBoxText.collected(state.ownedParts)
         return ZStack(alignment: .topLeading) {
@@ -147,7 +142,7 @@ struct TrunkPartsBoxView: View {
 
     // MARK: 種類のタブ
 
-    /// 選んでいるタブ（真鍮の字と下線・板 05・2026-11-12 判断）。集めた数は字の横に小さく
+    /// 選んでいるタブ（真鍮の字と下線・板 05）。集めた数は字の横に小さく
     private func tabs(_ owned: Set<String>) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: JPSpace.l) {
@@ -162,9 +157,7 @@ struct TrunkPartsBoxView: View {
             }
             .padding(.horizontal, 20)
         }
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
     }
 
     // MARK: 格子
@@ -203,8 +196,7 @@ struct TrunkPartsBoxView: View {
                 if has {
                     TrunkPartView(part: part)
                 } else {
-                    // 持っていない部品は白 10% の一色の影絵（2026-10-17 owner。板の黒 35% は #121212 の札でほぼ見えない）。
-                    // 形だけを出し、色・質感は出さない
+                    // 持っていない部品は白 10% の一色の影絵（板の黒 35% は #121212 の札でほぼ見えない）。形だけを出し、色・質感は出さない
                     Color.white.opacity(TrunkPartsBoxText.missingShadowOpacity)
                         .frame(width: 96, height: 96)
                         .mask { TrunkPartView(part: part, shadow: false) }
@@ -277,7 +269,7 @@ struct TrunkPartsBoxView: View {
 
     // MARK: 下の帯（硬貨）
 
-    /// 硬貨（押すとカプセルの機械へ1回で）の帯。2026-11-29 判断（札 #763）: かけらをやめたので「硬貨 3 枚」だけ
+    /// 硬貨（押すとカプセルの機械へ1回で）の帯。かけらをやめたので「硬貨 3 枚」だけ
     private func dock(_ state: TrunkState) -> some View {
         HStack(spacing: 8) {
             NavigationLink {
@@ -288,10 +280,7 @@ struct TrunkPartsBoxView: View {
                     Text(TrunkPartsBoxText.coinsTitle(state.coins))
                         .font(JPFont.footnote)
                         .foregroundStyle(WebTheme.foreground)
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(TrunkStyle.muted)
-                        .accessibilityHidden(true)
+                    RowChevron(font: .caption2.weight(.semibold), color: TrunkStyle.muted)
                 }
                 // 線のチップ（丸いボタンの面 `jpCapsuleFace` を通す・見た目 34＋上下 5 で当たり 44）
                 .jpCapsuleFace(font: JPFont.footnote, text: WebTheme.foreground, fill: Color.clear, border: WebTheme.line,
@@ -313,8 +302,7 @@ struct TrunkPartsBoxView: View {
     }
 }
 
-/// 持っていない部品を押したシート（2026-11-23・札 #711）。手に入れ方と「カプセルを回す」。
-/// 2026-11-29 判断（札 #763）: かけらの交換をやめた。部品はカプセルからだけ出る。硬貨が無ければボタンは出さず、もらい方だけ言う
+/// 持っていない部品を押したシート。手に入れ方と「カプセルを回す」。かけらの交換をやめた。部品はカプセルからだけ出る。硬貨が無ければボタンは出さず、もらい方だけ言う
 struct TrunkMissingPartSheet: View {
     @ObservedObject var model: TrunkViewModel
     let part: TrunkPart
@@ -323,7 +311,7 @@ struct TrunkMissingPartSheet: View {
     var body: some View {
         let coins = model.state?.coins ?? 0
         VStack(spacing: 0) {
-            // 閉じるは左上のシートの「閉じる」（2026-11-13 owner 承認・#187）。眉ラベル（種類）はその右
+            // 閉じるは左上のシートの「閉じる」。眉ラベル（種類）はその右
             HStack(spacing: JPSpace.s) {
                 SheetCloseButton(onContent: true)
                     .accessibilityIdentifier("trunk.missingSheet.close")

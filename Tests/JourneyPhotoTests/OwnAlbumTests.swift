@@ -4,16 +4,14 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// 自分のアルバムの中を、招待リンクが無くても見られる（2026-12-27・札 #1099）
+/// 自分のアルバムの中を、招待リンクが無くても見られる
 final class OwnAlbumTests: XCTestCase {
 
     private static let host = "own-album.example.test"
 
     private func albums(tokens: TokenProviding = StubTokenProvider(token: "t")) -> AlbumService {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
         return AlbumService(api: APIClient(baseURL: URL(string: "https://\(Self.host)")!,
-                                           tokenProvider: tokens, session: URLSession(configuration: config)))
+                                           tokenProvider: tokens, session: ScriptedProtocol.session()))
     }
 
     private func page(_ ids: [String], next: String? = nil, title: String = "夏の能登") -> String {

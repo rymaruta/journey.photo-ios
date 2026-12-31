@@ -4,34 +4,18 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// ラベルごとの作り直し3回と、好きなデザインで作る（札 #706・2026-11-23 owner 承認「推奨でお願い」）。
+/// ラベルごとの作り直し3回と、好きなデザインで作る（owner 承認「推奨でお願い」）。
 ///
 /// サーバー（photo-gallery `api-user/src/trunk.ts`）の決まりと同じことを、アプリの読み方・端末の中の移り変わり・
 /// 画面の言葉・送る本文で見張る
-final class TrunkRerollCustomTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        session = URLSession(configuration: config)
-        ScriptedProtocol.reset()
-    }
-
-    override func tearDown() {
-        ScriptedProtocol.reset()
-        super.tearDown()
-    }
+final class TrunkRerollCustomTests: ScriptedTestCase {
 
     private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         try JSONDecoder.api.decode(T.self, from: Data(json.utf8))
     }
 
     private func trunkService() -> TrunkService {
-        TrunkService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                    tokenProvider: StubTokenProvider(token: "t"), session: session))
+        TrunkService(api: .stub(session))
     }
 
     private func label(_ id: String, seed: Int = 42, extra: String = "") -> String {
@@ -354,7 +338,7 @@ final class TrunkRerollCustomTests: XCTestCase {
                            "Features/Trunk/TrunkCustomView.swift", "Features/Trunk/TrunkPocketView.swift",
                            "Features/Pro/PaywallView.swift"]
 
-    /// 2026-11-23 owner: 画面では「カスタム」と言わない（「好きなデザインで作る」）
+    /// 画面では「カスタム」と言わない（「好きなデザインで作る」）
     func testNoKatakanaCustomOnScreens() throws {
         for path in screens {
             for s in screenStrings(try AppSources.text("Sources/JourneyPhoto/" + path)) {
@@ -369,7 +353,7 @@ final class TrunkRerollCustomTests: XCTestCase {
         }
     }
 
-    /// 2026-11-12 owner: 「・」「·」で区切らない。この札（#706）で足した文と、作り直し・好きなデザインの画面の文で見る
+    /// 「・」「·」で区切らない。この札で足した文と、作り直し・好きなデザインの画面の文で見る
     func testNoMiddleDotSeparators() throws {
         let added = [TrunkText.redoTitle(left: 2), TrunkText.redoTitle(left: 2, again: true), TrunkText.redoUsedUp,
                      TrunkText.redoOffline, TrunkText.redoFailed, TrunkText.redoAccessibility(left: 1),

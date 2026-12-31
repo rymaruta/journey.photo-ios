@@ -5,7 +5,7 @@ extension DMAttach.Tab: PagedTab {
     var tabIdentifier: String { "dm.attach.tab.\(rawValue)" }
 }
 
-/// 会話の「＋」で下から出るトレイ（2026-12-11・札 #875・案「使いづらい画面の案」1 の模型どおり）。
+/// 会話の「＋」で下から出るトレイ（案「使いづらい画面の案」1 の模型どおり）。
 ///
 /// 高さ 360・地は surface-2（`WebTheme.sheet`）・上の角 24・上に白 8% の線。上に下線の札（自分の写真、行きたい場所、
 /// 旅行プラン・アプリ全体の `ProfileTabBar`）、下に中身。**押せばすぐ送る**（呼ぶ側が送ってトレイを閉じる）。
@@ -226,9 +226,7 @@ struct DMAttachTray: View {
             }
             .frame(minHeight: DMLook.attachRowHeight)
             .contentShape(Rectangle())
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-            }
+            .hairline(.bottom)
         }
         .buttonStyle(.plain)
         .disabled(!enabled)

@@ -1,24 +1,17 @@
 import StoreKit
 import SwiftUI
 
-/// 設定の「Pro」の節（板 43・2026-10-09）。
+/// 設定の「Pro」の節。買う・見せるの3行だけ。
 ///
-/// 2026-12-10 判断（設定の案 A）: 買う・見せるの3行だけにした。前の6行に混ざっていた今週の予報（`LightForecastSettingsRow`）と
-/// 圏外で開ける旅（`OfflineSavedSettingsRow`）は「旅と写真」へ、前の晩の入切（`LightAlertSettingsRows`）は「通知」へ移した。
-/// 1. 「Journey Photo Pro」（Pro マーク 24）。2行目は「次の更新 11月9日、App Store で管理」か、Pro でなければ値段。
-///    Pro でないと読めたら押すと Pro の案内（板 63）、読めていなければ App Store の定期購入の管理。
-///    Pro の人は Pro の頁（`ProPageView`・2026-12-21 板 18m）。管理は頁の上の札から
+/// 1. 「Journey Photo Pro」。2行目は次の更新か、Pro でなければ値段。Pro でないと読めたら押すと Pro の案内、
+///    読めていなければ App Store の定期購入の管理。Pro の人は Pro の頁（`ProPageView`）
 /// 2. 「名前の横のバッジ」。右の値は出しているバッジか「なし」（`ProStatusText.nameSideValue`）
-/// 3. 「サポーター証」。右の値は「No. 0001」。**番号を持つ人だけ**なので節の最後（出なくてもほかの行が動かない）
-///    （やめても番号は残るので、Pro でなくなっても出る・板 64 の注記）
-///
-/// **v2（2026-10-14・板 Settings）**: 節の見出しは真鍮の眉ラベル（`SettingsGroup`）。行の絵は外し、
-/// 先頭の Pro の行の Pro マークだけ残す（`ProSettingsLayout.markSide`）
+/// 3. 「サポーター証」。**番号を持つ人だけ**なので節の最後（出なくてもほかの行が動かない）。Pro をやめても番号は残るので出る
 struct ProSettingsSection: View {
 
     /// 自分のプロフィール（読めていなければ nil＝Pro かどうか分からない。案内は出さない）
     let profile: UserProfile?
-    /// プロフィールを読んでいる最中（行の場所に骨組みを置く。読み終えて行の中身が替わらない・2026-12-10）
+    /// プロフィールを読んでいる最中（行の場所に骨組みを置く。読み終えて行の中身が替わらない）
     var isLoading = false
 
     @EnvironmentObject private var store: StoreService
@@ -76,7 +69,7 @@ struct ProSettingsSection: View {
 }
 
 /// Pro の「見せ方」の行（名前の横のバッジ・サポーター証）。設定の Pro の節と Pro の頁（`ProPageView`）が同じ行を使う
-/// （2026-12-21 に設定の節から出した・写しを作らない）
+/// （写しを作らない）
 struct ProShowRows: View {
     let profile: UserProfile
     /// 上に線を引くか（ほかの行の下に続けるとき）
@@ -108,7 +101,7 @@ struct ProShowRows: View {
 /// 設定の Pro の節の見た目（v2 の板 Settings）
 enum ProSettingsLayout {
     /// Pro の行の先頭の Pro マーク。板は 28 だが、行の絵の箱（`JPRowLabel` の幅 24）に収まる 24 にする
-    /// （2026-10-14 判断: 箱を広げると、ほかの行と名前の頭がずれる）。15 以上なので大きい版（羽根の線あり）
+    /// （ほかの行と名前の頭がずれる）。15 以上なので大きい版（羽根の線あり）
     static let markSide: Double = 24
 
     /// Pro の行の読み上げの添え（押すと何が開くか）

@@ -1,10 +1,7 @@
 import SwiftUI
 
-/// みんなの一冊（2026-12-14・頁23の案4・決まりは `TripBookTogether`）。
-///
-/// 仲間と共有したプランの「日程 | 会話 | お金のメモ | 写真」の4つめ。仲間が旅の日付に撮った公開の写真を、日ごと、撮った人ごとに並べる。
-/// 2026-12-29 owner: 写真には字も陰も重ねない。撮った人の名前は写真の上の見出しに出し、写真は切らずに見せる。
-/// 自分の写真を入れるかどうかは自分で決める（入れる・やめるの1つのボタン）。写真を押すと写真の詳細を開く
+/// みんなの一冊（決まりは `TripBookTogether`）。仲間が旅の日付に撮った公開の写真を、日ごと、撮った人ごとに並べる。
+/// 写真には字も陰も重ねず、切らずに見せる。**自分の写真を入れるかどうかは自分で決める**。写真を押すと写真の詳細
 /// （ほかの人の写真の保存やストーリーは、写真の詳細が撮った人だけに出す）
 struct TripBookTogetherPane: View {
     let planId: String
@@ -16,7 +13,7 @@ struct TripBookTogetherPane: View {
 
     /// サーバーの答えのまま（出す前の材料）
     @State private var fetched: TripBookTogether.Book?
-    /// 画面に出す一冊。通報した写真とブロックした人の写真を外したもの（2026-12-22。前は外していなかった）
+    /// 画面に出す一冊。通報した写真とブロックした人の写真を外したもの
     @State private var book: TripBookTogether.Book?
     @State private var phase: Phase = .loading
     @State private var scope: TripBookTogether.Scope = .all

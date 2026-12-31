@@ -5,8 +5,8 @@ import Amplify
 import FoundationNetworking
 #endif
 
-/// ログアウトした時と道の記録（`ExitTrail.keepSignOut`）と、鍵束が開く前の起動（`AuthGateway.configure`）。
-/// 札 #617（2026-11-15）「勝手にログアウトされる」
+/// ログアウトした時と道の記録（`ExitTrail.keepSignOut`）と、鍵束が開く前の起動（`AuthGateway.configure`）。札 #617
+/// 「勝手にログアウトされる」
 @MainActor
 final class SignOutTrailTests: XCTestCase {
 
@@ -188,22 +188,7 @@ final class SignOutTrailTests: XCTestCase {
 }
 
 /// 401 から先のログアウトの道を、`APIClient` が分けて知らせる（取り直せなかった・取り直しても 401）
-final class SessionExpiredCauseTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
+final class SessionExpiredCauseTests: StubbedTestCase {
 
     private func client(_ provider: TokenProviding) -> APIClient {
         APIClient(baseURL: URL(string: "https://api.example.test")!, tokenProvider: provider, session: session)

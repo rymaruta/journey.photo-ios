@@ -1,18 +1,11 @@
 import SwiftUI
 
-/// 好きなデザインで作る（札 #706・2026-11-23 owner 承認「推奨でお願い」・案「トランクのステッカー案」）。
+/// 好きなデザインで作る。形・色・絵のタブと、5列の札（**どの札も、そのラベルにその形・色・絵を当てた絵**で見せる）。
 ///
-/// 閉じる（左上）→ 眉ラベル → 明朝の見出し「好きなデザインで作る」→ 大きいラベル（後ろに真鍮の淡い光）→
-/// 「字は投稿の土地と季節のまま」→ 形・色・絵のタブ（選んでいるタブは真鍮の字と下線・`TrunkKindTab`）→
-/// 5列の札（**どの札も、そのラベルにその形・色・絵を当てた絵**で見せる。押す前に何が起きるか分かる）→
-/// 主ボタン（届いた画面から: 「このデザインで貼る」・手持ちから: 「このデザインにする」）→ 副「おまかせで組み直す」。
-///
-/// - 開いたときは今の図柄にいちばん近い組（`TrunkLabelDesign.customStart`）。選ばずに主ボタンを押してもよい（既定で正しく動く）
-/// - 字（地名）・傾き・刷りのずれ・箔は選ばせない（2026-11-23 owner）。箔押しのラベルは色のタブで一言だけ言う
+/// - 開いたときは今の図柄にいちばん近い組（`TrunkLabelDesign.customStart`）。選ばずに主ボタンを押してもよい
+/// - 字（地名）・傾き・刷りのずれ・箔は選ばせない。箔押しのラベルは色のタブで一言だけ言う
 /// - 閉じても回数は使わない（主ボタンを押したときだけサーバーへ）
 /// - 画面では「カスタム」と言わない（`TrunkRerollCustomTests`）
-///
-/// 写真の無い画面なので、主ボタンは真鍮の塗り＋墨（CLAUDE.md「写真の無い画面の主ボタン」・`TrunkButtonFace.Kind.main`）
 struct TrunkCustomView: View {
     @ObservedObject var model: TrunkViewModel
     let labelId: String
@@ -58,7 +51,7 @@ struct TrunkCustomView: View {
         }
         .onAppear { if picked == nil, let label { picked = TrunkLabelDesign.customStart(for: label) } }
         .overlay(alignment: .top) { ToastOverlay() }
-        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける（2026-10-17・run 464）
+        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trunk.custom")
     }
@@ -129,9 +122,7 @@ struct TrunkCustomView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
     }
 
     /// 札の名前（読み上げ・番号ではなく名前で言う）

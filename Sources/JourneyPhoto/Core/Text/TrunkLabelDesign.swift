@@ -1,6 +1,6 @@
 import Foundation
 
-// 旅のトランクのラベルの**決まった描き方**（モック Label.dc.html・Labels.dc.html・2026-10-17）。
+// 旅のトランクのラベルの**決まった描き方**（モック Label.dc.html・Labels.dc.html）。
 //
 // サーバーは絵を持たない。届くのは `kind`・`place`・`season`・`timeslot`・`milestone`・`seed`・`foil`
 // だけで、**同じ入力なら必ず同じ絵**になるよう、ここで形・色・絵・文字・傾き・刷りのずれを決める。
@@ -141,8 +141,8 @@ enum TrunkLabelShape: String, CaseIterable {
 enum TrunkLabelArt: String, CaseIterable {
     case fuji, pagoda, wave, sun, skyline, snow, aurora, plane, ship, train, torii
     case sakura, maple, lighthouse, moon, star, firework, rain, fog, cloud, camera, globe
-    /// 地名も季節・時刻・節目の値も無いラベルの図案（2026-10-18・`TrunkLabelDesign.isSealed`）:
-    /// 消印（土地）・四季の枝（季節）・文字盤（時刻）・記章（節目）。どれも値を言わない図案
+    /// 地名も季節・時刻・節目の値も無いラベルの図案（`TrunkLabelDesign.isSealed`）:消印（土地）・四季の枝
+    /// （季節）・文字盤（時刻）・記章（節目）。どれも値を言わない図案
     case postmark, branch, dial, rosette
 }
 
@@ -218,8 +218,8 @@ enum TrunkLabelDesign {
     static let customShapes: [TrunkLabelShape] = [.oval, .circle, .rect, .ticket, .shield, .diamond, .hexagon, .octagon,
                                                    .banner, .burst]
 
-    /// 選べる色の組（サーバーの `CUSTOM_PALETTES` = 12）。季節・時刻・節目・土地の組から、地の色が重ならない12組を選んだ
-    /// （2026-11-23 判断: 生成り・赤・藤・若葉・水色・橙・紺・夜・深緑・えんじ・金茶・薄藍）。番号で保存するので後ろに足す
+    /// 選べる色の組（サーバーの `CUSTOM_PALETTES` = 12）。季節・時刻・節目・土地の組から、地の色が重ならない12組を
+    /// 選んだ（生成り・赤・藤・若葉・水色・橙・紺・夜・深緑・えんじ・金茶・薄藍）。番号で保存するので後ろに足す
     static let customPalettes: [Palette] = [
         p(0xF3E6CC, 0x8E2A22, 0xD98A7E), p(0x9C3A1E, 0xF6E2B8, 0xF2B33D), p(0x6F5A8E, 0xF3EAF7, 0xE9C8F2),
         p(0xE4EDD6, 0x2F5A33, 0x7FB069), p(0xBFD3D6, 0x1C3A44, 0xE07A4A), p(0xE2803C, 0x3A140C, 0xF7D27A),
@@ -275,7 +275,7 @@ enum TrunkLabelDesign {
         return country == "日本" || country.lowercased() == "japan"
     }
 
-    /// 地名も、種類に合う値（季節・時刻・節目）も無いラベル（2026-10-18・人のトランク）。
+    /// 地名も、種類に合う値（季節・時刻・節目）も無いラベル（人のトランク）。
     ///
     /// 人の口（`GET /users/{uid}/trunk`）は、地名を見せてよいと確かめていないラベルと地名がもともと無いラベルを
     /// 同じ形（`kind`・`seed`・`foil`・`pos` だけ）で返す。そのまま描くと季節・時刻の札が土地の色と絵に落ち、
@@ -416,8 +416,8 @@ enum TrunkLabelDesign {
 
     // MARK: 図柄を決める
 
-    /// **同じラベル（同じ種）なら必ず同じ図柄。** 作り直しは種だけが替わる。
-    /// 好きなデザイン（`label.custom`・#706）があれば、形・色・絵だけをそれに替える（字・傾き・刷りのずれ・箔は種と中身のまま）
+    /// **同じラベル（同じ種）なら必ず同じ図柄。** 作り直しは種だけが替わる。好きなデザイン（`label.custom`）があれば、
+    /// 形・色・絵だけをそれに替える（字・傾き・刷りのずれ・箔は種と中身のまま）
     static func spec(for label: TrunkLabel) -> TrunkLabelSpec {
         var random = TrunkRandom(seed: label.seed, salt: "\(label.kind.rawValue)|\(label.place.name)")
         let theme = theme(label)

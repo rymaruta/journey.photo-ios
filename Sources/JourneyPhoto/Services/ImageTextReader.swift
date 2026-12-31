@@ -11,9 +11,9 @@ struct ImageTextLine: Equatable, Sendable {
 
 /// 画像の中の字を読む（Apple の Vision・**端末の中だけ**・費用0円・画像も字もどこにも送らない）。
 ///
-/// 道の駅のスタンプ（`MichiStampReader`）と「スクショから見つける」（`ScreenshotTextReader`）が同じここを通る
-/// （2026-12-22 判断: 頼みの作り方と座標の直し方の写しを作らない）。同期で重いので、呼ぶ側が専用の列で、
-/// 時間を区切って呼ぶ（`MichiReadRunner.run`）
+/// 道の駅のスタンプ（`MichiStampReader`）と「スクショから見つける」（`ScreenshotTextReader`）が同じここを通る（頼みの
+/// 作り方と座標の直し方の写しを作らない）。同期で重いので、呼ぶ側が専用の列で、時間を区切って呼ぶ
+/// （`MichiReadRunner.run`）
 enum ImageTextReader {
 
     /// 字を読む。日本語を先に、ローマ字の印も読めるよう英語も。読みたいのは固有の名前なので、言葉の直しはしない

@@ -1,20 +1,13 @@
 import Foundation
 
-/// 札 #424「旅のトランクの中身を押しても持ち上がらない回がある」の**原因を数で取る記録**（2026-11-07 判断）。
-///
-/// **UI テストのときだけ有効**（`-JPPreviewPerfProbe YES`・Debug のみ・`PreviewSession.perfProbe`）。
-/// 無効のときは何も記録せず、画面の見た目と動きは変えない。直すためではなく、直す前に値を取るための仕組み。
+/// 「旅のトランクの中身を押しても持ち上がらない回がある」の原因を数で取る記録。**UI テストのときだけ有効**（`-JPPreviewPerfProbe YES`）。
 ///
 /// 候補は3つ（`TrunkOpenView`）:
-/// - A: 舞台の祖先の引く指（`LidDragPriority` の `DragGesture`）が、中のボタンの押しを奪う
-/// - B: `dragStart` が残る・`lidSettled` が false のまま（引く指が取り消され `onEnded` が来ない）→ 押せない姿のまま
+/// - A: 舞台の祖先の引く指（`LidDragPriority`）が、中のボタンの押しを奪う
+/// - B: `dragStart` が残る、`lidSettled` が false のまま（引く指が取り消されて `onEnded` が来ない）
 /// - C: `held` が取り残される（`allowsHitTesting(held == nil)`）
 ///
-/// 見えない要素 `trunk.open.debug` の `accessibilityValue` に `summary(_:)` を出し、UI テストが読む。
-/// 記録するもの（時刻は最初に触れた時点からの ms）:
-/// - 引く指: `onChanged` の回数・`onEnded` の回数・最後の `onChanged` の時刻と座標
-/// - 押し: `pick`（`Button` の押しの入口）の回数・最後の時刻
-/// - 出来事の履歴（`ev`・新しい12件）: `+時刻 種類`
+/// 見えない要素 `trunk.open.debug` に、引く指と押しの回数、最後の時刻、出来事の履歴（新しい12件）を出す。時刻は最初に触れてからの ms
 final class TrunkPickProbe: @unchecked Sendable {
 
     static let shared = TrunkPickProbe(enabled: PreviewSession.perfProbe)

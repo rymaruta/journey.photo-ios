@@ -1,8 +1,8 @@
 import Foundation
 
-/// グループの DM（みんなで話す DM・2026-11-20・札 #582・案「グループチャットを簡単に」の推奨 C）の決まり。
-/// **画面を持たない**ので Linux の試験で見張る。規則はサーバー（`api-user/src/groups.ts`）が正で、ここは
-/// 画面が先に知っておくこと（人数の上限・選ぶ画面の主ボタン・会話の並べ方・言葉）だけを置く。
+/// グループの DM（みんなで話す DM・案「グループチャットを簡単に」の推奨 C）の決まり。**画面を持たない**ので Linux の
+/// 試験で見張る。規則はサーバー（`api-user/src/groups.ts`）が正で、ここは画面が先に知っておくこと（人数の上限・選ぶ
+/// 画面の主ボタン・会話の並べ方・言葉）だけを置く。
 ///
 /// 2026-11-20 判断（案の推奨 C・owner「いいよ」）:
 /// - 新しいメッセージで**2人以上を選ぶとグループ**、1人なら今の1対1（入口を別に作らない）
@@ -15,7 +15,7 @@ enum GroupRules {
     /// 名前の長さ（サーバーの `GROUP_NAME_MAX`）
     static let nameMax = 20
     /// 開いている間に読み直す間隔。**サーバーに差分の口が無い**（毎回全部・最大200通）ので、1対1の 10 秒より長くし、
-    /// 旅行プランの会話（`TripChatPane`）と同じ 15 秒にした。知らせが届いたらすぐ読み直す（2026-11-20 判断）
+    /// 旅行プランの会話（`TripChatPane`）と同じ 15 秒にした。知らせが届いたらすぐ読み直す
     static let pollInterval: Duration = .seconds(15)
 
     /// 空の会話の、はじめの一言の候補（**AI ではない・決まった2つの言葉**）。押すと入力欄に入るだけで、送らない
@@ -214,10 +214,10 @@ enum GroupPick {
     }
 }
 
-/// 相互フォローかどうか（2026-11-20 owner 判断）。**アプリが今持っている情報から決める**:
-/// 自分のフォロー中の全員の ID（`GET /user/following`）と、自分のフォロワーの一覧（`GET /users/{me}/followers`・名前つきで50人まで）。
-/// フォロワーが50人を越えて一覧が欠けている（`total` が一覧より多い）ときは、一覧に居ない人を「分からない」にする
-/// （選べない形にしない。サーバーが決め、入れなければ「お互いにフォローしていない人は入れられませんでした」）
+/// 相互フォローかどうか。**アプリが今持っている情報から決める**:自分のフォロー中の全員の ID（`GET /user/following`）
+/// と、自分のフォロワーの一覧（`GET /users/{me}/followers`・名前つきで50人まで）。フォロワーが50人を越えて一覧が
+/// 欠けている（`total` が一覧より多い）ときは、一覧に居ない人を「分からない」にする（選べない形にしない。サーバーが
+/// 決め、入れなければ「お互いにフォローしていない人は入れられませんでした」）
 struct MutualFollow: Equatable {
     enum Status: Equatable { case yes, no, unknown }
 
@@ -230,23 +230,19 @@ struct MutualFollow: Equatable {
 
     static let unknownAll = MutualFollow(following: nil, followers: nil, followersComplete: false)
 
-    init(following: Set<String>?, followers: Set<String>?, followersComplete: Bool) {
-        self.following = following
-        self.followers = followers
-        self.followersComplete = followersComplete
-    }
-
-    /// フォロワーの一覧の答えから作る（`total` が一覧の人数以下なら全員そろっている）
-    init(following: Set<String>?, followerList: [FollowUser], followerTotal: Int) {
-        self.init(following: following, followers: Set(followerList.map(\.id)),
-                  followersComplete: followerTotal <= followerList.count)
-    }
-
     func status(of id: String) -> Status {
         if let following, !following.contains(id) { return .no }
         guard let followers else { return .unknown }
         if followers.contains(id) { return following == nil ? .unknown : .yes }
         return followersComplete ? .no : .unknown
+    }
+}
+
+extension MutualFollow {
+    /// フォロワーの一覧の答えから作る（`total` が一覧の人数以下なら全員そろっている）
+    init(following: Set<String>?, followerList: [FollowUser], followerTotal: Int) {
+        self.init(following: following, followers: Set(followerList.map(\.id)),
+                  followersComplete: followerTotal <= followerList.count)
     }
 }
 
@@ -310,7 +306,7 @@ enum GroupRows {
     }
 
     /// 読み直しで、メンバーが変わる真ん中の1行（足した・参加した・抜けた・外した・名前を変えた）が新しく来たか。
-    /// 来たときだけ詳しい中身（人数・顔・名前）を読み直す（15 秒ごとの読み直しは会話だけ・2026-11-20 確かめ役の指摘）
+    /// 来たときだけ詳しい中身（人数・顔・名前）を読み直す（15 秒ごとの読み直しは会話だけ）
     static func changesMembers(old: [DMMessage], new: [DMMessage]) -> Bool {
         let known = Set(old.map(\.id))
         return new.contains { m in
@@ -384,9 +380,9 @@ enum GroupText {
         return conversationId(groupId: groupId)
     }
 
-    /// 通知を押して開いてよい印か（今の人の DM の会話か、グループか、旅行プランの会話）。人が替わった後に前の人の DM の通知を開かない。
-    /// 2026-11-22 判断（札 #693）: 旅行プランの会話（`trip_<planId>`）も通す。前は通さず、旅行プランの会話の通知を押しても
-    /// 何も開かなかった。仲間かどうかはサーバーが確かめる（グループと同じ扱い）
+    /// 通知を押して開いてよい印か（今の人の DM の会話か、グループか、旅行プランの会話）。人が替わった後に前の人の DM の
+    /// 通知を開かない。2026-11-22 判断: 旅行プランの会話（`trip_<planId>`）も通す。仲間かどうかはサーバーが確かめる
+    /// （グループと同じ扱い）
     static func opens(_ id: String, me: String) -> Bool {
         groupId(fromConversation: id) != nil || TripShareText.planId(fromConversation: id) != nil
             || DMRules.peer(of: id, me: me) != nil
@@ -420,7 +416,7 @@ enum GroupText {
         L("\(title(info))と話そう", "Say hi to \(title(info))", language: language)
     }
 
-    /// 人の名前（引けなければ中立の「メンバー」。名前を付けていない人と取り違えない・2026-11-20 確かめ役の指摘）
+    /// 人の名前（引けなければ中立の「メンバー」。名前を付けていない人と取り違えない）
     static func name(_ id: String, in names: [String: String], me: String?, language: String = Locale.preferredAppLanguage) -> String {
         if let me, id == me { return L("あなた", "You", language: language) }
         let raw = names[id]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -457,7 +453,7 @@ enum GroupText {
     /// グループの写真に足した出来事の種類（サーバーの `groupChat.ts` の `photos`）
     static let photosEventType = "photos"
 
-    /// 「けんが写真を3枚足しました」（グループの写真・2026-12-11・札 #875 の 6）。枚数が読めなければ数を言わない
+    /// 「けんが写真を3枚足しました」（グループの写真・札 #875 の 6）。枚数が読めなければ数を言わない
     static func photosAdded(who: String, count: Int?, language: String = Locale.preferredAppLanguage) -> String {
         guard let count, count > 0 else {
             return L("\(who)が写真を足しました", "\(who) added photos", language: language)
@@ -517,7 +513,7 @@ enum GroupText {
         case "dailyLimit":
             return t("今日はこれ以上できません。明日またお試しください", "You've reached today's limit. Please try again tomorrow.")
         case "notMutualFollow":
-            // 2026-11-20 owner 判断: 参加するときに、招待した人と相互フォローでなければ断られる（サーバー 3d01fa933）
+            // 参加するときに、招待した人と相互フォローでなければ断られる（サーバー 3d01fa933）
             return t("招待した人とおたがいにフォローすると参加できます", "You can join once you and the inviter follow each other.")
         case "notOwner":
             return t("人を外せるのは、グループを作った人だけです", "Only the person who created the group can remove people.")
@@ -531,7 +527,7 @@ enum GroupText {
     }
 
     /// グループが見つからないと断られ、会話を読み直したあとに出す訳。会話が「表示できません」か「外された」に
-    /// 替わっていればそちらで分かるので nil（読み直しも失敗した回に、訳が無いまま文だけが欄に戻った・2026-12-30）
+    /// 替わっていればそちらで分かるので nil（読み直しも失敗した回に、訳が無いまま文だけが欄に戻った）
     static func reasonAfterReload(_ refused: DMService.Refused, stillLoaded: Bool, removed: Bool) -> String? {
         stillLoaded && !removed ? refused.groupMessage : nil
     }

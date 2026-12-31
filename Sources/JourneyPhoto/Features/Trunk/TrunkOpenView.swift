@@ -1,20 +1,14 @@
 import SwiftUI
 import UIKit
 
-/// ふたを開ける（板「旅のトランク」の TrunkOpen・InsideHold・InsideEmpty・2026-10-18 owner 承認）。
-///
-/// **前開き**: 下の辺が蝶番で、ふたは手前へ倒れる（0 → 180°）。指で引き下ろすと開き、離すと近い方へ寄る。
-/// 「ふたを開ける／閉じる」のボタンと、開き具合の棒（読み上げで値を言う）でも動かせる。開け始めに錠前の板が
-/// 起きて留め金が外れる。開いた姿は胴が上・倒れたふたが下（`TrunkInsideView`）。
+/// ふたを開ける。**前開き**: 下の辺が蝶番で、ふたは手前へ倒れる（0 → 180°）。指で引き下ろすと開き、離すと近い方へ寄る。
+/// ボタンと、開き具合の棒（読み上げで値を言う）でも動かせる。開いた姿は胴が上・倒れたふたが下（`TrunkInsideView`）。
 ///
 /// 中身は本物の持ち物: メダル＝持っているバッジ、会員証＝サポーター証（Pro のときだけ）、乗車券＝すれちがい帳。
-/// 押すと持ち上がり（板 InsideHold）、出口のボタンで今ある画面へ（メダルを回す・サポーター証・すれちがい帳・
-/// 「ほか N」はバッジの棚）。何も入っていなければ空のトランク（板 InsideEmpty）。
+/// 押すと持ち上がり、出口のボタンで今ある画面へ。
 ///
-/// **人のトランク**（`theirs`・2026-10-18・板 TheirInside）も同じ画面で開ける。中身は人の口の `inside`
-/// （メダル・会員証〔番号なし〕・わたしの乗車券1枚）で、**読むだけ**（貼る・はがす・投稿へ、は出さない）。
-/// 開いたら自分でふたが開き（「視差効果を減らす」ならその場で）、下の棒とボタンの代わりに板の一言と注記を置く。
-/// 空でも手に入れ方の案内は出さない（人の物なので、空いた枠のまま見せる）
+/// **人のトランク**（`theirs`）も同じ画面で開ける。中身は人の口の `inside` で、**読むだけ**（貼る・はがす・投稿へ、は出さない）。
+/// 開いたら自分でふたが開く。空でも手に入れ方の案内は出さない
 struct TrunkOpenView: View {
     let model: TrunkModel
     let posts: Int
@@ -22,7 +16,7 @@ struct TrunkOpenView: View {
     var ownerName: String?
     var parts: TrunkEquipped = .none
     var wrinkles: [String: Double] = [:]
-    /// 手荷物タグの枠ごとの選び（2026-11-08）。無ければ全部おまかせ
+    /// 手荷物タグの枠ごとの選び。無ければ全部おまかせ
     var tagPicks: [TrunkTagPick] = []
     /// 人のトランク（nil なら自分のトランク）
     var theirs: TheirTrunkInside?
@@ -33,7 +27,7 @@ struct TrunkOpenView: View {
     @EnvironmentObject private var hidden: ModerationStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    /// 投稿の画面を開くためだけに使う。**見張らない**（2026-12-11・トランクを軽くする）: 見張ると、タブの切り替えや
+    /// 投稿の画面を開くためだけに使う。**見張らない**（トランクを軽くする）: 見張ると、タブの切り替えや
     /// 知らせの数が変わるたびに、この画面とトランクの絵まで描き直していた
     private var tabRouter: TabRouter { TabRouter.shared }
 
@@ -47,7 +41,7 @@ struct TrunkOpenView: View {
     @State private var lidImages: TrunkLidImages?
     @State private var profile: UserProfile?
     @State private var phase: Phase = .loading
-    /// 読めなかった帯の「もう一度」を押して、読み直している間（続けて押せないように・2026-12-12）
+    /// 読めなかった帯の「もう一度」を押して、読み直している間（続けて押せないように）
     @State private var retrying = false
     @State private var cardImage: UIImage?
     @State private var held: TrunkHeld?
@@ -235,7 +229,7 @@ struct TrunkOpenView: View {
                         .scaleEffect(k, anchor: .top)
                         .frame(width: width, height: TrunkLid.stageHeight * k, alignment: .top)
                         .contentShape(Rectangle())
-                        // 閉じているときだけ: トランクを押すとふたが開く（開いている間は中身の押しに何も重ねない・#424）
+                        // 閉じているときだけ: トランクを押すとふたが開く（開いている間は中身の押しに何も重ねない）
                         .overlay {
                             if !TrunkLid.isOpen(p), dragStart == nil, p <= 0.02 {
                                 Button { settle(to: 1) } label: { Color.clear.contentShape(Rectangle()) }
@@ -251,7 +245,7 @@ struct TrunkOpenView: View {
                 }
                 .frame(minHeight: Double(geo.size.height), alignment: .top)
             }
-            // UI テストのときだけ: 押しが中身に届かない件（札 #424）の原因を数で取る見えない要素（`-JPPreviewPerfProbe YES`）
+            // UI テストのときだけ: 押しが中身に届かない件の原因を数で取る見えない要素（`-JPPreviewPerfProbe YES`）
             .overlay(alignment: .bottomTrailing) {
                 if TrunkPickProbe.shared.isEnabled {
                     TrunkPickProbeOverlay(snapshot: probeSnapshot(overflows: overflows, scale: k))
@@ -299,7 +293,7 @@ struct TrunkOpenView: View {
             }
             .onEnded { value in
                 TrunkPickProbe.shared.recordDragEnded()
-                // 払った勢いでも決める（開いたふたを上へ払うと、半分まで引かなくても閉じる・2026-11-12 判断）
+                // 払った勢いでも決める（開いたふたを上へ払うと、半分まで引かなくても閉じる）
                 let target = dragStart.map {
                     TrunkLidCopy.settled(from: $0, predictedDy: Double(value.predictedEndTranslation.height) / max(0.1, k))
                 } ?? TrunkLid.settled(p)
@@ -377,7 +371,7 @@ struct TrunkOpenView: View {
         }
     }
 
-    /// 自分のトランクの下（2026-11-12 判断）: 一言だけ。開き具合の棒は読み上げのときだけ（ふたは押す・払う・
+    /// 自分のトランクの下: 一言だけ。開き具合の棒は読み上げのときだけ（ふたは押す・払う・
     /// 読み上げの「増やす／減らす」で動く）。読めなかったら帯で言い、「もう一度」で読み直す
     private func mineControls(_ contents: TrunkInsideContents) -> some View {
         VStack(spacing: 10) {
@@ -390,7 +384,7 @@ struct TrunkOpenView: View {
                         Text(L("メダルとサポーター証を読み込めませんでした", "Couldn\u{2019}t load your medals and card"))
                             .font(JPFont.footnote.weight(.semibold))
                             .foregroundStyle(WebTheme.text)
-                        // 隣のボタンでその場で読み直せる（「開き直すと」と言わない・2026-12-12）
+                        // 隣のボタンでその場で読み直せる（「開き直すと」と言わない）
                         Text(Labels.Common.checkConnection)
                             .font(JPFont.footnote)
                             .foregroundStyle(TrunkStyle.muted)
@@ -654,7 +648,7 @@ struct TrunkOpenView: View {
         .accessibilityIdentifier("trunk.open.empty")
     }
 
-    /// 空き枠の破線は板の line（白 14%・2026-11-12 判断。前は生の白 35%）
+    /// 空き枠の破線は板の line（白 14%）
     private func emptyRow(_ row: TrunkInsideEmpty.Row) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Group {
@@ -723,7 +717,7 @@ struct TrunkLidStage: ViewModifier, Animatable {
     /// 読み上げの「増やす・減らす」（true で開く方へ1段）
     let onAdjust: (Bool) -> Void
 
-    // 動きの値は描く糸の外からも読み書きされる（`Animatable` はアクタに属さない約束・2026-11-25 Swift 6）
+    // 動きの値は描く糸の外からも読み書きされる（`Animatable` はアクタに属さない約束）
     nonisolated var animatableData: Double {
         get { p }
         set { p = newValue }
@@ -923,7 +917,7 @@ private struct LidSnapshotKey: Equatable {
     let tagPicks: [TrunkTagPick]
 }
 
-/// ふたを動かしている間に使い回す絵（2026-10-18 見直し）。動きの途中のコマごとに正面の絵（ラベル・部品）や
+/// ふたを動かしている間に使い回す絵。動きの途中のコマごとに正面の絵（ラベル・部品）や
 /// 胴の中を作り直さないよう、開いたとき・中身が替わったときに1度だけ描く。影が切れないよう周りに余白を付けて描く
 struct TrunkLidImages {
     /// 正面（倒れていくふたの表）
@@ -984,8 +978,7 @@ struct TrunkLidImages {
     }
 }
 
-/// ふたを引く指と、画面の送りの取り合い（2026-10-18 見直し）。
-/// 画面に収まるときは引く指を先に効かせる（送りは無い）。収まらず送りがあるときは、引く指と送りを両方効かせる
+/// ふたを引く指と、画面の送りの取り合い。画面に収まるときは引く指を先に効かせる（送りは無い）。収まらず送りがあるときは、引く指と送りを両方効かせる
 /// （舞台が画面の大半を占めるので、舞台の上で送れないと下のボタンへ届かない）。
 /// **枝分けで View を替えない**——どちらでも同じ形のまま、効かせない方を `GestureMask` で止める
 /// （if/else で包むと切り替わるたびに舞台がまるごと作り直され、中の状態・写真の読み込みが消える）

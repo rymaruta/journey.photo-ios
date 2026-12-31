@@ -16,24 +16,14 @@ final class ViewModelTests: XCTestCase {
         TypingDrafts.session.value = TypingDrafts()
     }
 
-
     private var session: URLSession!
 
     /// **`setUp` はメインアクタではない。** このクラスは `@MainActor` なので、
     /// 用意は各テストの頭で行う（`setUp` から書くと分離の誤りになる）
     private func prepare() {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
+        session = StubProtocol.session()
         StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     /// `gates` を渡すと、その道の要求だけ手前で止める（「この口だけ遅い」）
@@ -131,8 +121,8 @@ final class ViewModelTests: XCTestCase {
 
     // MARK: - ギャラリー
 
-    /// 選ばれた写真の横並び（PICKS）は全件から作る。**カテゴリで絞っている間は出さない**
-    /// （札 #595: ホームは1本の並びなので、前の「おすすめの札のときだけ」の条件は無くなった）
+    /// 選ばれた写真の横並び（PICKS）は全件から作る。**カテゴリで絞っている間は出さない**（ホームは1本の並びなので、前の
+    /// 「おすすめの札のときだけ」の条件は無くなった）
     func testFeaturedRowsComeFromAllPhotosUnlessFiltered() async {
         let model = GalleryViewModel(gallery: gallery("""
         [{"id":"f1","src":"https://x/f1.jpg","createdAt":"2026-01-02T00:00:00Z","category":"風景","featured":true,"userId":"u1"},
@@ -146,8 +136,8 @@ final class ViewModelTests: XCTestCase {
         XCTAssertTrue(model.featured.isEmpty, "絞った結果の上に横並びを出している")
     }
 
-    /// 🔴 **はじめての投稿の控えは時が替わったら数え直す**（札 #537 の確かめ役・2026-11-11）。72 時間を過ぎた印が、
-    /// 開いたままのアプリに残り続けないように（控えが全件の書き換えだけを見ていると、時刻が進んでも同じ答えを返す）
+    /// 🔴 **はじめての投稿の控えは時が替わったら数え直す**。72 時間を過ぎた印が、開いたままのアプリに残り続けないように
+    /// （控えが全件の書き換えだけを見ていると、時刻が進んでも同じ答えを返す）
     func testFirstPostIdsExpireWithTime() async {
         let model = GalleryViewModel(gallery: gallery("""
         [{"id":"old","src":"https://x/o.jpg","createdAt":"2026-01-02T00:00:00.000Z","userId":"u1"},
@@ -183,7 +173,7 @@ final class ViewModelTests: XCTestCase {
     }
 
     /// 🔴 **1本の並びの 2.（`recommendedPhotos`）は owner が選んだ写真（featured）を先頭に**——読み込み直後も、
-    /// ログアウトの後も（以前は札を押したときしか並べ替えず、起動直後は新しい順のまま出ていた）
+    /// ログアウトの後も
     func testRecommendedPutsFeaturedFirst() async {
         let body = """
         [{"id":"pop","src":"https://x/p.jpg","createdAt":"2026-03-04T00:00:00Z","likes":50},
@@ -214,18 +204,16 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(all.count, 3)
     }
 
-    /// 絞り込みに出すのは**実際にある種類だけ**（押しても空になるボタンを置かない）。
-    /// 並びは符号位置の順で**固定**——件数順にすると日によって場所が変わり、
-    /// 押す場所を覚えられない。
+    /// 絞り込みに出すのは**実際にある種類だけ**（押しても空になるボタンを置かない）。並びは符号位置の順で
+    /// **固定**——件数順にすると日によって場所が変わり、押す場所を覚えられない。
     func testGalleryCategoriesComeFromTheData() async {
         let model = GalleryViewModel(gallery: gallery(feed))
         await model.load()
         XCTAssertEqual(model.categories, ["風景", "食"])
     }
 
-    /// 🔴 **取り消された読み直しを失敗の帯にしない（L-13）。** 戻ると `.task` が
-    /// 走り直し、読み終わる前に次の写真を開くと取り消される。帯はフィードごと
-    /// 差し替えるので、開いたばかりの詳細が閉じていた。控えの無い端末で起きる
+    /// 🔴 **取り消された読み直しを失敗の帯にしない（L-13）。** 戻ると `.task` が走り直し、読み終わる前に次の写真を
+    /// 開くと取り消される。帯はフィードごと差し替えるので、開いたばかりの詳細が閉じていた。控えの無い端末で起きる
     func testGalleryReloadCancelledKeepsTheFeed() async {
         prepare()
         let name = UUID().uuidString
@@ -309,8 +297,8 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(model.photoCount, .loaded(1))
     }
 
-    /// 🔴 **前の人が押したブロックの答えで、次の人の格子を空にしない**（2026-10-17）。
-    /// 失敗も次の人の画面に出さない。`blockWrites` を進めると、次の読み込みが写真を書き戻せない
+    /// 🔴 **前の人が押したブロックの答えで、次の人の格子を空にしない**。失敗も次の人の画面に出さない。`blockWrites` を
+    /// 進めると、次の読み込みが写真を書き戻せない
     func testProfileBlockAnswerForThePreviousViewerIsDropped() async {
         prepare()
         StubProtocol.respond(path: "/profile/u1", status: 200, body: #"{"userId":"u1","displayName":"U"}"#)
@@ -364,7 +352,7 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(model.photos.map(\.id), ["p1"])
     }
 
-    /// 人のページ: フォローの失敗は押した向きを覚え、「もう一度」で同じ向きに送り直す。成功したら帯を消す（2026-12-23・札 #1055）
+    /// 人のページ: フォローの失敗は押した向きを覚え、「もう一度」で同じ向きに送り直す。成功したら帯を消す
     func testProfileFollowFailureKeepsTheDirectionAndClearsOnSuccess() async {
         prepare()
         func respond(follow: (status: Int, body: String)) {
@@ -445,8 +433,8 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(content(shown: 0), .empty, "全部通報した頁が白紙になる")
     }
 
-    /// 🔴 **前の人のピン留めを、次の人の画面に書かない**（2026-10-17）。
-    /// 重なった2枚は、先の答えが後から着いてあとの留めを消さない（1本ずつ送る）
+    /// 🔴 **前の人のピン留めを、次の人の画面に書かない**。重なった2枚は、先の答えが後から着いてあとの留めを消さない
+    /// （1本ずつ送る）
     func testPinAnswerForThePreviousViewerIsDropped() async {
         prepare()
         let gate = Gate(holds: 1)
@@ -586,9 +574,8 @@ final class ViewModelTests: XCTestCase {
         return photos.map(\.id).sorted()
     }
 
-    /// 🔴 **先に始めた読み込みが後から着いても、後の読み込みの結果を戻さない。**
-    /// ホームの `load` は `.task`・引き下げ・限定公開の口の入れ替え・ブロックから重なって走り、
-    /// 先に始めた回の古い一覧が後の回の一覧を上書きしていた
+    /// 🔴 **先に始めた読み込みが後から着いても、後の読み込みの結果を戻さない。**ホームの `load` は `.task`・引き
+    /// 下げ・限定公開の口の入れ替え・ブロックから重なって走り、先に始めた回の古い一覧が後の回の一覧を上書きしていた
     func testGalleryOlderLoadDoesNotOverwriteANewerOne() async {
         let gate = Gate(holds: 1)
         let model = await homeModel(gate: gate, restricted: "newer")
@@ -606,9 +593,8 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(homeIds(model), ["newer", "pub"], "先に始めた回の古い一覧で、後の回の一覧を戻した")
     }
 
-    /// 🔴 **後の回が取り消されて何も書かなかったら、先の回の答えを書く。** 「最後に始めた回だけ」
-    /// だと、後の回（詳細を開いて取り消された `.task` など）が書かないまま先の回まで捨て、
-    /// 古い一覧が残っていた
+    /// 🔴 **後の回が取り消されて何も書かなかったら、先の回の答えを書く。** 「最後に始めた回だけ」だと、後の回（詳細を
+    /// 開いて取り消された `.task` など）が書かないまま先の回まで捨て、古い一覧が残っていた
     func testGalleryEarlierLoadWritesWhenTheLaterOneWasCancelled() async {
         let gate = Gate(holds: 1, skip: 1)
         let model = await homeModel(gate: gate, restricted: "old")
@@ -671,9 +657,8 @@ final class ViewModelTests: XCTestCase {
         XCTAssertFalse(model.hadRings(for: "b"), "だれもいなくなったのに、次も輪の高さを取る")
     }
 
-    /// **後の回が取れなかったときは、先の回で取れた一覧を捨てない**（3dbf727 のレビュー）。
-    /// 番号だけで捨てていたので、後の回が圏外で落ちると輪が空のまま残った。
-    /// 先の回の答えは、最後に頼まれたブロックの集合で絞る
+    /// **後の回が取れなかったときは、先の回で取れた一覧を捨てない**（3dbf727 のレビュー）。番号だけで捨てていたので、
+    /// 後の回が圏外で落ちると輪が空のまま残った。先の回の答えは、最後に頼まれたブロックの集合で絞る
     func testStoriesKeepAnEarlierLoadWhenTheLaterOneFails() async {
         prepare()
         let gate = Gate(holds: 1)
@@ -797,8 +782,8 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requests, ["DELETE /users/u1/follow"])
     }
 
-    /// 🔴 **送っている間にもう一度押しても、2本目を送らない**（2026-10-16）。
-    /// `disabled` は描き直しの後にしか効かず、素早い2回で2本走っていた
+    /// 🔴 **送っている間にもう一度押しても、2本目を送らない**。`disabled` は描き直しの後にしか効かず、素早い2回で
+    /// 2本走っていた
     func testProfileFollowSecondPressWhileSendingIsIgnored() async {
         prepare()
         let gate = Gate(holds: 1)
@@ -816,9 +801,9 @@ final class ViewModelTests: XCTestCase {
         XCTAssertFalse(model.isWorking)
     }
 
-    /// 🔴 **お知らせのフォローバックも、送っている間の2回目は送らない**（2026-10-17）。
-    /// ボタンの `disabled` は描き直しの後にしか効かず、先に終わった方（送らなかった方）が
-    /// 印を下ろすと、1回目の送信中にまた押せた。別の相手は止めない。終わったあとはもう一度送れる
+    /// 🔴 **お知らせのフォローバックも、送っている間の2回目は送らない**。ボタンの `disabled` は描き直しの後にしか
+    /// 効かず、先に終わった方（送らなかった方）が印を下ろすと、1回目の送信中にまた押せた。別の相手は止めない。
+    /// 終わったあとはもう一度送れる
     func testFollowBackSecondPressWhileSendingIsIgnored() async {
         prepare()
         let gate = Gate(holds: 1)
@@ -1003,8 +988,8 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requestCount, 0, "空の名前を送っている")
     }
 
-    /// 🔴 **アルバムを作るのを二度押ししても、1つしか作らない**（2026-10-21・`createInvite` と同じ守り）。
-    /// 送っている間は `isCreating` が立ち、画面は「アルバムを作る」を止めて輪を出す
+    /// 🔴 **アルバムを作るのを二度押ししても、1つしか作らない**（`createInvite` と同じ守り）。送っている間は
+    /// `isCreating` が立ち、画面は「アルバムを作る」を止めて輪を出す
     func testAlbumCreateTwiceSendsOnce() async {
         prepare()
         // 1回目だけ止める（守りが外れて2回目が通信しに来ても、止めずに通して落とす・固まらせない）
@@ -1109,13 +1094,11 @@ final class ViewModelTests: XCTestCase {
 
     /// **ブロックしたら、探す画面からもすぐ消える。**
     ///
-    /// `loadPhotos` は `guard allPhotos.isEmpty` で一度しか読まない作りなので、
-    /// 読み直す口（`reloadPhotos`）が無いと、ブロックした相手の写真が
-    /// 検索結果に残り続けた（アプリを閉じるまで消えない）。
+    /// `loadPhotos` は `guard allPhotos.isEmpty` で一度しか読まない作りなので、読み直す口（`reloadPhotos`）が無いと、
+    /// ブロックした相手の写真が検索結果に残り続けた（アプリを閉じるまで消えない）。
     ///
-    /// **要求の回数では見ない。** `PublicGalleryService` は短い間 控えを
-    /// 使い回すので、読み直しても往復は起きないことがある。見るべきは
-    /// 「消えたかどうか」。
+    /// **要求の回数では見ない。** `PublicGalleryService` は短い間 控えを使い回すので、読み直しても往復は
+    /// 起きないことがある。見るべきは「消えたかどうか」。
     func testSearchDropsBlockedPhotosAfterReload() async {
         let blocked = """
         [{"id":"a","src":"https://x/a.jpg","userId":"u1","location":"パリ"},
@@ -1137,7 +1120,7 @@ final class ViewModelTests: XCTestCase {
                        "ブロックした相手の写真が検索結果に残っている")
     }
 
-    /// 人の検索: 別の語に打ち替えたら、返事を待つ間も前の語の人を出さない（札 #695）。同じ語の読み直しでは残す
+    /// 人の検索: 別の語に打ち替えたら、返事を待つ間も前の語の人を出さない。同じ語の読み直しでは残す
     func testPeopleSearchClearsPreviousQueryPeopleWhileWaiting() async throws {
         let kyoto = try JSONDecoder.api.decode(UserProfile.self, from: Data(#"{"userId":"u-kyoto","displayName":"kyoto"}"#.utf8))
         let model = SearchViewModel()
@@ -1170,8 +1153,8 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(model.shown.map(\.id), ["a"], "applyHidden してもブロックした人の写真が残る")
     }
 
-    /// 「時間帯で探す」の札の写真（2026-12-04）。写真の一覧が届いたら、主スレッドの外で時間帯ごとに1枚選ぶ。
-    /// 🔴 一覧から消えた写真（ブロックした人）は、選び直しを待たずにすぐ外す
+    /// 「時間帯で探す」の札の写真。写真の一覧が届いたら、主スレッドの外で時間帯ごとに1枚選ぶ。🔴 一覧から消えた写真
+    /// （ブロックした人）は、選び直しを待たずにすぐ外す
     func testSearchDayPartCoversFollowThePhotoList() async throws {
         let service = gallery("""
         [{"id":"a","src":"https://x/a.jpg","userId":"u1","likes":1,"exif":{"dateTimeOriginal":"2026:10:01 06:00:00"}},
@@ -1194,7 +1177,7 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(model.dayPartCovers?[.morning]?.id, "a", "残った写真から選び直していない")
     }
 
-    /// 2026-10-28: **`shown` は材料が同じ間は1回だけ作る**（画面は1回の描き直しで5〜6回読む）。
+    /// **`shown` は材料が同じ間は1回だけ作る**（画面は1回の描き直しで5〜6回読む）。
     /// 語・並び・種類・カテゴリ・季節・一覧のどれかが替われば作り直し、結果は毎回作ったときと同じ
     func testSearchShownBuiltOncePerInputChange() async {
         let service = gallery("""
@@ -1246,8 +1229,8 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(chip?.count, model.shown.count, "チップの数と押した後の枚数が違う")
     }
 
-    /// **季節・時間帯で絞る**（2026-10-03・戦略の計画6）。語と重ねられ（「秋の京都」）、
-    /// タグのチップの数も絞った後の枚数。押し直すと外れる
+    /// **季節・時間帯で絞る**（戦略の計画6）。語と重ねられ（「秋の京都」）、タグのチップの数も絞った後の枚数。押し
+    /// 直すと外れる
     func testSearchFiltersBySeasonAndTimeOfDay() async {
         let service = gallery("""
         [{"id":"kyotoAutumnEvening","src":"https://x/a.jpg","userId":"u1","location":"京都","tags":["山"],
@@ -1278,9 +1261,8 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(Set(model.shown.map(\.id)), ["kyotoAutumnEvening", "kyotoSpring", "undated"])
     }
 
-    /// 🔴 **限定公開の読み出し口が替わったら（ログアウト・別の人のログイン）読み直す。**
-    /// 探すは一度読んだら読み直さない作りで、前の人の「フォロワーのみ」の
-    /// 写真が次の人の探すに残っていた。同じ回なら読み直さない
+    /// 🔴 **限定公開の読み出し口が替わったら（ログアウト・別の人のログイン）読み直す。**探すは一度読んだら読み直さない
+    /// 作りで、前の人の「フォロワーのみ」の写真が次の人の探すに残っていた。同じ回なら読み直さない
     func testSearchReloadsWhenTheViewerChanges() async {
         let service = gallery("""
         [{"id":"a","src":"https://x/a.jpg","userId":"u1","location":"パリ"},
@@ -1329,8 +1311,7 @@ final class ViewModelTests: XCTestCase {
         await model.loadPhotos(environment: env, epoch: 0)
         XCTAssertFalse(model.tagChips.isEmpty, "前提: チップが出ていない")
 
-        // 人が替わった（限定公開の読み出し口を入れ替えた）。読み出しを遅くして、
-        // 読み直しが返る前の画面を見る
+        // 人が替わった（限定公開の読み出し口を入れ替えた）。読み出しを遅くして、読み直しが返る前の画面を見る
         await service.setRestrictedLoader {
             try await Task.sleep(nanoseconds: 300_000_000)
             return []
@@ -1443,9 +1424,8 @@ final class ViewModelTests: XCTestCase {
 
     /// **「フォロー中」を選んだあとにフォロー一覧を入れ替えても、範囲は戻らない。**
     ///
-    /// `use(viewerId:following:)` を使い回すと、あちらは範囲を既定
-    /// （ログイン中は「自分」）へ倒すので、選んだ瞬間に自分の写真へ
-    /// 戻ってしまう。入れ替え専用の口を分けてある。
+    /// `use(viewerId:following:)` を使い回すと、あちらは範囲を既定（ログイン中は「自分」）へ倒すので、選んだ瞬間に
+    /// 自分の写真へ戻ってしまう。入れ替え専用の口を分けてある。
     func testRefreshingFollowingKeepsTheChosenScope() async {
         let model = GalleryViewModel(gallery: gallery(feed))
         await model.load()
@@ -1459,9 +1439,8 @@ final class ViewModelTests: XCTestCase {
 
     /// **上限で断られたら、サーバーの一覧に揃える。**
     ///
-    /// 揃えないと、別の端末で留めたぶんが画面に出ないまま
-    /// 「3枚までです」と言われ続ける——見えていないものは外せないので、
-    /// 画面の中に直す手立てが無くなる。
+    /// 揃えないと、別の端末で留めたぶんが画面に出ないまま「3枚までです」と言われ続ける——見えていないものは
+    /// 外せないので、画面の中に直す手立てが無くなる。
     func testRefusedPinSyncsWithTheServer() async {
         prepare()
         let model = MyPageViewModel(api: api())
@@ -1472,18 +1451,16 @@ final class ViewModelTests: XCTestCase {
 
         await model.setPinned("d", pinned: true)
 
-        // **一覧を消さない側に入っていること。** `errorMessage` に入れると
-        // 画面が写真グリッドごと知らせに差し替わり、解除する長押しメニューも
-        // 消えて、断られた人が直す手立てを失う
+        // **一覧を消さない側に入っていること。** `errorMessage` に入れると画面が写真グリッドごと知らせに差し替わり、
+        // 解除する長押しメニューも消えて、断られた人が直す手立てを失う
         XCTAssertNotNil(model.actionMessage, "断られたことを伝えていない")
         XCTAssertNil(model.errorMessage, "一覧を消す側に入れている")
         XCTAssertEqual(model.pinnedIds, ["a", "b", "c"],
                        "断られたのにサーバーの一覧へ揃えていない")
     }
 
-    /// **一度読めていれば、読み直しの失敗で格子ごと知らせに置き換えない**（バグ探し 2026-09-27 #18）。
-    /// 戻ってくるたびに読み直すので、圏外で写真を開いて戻っただけで格子が消えていた。
-    /// 次に読めたら知らせを消す。
+    /// **一度読めていれば、読み直しの失敗で格子ごと知らせに置き換えない**（バグ探し 2026-09-27 #18）。戻ってくるたびに
+    /// 読み直すので、圏外で写真を開いて戻っただけで格子が消えていた。次に読めたら知らせを消す。
     ///
     /// ⚠️ 失敗させるのは**写真の口だけ**。プロフィールを落とすと、同時に走っている写真の要求が
     /// 取り消され、Linux の FoundationNetworking ではスタブの取り消しが返らずに止まることがある
@@ -1580,10 +1557,9 @@ final class ViewModelTests: XCTestCase {
         XCTAssertTrue(model.pinnedIds.isEmpty, "前の人の留めた写真が残っている")
     }
 
-    /// 🔴 **人が替わった後に返った前の人の読み込みは、何も入れない。**
-    /// `onAppear` の Task は人が替わっても止まらず、`forgetPhotos` で空にした
-    /// 後に前の人の写真（非公開を含む）が入っていた（c8a8781 のレビュー）。
-    /// 次の人の最初の読み込みも「走っている」と見て帰らないこと
+    /// 🔴 **人が替わった後に返った前の人の読み込みは、何も入れない。** `onAppear` の Task は人が替わっても止まらず、
+    /// `forgetPhotos` で空にした後に前の人の写真（非公開を含む）が入っていた（c8a8781 のレビュー）。次の人の最初の読み
+    /// 込みも「走っている」と見て帰らないこと
     func testLateLoadForThePreviousUserIsDropped() async {
         prepare()
         StubProtocol.respond(path: "/user/profile", status: 200,
@@ -1682,9 +1658,8 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(model.followingCount, .loaded(4))
     }
 
-    /// 🔴 **マイページの数は、読み込み中・取れなかったときに「0」と言わない**
-    /// （人のページの `ProfileLine.PhotoCount` と同じ決まり）。配列の長さ・数の既定値 0 を
-    /// そのまま出していたので、圏外で開くと「投稿 0・フォロワー 0」と嘘が出た
+    /// 🔴 **マイページの数は、読み込み中・取れなかったときに「0」と言わない**（人のページの `ProfileLine.PhotoCount` と
+    /// 同じ決まり）。配列の長さ・数の既定値 0 をそのまま出していたので、圏外で開くと「投稿 0・フォロワー 0」と嘘が出た
     func testMyPageCountsAreNotZeroUntilRead() async {
         prepare()
         let model = MyPageViewModel(api: api())
@@ -1752,12 +1727,10 @@ final class ViewModelTests: XCTestCase {
                              body: #"{"userId":"a"}"#)
         StubProtocol.respond(path: "/user/photos", status: 200,
                              body: #"[{"id":"p1","src":"/uploads/p1.jpg","published":false}]"#)
-        // 前の人のプロフィールの返事を止めておく（遅い口）。
-        // ⚠️ **写真は止めない。** 両方止めて同時に放すと、プロフィールの答えで
-        // 読み込みが帰るときに、まだ飛んでいる写真の要求が取り消される。Linux の
-        // URLSession は飛んでいる最中の取り消しで、まれに落ちる・返事が来ずに固まる
-        // （150回くり返しの1回で2時間固まった）。写真の答えは先に届き終えさせ、
-        // 捨てられるのはプロフィールの後の人替わりの確かめ（写真も入らない）で見る
+        // 前の人のプロフィールの返事を止めておく（遅い口）。⚠️ **写真は止めない。** 両方止めて同時に放すと、
+        // プロフィールの答えで読み込みが帰るときに、まだ飛んでいる写真の要求が取り消される。Linux のURLSession は
+        // 飛んでいる最中の取り消しで、まれに落ちる・返事が来ずに固まる（150回くり返しの1回で2時間固まった）。写真の
+        // 答えは先に届き終えさせ、捨てられるのはプロフィールの後の人替わりの確かめ（写真も入らない）で見る
         let gate = Gate()
         let model = MyPageViewModel(api: api(gates: PathGates(["/user/profile": gate])))
         let previous = Task { await model.load() }
@@ -1779,14 +1752,11 @@ final class ViewModelTests: XCTestCase {
     }
 
     #if DEBUG
-    /// 🔴 **鍵を持たずに入っている回、マイページが丸ごと「ログインが必要です」
-    /// になっていた。**
+    /// 🔴 **鍵を持たずに入っている回、マイページが丸ごと「ログインが必要です」になっていた。**
     ///
-    /// `PreviewSession`（Debug のみ・絵を撮るための ID だけのログイン）は
-    /// 「作品の格子は本物のデータで描かれる」と書いてあったのに、
-    /// `load()` は鍵の要る `/user/profile` と `/user/photos` しか見ておらず、
-    /// トークンが無いので**何も出ないまま知らせだけ**が出ていた
-    /// （run 63・64 のマイページの絵）。
+    /// `PreviewSession`（Debug のみ・絵を撮るための ID だけのログイン）は「作品の格子は本物のデータで描かれる」と
+    /// 書いてあったのに、`load()` は鍵の要る `/user/profile` と `/user/photos` しか見ておらず、トークンが無いので**何も
+    /// 出ないまま知らせだけ**が出ていた（64 のマイページの絵）。
     ///
     /// 逃がす先は人のページと同じ経路＝公開プロフィール＋公開一覧の絞り込み。
     func testPreviewSessionDrawsMyPageWithoutAToken() async {
@@ -1847,9 +1817,8 @@ final class ViewModelTests: XCTestCase {
         XCTAssertNil(model.likes, "送った先の1枚に 0 と出している")
     }
 
-    /// 🔴 **開いた1枚でも、サーバーの数を得るまでは画面が渡す数に合わせる。**
-    /// init は一覧の数（5）で始まる。ホームで♥を押して 6 になった写真を開くと、
-    /// 画面は `.task` で `LiveLikes.base`（6）を渡す——それを捨てると 5 と出ていた。
+    /// 🔴 **開いた1枚でも、サーバーの数を得るまでは画面が渡す数に合わせる。** init は一覧の数（5）で始まる。ホームで♥を
+    /// 押して 6 になった写真を開くと、画面は `.task` で `LiveLikes.base`（6）を渡す——それを捨てると 5 と出ていた。
     /// サーバーの数を読んだあとは、渡された数で戻さない
     func testShowSamePhotoTakesTheFresherCountUntilTheServerAnswers() async {
         prepare()
@@ -1866,10 +1835,9 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(model.likes, 9, "サーバーの数を、手元の古い数で戻している")
     }
 
-    /// 🔴 **ホームで押した直後に開くと、読み取りの古い答えで数と印を戻さない。**
-    /// 押した答え（6・いいね済み）は `LikeCountStore` に入り、画面は `show` で渡す。
-    /// 読み取りは結果整合で、押す前の 5・「押していない」を返すことがある——
-    /// それで 6→5 に戻っていた。答えから `serverStaleness` の間の読みは書かない
+    /// 🔴 **ホームで押した直後に開くと、読み取りの古い答えで数と印を戻さない。**押した答え（6・いいね済み）は
+    /// `LikeCountStore` に入り、画面は `show` で渡す。読み取りは結果整合で、押す前の 5・「押していない」を
+    /// 返すことがある——それで 6→5 に戻っていた。答えから `serverStaleness` の間の読みは書かない
     func testFreshReadAfterAPressDoesNotRollTheCountBack() async {
         prepare()
         let model = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api()), initialLikes: 5)
@@ -2019,9 +1987,8 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requestCount, 1, "投稿の最中に読み直しを投げている")
     }
 
-    /// 🔴 **投稿中の `load()` はコメント欄を触らない**（`reloadComments` と同じ門）。
-    /// 開いた直後の読みと投稿が重なると、`commentsPhotoId` を消したり
-    /// `commentsUnavailable` を立てて欄が一瞬壊れていた
+    /// 🔴 **投稿中の `load()` はコメント欄を触らない**（`reloadComments` と同じ門）。開いた直後の読みと投稿が重なると、
+    /// `commentsPhotoId` を消したり`commentsUnavailable` を立てて欄が一瞬壊れていた
     func testLoadWhilePostingLeavesCommentsAlone() async {
         prepare()
         let postGate = Gate()
@@ -2239,8 +2206,7 @@ final class ViewModelTests: XCTestCase {
         XCTAssertNil(model.lastLikeAnswer)
     }
 
-    /// 未ログインで押した回も、前の答えを残さない（呼び出し側が「いま」の
-    /// 答えとしてホームへ渡し直すため）
+    /// 未ログインで押した回も、前の答えを残さない（呼び出し側が「いま」の答えとしてホームへ渡し直すため）
     func testSignedOutPressClearsAnswer() async {
         prepare()
         let model = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api()))
@@ -2268,9 +2234,8 @@ final class ViewModelTests: XCTestCase {
 
     /// **素早く2回叩いても1回しか投げない。**
     ///
-    /// 押さえが無いと、1回目の応答が返る前に2回目が古い `liked` を見て走り、
-    /// 「いいね」と「取り消し」が同時に飛ぶ。どちらが後に返るかでハートの
-    /// 色が決まるので、押した結果と食い違う。
+    /// 押さえが無いと、1回目の応答が返る前に2回目が古い `liked` を見て走り、「いいね」と「取り消し」が同時に飛ぶ。
+    /// どちらが後に返るかでハートの色が決まるので、押した結果と食い違う。
     ///
     /// 1回目は `Gate` で止めて「応答が返る前」を作る。止めずに2本を並べると、1回目が
     /// 返りきってから2回目が走る回があり、それは正しい「取り消し」なので試験が揺れていた。
@@ -2343,8 +2308,7 @@ final class ViewModelTests: XCTestCase {
         XCTAssertTrue(model.commentsUnavailable, "取れなかったことを画面に伝えていない")
     }
 
-    /// **数はサーバーの総数。** 手元の1ページ分を数え直さない
-    /// （items が1件でも count が 24 なら 24）
+    /// **数はサーバーの総数。** 手元の1ページ分を数え直さない（items が1件でも count が 24 なら 24）
     func testCommentCountFollowsServerPage() async {
         prepare()
         let model = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api()))
@@ -2443,8 +2407,8 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(model.commentCount, 1)
     }
 
-    /// 🔴 **送れなかったコメントは、入力欄の知らせに出し、書いた文は残す**（2026-10-21）。
-    /// 操作の段の `errorMessage` に出していたので、欄から遠く、黙って失敗したように見えた
+    /// 🔴 **送れなかったコメントは、入力欄の知らせに出し、書いた文は残す**。操作の段の `errorMessage` に
+    /// 出していたので、欄から遠く、黙って失敗したように見えた
     func testFailedCommentShowsNearComposerAndKeepsDraft() async {
         prepare()
         let model = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api()))
@@ -2467,7 +2431,7 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(model.draftComment, "")
     }
 
-    /// 返事だけが届かなかったコメントを送り直しても、2件付けない（2026-12-28）。前に書いた同じ文とは取り違えない
+    /// 返事だけが届かなかったコメントを送り直しても、2件付けない。前に書いた同じ文とは取り違えない
     func testResendingAnArrivedCommentDoesNotPostTwice() async {
         prepare()
         func page(_ items: String...) -> String { "{\"items\":[\(items.joined(separator: ","))],\"count\":\(items.count)}" }
@@ -2513,7 +2477,7 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(model.comments.map(\.id), ["c2", "c1"])
     }
 
-    /// 届いたか分からないコメントの覚えは、隣の写真や別の文を送っても、画面を開き直しても残る（2026-12-29）
+    /// 届いたか分からないコメントの覚えは、隣の写真や別の文を送っても、画面を開き直しても残る
     func testUnconfirmedCommentSurvivesOtherComments() async {
         prepare()
         func mine(_ id: String, _ text: String) -> String { "{\"id\":\"\(id)\",\"uid\":\"u1\",\"name\":\"たろう\",\"text\":\"\(text)\"}" }
@@ -2564,7 +2528,7 @@ final class ViewModelTests: XCTestCase {
         await resend(reopened, "開き直したら、確かめずに2件目を送った")
     }
 
-    /// 確かめの読みが断られても、次に押したときはまた先に確かめる（2026-12-29）
+    /// 確かめの読みが断られても、次に押したときはまた先に確かめる
     func testRefusedCheckKeepsCheckingBeforeResending() async {
         prepare()
         let model = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api()))
@@ -2583,7 +2547,7 @@ final class ViewModelTests: XCTestCase {
         }
     }
 
-    /// 知らせの上から返したコメントが届いたか分からない回: 押して欄に戻した文を送っても、2件付けない（2026-12-29）
+    /// 知らせの上から返したコメントが届いたか分からない回: 押して欄に戻した文を送っても、2件付けない
     func testReplyFromNotificationIsCheckedBeforeResending() async {
         prepare()
         let step = NotificationActions.Step.replyComment(photoId: "p1", commentId: "c0", text: "ありがとう")
@@ -2667,8 +2631,8 @@ final class ViewModelTests: XCTestCase {
         XCTAssertNotNil(model.errorMessage, "送れなかったことを黙っている")
     }
 
-    /// 🔴 **自分の写真の削除を二度押ししても、1回しか送らない**（2026-10-21）。
-    /// 2回目は「見つかりません」になり、消せた1枚の画面に失敗の文が残っていた
+    /// 🔴 **自分の写真の削除を二度押ししても、1回しか送らない**。2回目は「見つかりません」になり、消せた1枚の画面に
+    /// 失敗の文が残っていた
     func testPhotoDeleteTwiceSendsOnce() async {
         prepare()
         // 1回目だけ止める（守りが外れて2回目が通信しに来ても、止めずに通して落とす・固まらせない）
@@ -2708,10 +2672,7 @@ final class ViewModelTests: XCTestCase {
     }
 
     private func uploadModel() -> UploadViewModel {
-        UploadViewModel(uploads: UploadService(api: api(), session: session),
-                        albums: AlbumService(api: api()),
-                        photos: PhotoService(api: api()),
-                        discovery: DiscoveryService(api: api()))
+        UploadViewModel(stub: session, api: api())
     }
 
     /// **引けなかった回に「押していない」と言わない。**
@@ -2792,9 +2753,8 @@ final class ViewModelTests: XCTestCase {
 
     /// **参加しているアルバムも投稿の行き先に出る。**
     ///
-    /// `GET /albums` は自分が作ったものしか返さない（`albums.ts` が
-    /// `ownerId !== userId` を落とす）ので、端末が覚えている分を足さないと
-    /// 招待された人は**そのアルバムに1枚も投稿できない**。
+    /// `GET /albums` は自分が作ったものしか返さない（`albums.ts` が`ownerId !== userId` を落とす）ので、端末が
+    /// 覚えている分を足さないと招待された人は**そのアルバムに1枚も投稿できない**。
     func testJoinedAlbumsAppearInTheUploadPicker() async throws {
         prepare()
         StubProtocol.respond(status: 200, body: #"{"albums":[{"id":"mine","title":"自分の"}]}"#)
@@ -2865,10 +2825,9 @@ final class NotificationDestinationTests: XCTestCase {
 
     /// **投稿直後の写真でも押せる。**
     ///
-    /// いいね・コメントの相手は必ず自分の写真。ところが公開一覧は
-    /// ビルド時に固まる静的 JSON で、投稿直後はまだ載っていない
-    /// （下書きに至っては一生載らない）。公開一覧しか見ていなかった頃は、
-    /// **押しても何も起きない行**になっていた。
+    /// いいね・コメントの相手は必ず自分の写真。ところが公開一覧はビルド時に固まる静的 JSON で、投稿直後はまだ
+    /// 載っていない（下書きに至っては一生載らない）。公開一覧しか見ていなかった頃は、**押しても何も起きない
+    /// 行**になっていた。
     func testLikeOnAPhotoNotYetInTheFeedStillOpens() async throws {
         let n = try notification(#"{"type":"like","photoId":"p1"}"#)
         let model = NotificationsViewModel()
@@ -2906,9 +2865,8 @@ final class NotificationDestinationTests: XCTestCase {
         XCTAssertEqual(photo.id, "p1")
     }
 
-    /// **手元の一覧に無い写真は、どの種類の知らせでも引き当てに行く。** 消された・非公開にされた写真は、
-    /// そこで「削除されたか、見られなくなった」と言う（2026-12-28。前は押しても何も起きなかった）。
-    /// 崩れた id は通信に載せない
+    /// **手元の一覧に無い写真は、どの種類の知らせでも引き当てに行く。** 消された・非公開にされた写真は、そこで
+    /// 「削除されたか、見られなくなった」と言う（2026-12-28。前は押しても何も起きなかった）。崩れた id は通信に載せない
     func testMissingPhotoIsLookedUpForEveryKind() async throws {
         for type in ["like", "comment", "inspired", "storyshare", "commentreply", "commentmention"] {
             let n = try notification(#"{"type":"\#(type)","photoId":"gone"}"#)
@@ -2918,8 +2876,8 @@ final class NotificationDestinationTests: XCTestCase {
         XCTAssertNil(model(feed: []).route(for: broken))
     }
 
-    /// ストーリーへの返信は、そのストーリーがまだ出ていると分かるまで行き先が無い（24時間で消えるため）。
-    /// 出ている間は返信の一覧へ行く（2026-10-16・`UXDeadEndsTests`）
+    /// ストーリーへの返信は、そのストーリーがまだ出ていると分かるまで行き先が無い（24時間で消えるため）。出ている間は
+    /// 返信の一覧へ行く（`UXDeadEndsTests`）
     func testStoryReplyGoesNowhere() async throws {
         let n = try notification(#"{"type":"storyreply","photoId":"s1"}"#)
         guard case .none = model(feed: []).destination(for: n) else {

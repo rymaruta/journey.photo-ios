@@ -1,6 +1,6 @@
 import Foundation
 
-/// 手荷物タグを自分で選ぶ画面の文言と決まり（2026-11-08 owner 承認・札 #501・デザイナーのモック「手荷物タグの選び方」案A）。
+/// 手荷物タグを自分で選ぶ画面の文言と決まり（デザイナーのモック「手荷物タグの選び方」案A）。
 ///
 /// 画面（`TrunkTagsView`）は見た目だけを持ち、**何を出すか・どの行を押せるか・どう保存するか**はここに置く
 /// （Linux でも試験できるように）。「捨てる」は使わない——外すは「タグを外す」「保存せずに閉じる」。
@@ -34,7 +34,7 @@ enum TrunkTagText {
     static let saveFailedTitle = L("タグを保存できませんでした", "Couldn\u{2019}t save the tags")
     static let saveFailedMessage = L("通信に失敗しました。選んだ内容はまだ保存されていません。",
                                      "The connection failed. What you chose hasn\u{2019}t been saved yet.")
-    /// ほかの画面の「もう一度」とそろえる（2026-12-12）
+    /// ほかの画面の「もう一度」とそろえる
     static var retry: String { Labels.Common.retry }
     static let closeWithoutSaving = L("保存せずに閉じる", "Close without saving")
 
@@ -58,7 +58,7 @@ enum TrunkTagText {
     static func rowValue(shown: Int, open: Int) -> String {
         guard open > 0 else {
             let first = TrunkAging.tagThresholds[0]
-            // カードの幅（12pt で7字まで）に収める（2026-12-12 判断: 前の「投稿20件で1枚目」は縮んで 12pt を割った）
+            // カードの幅（12pt で7字まで）に収める（前の「投稿20件で1枚目」は縮んで 12pt を割った）
             return L("投稿\(first)件から", "From \(first) posts")
         }
         return L("\(shown) / \(open)枚", "\(shown) / \(open) tags")

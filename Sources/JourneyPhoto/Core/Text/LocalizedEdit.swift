@@ -2,16 +2,13 @@ import Foundation
 
 /// 写真の題・説明を直すときの「欄に出す値」と「保存で送る値」。
 ///
-/// 題と説明は `{ja, en}` で保存されている写真がある（`LocalizedText`）。
-/// 編集欄は1つ（日本語）だけなので、**欄の文字列をそのまま平文で送ると
-/// 英語側が消える**——JSON-LD と写真ページの英語併記まで失われる。
-/// Web の `/user/edit`（`mergeLocalizedTitle` / `mergeLocalizedDescription`）と
-/// 同じく、日本語だけ差し替えて英語は残す。
+/// 題と説明は `{ja, en}` で保存されている写真がある（`LocalizedText`）。編集欄は1つ（日本語）だけなので、**欄の
+/// 文字列をそのまま平文で送ると英語側が消える**——JSON-LD と写真ページの英語併記まで失われる。Web の `/user/edit`
+/// （`mergeLocalizedTitle` / `mergeLocalizedDescription`）と同じく、日本語だけ差し替えて英語は残す。
 ///
-/// **触っていない欄は送らない**（`nil`）。欄は表示用に整えた値
-/// （「無題」を落とす・段落に割る）なので、毎回送ると触っていない題まで
-/// 書き換わる。2つの端末で開いて片方で直したあと、もう片方で別の項目を
-/// 保存すると、先の編集が古い写しで黙って消える（Web も同じ理由で差分送信）。
+/// **触っていない欄は送らない**（`nil`）。欄は表示用に整えた値（「無題」を落とす・段落に割る）なので、毎回送ると
+/// 触っていない題まで書き換わる。2つの端末で開いて片方で直したあと、もう片方で別の項目を保存すると、先の編集が古い
+/// 写しで黙って消える（Web も同じ理由で差分送信）。
 enum LocalizedEdit {
 
     /// 題の欄に出す値。サーバーが入れていた「無題」は出さない（`PhotoTitle`）
@@ -98,8 +95,7 @@ enum LocalizedEdit {
     }
 }
 
-/// 題・説明として送る形（`api-user/src/sanitize.ts` の `sanitizeTitle` /
-/// `sanitizeDescription` が受ける3つの形）。
+/// 題・説明として送る形（`api-user/src/sanitize.ts` の `sanitizeTitle` / `sanitizeDescription` が受ける3つの形）。
 enum LocalizedPatchValue: Encodable, Equatable {
     case plain(String)
     case texts([String: String])

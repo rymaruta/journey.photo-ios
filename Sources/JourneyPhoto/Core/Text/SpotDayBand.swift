@@ -157,12 +157,7 @@ struct SpotDayBand: Equatable {
     }
 
     /// 「34分」「2時間10分」「3時間」
-    static func duration(_ minutes: Int) -> String {
-        let h = minutes / 60, m = minutes % 60
-        if h == 0 { return L("\(m)分", "\(m) min") }
-        if m == 0 { return L("\(h)時間", "\(h) h") }
-        return L("\(h)時間\(m)分", "\(h) h \(m) min")
-    }
+    static func duration(_ minutes: Int) -> String { TripTimes.duration(minutes) }
 
     /// 0時からの分を "6:52"
     func clock(_ minute: Int) -> String {

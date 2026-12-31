@@ -1,25 +1,15 @@
 import Foundation
 import SwiftUI
 
-/// 札 #435（起動直後に操作が効かない／ホームに戻される）と #429（アプリの重さ）の**原因を数で取る記録**
-/// （2026-11-04 判断）。
-///
-/// **UI テストのときだけ有効**（`-JPPreviewPerfProbe YES`・Debug のみ・`PreviewSession.perfProbe`）。
-/// 無効のときは何も記録せず、アプリの動作は変えない。直しではなく、直す前に値を取るための仕組み。
-///
-/// 記録するもの（すべて起動からの経過 ms。起動 = `JourneyPhotoApp.init` で `markLaunch` した時点）:
-/// - `sel`: `RootView` の `selection`（下のタブ）を書いた全箇所の「どこで・何から何へ」
+/// 起動直後の操作とアプリの重さの、原因を数で取る記録。**UI テストのときだけ有効**（`-JPPreviewPerfProbe YES`・Debug のみ）で、
+/// 無効のときは何も記録しない。時刻はすべて起動（`markLaunch`）からの ms:
+/// - `sel`: 下のタブを書いた全箇所の「どこで、何から何へ」
 /// - `task`: 起動後の `.task(id: auth.state)` の始めと終わり
-/// - `stall`: メインスレッドの停止（画面の表示の刻み `CADisplayLink` の間隔が 100ms を超えた回数・最大の間隔）
-/// - `body`: ホーム・マイページ・写真詳細の `body` を評価した回数
+/// - `stall`: メインスレッドの停止（表示の刻みの間隔が 100ms を超えた回数と、最大の間隔）
+/// - `body`: ホーム、マイページ、写真詳細の `body` を評価した回数
 ///
-/// 見えない要素 `perf.probe`（`PerfProbeOverlay`）の `accessibilityValue` に `summary()` を出し、
-/// UI テストが読む（`UITests/.../PerfProbeSupport.swift`・失敗したときは添付に残す）
-///
-/// **UI テストとの対応**（`Tools/pick-ui-tests.py` が PR の差分から関連 UI テストを選ぶ手がかり・2026-11-07）:
-/// UI テストは `"perf.probe"`（見えない要素の識別子）の値を、`SmokeTests`（起動の見張り）と `CriticalFlowTests`
-/// （失敗したときに添付に残す）と `PerformanceTests`（名指しで流す）から読む。識別子がこのファイルに無いと、
-/// 関連テストを特定できず PR の検証が UI テストを全件流す（#493 は上限を超えて打ち切られた）
+/// 見えない要素 `"perf.probe"`（`PerfProbeOverlay`）に `summary()` を出し、`SmokeTests`、`CriticalFlowTests`、`PerformanceTests` が読む。
+/// 🔴 識別子をこのファイルから消さない（`Tools/pick-ui-tests.py` が関連する UI テストを選ぶ手がかり。無いと全件が流れる）
 final class PerfRecorder: @unchecked Sendable {
 
     /// 本番（と UI テスト）で使う1つ。無効なら全部の口が何もしない
@@ -32,7 +22,7 @@ final class PerfRecorder: @unchecked Sendable {
         case photoDetail
         /// 探す（`SearchView`・2026-11-13 札 #590「探すの検索が重い」）
         case search
-        /// すれちがいの設定の body（2026-12-10・Mac run 2292 で主の糸が戻らなかった画面）
+        /// すれちがいの設定の body（Mac run 2292 で主の糸が戻らなかった画面）
         case passSettings
         /// 入切の行（`JPToggleRow`）が現れた回数（同じ run 2292）
         case toggleRow
@@ -56,17 +46,17 @@ final class PerfRecorder: @unchecked Sendable {
     static let taskCap = 50
     /// 停止の一覧の上限（長いものから残す）
     static let stallEventCap = 12
-    /// 出来事の一覧の上限（先に起きた順に残し、溢れた数は `+Ndropped` で残す・2026-11-07）
+    /// 出来事の一覧の上限（先に起きた順に残し、溢れた数は `+Ndropped` で残す）
     static let eventCap = 64
-    /// メインスレッドの積み(スタック)の見本の上限と、1 件に残す段の数（2026-11-07・`PerfMainSampler`）
+    /// メインスレッドの積み(スタック)の見本の上限と、1 件に残す段の数（`PerfMainSampler`）
     static let sampleCap = 16
     static let sampleFrameCap = 14
-    /// 操作の段の足あと（`step(_:)`）の上限。**新しい方から**残す（起動の後の操作でも尽きない・2026-11-14 札 #435）
+    /// 操作の段の足あと（`step(_:)`）の上限。**新しい方から**残す（起動の後の操作でも尽きない）
     static let stepCap = 32
 
     let isEnabled: Bool
     private let clock: () -> TimeInterval
-    /// 0ms の時刻（`PerfTimeline` も同じ起点にする・2026-11-13 札 #594）
+    /// 0ms の時刻（`PerfTimeline` も同じ起点にする）
     let origin: TimeInterval
     private let lock = NSLock()
     private var selections: [SelectionEntry] = []
@@ -74,7 +64,7 @@ final class PerfRecorder: @unchecked Sendable {
     private var tasks: [TaskSpan] = []
     private var bodyCounts: [BodyScreen: Int] = [:]
     private var stall = StallMeter()
-    /// 100ms を超えた停止の一覧（起点と長さ）。長いものから `stallEventCap` 件だけ残す（2026-11-07・札 #435・#429）
+    /// 100ms を超えた停止の一覧（起点と長さ）。長いものから `stallEventCap` 件だけ残す
     private var stallEvents: [StallEvent] = []
     /// 時刻付きの出来事（`event(_:)`）。停止の起点（`stalls=`）と突き合わせて「何の最中に止まったか」を見る
     private var events: [PerfEvent] = []
@@ -85,7 +75,7 @@ final class PerfRecorder: @unchecked Sendable {
     private var hitCounts: [String: Int] = [:]
     /// 止まっている最中のメインスレッドの積み（`PerfMainSampler` が撮る）。止まった時刻と突き合わせて「何をしていたか」を見る
     private var samples: [PerfSample] = []
-    /// 探すの語ごとの記録（`searchBody(query:)`・2026-11-13 札 #590）。語が替わるたびに1つ足す
+    /// 探すの語ごとの記録（`searchBody(query:)`）。語が替わるたびに1つ足す
     private var searchWindows: [SearchWindow] = []
     private var droppedSearchWindows = 0
     /// 撮影スポットを語で当てた（`SearchView.spotHits`）回数・合計・最大（起動から通して）
@@ -154,7 +144,7 @@ final class PerfRecorder: @unchecked Sendable {
         guard isEnabled else { return }
         lock.lock()
         defer { lock.unlock() }
-        // 探すの語ごとの記録にも、刻みの間隔（最大）と 100ms を超えた回数を足す（札 #590）
+        // 探すの語ごとの記録にも、刻みの間隔（最大）と 100ms を超えた回数を足す
         if let last = stall.lastTimestamp, !searchWindows.isEmpty, droppedSearchWindows == 0 {
             let gap = Int(((timestamp - last) * 1000).rounded())
             searchWindows[searchWindows.count - 1].addFrameGap(gap, thresholdMs: stall.thresholdMs)
@@ -181,8 +171,8 @@ final class PerfRecorder: @unchecked Sendable {
 
     // MARK: - event
 
-    /// 時刻付きの出来事を1つ残す（2026-11-07・札 #435 / #429。**測るだけで動作は変えない**）。**同じ名前は最初の1回だけ**。
-    /// 名前は `画面.出来事` の短い語（始めは `>`・終わりは `<` を末尾に付ける）。無効のときは名前も作らない
+    /// 時刻付きの出来事を1つ残す（札 #435 / #429。**測るだけで動作は変えない**）。**同じ名前は最初の1回だけ**。名前は
+    /// `画面.出来事` の短い語（始めは `>`・終わりは `<` を末尾に付ける）。無効のときは名前も作らない
     func event(_ name: @autoclosure () -> String) {
         guard isEnabled else { return }
         let now = elapsedMs()
@@ -199,9 +189,9 @@ final class PerfRecorder: @unchecked Sendable {
 
     // MARK: - step
 
-    /// 操作の段を1つ残す（2026-11-14 札 #435「中に入る」を押しても部屋に入らない）。**測るだけで動作は変えない**。
-    /// `event(_:)` は起動から先の 64 件で尽き、同じ名前を1回しか残さない（起動の後の操作が残らない）。
-    /// こちらは同じ名前も毎回、**新しい方から** `stepCap` 件を残す。無効のときは名前も作らない
+    /// 操作の段を1つ残す（札 #435「中に入る」を押しても部屋に入らない）。**測るだけで動作は変えない**。`event(_:)` は
+    /// 起動から先の 64 件で尽き、同じ名前を1回しか残さない（起動の後の操作が残らない）。こちらは同じ名前も毎回、
+    /// **新しい方から** `stepCap` 件を残す。無効のときは名前も作らない
     func step(_ name: @autoclosure () -> String) {
         guard isEnabled else { return }
         let now = elapsedMs()
@@ -235,8 +225,8 @@ final class PerfRecorder: @unchecked Sendable {
         lock.unlock()
     }
 
-    /// 何度も起きる出来事を数える（2026-11-07・札 #435 / #429）。**1〜4 回目と、2 の累乗の回だけ**
-    /// `名前#回数` として時刻つきで残す（`home.tile#8` が +9100 なら、8 回目の評価が 9100ms）。無効のときは何もしない
+    /// 何度も起きる出来事を数える。**1〜4 回目と、2 の累乗の回だけ** `名前#回数` として時刻つきで残す（`home.tile#8` が
+    /// +9100 なら、8 回目の評価が 9100ms）。無効のときは何もしない
     func hit(_ name: @autoclosure () -> String) {
         guard isEnabled else { return }
         let now = elapsedMs()
@@ -256,8 +246,9 @@ final class PerfRecorder: @unchecked Sendable {
         }
     }
 
-    /// 引き金になりうる出来事を、**そのときまでの評価回数つき**で残す（`home.seasonShelf.set{home=8,mosaic=8,tile=33,shelf=0}`）。
-    /// 引き金どうしの間の差が、その引き金で何回描き直されたか（2026-11-07・札 #435 / #429）。同じ名前も毎回残す。無効なら何もしない
+    /// 引き金になりうる出来事を、**そのときまでの評価回数つき**で残す
+    /// （`home.seasonShelf.set{home=8,mosaic=8,tile=33,shelf=0}`）。引き金どうしの間の差が、その引き金で何回描き
+    /// 直されたか。同じ名前も毎回残す。無効なら何もしない
     func mark(_ label: @autoclosure () -> String) {
         guard isEnabled else { return }
         let now = elapsedMs()
@@ -313,9 +304,9 @@ final class PerfRecorder: @unchecked Sendable {
         return result
     }
 
-    /// 探すの `officialSpots` が書き換わった（`.onChange(of: officialSpots)`）回数と、その中で束ね直した時間を、
-    /// 今の語の記録に足す（`c<回数>/<合計>ms`・2026-11-14 札 #590）。×で消した直後の 3.4 秒の止まり（回 1235）が、
-    /// 撮影スポットの書き換え（発見の札の表紙の詳細を重ねた）の後に起きたかを数字で見る。**無効のときは測らずにそのまま走る**
+    /// 探すの `officialSpots` が書き換わった（`.onChange(of: officialSpots)`）回数と、その中で束ね直した時間を、今の
+    /// 語の記録に足す（`c<回数>/<合計>ms`）。×で消した直後の 3.4 秒の止まり（回 1235）が、撮影スポットの書き換え
+    /// （発見の札の表紙の詳細を重ねた）の後に起きたかを数字で見る。**無効のときは測らずにそのまま走る**
     func searchSpotsChanged(_ body: () -> Void) {
         guard isEnabled else { return body() }
         let start = clock()
@@ -337,7 +328,7 @@ final class PerfRecorder: @unchecked Sendable {
     /// 最初の 2 回は出来事にも残す（`body.home#1`）
     func bodyHit(_ screen: BodyScreen) {
         guard isEnabled else { return }
-        // 段ごとの回数は通しの記録にも足す（`PerfTimeline`・2026-11-13 札 #594）
+        // 段ごとの回数は通しの記録にも足す（`PerfTimeline`）
         PerfTimeline.shared.count("body.\(screen.rawValue)")
         let now = elapsedMs()
         lock.lock()
@@ -392,14 +383,14 @@ final class PerfRecorder: @unchecked Sendable {
             + " | t=\(now)ms"
             // 後ろに足した（読む側は `key=` で引く）。起点の順。無ければ空
             + " | stalls=[\(stallEvents.sorted { $0.startMs < $1.startMs }.map { "+\($0.startMs)ms \($0.gapMs)ms" }.joined(separator: ";"))]"
-            // さらに後ろ（2026-11-07）: 時刻付きの出来事。`+ms 名前`（ms は起動から）。起きた順。溢れた数は `+Ndropped`
+            // さらに後ろ: 時刻付きの出来事。`+ms 名前`（ms は起動から）。起きた順。溢れた数は `+Ndropped`
             + " | ev=[\((events.map { "+\($0.ms) \($0.name)" } + (droppedEvents > 0 ? ["+\(droppedEvents)dropped"] : [])).joined(separator: ";"))]"
-            // さらに後ろ（2026-11-07）: 止まっている最中のメインスレッドの積み。`+撮った ms 段^段^…`（浅い方＝いま実行中の処理が先）
+            // さらに後ろ: 止まっている最中のメインスレッドの積み。`+撮った ms 段^段^…`（浅い方＝いま実行中の処理が先）
             + " | samples=[\(samples.map { "+\($0.ms) " + $0.frames.joined(separator: "^") }.joined(separator: ";"))]"
-            // さらに後ろ（2026-11-13 札 #590）: 撮影スポットを語で当てた 回数/合計/最大（起動から通して）と、探すの語ごとの記録
+            // さらに後ろ: 撮影スポットを語で当てた 回数/合計/最大（起動から通して）と、探すの語ごとの記録
             + " | spot=\(spotHitsTotal.count)/\(spotHitsTotal.totalMs)ms/\(spotHitsTotal.maxMs)ms"
             + " | srch=[\((searchWindows.map(\.summary) + (droppedSearchWindows > 0 ? ["+\(droppedSearchWindows)dropped"] : [])).joined(separator: ";"))]"
-            // さらに後ろ（2026-11-14 札 #435）: 操作の段の足あと。`+ms 名前`。古い方を捨てた数は先頭に `+Ndropped`
+            // さらに後ろ: 操作の段の足あと。`+ms 名前`。古い方を捨てた数は先頭に `+Ndropped`
             + " | step=[\(((droppedSteps > 0 ? ["+\(droppedSteps)dropped"] : []) + steps.map { "+\($0.ms) \($0.name)" }).joined(separator: ";"))]"
     }
 }
@@ -436,9 +427,10 @@ struct StallMeter: Equatable {
     }
 }
 
-/// 探すの語 1 つ分の記録（2026-11-13 札 #590）。語が画面の `body` に初めて来た時刻から、次の語が来るまで。
-/// 形は `+1234ms 京都 b3 h9/3012ms/400ms g450ms s2 c1/80ms`（始めた ms・語・body の回数・撮影スポットを当てた 回数/合計/最大・
-/// 刻みの間隔の最大・100ms を超えた回数・`officialSpots` が書き換わった回数/束ね直した合計（2026-11-14 に足した））。空の語は `(空)`。語の中の `;` `|` `[` `]` と空白は `_` に替える
+/// 探すの語 1 つ分の記録。語が画面の `body` に初めて来た時刻から、次の語が来るまで。形は
+/// `+1234ms 京都 b3 h9/3012ms/400ms g450ms s2 c1/80ms`（始めた ms・語・body の回数・撮影スポットを当てた
+/// 回数/合計/最大・刻みの間隔の最大・100ms を超えた回数・`officialSpots` が書き換わった回数/束ね直した合計（2026-11-14
+/// に足した））。空の語は `(空)`。語の中の `;` `|` `[` `]` と空白は `_` に替える
 struct SearchWindow: Equatable {
     /// 回数・合計・最大（ms・整数に丸めて出す）
     struct SpotHits: Equatable {
@@ -459,7 +451,7 @@ struct SearchWindow: Equatable {
     let startMs: Int
     var bodies = 0
     var spotHits = SpotHits()
-    /// `officialSpots` が書き換わった回数・その中の時間（`searchSpotsChanged`・2026-11-14）
+    /// `officialSpots` が書き換わった回数・その中の時間（`searchSpotsChanged`）
     var spotsChanged = SpotHits()
     /// 刻みの間隔の最大（ms）と、閾値を超えた回数
     private(set) var maxGapMs = 0

@@ -4,15 +4,14 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 電波が弱い所・圏外の観光スポット（2026-12-26）。
+/// 電波が弱い所・圏外の観光スポット。
 ///
 /// - 索引と写真の結びの表: 端末に前回の分があれば、決まった秒数で先に返す。通信は続け、次に読む時は新しい
 /// - 本文: 一度読めた本文を端末に残し、圏外と電波が弱い時だけ「前に読み込んだ内容」として返す。404 なら消す
 ///
 /// 遅い通信は、要求の手前の門（`Gate`）で作る（`TestGate.swift` の注記）
-final class SpotWeakSignalTests: XCTestCase {
+final class SpotWeakSignalTests: StubbedTestCase {
 
-    private var session: URLSession!
     private let url = URL(string: "https://site.example.test/app/data/spots.json")!
     private let indexPath = "/app/data/spot-feed/index.json"
     private let linksPath = "/app/data/spot-photo-links.json"
@@ -22,16 +21,11 @@ final class SpotWeakSignalTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
         prefix = UUID().uuidString
         bodies = FileManager.default.temporaryDirectory.appendingPathComponent("spot-bodies-\(prefix)")
-        StubProtocol.reset()
     }
 
     override func tearDown() {
-        StubProtocol.reset()
         try? FileManager.default.removeItem(at: bodies)
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         for item in (try? FileManager.default.contentsOfDirectory(at: caches, includingPropertiesForKeys: nil)) ?? []
@@ -226,11 +220,7 @@ final class SpotWeakSignalTests: XCTestCase {
         let gate = slowGate()
         let spots = service(gate)
         _ = try await spots.fetchIndex()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging", "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test", "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client", "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
         defer { AppConfig.testOverrides = nil }
         let environment = AppEnvironment(tokenProvider: StubTokenProvider(token: "t"), spots: spots)
         let opening = Task { @MainActor in
@@ -343,11 +333,7 @@ final class SpotWeakSignalTests: XCTestCase {
         let spots = service(gate)
         let previous = try await spots.fetchIndex()
         XCTAssertEqual(previous.map(\.slug), ["versailles"])
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging", "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test", "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client", "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
         defer { AppConfig.testOverrides = nil }
         let environment = AppEnvironment(tokenProvider: StubTokenProvider(token: "t"), spots: spots)
         func plan(_ ids: [String]) -> TripPlan {

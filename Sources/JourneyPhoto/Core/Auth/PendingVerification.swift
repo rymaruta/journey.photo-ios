@@ -2,34 +2,22 @@ import Foundation
 
 /// 「登録したが、まだ確認コードを入れていない」人の控え。
 ///
-/// **これが無いと、確認前にアプリを閉じた人は永久に入れない。**
-/// Cognito のユーザー名は UUID（`AuthGateway.signUp`）で、確認コードの
-/// 送り直しにはその UUID が要る。画面の `@State` にしか無かったので、
-/// アプリを閉じた時点で消えていた:
+/// 🔴 **これが無いと、確認前にアプリを閉じた人は永久に入れない。** Cognito のユーザー名は UUID で、コードの送り直しにはそれが要る。
+/// ログインは「コードで完了してください」、登録し直しは「すでに登録されています」、パスワード再設定も未確認では届かない。
 ///
-///     登録 → アプリを閉じる → 開く → ログイン
-///       → UserNotConfirmed（「コードで完了してください」と出るが入口が無い）
-///     → 登録し直す → 「すでに登録されています」
-///     → パスワード再設定も効かない（未確認のアカウントには送られない）
-///
-/// Web 版は同じ穴を `localStorage` の控えで塞いでいる
-/// （`app/signup/page.tsx` の `savePending` / `lib/utils/pendingName.ts`）。
-/// 同じ約束をそのまま写す——**24時間で切れる**・**メールアドレスごと**・
-/// **小文字に揃える**。
+/// Web の `localStorage` の控え（`savePending`）と同じ約束: 24時間で切れる、メールアドレスごと、小文字に揃える
 enum PendingVerification {
 
     /// 控えの寿命。Web の `PENDING_TTL` と同じ24時間。
     static let ttl: TimeInterval = 24 * 60 * 60
 
-    /// **小文字に揃える。** Cognito のメールエイリアスは大小を区別しないので、
-    /// `Taro@Example.com` で登録して `taro@example.com` でログインが成立する。
-    /// 生の入力を鍵にすると、その場合だけ控えを拾えず**行き止まりに戻る**。
+    /// **小文字に揃える。** Cognito のメールエイリアスは大小を区別しないので、`Taro@Example.com` で登録して
+    /// `taro@example.com` でログインが成立する。生の入力を鍵にすると、その場合だけ控えを拾えず**行き止まりに戻る**。
     ///
-    /// **2026-10-16 判断: 鍵にメールアドレスをそのまま入れない。** UserDefaults は端末のバックアップにも
-    /// 載る平文の plist なので、`jp_verify_<メール>` だと鍵の一覧だけでメールアドレスが読めた。
-    /// 揃えたメールアドレスの SHA-1（16 進）を鍵にする（アプリの中で控えを引くためだけの指紋。
-    /// 署名や秘密には使わない・CryptoKit は Linux の模型に無いので `SHA1` を使い回す）。
-    /// 前の形の鍵は `PendingVerificationStore.migrateLegacyKeys` が移し替える
+    /// **鍵にメールアドレスをそのまま入れない。** UserDefaults は端末のバックアップにも載る平文の plist なので、
+    /// `jp_verify_<メール>` だと鍵の一覧だけでメールアドレスが読めた。揃えたメールアドレスの SHA-1（16 進）を鍵にする
+    /// （アプリの中で控えを引くためだけの指紋。署名や秘密には使わない・CryptoKit は Linux の模型に無いので `SHA1` を
+    /// 使い回す）。前の形の鍵は `PendingVerificationStore.migrateLegacyKeys` が移し替える
     static func key(for email: String) -> String {
         let normalized = normalize(email)
         let digest = SHA1.digest(Array((hashSalt + normalized).utf8))
@@ -71,8 +59,7 @@ struct PendingVerificationStore {
     private struct Entry: Codable {
         let username: String
         let savedAt: Date
-        /// 登録のときに入れた表示名。**確認が済むまで預かる**
-        /// （確認前にアプリを閉じても、名前を打ち直させない）
+        /// 登録のときに入れた表示名。**確認が済むまで預かる**（確認前にアプリを閉じても、名前を打ち直させない）
         var displayName: String?
         /// 登録の ID を使い終えた（確認が済んだ・ログインできた・別アカウントが確認済み）。
         /// **ID そのものは消さない**——退会のとき `forget(username:)` が ID で探して消す
@@ -81,7 +68,7 @@ struct PendingVerificationStore {
 
     func remember(email: String, username: String, displayName: String? = nil, now: Date = Date()) {
         // 名前を入れずに登録し直した回は、前に預かった名前を残す（確認の前にアプリを閉じた人が、もう一度登録の側から
-        // メールとパスワードだけで進むと、名前が消えていた・2026-12-22）
+        // メールとパスワードだけで進むと、名前が消えていた）
         let name = displayName?.isEmpty == false ? displayName : self.displayName(for: email, now: now)
         let entry = Entry(username: username, savedAt: now, displayName: name)
         guard let data = try? JSONEncoder().encode(entry) else { return }
@@ -102,7 +89,7 @@ struct PendingVerificationStore {
         return key
     }
 
-    /// 前の形の鍵（`jp_verify_<メール>`）を全部ハッシュの鍵へ移し、前の鍵を消す（2026-10-16）。
+    /// 前の形の鍵（`jp_verify_<メール>`）を全部ハッシュの鍵へ移し、前の鍵を消す。
     ///
     /// 起動のたびに呼ぶ（`AppDelegate`）。前の鍵はメールアドレスそのものなので、それを揃え直して
     /// 新しい鍵を作れる。**読めない値・切れた控えは移さずに消す**（切れた控えは使い道が無く、
@@ -141,10 +128,9 @@ struct PendingVerificationStore {
 
     /// **登録の ID を使い終えた印を付ける**（預かった表示名は残す・ID で退会の後始末が探せる）。
     ///
-    /// 確認が済んだ・そのメールでログインできた・同じメールの別のアカウントが確認済み
-    /// （aliasExists）と分かった回に使う。ID を残すと、確認済みの人がパスワードを打ち
-    /// 間違えたときに「確認」へ誘い、押すと確認済み・別アカウントへの送り直しに進んでいた。
-    /// 名前は、入ったアカウントの名前が空なら入れる（`SignInView` のログイン後）ので残す
+    /// 確認が済んだ・そのメールでログインできた・同じメールの別のアカウントが確認済み（aliasExists）と分かった回に
+    /// 使う。ID を残すと、確認済みの人がパスワードを打ち間違えたときに「確認」へ誘い、押すと確認済み・別アカウントへの
+    /// 送り直しに進んでいた。名前は、入ったアカウントの名前が空なら入れる（`SignInView` のログイン後）ので残す
     ///
     /// - Parameter signedInAs: いまログインしているアカウントの ID（分かれば）。控えの ID を
     ///   それに書き換える——同じメールの別アカウント（aliasExists）に入った回、退会の後始末
@@ -180,9 +166,8 @@ struct PendingVerificationStore {
 
     /// その登録（Cognito のユーザー名＝UUID）の控えを消す。
     ///
-    /// **退会のときに使う。** 退会の画面はメールアドレスを知らないので、
-    /// 控えの中身（ユーザー名）で探す。確認のあと名前を入れられなかった回
-    /// （`SignInView.applyDisplayName`）は、使い終えた印（`signUpDone`）付きで控えが残っている
+    /// **退会のときに使う。** 退会の画面はメールアドレスを知らないので、控えの中身（ユーザー名）で探す。確認のあと
+    /// 名前を入れられなかった回（`SignInView.applyDisplayName`）は、使い終えた印（`signUpDone`）付きで控えが残っている
     func forget(username: String) {
         // 新しい形（ハッシュ）と前の形（メールそのまま・移し替える前に退会した回）の両方を探す
         for (key, value) in defaults.dictionaryRepresentation()
@@ -197,14 +182,12 @@ struct PendingVerificationStore {
 
 /// ログインに失敗したあと、確認への入口を出すか。
 ///
-/// 🔴 **確認の済んでいない人が、確認画面へ戻れなかった。** 登録はメールアドレスを別名に
-/// しているので、未確認のうちは別名でログインできず、Cognito は `UserNotConfirmed` ではなく
-/// 「違います」（NotAuthorized）や「見つかりません」（UserNotFound）で答えることがある
-/// （本物の Cognito では確かめていない）。その回は `lastFailureWasUnconfirmed` が当たらず、
-/// 入口（`verificationOffer`）も一度も出ていなかった。
-/// **この端末に登録の ID の控えがあるときだけ**出す（端末の控えを見るだけなので、アカウントの
-/// 有無は漏れない）。ログイン・確認・aliasExists で控えに使い終えた印を付けるので、確認済みの
-/// 人に古い控えで出ることはない（`PendingVerificationStore.forgetSignUp`）
+/// 🔴 **確認の済んでいない人が、確認画面へ戻れなかった。** 登録はメールアドレスを別名にしているので、未確認のうちは
+/// 別名でログインできず、Cognito は `UserNotConfirmed` ではなく「違います」（NotAuthorized）や「見つかりません」
+/// （UserNotFound）で答えることがある（本物の Cognito では確かめていない）。その回は `lastFailureWasUnconfirmed` が
+/// 当たらず、入口（`verificationOffer`）も一度も出ていなかった。**この端末に登録の ID の控えがあるときだけ**出す
+/// （端末の控えを見るだけなので、アカウントの有無は漏れない）。ログイン・確認・aliasExists で控えに使い終えた印を
+/// 付けるので、確認済みの人に古い控えで出ることはない（`PendingVerificationStore.forgetSignUp`）
 enum SignInRecovery {
     static func offersVerification(after failure: AuthFailure, hasPendingSignUp: Bool) -> Bool {
         guard hasPendingSignUp else { return false }

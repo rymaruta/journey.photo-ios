@@ -2,16 +2,14 @@ import Foundation
 
 /// 作る画面で置く**投票スタンプ**（「この景色、好き？」→ 2択）。
 ///
-/// owner の「ストーリーの自由度が低い」（2026-09-29）。Web には投票があるのに、アプリでは
-/// 作れなかった。**焼き込まずにデータで送る**（`texts` の `kind: "vote"`）——票を入れる
-/// ボタンは画像では押せない。見る人のアプリと Web の両方が同じ札を描く（`StoryTextLayer`・
-/// `StoryTextOverlay`）。
+/// owner の「ストーリーの自由度が低い」。Web には投票があるのに、アプリでは作れなかった。**焼き込まずにデータで送る**
+/// （`texts` の `kind: "vote"`）——票を入れるボタンは画像では押せない。見る人のアプリと Web の両方が同じ札を描く
+/// （`StoryTextLayer`・`StoryTextOverlay`）。
 ///
 /// 決まりはサーバーと同じ（`api-user/src/storyText.ts`）:
 /// - 問いは40字・選択肢は12字まで。**欠けた投票はサーバーが黙って落とす**ので、送る前に止める
 /// - 1本に1つだけ（写真1枚＝1本なので、写真ごとに1つ）
-/// - 位置は絵の矩形に対する割合（`(x, y)` の割合の点を札の同じ割合の点に合わせる）・
-///   大きさは絵の幅に対する字の大きさ
+/// - 位置は絵の矩形に対する割合（`(x, y)` の割合の点を札の同じ割合の点に合わせる）・大きさは絵の幅に対する字の大きさ
 struct StoryVoteDraft: Codable, Equatable {
 
     var question: String
@@ -35,10 +33,9 @@ struct StoryVoteDraft: Codable, Equatable {
     /// （問い 1.2＋間 0.4＋ボタン 1.7＋上下の余白 0.4 ≒ 3.7 字ぶん × 幅/高さ 0.5625）
     static let heightPerSize = 2.1
 
-    /// 投票の y を挟む（0.06〜`maxY`、大きい札はさらに上）。**描く・動かす・送るの3か所で同じもの**を使う
-    /// ——前の版で `maxY` より下に置いた下書きを戻したとき、動かす所だけで挟むと
-    /// 触った瞬間に跳び、触らずに送ると下の欄に重なる位置のまま送られた。
-    /// 札は `(x, y)` の割合の点を札の同じ割合の点に合わせるので、下端は `y + (1 − y) × 高さ`。
+    /// 投票の y を挟む（0.06〜`maxY`、大きい札はさらに上）。**描く・動かす・送るの3か所で同じもの**を使う——前の版で
+    /// `maxY` より下に置いた下書きを戻したとき、動かす所だけで挟むと触った瞬間に跳び、触らずに送ると下の欄に重なる
+    /// 位置のまま送られた。札は `(x, y)` の割合の点を札の同じ割合の点に合わせるので、下端は `y + (1 − y) × 高さ`。
     /// これが 0.75 を超えないように（大きくして下端に置くと下の欄に重なった）
     static func clampY(_ y: Double, size: Double) -> Double {
         let height = StoryTextItem.clampSize(size) * heightPerSize
@@ -73,11 +70,10 @@ struct StoryVoteDraft: Codable, Equatable {
                     options: [optionA, optionB].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }))
     }
 
-    /// 2本指でつまんだあとの大きさ（2026-09-30・owner「投票のサイズを縮小できない」）。
-    /// **幅は送るときと同じ `StoryTextItem.clampSize`**（サーバーの `clampStoryTextSize`）
-    /// ——画面でだけ大きく見えて、送ると縮む、にしない。倍率が読めない値なら変えない
-    /// 2本指で回したあとの傾き。`radians` は指で回した角度（文字の札と同じ単位）。
-    /// 送る形・画面とも**整数の度**に丸める（サーバーが丸めるので、画面だけ半端な角度で見せない）
+    /// 2本指でつまんだあとの大きさ（owner「投票のサイズを縮小できない」）。**幅は送るときと同じ
+    /// `StoryTextItem.clampSize`**（サーバーの `clampStoryTextSize`）——画面でだけ大きく見えて、送ると縮む、にしない。
+    /// 倍率が読めない値なら変えない。2本指で回したあとの傾き。`radians` は指で回した角度（文字の札と同じ単位）。送る
+    /// 形・画面とも**整数の度**に丸める（サーバーが丸めるので、画面だけ半端な角度で見せない）
     func rotated(byRadians radians: Double) -> StoryVoteDraft {
         guard radians.isFinite else { return self }
         var next = self

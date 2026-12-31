@@ -1,7 +1,7 @@
 import Foundation
 import UserNotifications
 
-/// 投稿が裏で上がり終えたときの知らせ（案4・2026-12-11・板 P120Upload の「終わった」）。
+/// 投稿が裏で上がり終えたときの知らせ（案4・板 P120Upload の「終わった」）。
 ///
 /// - **アプリを離れている間に上がり終えたときだけ**鳴らす（画面を見ている人には要らない）
 /// - **許可を新しく求めない。** 端末の通知の許可があるときだけ（すれちがいの知らせ `PassBundleNotifier` と同じ）。
@@ -13,7 +13,7 @@ enum UploadDoneNotifier {
     /// 知らせの種類（`AppDelegate` が押した先を分ける）
     static let kind = "upload.done"
     static let identifier = "upload.done"
-    /// 途中で止まった知らせの種類（押すとホーム。上の自分の輪から送り直せる・2026-12-21）
+    /// 途中で止まった知らせの種類（押すとホーム。上の自分の輪から送り直せる）
     static let stoppedKind = "upload.stopped"
     static let stoppedIdentifier = "upload.stopped"
 
@@ -75,14 +75,14 @@ enum UploadDoneNotifier {
                    userInfo: ["kind": kind, "count": count, "daily": daily], inBackground: inBackground)
     }
 
-    /// 裏で送っている途中に通信が切れて止まったら鳴らす（2026-12-21）
+    /// 裏で送っている途中に通信が切れて止まったら鳴らす
     static func notifyStopped(done: Int, total: Int, inBackground: Bool) async {
         await post(stoppedIdentifier, title: stoppedTitle(done: done, total: total), body: stoppedBody,
                    userInfo: ["kind": stoppedKind], inBackground: inBackground)
     }
 
-    /// 出ている「止まりました」を消す（送り始めた・上がり終えた）。残すと、もう済んだ投稿を「残りを送れます」と言い続ける。
-    /// **通知の窓口は主スレッドの外で呼ぶ**（`PushCenter.setBadge` の注記・#647）
+    /// 出ている「止まりました」を消す（送り始めた・上がり終えた）。残すと、もう済んだ投稿を「残りを送れます」と言い
+    /// 続ける。**通知の窓口は主スレッドの外で呼ぶ**（`PushCenter.setBadge` の注記）
     static func clearStopped() async {
         guard !PendingNotificationRemoval.disabled else { return }
         await Task.detached(priority: .utility) {

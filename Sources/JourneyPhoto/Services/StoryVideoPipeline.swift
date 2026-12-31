@@ -3,7 +3,7 @@ import SwiftUI
 import PhotosUI
 import UIKit
 
-/// ストーリーの動画の取り込みと書き出し（札 #500・owner 2026-11-08）。
+/// ストーリーの動画の取り込みと書き出し。
 ///
 /// **画面（`StoryComposerView`）が呼ぶ口はここだけ。** AVFoundation に触る本体は Darwin の枝に置き、
 /// Linux（`Shims/`）では「動画は扱えない」を返す——Linux の `swift test` は決まり（`StoryVideoRules`）と
@@ -44,9 +44,9 @@ enum StoryVideoPipeline {
         #endif
     }
 
-    /// 写真ライブラリの動画（ストーリーの一覧のマス・`PHAsset.localIdentifier`・札 #627）を一時フォルダに写して確かめる。
-    /// 写真選びの1件（`importClip`）と同じく、**写す前に長さを確かめ**（長すぎる動画を写さない）、写した後に大きさを確かめる。
-    /// 写真アプリで編集した動画は編集後のもの（`.fullSizeVideo`）を使う。iCloud にしか無い動画も落とす
+    /// 写真ライブラリの動画（ストーリーの一覧のマス・`PHAsset.localIdentifier`）を一時フォルダに写して確かめる。
+    /// 写真選びの1件（`importClip`）と同じく、**写す前に長さを確かめ**（長すぎる動画を写さない）、写した後に大きさを
+    /// 確かめる。写真アプリで編集した動画は編集後のもの（`.fullSizeVideo`）を使う。iCloud にしか無い動画も落とす
     static func importAsset(id: String) async throws -> Imported {
         #if canImport(Darwin)
         return try await importAssetDarwin(id: id)
@@ -92,11 +92,10 @@ enum StoryVideoPipeline {
         #endif
     }
 
-    /// 重ね（文字・札・曲）を焼き込み、50MB に収まる mp4 に書き出す。**位置情報は残さない**。
-    /// **切り取り（`clip.trim`）の範囲だけ**を書き出す（2026-11-09）。
-    /// `filter` はフィルター（2026-11-09・段 2b）。**かけるときだけ**、先に1回フィルターをかけた中間の動画を作り、
-    /// 重ねの焼き込み以降は今までと同じ道を通す（理由と注意は `StoryVideoFilterPlan`）。「なし」は今までと同じ。
-    /// 返すのは一時フォルダのファイル（`StoryUploadCenter` が並びの置き場へ移す）
+    /// 重ね（文字・札・曲）を焼き込み、50MB に収まる mp4 に書き出す。**位置情報は残さない**。**切り取り（`clip.trim`）
+    /// の範囲だけ**を書き出す。`filter` はフィルター（段 2b）。**かけるときだけ**、先に1回フィルターをかけた中間の
+    /// 動画を作り、重ねの焼き込み以降は今までと同じ道を通す（理由と注意は `StoryVideoFilterPlan`）。「なし」は今までと
+    /// 同じ。返すのは一時フォルダのファイル（`StoryUploadCenter` が並びの置き場へ移す）
     static func export(_ clip: StoryVideoClip, overlays: [TextOverlay],
                        song: SongStickerPainter.Art?, filter: StoryFilterChoice = .off,
                        drawing: StoryDrawing = .empty) async throws -> URL {
@@ -197,7 +196,7 @@ extension StoryVideoPipeline {
         let asset = AVURLAsset(url: url)
         do {
             let duration = try await asset.load(.duration).seconds
-            // 2026-11-09: 60 秒を超えても断らない（作る画面で切る）。読めない・長すぎる動画だけ断る
+            // 60 秒を超えても断らない（作る画面で切る）。読めない・長すぎる動画だけ断る
             if let problem = StoryVideoRules.importProblem(durationSec: duration) {
                 try? FileManager.default.removeItem(at: url)
                 throw problem
@@ -325,9 +324,9 @@ extension StoryVideoPipeline {
             throw StoryVideoRules.Problem.exportFailed
         }
         let duration = try await asset.load(.duration)
-        // 切り取り（2026-11-09）: 元の動画の `start` から `length` 秒だけを、合成の 0 秒へ置く。
-        // 切っていない動画は今までどおり全体（端の丸めで範囲が動画の外へ出ない）。
-        // `range` は**書き出す動画の側の時間**（0 から。重ねの指示の範囲）、`sourceRange` は元の動画の側
+        // 切り取り: 元の動画の `start` から `length` 秒だけを、合成の 0 秒へ置く。切っていない動画は今までどおり全体
+        // （端の丸めで範囲が動画の外へ出ない）。`range` は**書き出す動画の側の時間**（0 から。重ねの指示の範囲）、
+        // `sourceRange` は元の動画の側
         let sourceRange: CMTimeRange
         if trim.isFull {
             sourceRange = CMTimeRange(start: .zero, duration: duration)
@@ -350,7 +349,7 @@ extension StoryVideoPipeline {
 
         let natural = try await sourceVideo.load(.naturalSize)
         let transform = try await sourceVideo.load(.preferredTransform)
-        // 描画の線（2026-11-09）も重ねの1枚絵に入れる。**文字・札が無くても線があれば重ねを焼く**
+        // 描画の線も重ねの1枚絵に入れる。**文字・札が無くても線があれば重ねを焼く**
         guard !overlays.isEmpty || drawing.hasInk else {
             // 重ねなし: 向きだけ写す(付帯情報は写さない)。大きさは書き出しの段が決める
             video.preferredTransform = transform
@@ -544,9 +543,9 @@ extension StoryVideoPipeline {
 }
 
 extension TextOverlayRenderer {
-    /// 重ねだけを透明な画像に描く（動画の全コマの上に置く・札 #500）。`size` は動画の向きを直した後の画素数。
-    /// 大きさの基準・字・札の描き方は写真の焼き込み（`burn`）と同じ関数
-    /// 描画の線（`drawing`・2026-11-09）は文字・札の下に描く（写真の焼き込みと同じ順）
+    /// 重ねだけを透明な画像に描く（動画の全コマの上に置く）。`size` は動画の向きを直した後の画素数。大きさの
+    /// 基準・字・札の描き方は写真の焼き込み（`burn`）と同じ関数。描画の線（`drawing`）は文字・札の下に描く（写真の焼き
+    /// 込みと同じ順）
     static func overlayImage(_ overlays: [TextOverlay], drawing: StoryDrawing = .empty, size: CGSize,
                              song: SongStickerPainter.Art?) -> UIImage? {
         let visible = overlays.filter { !$0.isEmpty }

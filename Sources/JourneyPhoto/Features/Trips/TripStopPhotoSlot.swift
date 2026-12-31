@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 旅行プランの行の番号の丸の右の写真（札 #710 の案3・`TripPlanPhotos.thumb`）。44pt・角 10
+/// 旅行プランの行の番号の丸の右の写真（`TripPlanPhotos.thumb`）。44pt・角 10
 /// （AI が作っている途中の行 `TripAIViews.row` と同じ形）。自分の写真か、無ければ観光スポットの写真
 struct TripStopThumbView: View {
     let thumb: TripStopThumb
@@ -26,8 +26,7 @@ struct TripStopThumbView: View {
     }
 }
 
-/// 行の右の点線の「＋」（札 #710 の案3）。**今日の、まだ自分の写真の無い観光スポットだけ**。
-/// 行の写真（観光スポットの写真）には重ねず、行の右に置く。真鍮（黒地の上の合図）・押すと投稿の画面
+/// 行の右の点線の「＋」。**今日の、まだ自分の写真の無い観光スポットだけ**。行の写真（観光スポットの写真）には重ねず、行の右に置く。真鍮（黒地の上の合図）・押すと投稿の画面
 struct TripStopPhotoSlot: View {
     let invites: Bool
     let name: String

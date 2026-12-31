@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Pro の画面の線の絵（板 63 の利点・板 43 の設定の行）。
-/// 2026-10-17: 「作例を重ねて撮る」が全員無料になり Pro の利点から外れたので、そのカメラの絵（overlay）も外した。24 の升目の座標を板の SVG から写した。
+/// 「作例を重ねて撮る」が全員無料になり Pro の利点から外れたので、そのカメラの絵（overlay）も外した。24 の升目の座標を板の SVG から写した。
 ///
 /// どれも線（stroke）だけで描く。太さと色は呼ぶ側（板: 案内は白 1.8・設定は真鍮 1.7）
 enum ProIcon: String, CaseIterable {
@@ -15,9 +15,9 @@ enum ProIcon: String, CaseIterable {
     case card
     /// 名前の横のバッジ（リボンのメダル）
     case medal
-    /// 旅のトランク（取っ手と2本の革帯の鞄・2026-10-18）
+    /// 旅のトランク（取っ手と2本の革帯の鞄）
     case trunk
-    /// AI で旅行プランを作る（4つ角の光と、点をつなぐ道・2026-11-15 札 #621）
+    /// AI で旅行プランを作る（4つ角の光と、点をつなぐ道）
     case ai
 
     /// 24 の升目の線を `side` の大きさに
@@ -79,7 +79,7 @@ enum ProIcon: String, CaseIterable {
                 path.addLine(to: p(15.5, 3))
             case .trunk:
                 // rect x3 y7.5 18×12.5 角 2.5 ・ M9.5 7.5V5.5a1.5 1.5 0 0 1 1.5-1.5h2a1.5 1.5 0 0 1 1.5 1.5v2 ・
-                // M8 7.5v12.5 ・ M16 7.5v12.5（2026-10-18・ほかの絵と同じ 24 の升目・線だけ）
+                // M8 7.5v12.5 ・ M16 7.5v12.5（ほかの絵と同じ 24 の升目・線だけ）
                 path.addRoundedRect(in: CGRect(x: 3 * k, y: 7.5 * k, width: 18 * k, height: 12.5 * k),
                                     cornerSize: CGSize(width: 2.5 * k, height: 2.5 * k))
                 path.move(to: p(9.5, 7.5))

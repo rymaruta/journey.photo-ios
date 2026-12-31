@@ -53,7 +53,7 @@ final class SheetSwipeGuardTests: XCTestCase {
         XCTAssertNil(SheetSwipe.responder(in: order.map { swipes[$0]! }))
         // 中継ぎは並びをこの決まりで作る
         let guardFile = try AppSources.code("Sources/JourneyPhoto/Features/Common/SheetSwipeGuard.swift")
-        let add = slice(guardFile, from: "func add(_ coordinator: SheetSwipeHost.Coordinator) {", to: "func remove(")
+        let add = sectionAfter(guardFile, from: "func add(_ coordinator: SheetSwipeHost.Coordinator) {", to: "func remove(")
         XCTAssertTrue(add.contains("SheetSwipe.joined(ObjectIdentifier(coordinator)"), "中継ぎが並びの決まりを通っていない")
         XCTAssertFalse(add.contains("members.append("), "描き直しのたびに最後へ付け直している")
     }
@@ -89,9 +89,9 @@ final class SheetSwipeGuardTests: XCTestCase {
         XCTAssertTrue(upload.contains(".sheetSwipeGuard(SheetSwipe.from(leave)) { attemptClose() }"),
                       "投稿画面を払っても閉じる確認が出ない")
         // 左上の「キャンセル」も同じ手
-        let cancel = slice(upload, from: "ToolbarItem(placement: .cancellationAction) {", to: ".accessibilityLabel(Labels.Common.cancel)")
+        let cancel = sectionAfter(upload, from: "ToolbarItem(placement: .cancellationAction) {", to: ".accessibilityLabel(Labels.Common.cancel)")
         XCTAssertTrue(cancel.contains("attemptClose()"), "「キャンセル」と払うで閉じ方が割れている")
-        let attempt = slice(upload, from: "private func attemptClose() {", to: "/// 閉じる確認の中身")
+        let attempt = sectionAfter(upload, from: "private func attemptClose() {", to: "/// 閉じる確認の中身")
         XCTAssertTrue(attempt.contains("case .confirm:\n            confirmDiscard = true"), "書きかけで閉じる確認を出さない")
         XCTAssertTrue(attempt.contains("model.closeWithoutDraft()"), "書きかけが無いのに片づけずに閉じる")
 
@@ -112,7 +112,7 @@ final class SheetSwipeGuardTests: XCTestCase {
     /// 払ったときに出す確かめの言葉は ✕ と同じ（「捨てる」を使わない・何が起きるかで言う）
     func testSwipeDialogWording() throws {
         let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
-        let dialog = slice(upload, from: ".confirmationDialog(closeTitle, isPresented: $confirmDiscard", to: "} message: {")
+        let dialog = sectionAfter(upload, from: ".confirmationDialog(closeTitle, isPresented: $confirmDiscard", to: "} message: {")
         for word in ["L(\"下書きに保存\", \"Save draft\")", "L(\"投稿をやめる\", \"Stop posting\")",
                      "DraftsText.update", "L(\"書き続ける\", \"Keep editing\")"] {
             XCTAssertTrue(dialog.contains(word), "閉じる確認に「\(word)」が無い")
@@ -148,7 +148,7 @@ final class SheetSwipeGuardTests: XCTestCase {
         XCTAssertTrue(upload.contains(".safeAreaInset(edge: .bottom, spacing: 0) { submitBar.viewTypeBoundary() }"), "下の帯に主ボタンが無い")
         XCTAssertFalse(upload.contains("ToolbarItem(placement: .confirmationAction)"), "右上に「投稿する」が残っている")
         XCTAssertFalse(upload.contains("submitButton"), "右上の「投稿する」の部品が残っている")
-        let bar = slice(upload, from: "private var submitBar: some View {", to: "/// 選んだ写真の帯")
+        let bar = sectionAfter(upload, from: "private var submitBar: some View {", to: "/// 選んだ写真の帯")
         XCTAssertTrue(bar.contains(".jpPillButton(.primary)"), "主ボタンが白（写真のある画面の主）でない")
         XCTAssertTrue(bar.contains(".jpBottomBar()"), "板の下の帯（黒 55%＋ぼかし）でない")
         // 2026-11-18（案 B2）: 押したら裏の係に渡して閉じる
@@ -162,11 +162,4 @@ final class SheetSwipeGuardTests: XCTestCase {
     }
 
     // MARK: - 手伝い
-
-    private func slice(_ text: String, from start: String, to end: String) -> String {
-        guard let head = text.range(of: start) else { return "" }
-        let rest = text[head.upperBound...]
-        guard let tail = rest.range(of: end) else { return String(rest) }
-        return String(rest[..<tail.lowerBound])
-    }
 }

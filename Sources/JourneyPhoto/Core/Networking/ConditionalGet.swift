@@ -7,11 +7,9 @@ import FoundationNetworking
 
 /// 前回の応答の「版の印」（`ETag` と `Last-Modified`）。
 ///
-/// **静的 JSON（`photos.json`・`spots.json`）を丸ごと落とし直さないため**（2026-10-02）。
-/// 本番はどちらも `ETag`（弱い印 `W/"…"`）と `Last-Modified` を返し、
-/// `If-None-Match`／`If-Modified-Since` を付けると中身が同じなら 304（本文なし）で返す
-/// （curl で確かめた）。サイトは `no-store` なので URLSession の控えは使えない
-/// ——印と中身は自分で持つ。
+/// **静的 JSON（`photos.json`・`spots.json`）を丸ごと落とし直さないため**。本番はどちらも `ETag`（弱い印 `W/"…"`）と
+/// `Last-Modified` を返し、`If-None-Match`／`If-Modified-Since` を付けると中身が同じなら 304（本文なし）で返す（curl で
+/// 確かめた）。サイトは `no-store` なので URLSession の控えは使えない——印と中身は自分で持つ。
 struct HTTPValidator: Codable, Equatable, Sendable {
     var etag: String?
     var lastModified: String?
@@ -55,11 +53,10 @@ struct HTTPValidator: Codable, Equatable, Sendable {
 /// 304 で古い中身を「最新」として出し続ける。守りは2つ:
 ///
 /// 1. 書く順は**印を先に消し → 中身を書き → 書けたときだけ印を書く**（`saveSnapshot`）
-/// 2. 🔴 **印に中身の指紋（`contentHash`）を添え、読むときに控えの中身と照合する。**
-///    合わなければ印は無い扱い（条件なしで取る）。1 だけでは足りない——
-///    `PublicGalleryService` は本番でも2つ以上作られ（`AppEnvironment.gallery` と
-///    `MyPageView` の自前）、同じ控えファイルを書く。別々の actor の書き込みが
-///    交わると「中身は1回目・印は2回目」が残りうる（2026-10-02 のレビュー）
+/// 2. 🔴 **印に中身の指紋（`contentHash`）を添え、読むときに控えの中身と照合する。**合わなければ印は無い扱い
+///   （条件なしで取る）。1 だけでは足りない——`PublicGalleryService` は本番でも2つ以上作られ（`AppEnvironment.gallery`
+///   と`MyPageView` の自前）、同じ控えファイルを書く。別々の actor の書き込みが交わると「中身は1回目・印は2回目」が
+///   残りうる
 struct ValidatorStore {
 
     private let url: URL
@@ -106,9 +103,8 @@ struct ValidatorStore {
 
     /// 中身の指紋。**長さ＋FNV-1a（64 ビット）**。
     ///
-    /// 暗号のハッシュは要らない（照合するのは自分が書いた2つのファイルで、
-    /// 狙って衝突させる相手がいない）。CryptoKit は Linux に無く、
-    /// swift-crypto を足すほどでもないので、Foundation だけで書ける形にした
+    /// 暗号のハッシュは要らない（照合するのは自分が書いた2つのファイルで、狙って衝突させる相手がいない）。CryptoKit は
+    /// Linux に無く、swift-crypto を足すほどでもないので、Foundation だけで書ける形にした
     static func fingerprint(_ data: Data) -> String {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
@@ -121,19 +117,16 @@ struct ValidatorStore {
     }
 }
 
-/// 条件付きの取得（`If-None-Match`／`If-Modified-Since`）。写真の一覧と
-/// スポットの索引の2か所で使う。
+/// 条件付きの取得（`If-None-Match`／`If-Modified-Since`）。写真の一覧とスポットの索引の2か所で使う。
 ///
 /// - 控えに印があれば条件を付けて取る
 /// - **304 なら控えの中身**（`unchanged`）を返す
 /// - 304 なのに控えが無い・壊れている → 印を捨て、**条件なしで取り直す**
-/// - それ以外の応答はそのまま返す（200 で中身と印を書くのは呼ぶ側——
-///   「読めたものだけを控える」の判断が口ごとに違うため）
+/// - それ以外の応答はそのまま返す（200 で中身と印を書くのは呼ぶ側——「読めたものだけを控える」の判断が口ごとに違うため）
 ///
-/// **URLSession に 304 を 200 へ差し替えさせない。** 条件の見出しは自分で付け、
-/// 要求は `reloadIgnoringLocalCacheData`（端末の HTTP 控えを使わない）で出す
-/// （`plainRequest`）。実機の URLSession で 304 がそのまま届くことは、
-/// Linux の試験では確かめられない。
+/// **URLSession に 304 を 200 へ差し替えさせない。** 条件の見出しは自分で付け、要求は `reloadIgnoringLocalCacheData`
+/// （端末の HTTP 控えを使わない）で出す（`plainRequest`）。実機の URLSession で 304 がそのまま届くことは、Linux の
+/// 試験では確かめられない。
 enum ConditionalGet {
 
     enum Outcome<Value: Sendable>: Sendable {
@@ -166,10 +159,9 @@ enum ConditionalGet {
         return .fetched(data, response)
     }
 
-    /// 🔴 **要求ごとに「端末の HTTP 控えを使わない」を付ける。** `URLRequest` の既定は
-    /// `useProtocolCachePolicy` で、`URLSessionConfiguration.requestCachePolicy` が
-    /// 要求の側に効くとは限らない。スポットの索引は `public, max-age=3600` で配られるので、
-    /// 控えが効くと URLSession が古い 200 を返したり、304 を自分の控えで 200 に
+    /// 🔴 **要求ごとに「端末の HTTP 控えを使わない」を付ける。** `URLRequest` の既定は`useProtocolCachePolicy` で、
+    /// `URLSessionConfiguration.requestCachePolicy` が要求の側に効くとは限らない。スポットの索引は
+    /// `public, max-age=3600` で配られるので、控えが効くと URLSession が古い 200 を返したり、304 を自分の控えで 200 に
     /// 差し替えたりする（印と中身は自分で持つので、それをさせない）
     private static func plainRequest(_ url: URL) -> URLRequest {
         URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)

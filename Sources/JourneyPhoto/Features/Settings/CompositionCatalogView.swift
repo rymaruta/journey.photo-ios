@@ -2,15 +2,8 @@ import SwiftUI
 import PhotosUI
 import UIKit
 
-/// 撮影画面と同じ37種類を、撮影前にも学べる読み物として見せる。
-/// 図は実際の写真ではなく、カメラに出るガイド線の配置例。
-///
-/// **v2（2026-10-14・板 Compositions）**: 大見出しは明朝 30 の「構図一覧」。節の見出しは真鍮の眉ラベルと消えていく線
-/// （`JPEyebrowLine`）、行は札に入れず 64 の素の行に白 8% の区切り線。
-///
-/// 2026-12-10 判断（設定の案 A）: 上のバーの題「撮影ガイド」をやめた（大見出しと2つの名前が同時に出て、説明の画面の
-/// 戻るボタンも「撮影ガイド」になっていた）。題も戻るボタンも「構図一覧」。左右の端は設定と同じ 16、行は設定の行と同じ字
-/// （題 15・説明 13 の text-2・矢印 13 の白 35%・`JPRowStyle`）
+/// 撮影画面と同じ37種類を、撮影前にも学べる読み物として見せる。図は実際の写真ではなく、カメラに出るガイド線の配置例。
+/// 題も戻るボタンも「構図一覧」（大見出しと2つの名前を同時に出さない）
 struct CompositionCatalogView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -27,7 +20,7 @@ struct CompositionCatalogView: View {
                     .lineSpacing(3)
                     .foregroundStyle(WebTheme.text2)
                     .fixedSize(horizontal: false, vertical: true)
-                // 段へ飛ぶチップ（2026-12-16・頁29 案4「一覧は種類で絞れる」。構図のシートと同じ部品）。
+                // 段へ飛ぶチップ（頁29 案4「一覧は種類で絞れる」。構図のシートと同じ部品）。
                 // 一覧の左右の端（16）に合わせるので、チップの列の内側の余白の分だけ外へ出す
                 CompositionSectionChips { section in
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { proxy.scrollTo(section.id, anchor: .top) }
@@ -52,7 +45,7 @@ struct CompositionCatalogView: View {
                                             .lineLimit(2)
                                     }
                                     Spacer(minLength: 4)
-                                    // 2026-10-17 owner: 右に作例写真（構図のシートの札と同じ形）
+                                    // 右に作例写真（構図のシートの札と同じ形）
                                     CompositionExampleThumb(kind: kind)
                                     Image(systemName: JPRowStyle.Trailing.chevron.symbol ?? "chevron.right")
                                         .font(.system(size: JPRowStyle.chevronSize, weight: .semibold))
@@ -61,9 +54,7 @@ struct CompositionCatalogView: View {
                                 }
                                 .padding(.vertical, 10)
                                 .frame(minHeight: JPHeight.tallRow)
-                                .overlay(alignment: .bottom) {
-                                    Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-                                }
+                                .hairline(.bottom)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(JPRowButtonStyle())
@@ -82,16 +73,14 @@ struct CompositionCatalogView: View {
         // 題は戻るボタン（説明の画面の「< 構図一覧」）のために持つが、バーの中央には出さない（設定の下の画面と同じ）
         .navigationTitle(CompositionCatalogText.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-        }
+        .emptyBarTitle()
     }
 }
 
-/// 構図一覧の言葉（設定の行と画面の題で同じ名前・2026-12-10）
+/// 構図一覧の言葉（設定の行と画面の題で同じ名前）
 enum CompositionCatalogText {
     static var title: String { L("構図一覧", "Composition guide") }
-    /// 1行で言い切る（「左の図はガイド線、右は写真」は行の絵で分かるので省いた・2026-12-10）
+    /// 1行で言い切る（「左の図はガイド線、右は写真」は行の絵で分かるので省いた）
     static var lead: String { L("撮りたい場面に合う構図を選べます。", "Pick a composition that fits your scene.") }
 }
 
@@ -106,7 +95,7 @@ struct CompositionExplanationView: View {
     @ToastSender private var toasts
     /// 開いている解説の段。最初は「どういう構図か」だけ開く（長い文を一度に並べない）
     @State private var openParts: Set<CompositionLesson.Part> = [.what]
-    /// 「この構図で撮る」（2026-12-22）。撮る画面と、そこから投稿までの流れは観光スポットの頁と同じ部品
+    /// 「この構図で撮る」。撮る画面と、そこから投稿までの流れは観光スポットの頁と同じ部品
     @StateObject private var composeLauncher = ComposeGuideLauncher()
     /// 撮る画面で「投稿する」を押した1枚
     @State private var pendingCapture: CameraCapture?
@@ -232,7 +221,7 @@ struct CompositionExplanationView: View {
         }
     }
 
-    /// 選んだ写真を読んで、構図の線の下に敷く。読めなければ知らせる（前は黙って何も起きなかった）
+    /// 選んだ写真を読んで、構図の線の下に敷く。読めなければ知らせる
     private func show(_ item: PhotosPickerItem) async {
         await PickedPhoto.take(viewer: { nil }, setReading: { isReadingPhoto = $0 },
                                read: { await PickedPhoto.read(item) },
@@ -310,9 +299,9 @@ struct CompositionExplanationView: View {
         .padding(.top, JPSpace.xs)
     }
 
-    /// 詳しい解説（2026-10-16 owner「構図の説明が軽い」・`CompositionLessons`）。
+    /// 詳しい解説（`CompositionLessons`）。
     ///
-    /// 2026-10-16 判断: 一覧は軽いまま、この画面の下に6つの段を折りたたみで置く。段の見出しは明朝 18
+    /// 一覧は軽いまま、この画面の下に6つの段を折りたたみで置く。段の見出しは明朝 18
     /// （明朝の下限）・押せる高さ 44・右に開閉の山形（text-3）。本文は 15 の text-2、手順の番号は SF の
     /// 等幅数字で text-3（数は合図ではないので真鍮にしない・CLAUDE.md の実例）。真鍮は黒地の上の眉ラベルだけ
     private var lessonSection: some View {
@@ -358,9 +347,7 @@ struct CompositionExplanationView: View {
                     .padding(.bottom, JPSpace.s)
             }
         }
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
     }
 
     @ViewBuilder
@@ -401,14 +388,8 @@ struct CompositionExplanationView: View {
 /// 一覧と詳細で同じ作例・解説を使い、撮影時の線と食い違わないようにする。
 enum CompositionExample {
     /// 作例の絵の下の札。入っている作例は**すべて実際の写真**（出典と許諾は
-    /// `Tools/composition-examples/photo-sources.json`、確認の記録は `docs/composition-ai-review.json`・source: photo）。
-    ///
-    /// 2026-10-14 判断（owner）: 文字どおりの形を描いた AI の絵（Z の字の道・線だけの絵）は写真の作例に
-    /// なっていなかったので、無料で商用に使え表記の要らない写真（CC0・パブリックドメイン）に替えた。
-    /// 2026-10-15 判断（owner「他もお願い」）: 残りの21枚も写真に替え、AI の絵はもう入っていない。
-    /// 「AI生成」の札と、写真の構図を分けていた集合（photoKinds）は外した。AI の絵（source: individual）を
-    /// 戻すと `CompositionAIExampleTests` が落ちる
-    /// 2026-12-07 判断（札 #844）: 「作例写真」は撮る人の言葉なので、何の写真かをそのまま言う
+    /// `Tools/composition-examples/photo-sources.json`、確認の記録は `docs/composition-ai-review.json`）。
+    /// AI の絵（source: individual）を戻すと `CompositionAIExampleTests` が落ちる
     static var bundledCaption: String { L("この構図で撮った写真", "Photo using this composition") }
 
     static func scene(for kind: CompositionKind) -> String {

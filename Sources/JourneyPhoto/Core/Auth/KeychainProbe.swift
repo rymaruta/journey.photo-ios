@@ -3,7 +3,7 @@ import Foundation
 import Security
 #endif
 
-/// **鍵束（キーチェーン）がまだ開いていないか**を確かめる（2026-11-15 判断・札 #617）。
+/// **鍵束（キーチェーン）がまだ開いていないか**を確かめる。
 ///
 /// Amplify は自分の控え（ログイン）を `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` で鍵束に置く
 /// （amplify-swift 2.63.0 `KeychainItemAttributes.swift`）——端末を入れ直してから**1度も鍵を開けていない**間は読めない。

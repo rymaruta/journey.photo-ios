@@ -18,12 +18,10 @@ final class PhotoEditLedgerTests: XCTestCase {
     }
 
     private func gallery(_ ledger: PhotoEditLedger, body: String) -> PublicGalleryService {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         StubProtocol.reset()
         StubProtocol.respond(status: 200, body: body)
         return PublicGalleryService(url: URL(string: "https://site.example.test/app/data/photos.json")!,
-                                    session: URLSession(configuration: config),
+                                    session: StubProtocol.session(),
                                     snapshot: PhotoSnapshotStore(fileName: UUID().uuidString),
                                     edits: ledger)
     }
@@ -164,9 +162,7 @@ final class PhotoEditLedgerTests: XCTestCase {
 
     /// 🔴 **公開一覧（ホーム・探す・地図の出どころ）にも重ねる**
     func testPublicGalleryOverlaysEdits() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = StubProtocol.session()
         StubProtocol.reset()
         defer { StubProtocol.reset() }
         StubProtocol.respond(status: 200, body: """

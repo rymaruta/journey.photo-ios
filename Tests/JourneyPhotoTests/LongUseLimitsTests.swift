@@ -13,12 +13,9 @@ final class LongUseLimitsTests: XCTestCase {
     private var session: URLSession!
 
     override func setUp() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
+        session = StubProtocol.session()
         StubProtocol.reset()
-        api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                        tokenProvider: StubTokenProvider(token: "t"), session: session)
+        api = APIClient.stub(session)
     }
 
     override func tearDown() async throws { StubProtocol.reset() }

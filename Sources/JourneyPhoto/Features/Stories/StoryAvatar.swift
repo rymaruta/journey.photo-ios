@@ -1,14 +1,10 @@
 import SwiftUI
 
-/// **顔からストーリーを開く**（2026-10-22・owner「インスタみたいに使いやすく」）。
-///
-/// 以前は輪がホームの列（`StoriesRow`）にしか無く、人のページ・自分のページ・写真の作者の顔から
-/// その人のストーリーへ行けなかった。ストーリーがある人の顔にだけ輪（まだ見ていない＝真鍮・
-/// 見た＝白 22%・`StoryRing`）を描き、押すとその人の束から開く（`StoryReelView`）。
+/// **顔からストーリーを開く**。ストーリーがある人の顔にだけ輪（`StoryRing`）を描き、押すとその人の束から開く（`StoryReelView`）。
 ///
 /// - 輪は**顔の大きさのまま**描き、写真を内側へ縮める（顔の周りの並びを動かさない）
-/// - ストーリーが無い人は今までどおり（`plain` をそのまま出す）
-/// - 一覧は `GET /stories` を読むだけ（`StoryRingDirectory`・新しい口は作らない）
+/// - ストーリーが無い人は `plain` をそのまま出す
+/// - 一覧は `GET /stories` を読むだけ（`StoryRingDirectory`）
 struct StoryAvatar<Face: View, Plain: View>: View {
 
     let userId: String?
@@ -57,7 +53,7 @@ struct StoryAvatar<Face: View, Plain: View>: View {
                 // 自分の輪は**見たかどうかに関係なく真鍮**（ホームの「あなた」の輪と同じ）
                 let unseen = isMine || ring.unseen
                 Button {
-                    // 前に居るまま終わったときの足跡（札 #596・本番の版でも書く）。顔の輪を押した（束の数・開く位置）
+                    // 前に居るまま終わったときの足跡（本番の版でも書く）。顔の輪を押した（束の数・開く位置）
                     ExitTrail.mark("story.ring.avatar n=\(ring.group.stories.count) start=\(ring.group.start)")
                     opened = ring.group
                 } label: {
@@ -101,7 +97,7 @@ extension StoryReel.Group: Identifiable {
     }
 }
 
-/// 閲覧画面の中から開いた画面か（2026-10-22）。**中なら顔の輪を出さない**——閲覧画面の中から開いた
+/// 閲覧画面の中から開いた画面か。**中なら顔の輪を出さない**——閲覧画面の中から開いた
 /// 人のページ（見出しの名前・見た人の一覧・返信の一覧）で輪を押すと、閲覧画面がもう1枚重なっていた
 struct InsideStoryViewerKey: EnvironmentKey {
     static let defaultValue = false
@@ -114,7 +110,7 @@ extension EnvironmentValues {
     }
 }
 
-/// 顔の輪のための**ストーリーの一覧の控え**（2026-10-22）。
+/// 顔の輪のための**ストーリーの一覧の控え**。
 ///
 /// 人のページ・写真の詳細を開くたびに `GET /stories` を読むと通信が増えるので、1つの控えを
 /// 使い回す。ホームの輪の列（`StoriesRow`）が読んだ一覧もここへ渡す（`publish`）。
@@ -145,7 +141,7 @@ final class StoryRingDirectory: ObservableObject {
 
     /// 読み終えた一覧を控えに入れる。🔴 **読み始めた人（`loadedFor`）と今の人（`current`）が同じときだけ**
     /// ——読んでいる間にアカウントを切り替えると、前の人の一覧が新しい人の控えに入っていた
-    /// （2026-10-22 の確かめ）。入れたら true
+    /// 。入れたら true
     @discardableResult
     func publish(_ stories: [Story], loadedFor: String?, current: String?, now: Date = Date()) -> Bool {
         guard loadedFor != nil, loadedFor == current else { return false }

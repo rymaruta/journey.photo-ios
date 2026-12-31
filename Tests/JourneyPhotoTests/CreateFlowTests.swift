@@ -3,10 +3,10 @@ import PhotosUI
 import SwiftUI
 @testable import JourneyPhoto
 
-/// 「投稿」を押したらすぐ写真の一覧（2026-11-18 owner 採用・案 B1「投稿の入口」）。
+/// 「投稿」を押したらすぐ写真の一覧（案 B1「投稿の入口」）。
 ///
-/// 選ぶシート（#187）と、0.9 秒待ってから開く OS の写真選びをやめ、1.1.96 でストーリーに作った一覧を
-/// 投稿とストーリーで共通にした。下の「投稿 | ストーリー」と、左右に払う切り替え
+/// 選ぶシートと、0.9 秒待ってから開く OS の写真選びをやめ、1.1.96 でストーリーに作った一覧を投稿とストーリーで
+/// 共通にした。下の「投稿 | ストーリー」と、左右に払う切り替え
 final class CreateFlowTests: XCTestCase {
 
     private static let root = AppSources.repoRoot
@@ -15,9 +15,6 @@ final class CreateFlowTests: XCTestCase {
 
     /// 写真1枚の投稿は 6 → 4（B2 の裏で送ると合わせて 3）。数は配線から数える
     func testTapCountToPostOnePhoto() throws {
-        XCTAssertEqual(CreateFlowRules.tapsBefore, 6)
-        XCTAssertEqual(CreateFlowRules.tapsWithLibrary, 4)
-        XCTAssertEqual(CreateFlowRules.tapsWithBackgroundSend, 3)
         // 1回目: 下の「投稿」で、すぐ一覧（選ぶシートを挟まない）
         let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("""
@@ -147,7 +144,7 @@ final class CreateFlowTests: XCTestCase {
         XCTAssertEqual(CreateFlowRules.title(.story), L("新しいストーリー", "New story"))
         XCTAssertEqual(CreateFlowRules.segmentTitle(.post), L("投稿", "Post"))
         XCTAssertEqual(CreateFlowRules.segmentTitle(.story), L("ストーリー", "Story"))
-        // 「・」「·」で区切らない（owner の好み 2026-11-12）
+        // 「・」「·」で区切らない（owner の好み）
         for text in [CreateFlowRules.title(.post), CreateFlowRules.title(.story), StoryLibraryRules.compositionShortTitle] {
             XCTAssertFalse(text.contains("・") || text.contains("·"), text)
         }
@@ -414,7 +411,7 @@ final class CreateFlowTests: XCTestCase {
         }
     }
 
-    /// 旅の写真の流れ（ホームの札、旅の写真からまとめて）から来た画面は、写真を全部入れ替えても旅の投稿のまま（2026-10-02 判断）
+    /// 旅の写真の流れ（ホームの札、旅の写真からまとめて）から来た画面は、写真を全部入れ替えても旅の投稿のまま
     @MainActor
     func testReplacingEveryPhotoInTheTripFlowStaysATripPost() async throws {
         let model = model(reading: ["a": Data([3])])

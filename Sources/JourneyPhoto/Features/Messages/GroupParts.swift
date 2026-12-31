@@ -1,6 +1,6 @@
 import SwiftUI
 
-// グループの DM（2026-11-20・札 #582・案「グループチャットを簡単に」の推奨 C）の画面の部品。
+// グループの DM（案「グループチャットを簡単に」の推奨 C）の画面の部品。
 // 色・字・吹き出し・入力欄は 1対1 の部品（`DMParts.swift`）をそのまま使い、ここにはグループにしか無いものだけを置く
 
 /// グループの寸法（案の模型は 390pt を 300 に縮めて描いた。ここは 390pt の値に戻し、1対1の寸法 `DMLook` にそろえた）
@@ -71,32 +71,8 @@ struct GroupThreadRow: View {
         HStack(spacing: JPSpace.s) {
             GroupFaces(faces: thread.info.faces, size: GroupLook.rowFaces)
                 .opacity(thread.isRemoved ? 0.5 : 1)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(GroupText.title(thread.info))
-                        .font(JPFont.body.weight(unread ? .bold : .medium))
-                        .foregroundStyle(thread.isRemoved ? WebTheme.text3 : WebTheme.text)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                    if let time = DMText.listTime(thread.updatedAt, now: now) {
-                        Text(time)
-                            .font(JPFont.caption.monospacedDigit())
-                            .foregroundStyle(WebTheme.text3)
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
-                }
-                Text(GroupText.excerpt(thread))
-                    .jpSystemFont(14, weight: unread ? .medium : .regular)
-                    .foregroundStyle(unread ? WebTheme.text : WebTheme.text3)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if unread {
-                BrassDot()
-            } else {
-                Color.clear.frame(width: DMLook.dot, height: DMLook.dot)
-            }
+            ThreadRowText(name: GroupText.title(thread.info), dimmed: thread.isRemoved,
+                          time: DMText.listTime(thread.updatedAt, now: now), excerpt: GroupText.excerpt(thread), unread: unread)
         }
         .frame(minHeight: DMLook.rowHeight)
         .contentShape(Rectangle())

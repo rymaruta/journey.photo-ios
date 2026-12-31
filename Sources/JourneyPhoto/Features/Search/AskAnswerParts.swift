@@ -1,13 +1,13 @@
 import SwiftUI
 
-// 「AI に頼む」の答えの形の部品（札 #675・2026-11-21 判断・Artifact「AI に頼む 独立の案」版3「答えの形 磨いた推奨」）。
-// 値は模型どおり（板「journey.photo iOS」の黒塗りの真鍮。DesignSystem 01〜05、Components 01〜06）。
-// - 札1枚を広く（`.bcard.wide`: 写真は縦横比どおり、見どころ3つ、地図 160。模型は 76 だったが周りが見えず 2026-11-22 に並びの地図にそろえた）
-// - 流れ（`.tl`: 番号の丸 24 の真鍮の線、写真 44、名前 明朝 16、季節と時間帯の札、移動の目安 12）
-// - 一手（`.acts2`: 線のボタン 44、角 22、14 の 600。主は真鍮の塗りに墨）。大きな字では縦に並べる
-// - 次に頼めること（`.fchips`: 高さ 34 の札、折り返す。押すと欄に入るだけ）
-// - 前の答えを畳んだ1行（`.mini`: 高さ 52 から、surface-2、質問 14 の 600 と中身 12 の text-3）
-// - 少しずつ出す（頭の文が先、札と一手はあと・0.35 秒で現れる。動きを減らす設定では待たずに出す）
+//
+// 「AI に頼む」の答えの形の部品。
+// - 札1枚を広く: 写真は縦横比どおり、見どころ3つ、地図
+// - 流れ: 番号の丸、写真、名前、季節と時間帯の札、移動の目安
+// - 一手: 線のボタン。大きな字では縦に並べる
+// - 次に頼めること: 札を折り返す。押すと欄に入るだけ
+// - 前の答えを畳んだ1行
+// - 少しずつ出す（頭の文が先、札と一手はあと。動きを減らす設定では待たずに出す）
 
 /// 札1枚を広く（「どんな所？」）。同じ札を広くし、見どころ3つを足すだけ（版3「札　1枚を広く」）
 struct AskWideSpotCard: View {
@@ -20,13 +20,13 @@ struct AskWideSpotCard: View {
 
     /// 縦横比の分からない写真の枠の高さ。分かる写真は縦横比どおり（`SpotWholePhoto`）
     static let photoHeight: CGFloat = 150
-    /// 地図の高さ。2026-11-22 判断: 76 から札の並びの地図（`AskSpotCarousel.mapHeight` 160）にそろえた。
-    /// 76 では周りの道や街が読めず（owner「周り見えないから全然わからない」）、左下の「法律に基づく情報」とピンが近すぎた。
+    /// 地図の高さ。76 から札の並びの地図（`AskSpotCarousel.mapHeight` 160）にそろえた。
+    /// 76 では周りの道や街が読めず、左下の「法律に基づく情報」とピンが近すぎた。
     /// 板「journey.photo iOS」に AI の答えの地図の板は無いので、同じ答えの画面の地図（並びの 160）と形を割らない
     static var mapHeight: CGFloat { AskSpotCarousel.mapHeight }
 
     /// 見どころ（台帳の季節と時間帯の案内の初めの1文。無ければ概要）。3つまで
-    /// 2026-12-15 判断（札 #938）: AI の理由は1文目だけにせず全部、台帳の案内ははじめの1文。どちらも行数で切らない
+    /// AI の理由は1文目だけにせず全部、台帳の案内ははじめの1文。どちらも行数で切らない
     nonisolated static func highlights(_ spot: OfficialSpot, reason: String?) -> [String] {
         var out: [String] = []
         func add(_ raw: String?, whole: Bool = false) {
@@ -97,22 +97,13 @@ struct AskWideSpotCard: View {
                         .accessibilityIdentifier("search.ask.highlights")
                     }
                     if spot.listHasPhoto { SpotCardCreditLine(spot: spot) }
-                    HStack(alignment: .center, spacing: 8) {
-                        AskSpotTags(spot: spot)
-                        Spacer(minLength: 0)
-                        AskWishButton(spot: spot)
-                    }
-                    .padding(.top, 2)
+                    AskSpotCardFoot(spot: spot)
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, 10)
                 .padding(.bottom, 12)
             }
-            .background(WebTheme.card, in: RoundedRectangle(cornerRadius: AskSpotCarousel.cardRadius))
-            .clipShape(RoundedRectangle(cornerRadius: AskSpotCarousel.cardRadius))
-            .overlay(RoundedRectangle(cornerRadius: AskSpotCarousel.cardRadius).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("search.ask.card")
+            .askSpotCardFace()
             if showsMap, spot.coords != nil {
                 AskPinsMap(spots: [spot], officialSpots: officialSpots, photos: photos, photosKnown: photosKnown,
                            current: spot.spotId)
@@ -148,7 +139,7 @@ struct AskSpotStack: View {
 
 /// 旅行プランの流れ（番号の線に観光スポットと移動の目安・版3「流れ」）。観光スポットを押すと頁が開く。
 ///
-/// 2026-11-21（札 #677・案A）: 場所の左に着く時刻（「9:00」・端末で計算する目安・`AskPlanFlowText.times`）。
+/// 場所の左に着く時刻（「9:00」・端末で計算する目安・`AskPlanFlowText.times`）。
 /// 日の見出しの右「出発 9:00」を押して時刻を選ぶ（押す、選ぶの2回）。変えた時刻は保存したプランならこの iPhone に覚える。
 /// 移動の目安の行は押すと Apple のマップでその2点の経路が開く（旅行プランの頁の区間の行と同じ開き方・`TripLegMaps`）
 struct AskPlanTimeline: View {
@@ -468,7 +459,7 @@ struct AskNextChips: View {
         FlowLayout(spacing: 8, lineSpacing: 0) {
             ForEach(chips, id: \.self) { chip in
                 Button { onFill(chip) } label: {
-                    // 2026-12-15 判断（札 #938）: 長い頼み（観光スポットの名前入り）も「…」で切らず折り返す。
+                    // 長い頼み（観光スポットの名前入り）も「…」で切らず折り返す。
                     // 1行のときは今までどおり丸い札（高さ 34、角 17）、2行になったら同じ角の札で縦に伸びる
                     Text(chip)
                         .font(.footnote)
@@ -662,7 +653,7 @@ struct AskActFlow: ViewModifier {
 
     /// 送る相手（フォローしている人）。シートを開いてから読む（観光スポットの頁の `openSendSheet` と同じ）
     private func loadFaces() async {
-        // 2026-11-21 判断（バグ調べ）: 一度読んだ顔をシートを閉じても持ち続けていたので、画面を開いたまま人が替わると
+        // 一度読んだ顔をシートを閉じても持ち続けていたので、画面を開いたまま人が替わると
         // 前の人のフォロー中の顔が出ていた。読んだ人と今の人が違えば捨てて読み直す（安全側）
         if Self.dropsFaces(owner: facesOwner, me: auth.userId) {
             faces = []

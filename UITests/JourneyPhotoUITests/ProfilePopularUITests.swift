@@ -31,13 +31,6 @@ final class ProfilePopularUITests: JPUITestCase {
         return app
     }
 
-    private func shoot(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
-
     /// 札を押すと、いいねの多い順に並ぶ。押した写真の詳細が開き、戻っても「人気」のまま
     func testPopularTabShowsMostLikedFirst() {
         let app = launchMyPage(["-JPPreviewMyLikes", "14"])

@@ -9,7 +9,7 @@ struct TopCardFace: View {
     let title: String
     let line: String
     let detail: String?
-    /// 写真の出典の行（撮影スポット・今日の一問の写真）。あれば `detail` の代わりに出す（`TopCardCredit`・2026-11-14 判断）
+    /// 写真の出典の行（撮影スポット・今日の一問の写真）。あれば `detail` の代わりに出す（`TopCardCredit`）
     var credit: TopCardCredit? = nil
     let backdrop: Photo?
     var backdropURL: URL? = nil
@@ -17,7 +17,7 @@ struct TopCardFace: View {
     /// 中身を見せる）。nil なら `backdrop`・`backdropURL`
     var ownShot: String? = nil
     /// 右の印。nil は印を置かず、その幅（`trailingReserve`）だけ空ける——札の上に別の押せる物を重ねるとき
-    /// （旅の最中の札の右の「＋」・2026-11-16 判断・使い勝手の見直し A2）
+    /// （旅の最中の札の右の「＋」・使い勝手の見直し A2）
     var trailingSymbol: String? = "chevron.right"
     var detailTruncation: Text.TruncationMode = .middle
     /// 旅行プランの札（右上に「⋯」を重ねる・`tripCardMenu`）。眉と題をその下に潜らせない（`HomeTopCardView.menuReserve`）
@@ -29,11 +29,7 @@ struct TopCardFace: View {
     nonisolated static let trailingReserve: CGFloat = 36
 
     var body: some View {
-        // **v2（2026-10-14・Main の板「上の札を写真つきの横長カードに」）**:
-        // 左に写真（幅 88・札の高さいっぱい・薄めない）、右に 眉（真鍮＋消える線）→ 明朝の題 →
-        // 12 の text-2 の一行 → 出典。地は札の面（#0E0E0F）に白 8% の縁・角 16。
-        // 以前は写真を右に 35% の薄さで敷き、題は明朝 26 だった。写真を薄めずに置けるので、
-        // 字を写真の上に重ねない（真鍮の眉を黒地の上に置ける・CLAUDE.md）
+        // 左に写真（薄めない）、右に 眉 → 明朝の題 → 一行 → 出典。写真に字を重ねない
         HStack(alignment: .center, spacing: 0) {
             if let ownShot {
                 TopCardPhotoSlot { LibraryShotImage(id: ownShot, side: HomeTopCardView.photoWidth) }
@@ -45,7 +41,7 @@ struct TopCardFace: View {
                     // 眉の読み上げは `eyebrowLabel`（英語の表示の大文字の眉を、ふつうの書き方で読ませる）
                     JPEyebrowLine(eyebrow, spoken: eyebrowLabel)
                         .padding(.trailing, reservesMenu ? HomeTopCardView.menuReserve : 0)
-                    // **#417 ③（2026-10-30 owner 採用）: 題・一行・出典は1行ずつ**。
+                    // **#417 ③: 題・一行・出典は1行ずつ**。
                     // 2行まで許していた間は、並びの背が一番高い札（出典の2行）に揃って高くなり、
                     // 下の写真の一覧が押し下がっていた。切れた全文は読み上げで読める（札は1つの要素）
                     Text(title)
@@ -61,7 +57,7 @@ struct TopCardFace: View {
                         creditLine(credit).viewTypeBoundary()
                     } else if let detail {
                         // **1行。** 並びは背を揃えるので、1枚が高くなると全部の札が高くなり、
-                        // 下の写真の一覧が押し下がる。写真の出典はここを通らない（上の `creditLine`・2026-11-14）
+                        // 下の写真の一覧が押し下がる。写真の出典はここを通らない（上の `creditLine`）
                         Text(detail)
                             .font(JPFont.caption)
                             .foregroundStyle(WebTheme.text3)
@@ -69,7 +65,7 @@ struct TopCardFace: View {
                             // 既定は真ん中で切る。当日モードは末尾で切る
                             // （名前が長くても、先頭の「明日 · 名前 · ゴールデンアワー」を残す）
                             .truncationMode(detailTruncation)
-                            // UI テストのときだけ: 渡された幅と要る幅を値に出す（`TopCardProbe`・2026-11-14）
+                            // UI テストのときだけ: 渡された幅と要る幅を値に出す（`TopCardProbe`）
                             .modifier(TopCardDetailProbe(title: title, detail: detail))
                     }
                 }
@@ -87,13 +83,13 @@ struct TopCardFace: View {
             .padding(.leading, JPSpace.m)
             .padding(.trailing, JPSpace.s)
             .padding(.vertical, HomeTopCardView.verticalInset)
-            // 並びの中では高さいっぱい（隣の札と背を揃える）。字は背の真ん中に（2026-12-28 の板 HomeTopCards）
+            // 並びの中では高さいっぱい（隣の札と背を揃える）。字は背の真ん中に
             .frame(maxWidth: .infinity, maxHeight: inCarousel ? .infinity : nil,
                    alignment: .leading)
         }
         .frame(maxWidth: .infinity, minHeight: HomeTopCardView.cardHeight,
                maxHeight: inCarousel ? .infinity : nil, alignment: .leading)
-        // UI テストのときだけ: 札の背を値に出す（`TopCardProbe`・2026-11-14）
+        // UI テストのときだけ: 札の背を値に出す（`TopCardProbe`）
         .modifier(TopCardHeightProbe(title: title))
         .jpCardFace()
         .clipShape(RoundedRectangle(cornerRadius: JPRadius.l))
@@ -102,10 +98,8 @@ struct TopCardFace: View {
         .padding(.horizontal, inCarousel ? 0 : JPSpace.gutter)
     }
 
-    /// 写真の出典の1行（**2026-11-14 判断**・`TopCardCredit`）。札の背も行の数も変えず、出典の頭を必ず見せる。
-    /// 入る最初の形を出す: 地域＋出典 → 県＋出典 → 出典だけ → 作者の後ろだけを切る（ライセンス名は先に幅を取って残す）。
-    /// 前は1本の字を真ん中で切り、ちょうど「写真: 作者」が消えていた。
-    /// 読み上げは形にかかわらず全文（地域と出典）。全文は札を押した先（`SpotImageCredit`）にリンクつきで出ている
+    /// 写真の出典の1行（`TopCardCredit`）。札の背も行の数も変えず、出典の頭を必ず見せる。
+    /// 入る最初の形を出す: 地域＋出典 → 県＋出典 → 出典だけ → 作者の後ろだけを切る（ライセンス名は残す）。読み上げはいつも全文
     private func creditLine(_ credit: TopCardCredit) -> some View {
         ViewThatFits(in: .horizontal) {
             ForEach(credit.wholeLines, id: \.self) { line in
@@ -120,7 +114,7 @@ struct TopCardFace: View {
         .foregroundStyle(WebTheme.text3)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(credit.spoken)
-        // UI テストのときだけ: 行の幅と各形の要る幅・残った頭を値に出す（`TopCardProbe`・2026-11-14）
+        // UI テストのときだけ: 行の幅と各形の要る幅・残った頭を値に出す（`TopCardProbe`）
         .modifier(TopCardCreditProbe(title: title, credit: credit))
     }
 
@@ -135,7 +129,7 @@ struct TopCardFace: View {
     }
 
     /// 札の左の写真。**写真の無い札（旅行プラン・旅の最中）は置かない**——空の枠を作らない。
-    /// 写真は `TopCardPhotoSlot` の枠に敷く（写真の縦横比で札の背を変えない・2026-11-14 Mac run 1321）
+    /// 写真は `TopCardPhotoSlot` の枠に敷く（写真の縦横比で札の背を変えない）
     @ViewBuilder
     private func cardPhoto(backdrop: Photo?, backdropURL: URL?) -> some View {
         if let backdrop {
@@ -151,15 +145,10 @@ struct TopCardFace: View {
     }
 }
 
-/// 札の左の写真の枠（幅 88・札の背いっぱい）。**写真の縦横比で札の背を変えない**（2026-11-14）。
+/// 札の左の写真の枠（幅 88・札の背いっぱい）。**写真の縦横比で札の背を変えない**。
 ///
-/// 前は写真（`RemoteImage` の `resizable().aspectRatio(contentMode: .fill)`）に直に `.frame(maxHeight: .infinity)` を
-/// 付けていた。横にめくる並びは背を揃えるため高さを決めずに測る（`fixedSize(vertical:)`）ので、そのとき写真は
-/// 幅 112 に縦横比で合わせた背を返し、縦長の写真では札の背がそれに伸びていた。Mac run 1321 では
-/// 花の窟神社の写真（960×1280・3:4）で 112×1280/960 = 149.3 になり、並びの3枚とも 149.3 に揃った
-/// （どちらも札が幅 112、背 116 だった頃の値。いまは 88 と 96）。
-/// 枠は背の要らない `Color.clear` で作り、写真は上に重ねて枠に合わせて切る（端末の写真の
-/// `LibraryShotImage` も同じ形）。高さを決めずに測っても写真の背を返さないので、札の背は最小の `cardHeight` か字の背で決まる
+/// 枠は背の要らない `Color.clear` で作り、写真は上に重ねて切る。写真に直に `maxHeight: .infinity` を付けると、
+/// 高さを決めずに測る（`fixedSize(vertical:)`）ときに写真の縦横比の背が返り、札の背が伸びる
 struct TopCardPhotoSlot<Content: View>: View {
     @ViewBuilder let content: Content
 
@@ -173,7 +162,7 @@ struct TopCardPhotoSlot<Content: View>: View {
     }
 }
 
-/// 出典の行の最後の形（どの全文の形も入らないとき・2026-11-14 判断）: **作者の後ろだけを切り**、「 / ライセンス」は
+/// 出典の行の最後の形（どの全文の形も入らないとき）: **作者の後ろだけを切り**、「 / ライセンス」は
 /// 先に幅を取って残す。「写真: 作者の頭… / CC BY-SA 4.0」。UI テストの事実取り（`TopCardCreditProbe`）も同じ部品で
 /// 長い作者の見本を組み、作者に残る幅を測る（`onAuthorWidth`・ふだんは nil で何も足さない）
 struct TopCardCreditCutLine: View {

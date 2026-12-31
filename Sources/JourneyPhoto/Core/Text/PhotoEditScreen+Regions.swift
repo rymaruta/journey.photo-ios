@@ -1,7 +1,7 @@
 import Foundation
 
-/// 「くわしく」の「範囲」の札の状態（**純**・2026-12-29）。一部分だけ直す範囲を足し、選び、動かす。
-/// 範囲そのものはレシピ（`PhotoRecipe.regions`）が持ち、ここは選んでいる番号と、色で示すかだけを持つ
+/// 「くわしく」の「範囲」の札の状態（**純**）。一部分だけ直す範囲を足し、選び、動かす。範囲そのものはレシピ
+/// （`PhotoRecipe.regions`）が持ち、ここは選んでいる番号と、色で示すかだけを持つ
 extension PhotoEditScreen {
 
     struct RegionEdit: Equatable {

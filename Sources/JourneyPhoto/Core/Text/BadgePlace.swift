@@ -2,9 +2,8 @@ import Foundation
 
 /// 場所のバッジ（山・海辺・滝と湖・島・城・寺と神社・本土の四つの端）が数える観光スポット。
 ///
-/// 分類の語はサーバーの `scripts/gen-badge-ledger.ts` の `PLACE_GROUP_CATEGORIES`、四つの端は
-/// `api-user/src/badges.ts` の `MAINLAND_ENDS` と同じ。「近くの城を地図で見る」で地図に出す所と、
-/// バッジが数える所をずらさない
+/// 分類の語はサーバーの `scripts/gen-badge-ledger.ts` の `PLACE_GROUP_CATEGORIES`、四つの端は`api-user/src/badges.ts`
+/// の `MAINLAND_ENDS` と同じ。「近くの城を地図で見る」で地図に出す所と、バッジが数える所をずらさない
 enum BadgePlace: String, CaseIterable, Equatable, Sendable {
     case mountain, coast, water, island, castle, shrine, ends
 

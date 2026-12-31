@@ -2,36 +2,16 @@ import Foundation
 import CoreImage
 import ImageIO
 
-/// 編集レシピを写真に当てて描く（Core Image）。並びと数値は `PhotoRecipePlan`（純関数）が決め、
-/// ここはそれを `CIFilter` に組んで描くだけ。**元の画素は変えない**（非破壊。毎回元から描く）。
+/// 編集レシピを写真に当てて描く（Core Image）。並びと数値は `PhotoRecipePlan` が決め、ここはそれを `CIFilter` に組んで描くだけ。
+/// **元の画素は変えない**（毎回元から描く）。
 ///
-/// - プレビュー: `loadPreview` で**画面の大きさに縮めて**読み、`preview` で描く
-/// - 書き出し: `export` が最大辺 1920 に縮めて読み、描いて、`ImagePreparer.encodeStripped`
-///   （原本と同じ関所）で JPEG 0.85 に焼く。EXIF / GPS が残っていたら投げる
-///
-/// **高解像度の対策。** 元の画像をそのまま `CIImage` にしない。4800 万画素の写真を
-/// そのまま Core Image に渡すと、フィルターの途中の画像が数百 MB になり、古い端末では
-/// メモリで落とされる。読むときに `kCGImageSourceThumbnailMaxPixelSize` で必要な大きさまで
-/// 縮めてから `CIImage` にする（向きもここで画素に焼く）。
-///
-/// **色空間（2026-10-02 判断）**
-/// - 作業は**拡張リニア Display P3**（Core Image の既定の拡張リニア sRGB から変えた）。
-///   既定のままだと、P3 の鮮やかな色は sRGB の原色で表して**負の値**になる（P3 の純赤は
-///   G・B が負）。色の曲線（`CIToneCurve`）を通すと、`inputExtrapolate` を渡していても
-///   その負の値が 0 に切られ、P3 の赤が sRGB の赤に潰れた（Mac の run 37047301740:
-///   書き出しを拡張 sRGB で読んで [1.06, 0.003, −0.003]。本来は G・B が約 −0.23 / −0.15）。
-///   P3 の原色で作業すれば、P3 の写真の色はどれも 0…1 の中に収まり、どこで 0…1 に
-///   切られても失われない。拡張（0…1 の外も持てる）にしてあるので、P3 より外の色も運べる
-/// - 書き出しは、**元の画像が Display P3 なら Display P3、それ以外は sRGB**。
-///   iPhone の写真（HEIC）は P3 で撮られているので、sRGB に潰すと赤や緑の鮮やかさが
-///   落ちる。逆に sRGB の写真を P3 で書いても得は無い。どちらも ICC を画像に付ける
-///   （`CGImageDestination` が画像の色空間を埋め込む）——付けないと Web 側の表示で色がずれる
-/// - プレビューも同じ色空間で描く（画面で見た色と書き出しの色をそろえる）
-///
-/// **`CIContext` は1つを使い回す。** 作るたびに GPU の準備とキャッシュが捨てられ、
-/// つまみを動かすたびに描き直すプレビューが重くなる（Apple の推奨も使い回し）
-///
-/// 2026-11-25（Swift 6）: 持つのは使い回す `CIContext`（Apple の文書で複数のスレッドから使ってよい・SDK でも Sendable）だけなので Sendable
+/// - プレビュー: `loadPreview` で画面の大きさに縮めて読み、`preview` で描く
+/// - 書き出し: `export` が最大辺 1920 に縮めて読み、描いて、`ImagePreparer.encodeStripped` で JPEG に焼く。🔴 EXIF / GPS が残っていたら投げる
+/// - 🔴 元の画像をそのまま `CIImage` にしない。4800 万画素だと途中の画像が数百 MB になり、古い端末で落とされる
+/// - 作業は**拡張リニア Display P3**。既定の sRGB だと、P3 の鮮やかな色が負の値になり、色の曲線で切られて潰れる
+/// - 書き出しは、**元の画像が Display P3 なら Display P3、それ以外は sRGB**。どちらも ICC を付ける（無いと Web の表示で色がずれる）。
+///   プレビューも同じ色空間で描く
+/// - **`CIContext` は1つを使い回す**（作るたびに GPU の準備が捨てられ、つまみを動かすプレビューが重くなる）
 final class PhotoRenderer: Sendable {
 
     static let shared = PhotoRenderer()
@@ -64,10 +44,9 @@ final class PhotoRenderer: Sendable {
         return Loaded(image: CIImage(cgImage: cgImage), colorSpace: space)
     }
 
-    /// プレビューで読む大きさ: 写真を表示枠（点）に**収めた**ときの長い辺の画素数。
-    /// `ThumbnailMaxPixelSize` は**長い辺**に効くので、枠の幅を渡すと縦長の写真が
-    /// 縦に足りず粗くなる。写真の大きさ（点でも画素でも比が分かればよい）が分からなければ、
-    /// 枠の長い辺（どの比の写真でも足りる側）。枠を埋める（はみ出す）表示には使えない
+    /// プレビューで読む大きさ: 写真を表示枠（点）に**収めた**ときの長い辺の画素数。`ThumbnailMaxPixelSize` は**長い
+    /// 辺**に効くので、枠の幅を渡すと縦長の写真が縦に足りず粗くなる。写真の大きさ（点でも画素でも比が分かればよい）が
+    /// 分からなければ、枠の長い辺（どの比の写真でも足りる側）。枠を埋める（はみ出す）表示には使えない
     static func previewPixelSize(box: CGSize, scale: Double, imageSize: CGSize? = nil) -> Int? {
         let w = Double(box.width), h = Double(box.height)
         guard w.isFinite, h.isFinite, w > 0, h > 0, scale.isFinite, scale > 0 else { return nil }
@@ -83,9 +62,8 @@ final class PhotoRenderer: Sendable {
         return Int(pixels)
     }
 
-    /// 読んだ写真を長い辺 `maxPixelSize` に**縮める**（もう一度デコードしない・2026-10-03）。
-    /// 編集画面のプリセットの見本は、画面用に読んだ写真から作る（以前は原本をもう一度読んでいた）。
-    /// 縮める必要が無い・縮められなければ元のまま
+    /// 読んだ写真を長い辺 `maxPixelSize` に**縮める**（もう一度デコードしない）。編集画面のプリセットの見本は、画面用に
+    /// 読んだ写真から作る。縮める必要が無い・縮められなければ元のまま
     static func downscaled(_ loaded: Loaded, maxPixelSize: Int) -> Loaded {
         let extent = loaded.image.extent
         guard let scale = downscaleFactor(width: Double(extent.width), height: Double(extent.height),
@@ -340,15 +318,14 @@ final class PhotoRenderer: Sendable {
     /// 上げる JPEG を作る。最大辺 1920・品質 0.85（`ImagePreparer` と同じ）、
     /// EXIF / GPS なし（関所で読み直して確かめる）、ICC 付き。
     ///
-    /// 撮影情報（EXIF の項目・丸めた座標・撮影日）は**原本から** `ImagePreparer.prepare` で
-    /// 取る。ここが返すのは画素だけ
+    /// 撮影情報（EXIF の項目・丸めた座標・撮影日）は**原本から** `ImagePreparer.prepare` で取る。ここが返すのは画素だけ
     func export(data: Data, recipe: PhotoRecipe) throws -> Data {
         try export(data: data, recipe: recipe, maxPixelSize: ImagePreparer.maxPixelSize,
                    quality: ImagePreparer.jpegQuality)
     }
 
-    /// 端末の写真に保存する大きさ（長い辺）と品質。投稿（1920）より大きく残す（2026-12-14・ひゃんさんの
-    /// 「保存する時も」）。4096 は 1,200 万画素の写真の長い辺と同じくらいで、古い端末でもメモリで落ちない大きさ
+    /// 端末の写真に保存する大きさ（長い辺）と品質。投稿（1920）より大きく残す（ひゃんさんの「保存する時も」）。4096 は
+    /// 1,200 万画素の写真の長い辺と同じくらいで、古い端末でもメモリで落ちない大きさ
     static let libraryMaxPixelSize = 4096
     static let libraryJPEGQuality = 0.92
 
@@ -363,9 +340,9 @@ final class PhotoRenderer: Sendable {
     /// 6144（約110MB）で止める
     static let maxReadPixelSize = 6144
 
-    /// 書き出しで読む大きさ（長い辺）。**切り抜いた写真は、仕上がりが `maxPixelSize` に届く大きさで読む**（2026-12-30）。
-    /// 前は先に `maxPixelSize` まで縮めてから切っていたので、幅3分の1に切ると、4800万画素の写真でも幅 640 で投稿されていた。
-    /// 元の写真がそれより小さければ、読む側（ImageIO）が元の大きさで止める
+    /// 書き出しで読む大きさ（長い辺）。**切り抜いた写真は、仕上がりが `maxPixelSize` に届く大きさで読む**。前は先に
+    /// `maxPixelSize` まで縮めてから切っていたので、幅3分の1に切ると、4800万画素の写真でも幅 640 で投稿されていた。元の
+    /// 写真がそれより小さければ、読む側（ImageIO）が元の大きさで止める
     static func readPixelSize(width: Double, height: Double, geometry: PhotoGeometry, maxPixelSize: Int) -> Int {
         guard width > 0, height > 0, maxPixelSize > 1 else { return maxPixelSize }
         let output = PhotoGeometryPlan.outputSize(width: width, height: height, geometry: geometry)
@@ -409,8 +386,7 @@ final class PhotoRenderer: Sendable {
                                     dominantColor: DominantColorExtractor.hex(from: data))
     }
 
-    /// 長い辺 `maxPixelSize` に縮めて読み、レシピを当てた絵（投稿画面の帯のサムネ・編集画面の見本）。
-    /// 読めなければ nil
+    /// 長い辺 `maxPixelSize` に縮めて読み、レシピを当てた絵（投稿画面の帯のサムネ・編集画面の見本）。読めなければ nil
     func render(data: Data, recipe: PhotoRecipe, maxPixelSize: Int) -> CGImage? {
         guard let loaded = Self.load(data: data, maxPixelSize: maxPixelSize) else { return nil }
         return preview(recipe, loaded: loaded)

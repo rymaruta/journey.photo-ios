@@ -48,11 +48,11 @@ enum ShareCardMap {
     /// - 外の余白 72。写真と下の段の左右の端はここにそろえる。額縁は 12 内側に 3px
     /// - 2026-11-04 owner「フェードする境界線いらない」: 写真は下の段の開始位置できれいに終わり、写真の上には何も重ねない
     /// - 区切り線・縦線は 2px・真鍮 45% の1種類
-    /// - 2026-12-29（owner 承認・5種の仕上げ）: 段の中身は段の端から 32 内側に置く
+    /// - 段の中身は段の端から 32 内側に置く
     struct Layout {
         static let width: CGFloat = 1080
-        /// カードの上の隅に小さく入れる Web の住所（2026-11-05 owner「WEB版をもっと認知してもらいたい」）。
-        /// Instagram の投稿は本文のリンクが押せず画像だけが回るので、画像に住所の字を焼き込む
+        /// カードの上の隅に小さく入れる Web の住所（owner「WEB版をもっと認知してもらいたい」）。Instagram の投稿は
+        /// 本文のリンクが押せず画像だけが回るので、画像に住所の字を焼き込む
         static let siteAddress = "journey-photo.com"
         /// 見出しの右の一文
         static let tagline = "旅の一瞬を、誰かの次の旅へ。"
@@ -184,11 +184,10 @@ enum ShareCardMap {
 
     /// 地図に収める輪の番号。`rings` は `unwrap` 済み。
     ///
-    /// 撮った場所を含む島（無ければいちばん近い島）と一番大きい陸から始め、
-    /// 60km 以内の島を次々に足す。日本の本州で撮れば小笠原・沖ノ鳥島・南鳥島が外れ、
-    /// 沖縄で撮れば沖縄が残る。フランスは海外県が、米国は（ハワイで撮らなければ）ハワイとアラスカが外れる。
-    /// 重い総当たりはしない: 外接矩形を 60km 広げても重ならない輪は比べず、
-    /// 比べるときも相手の矩形の近くの頂点だけを比べる。
+    /// 撮った場所を含む島（無ければいちばん近い島）と一番大きい陸から始め、60km 以内の島を次々に足す。日本の本州で
+    /// 撮れば小笠原・沖ノ鳥島・南鳥島が外れ、沖縄で撮れば沖縄が残る。フランスは海外県が、米国は（ハワイで撮らなければ）
+    /// ハワイとアラスカが外れる。重い総当たりはしない: 外接矩形を 60km 広げても重ならない輪は比べず、比べるときも相手の
+    /// 矩形の近くの頂点だけを比べる。
     static func focusRingIndices(_ rings: [[[Double]]], latitude: Double, longitude: Double) -> [Int] {
         let usable = rings.indices.filter { rings[$0].count >= 3 }
         guard !usable.isEmpty else { return [] }
@@ -196,7 +195,7 @@ enum ShareCardMap {
         var seeds = usable.filter { ringContains(rings[$0], longitude: longitude, latitude: latitude) }
         if seeds.isEmpty {
             let pin = [longitude, latitude]
-            // 輪ごとに1回だけ測る（比べるたびに測り直さない・2026-11-04 確かめ役の指摘）
+            // 輪ごとに1回だけ測る（比べるたびに測り直さない）
             var nearest: (index: Int, km: Double)?
             for index in usable {
                 var best = Double.infinity
@@ -301,10 +300,9 @@ enum ShareCardMap {
 
     /// 撮影地の文字（`LocationMatch.shareCardDisplay` の「千葉県（市原市）」など）から県を選ぶ。
     ///
-    /// 2026-11-04 判断: 県は**カードに出す撮影地の文字**で決める。ピンは 0.5° に丸めた座標
-    /// （`approximateShareCoordinate`）なので、県の境の近くでは隣の県に入る。丸める前の座標は
-    /// SNS に出さない約束なので、描く側に渡さない。文字に 47 都道府県の名前がそのまま無ければ塗らない
-    /// （「イヴリーヌ県」のような海外の県を拾わないよう、末尾の「県」では見ない）。
+    /// 県は**カードに出す撮影地の文字**で決める。ピンは 0.5° に丸めた座標（`approximateShareCoordinate`）なので、県の
+    /// 境の近くでは隣の県に入る。丸める前の座標はSNS に出さない約束なので、描く側に渡さない。文字に 47 都道府県の
+    /// 名前がそのまま無ければ塗らない（「イヴリーヌ県」のような海外の県を拾わないよう、末尾の「県」では見ない）。
     static func prefectureName(in location: String?) -> String? {
         guard let location else { return nil }
         let separators = CharacterSet(charactersIn: "（）()、，,・ 　/")
@@ -312,18 +310,18 @@ enum ShareCardMap {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         if let japanese = parts.first(where: { RegionList.prefectures.contains($0) }) { return japanese }
-        // 英語の環境の撮影地（"Kyoto"・"Miyagi Prefecture"・"Hyōgo Prefecture"）。
-        // 「,」で区切った欠片ごとに英語名の表で引く（2026-11-04 確かめ役の指摘）
+        // 英語の環境の撮影地（"Kyoto"・"Miyagi Prefecture"・"Hyōgo Prefecture"）。「,」で区切った欠片ごとに英語名の表で
+        // 引く
         let pieces = location.components(separatedBy: CharacterSet(charactersIn: "（）()、，,"))
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         return pieces.lazy.compactMap { prefecture(english: $0) }.first
     }
 
-    /// 共有カードの地図の県（**ピンと塗りの両方がこれで決める**・2026-11-19 確かめ役の指摘）。
-    /// `prefectureName(in:)` で取れなければ、区切りの無い和文の住所（「東京都新宿区西新宿2-8-1」「石川県金沢市 兼六園」）から
-    /// 47都道府県の正式名を探す（`RegionList.prefecture(inText:)`・いちばん前のもの。海外の「〜県」は47の名前に無いので拾わない）。
-    /// 前はピン（`SignatureShareCardRenderer.shareMapPoint`）だけが後者も見て、塗りは前者だけだったので、
-    /// 区切りの無い住所ではピンを打つのに県を塗らなかった
+    /// 共有カードの地図の県（**ピンと塗りの両方がこれで決める**）。`prefectureName(in:)` で取れなければ、区切りの無い
+    /// 和文の住所（「東京都新宿区西新宿2-8-1」「石川県金沢市 兼六園」）から47都道府県の正式名を探す
+    /// （`RegionList.prefecture(inText:)`・いちばん前のもの。海外の「〜県」は47の名前に無いので拾わない）。前はピン
+    /// （`SignatureShareCardRenderer.shareMapPoint`）だけが後者も見て、塗りは前者だけだったので、区切りの無い住所では
+    /// ピンを打つのに県を塗らなかった
     static func cardPrefecture(in text: String?) -> String? {
         prefectureName(in: text) ?? RegionList.prefecture(inText: text)
     }

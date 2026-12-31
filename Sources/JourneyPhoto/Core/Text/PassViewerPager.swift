@@ -36,8 +36,7 @@ enum PassViewerPager {
     /// 並びから券が抜けたあとの位置。見ている券が残っていればその券、抜けたなら次に残っている券、
     /// 後ろに1枚も無ければいちばん後ろの券。**1枚も残っていなければ nil**（画面を閉じる）。
     ///
-    /// 数だけで詰めない（2026-12-30）: ブロックで同じ人の券が一度に何枚か抜けると、見ていた所より前が抜けた分だけ
-    /// 先の券へ飛んでいた
+    /// 数だけで詰めない: ブロックで同じ人の券が一度に何枚か抜けると、見ていた所より前が抜けた分だけ先の券へ飛んでいた
     static func position(after index: Int, from old: [String], to new: [String]) -> Int? {
         guard !new.isEmpty else { return nil }
         for id in old.dropFirst(max(0, index)) {

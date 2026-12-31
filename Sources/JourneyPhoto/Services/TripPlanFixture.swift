@@ -1,25 +1,16 @@
 import Combine
 import Foundation
 
-/// UI テストで旅行プランの日程を動かすための**見本のプラン**（Debug のときだけ・2026-11-10 札 #521）。
+/// UI テストで旅行プランの日程を動かすための**見本のプラン**（Debug のときだけ・`-JPTripPlanFixture YES`）。旅行プランの口
+/// （`TripPlanService`）が**サーバーへ送らず**、端末の中の見本を読み書きする。
 ///
-/// 起動の指定 `-JPTripPlanFixture YES` で、旅行プランの口（`TripPlanService`）が**サーバーへ送らず**、
-/// 端末の中の見本のプランを読み書きする。見本の利用者（`-JPPreviewUserId`）は鍵を持たず `/user/trips` が読めないので、
-/// これが無いと日程の画面・区間のシート・「旅行プランに入れる」のシートを撮れない。
-///
-/// - 見本: 「金沢・福井の旅」（出発は今日の 30 日後・2 日・5 か所・時間帯の案内あり・金沢 → 千里浜の遠い区間あり）と
-///   「函館の旅」（日付なし・1 日・1 か所）
-/// - 書き込み（`update`）は端末の中の見本を書き換え、**送った回数**（`sends`）を数える。日程の画面は Debug のときだけ
-///   この数を見える所に出す（自動保存が「手を止めてからまとめて送る」かを UI テストで数で確かめる）
-/// - `-JPTripPlanFixtureOffline YES`: 日程の画面を圏外として扱う（送らない・移動の見込みを聞かない）
-/// - `-JPTripPlanFixtureFail YES`: 書き込みを断る（「まだ送れていません」を撮る）
-/// - `-JPTripPlanFixtureSoon YES`: 出発が2日後の見本「週末の鎌倉」を先頭に足す（ホームの上の札の「⋯」を撮る・2026-11-12）
-///
+/// - 見本: 「金沢・福井の旅」（今日の 30 日後から 2 日・5 か所・遠い区間あり）と「函館の旅」（日付なし・1 か所）
+/// - 書き込みは**送った回数**（`sends`）を数え、日程の画面に出す（自動保存が「手を止めてからまとめて送る」かを数で確かめる）
+/// - `-JPTripPlanFixtureOffline YES`: 日程の画面を圏外として扱う
+/// - `-JPTripPlanFixtureFail YES`: 書き込みを断る
+/// - `-JPTripPlanFixtureSoon YES`: 出発が2日後の見本「週末の鎌倉」を先頭に足す
 /// - `-JPTripNowPhotosFixture YES`: 「旅のいま」で、今日の1か所目の近くで10分前に撮った写真があることにする
-///
 /// - `-JPTripReminderFixture eve|back`: 明日からの旅か、2日前に帰った旅を足し、その知らせ（`TripReminder`）を押した形で始める
-///
-/// 🔴 **Release では必ず効かない**（`isOn` などは `#if DEBUG` の外では false）
 enum TripPlanFixture {
 
     static let key = "JPTripPlanFixture"
@@ -28,74 +19,32 @@ enum TripPlanFixture {
     static let soonKey = "JPTripPlanFixtureSoon"
     static let noneKey = "JPTripPlanFixtureNone"
 
-    /// 見本のプランを1つも持たない（`-JPTripPlanFixtureNone YES`・旅行プランが無い人の画面を撮る・2026-12-11 札 #875）
-    static var none: Bool {
-        #if DEBUG
-        return isOn && UserDefaults.standard.bool(forKey: noneKey)
-        #else
-        return false
-        #endif
-    }
+    /// 見本のプランを1つも持たない（`-JPTripPlanFixtureNone YES`・旅行プランが無い人の画面を撮る）
+    static var none: Bool { isOn && PreviewSession.flag(noneKey) }
 
     /// 出発の近い見本を足す（ホームの上の札に「出発まで 2 日」を出す）
-    static var soon: Bool {
-        #if DEBUG
-        return isOn && UserDefaults.standard.bool(forKey: soonKey)
-        #else
-        return false
-        #endif
-    }
+    static var soon: Bool { isOn && PreviewSession.flag(soonKey) }
 
-    static var isOn: Bool {
-        #if DEBUG
-        return UserDefaults.standard.bool(forKey: key)
-        #else
-        return false
-        #endif
-    }
+    static var isOn: Bool { PreviewSession.flag(key) }
 
-    static var offline: Bool {
-        #if DEBUG
-        return isOn && UserDefaults.standard.bool(forKey: offlineKey)
-        #else
-        return false
-        #endif
-    }
+    static var offline: Bool { isOn && PreviewSession.flag(offlineKey) }
 
-    static var failing: Bool {
-        #if DEBUG
-        return isOn && UserDefaults.standard.bool(forKey: failKey)
-        #else
-        return false
-        #endif
-    }
+    static var failing: Bool { isOn && PreviewSession.flag(failKey) }
 
-    /// 見本のプラン。台帳に在る撮影スポットの鍵（`content/spots.json` の石川県・福井県）
-    /// 金沢のプランを仲間と共有している見本（`-JPTripShareFixture YES`・2026-11-12・`TripShareFixtureStore`）
-    static var shared: Bool {
-        #if DEBUG
-        return isOn && UserDefaults.standard.bool(forKey: "JPTripShareFixture")
-        #else
-        return false
-        #endif
-    }
+    /// 見本のプラン。台帳に在る撮影スポットの鍵（`content/spots.json` の石川県・福井県）。金沢のプランを仲間と
+    /// 共有している見本（`-JPTripShareFixture YES`・`TripShareFixtureStore`）
+    static var shared: Bool { isOn && PreviewSession.flag("JPTripShareFixture") }
 
     /// 共有の見本に、お金の記録も入れておくか（`-JPTripMoneyFixture YES`・2026-12-23。1人あたりと精算が出る姿を撮る）
-    static var money: Bool {
-        #if DEBUG
-        return shared && UserDefaults.standard.bool(forKey: "JPTripMoneyFixture")
-        #else
-        return false
-        #endif
-    }
+    static var money: Bool { shared && PreviewSession.flag("JPTripMoneyFixture") }
 
     static func initialPlans(today: Date, soon: Bool = TripPlanFixture.soon) -> [TripPlan] {
         if none { return [] }
         let start = TripPlanText.calendar.date(byAdding: .day, value: 30, to: today) ?? today
         let end = TripPlanText.calendar.date(byAdding: .day, value: 1, to: start) ?? start
         #if DEBUG
-        // App Store の見本（`StoreDemo`・札 #604）: 金沢のプランは本物の台帳のスポットを指していて、見本の索引では名前を引けない。
-        // 見本の観光スポット4か所で組んだプランだけにする
+        // App Store の見本（`StoreDemo`）: 金沢のプランは本物の台帳のスポットを指していて、見本の索引では名前を
+        // 引けない。見本の観光スポット4か所で組んだプランだけにする
         if StoreDemo.isOn {
             return [StoreDemo.tripPlan(start: TripPlanText.ymd(start), end: TripPlanText.ymd(end), shared: shared,
                                        me: TripShareFixtureStore.me, friend: TripShareFixtureStore.friend)]
@@ -208,13 +157,7 @@ enum TripPlanFixture {
 
     /// 旅の途中の見本を先頭に足す（`-JPTripPlanFixtureOnTrip YES`・2026-11-16 使い勝手の見直し A2）。
     /// 昨日出発・明日帰着の3日の旅で、**今日は2日目**（ホームの札「旅の最中 2日目」→ 押すと今日の日まで送った日程）
-    static var onTrip: Bool {
-        #if DEBUG
-        return isOn && UserDefaults.standard.bool(forKey: onTripKey)
-        #else
-        return false
-        #endif
-    }
+    static var onTrip: Bool { isOn && PreviewSession.flag(onTripKey) }
 
     /// 旅の途中の見本。今日は**端末の時刻帯の今日**（`HomeTopCard.today` と同じ・日本の朝に1日ずれない）
     static func onTripPlan(now: Date = Date(), zone: TimeZone = .current) -> TripPlan {
@@ -259,7 +202,7 @@ actor TripPlanFixtureStore {
     /// 本番と同じく取り消しを見る（本番は `RequestLimiter.acquire` が `Task.checkCancellation`・確かめ役の指摘）
     func list() throws -> [TripPlan] {
         try Task.checkCancellation()
-        // 保存した旅の見本（札 #1055）は、一覧が読めなかった形で撮る
+        // 保存した旅の見本は、一覧が読めなかった形で撮る
         if PreviewSession.savedTrips { throw URLError(.notConnectedToInternet) }
         return current()
     }

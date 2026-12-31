@@ -1,6 +1,6 @@
 import SwiftUI
 
-// メッセージ（DM・第1段・札 #505）の画面の部品。見た目は画面案（Artifact「メッセージ 第1段 画面案」・owner 承認）と
+// メッセージ（DM・第1段）の画面の部品。見た目は画面案（Artifact「メッセージ 第1段 画面案」）と
 // デザインの板（DesignSystem「黒塗りの真鍮」）に合わせる。数は `DMLook` に集め、試験で見張る
 
 /// シートで開く会話（ストーリーの「メッセージを見る」・返信の一覧の行から）
@@ -8,22 +8,16 @@ struct DMSheetTarget: Identifiable, Equatable {
     let id: String
 }
 
-/// 画面の寸法（2026-11-10 の画面案の CSS から写した値に、2026-11-11 の作り直し・案C を重ねた）。
-///
-/// **2026-11-11 作り直し（札 #541・owner 承認「DM のデザイン」の案C「黒塗りに真鍮の縁」）**:
-/// 受信箱の顔 48 → 52（未見のストーリーの輪を顔に描く・`DMStoryFace`）・会話の見出しの顔 28 → 32・
-/// ストーリーへの返信の写真 40×52 → 104×138・送った写真の枠 220×275（4:5）・吹き出しの最大幅は画面の 78%
-/// （固定の 304 をやめた）・空の受信箱の顔の列 52
+/// 画面の寸法
 enum DMLook {
-    /// 入力欄・送るの丸の下の間（12pt）。2026-11-14 判断（点検「人間工学」の追加の点検・HIG Accessibility
-    /// 「縁のある部品のまわりに約 12pt」）: プロフィールの「メッセージ」から積んだ会話は下の札が出る（HIG Tab bars
-    /// どおり隠さない）。前は 8pt（`JPSpace.xs`）で、送るの丸と札の間が画面写真で約 10〜15pt しかなく、取り違えやすかった
+    /// 入力欄・送るの丸の下の間（12pt）。2026-11-14 判断（点検「人間工学」の追加の点検・HIG Accessibility「縁のある部品のまわりに
+    /// 約 12pt」）: プロフィールの「メッセージ」から積んだ会話は下の札が出る（HIG Tab barsどおり隠さない）。
     nonisolated static let composerBottomGap: CGFloat = 12
     /// 受信箱の顔（52）・リクエストの札の顔（44）・会話の見出しの顔（32）
     nonisolated static let rowAvatar: CGFloat = 52
     nonisolated static let requestAvatar: CGFloat = 44
     nonisolated static let headerAvatar: CGFloat = 32
-    /// まだ会話が無い相手の、空の会話の上の顔（64・板の人の行の顔 44 より大きく、プロフィールの 88 より小さく・2026-11-10 判断）
+    /// まだ会話が無い相手の、空の会話の上の顔（64・板の人の行の顔 44 より大きく、プロフィールの 88 より小さく）
     nonisolated static let newIntroAvatar: CGFloat = 64
     /// 新しいメッセージの一覧の顔（44・板 FollowList の人の行と同じ）
     nonisolated static let pickerAvatar: CGFloat = 44
@@ -53,13 +47,12 @@ enum DMLook {
     nonisolated static let storyThumbHeight: CGFloat = 138
     /// 送った写真の枠（幅 220・縦 4:5＝高さ 275・角 14・縁も真鍮も載せない）。写真は切らずに、この中に全体を収め、
     /// 空いた所は会話の地のまま（写真は下の題と、送った側の端に寄せる）。
-    /// 札の中身（`DMPhotoQuote`）は写真の縦横比を持たないので、枠の高さは写真ごとに変えない（2026-12-28 判断:
-    /// 読み込んだあとに高さを合わせると、会話の行が動いて見ている所がずれる）
+    /// 札の中身（`DMPhotoQuote`）は写真の縦横比を持たないので、枠の高さは写真ごとに変えない（会話の行が動いて見ている所がずれる）
     nonisolated static let photoWidth: CGFloat = 220
     nonisolated static let photoHeight: CGFloat = 275
     /// 見られない札（破線の枠）の最小の高さ。字が増えたら伸びる
     nonisolated static let goneCardHeight: CGFloat = 88
-    /// 会話の「＋」のトレイ（2026-12-11・札 #875・案「使いづらい画面の案」1 の模型）: 高さ 360・上の角 24・
+    /// 会話の「＋」のトレイ（案「使いづらい画面の案」1 の模型）: 高さ 360・上の角 24・
     /// 写真は 3 列・すき間 4・縦 4:5・行は 72（写真 56・角 10）。＋ の丸は 44（地は白 10%、開いている間は白に墨）
     nonisolated static let attachTrayHeight: CGFloat = 360
     nonisolated static let attachGridGap: CGFloat = 4
@@ -74,7 +67,7 @@ enum DMLook {
     }
 }
 
-/// 吹き出しの色（2026-11-11・案C「黒塗りに真鍮の縁」・owner 承認）。
+/// 吹き出しの色（案C「黒塗りに真鍮の縁」）。
 ///
 /// - 自分: accent-soft `#1C170E` の塗りに白 94% の字（15.64:1）・真鍮 1pt の縁（黒地 9.15:1）。真鍮は線だけ——
 ///   面に使うと、未読の点・件数・送るボタンの真鍮の合図が埋もれる（板「広い面・2つ目の塗りに真鍮を使わない」）
@@ -118,8 +111,7 @@ struct DMAvatar: View {
 }
 
 /// 未見のストーリーがある相手は、顔に真鍮の輪（ホームの輪と同じ・押すとその人のストーリー・`StoryAvatar`）。
-/// 輪の無い人の顔は `plainTap` があればそれ（受信箱では会話を開く）、無ければ押せない顔（2026-11-11・案C）。
-/// 退会した人は輪を描かない
+/// 輪の無い人の顔は `plainTap` があればそれ（受信箱では会話を開く）、無ければ押せない顔（案C）。退会した人は輪を描かない
 struct DMStoryFace: View {
     let userId: String
     var deleted = false
@@ -170,52 +162,20 @@ struct DMChip: View {
     }
 }
 
-/// 受信箱の1行の字と点（画面案「受信箱」を 2026-11-11 案C で作り直し）。**顔は行の外**（`DMStoryFace`・輪を押すと
-/// ストーリー、行を押すと会話。1つのボタンの中にボタンを入れない）。
-///
-/// - 1行目: 名前（15・未読は太字）と「· 時刻」（12・text-3・等幅数字）。2行目: 抜粋（14・未読は白）
-/// - 未読の点は行の右の真ん中（目が「名前 → 本文 → 点」の1本で済む）
-/// - 未読は「点＋太字＋明るい本文」の3つ。既読の表示は出さない
+/// 受信箱の1行の字と点。**顔は行の外**（`DMStoryFace`。1つのボタンの中にボタンを入れない）。
+/// 未読は「点＋太字＋明るい本文」の3つ。既読の表示は出さない
 struct DMThreadRow: View {
     let thread: DMThread
     var now = Date()
 
     var body: some View {
-        HStack(spacing: JPSpace.s) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(DMText.name(thread.name, deleted: thread.isDeleted))
-                        .font(JPFont.body.weight(unread ? .bold : .medium))
-                        .foregroundStyle(thread.isDeleted ? WebTheme.text3 : WebTheme.text)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                    if let time = DMText.listTime(thread.t, now: now) {
-                        Text(time)
-                            .font(JPFont.caption.monospacedDigit())
-                            .foregroundStyle(WebTheme.text3)
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
-                }
-                Text(DMText.excerpt(thread))
-                    .jpSystemFont(14, weight: unread ? .medium : .regular)
-                    .foregroundStyle(unread ? WebTheme.text : WebTheme.text3)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if unread {
-                BrassDot()
-            } else {
-                Color.clear.frame(width: DMLook.dot, height: DMLook.dot)
-            }
-        }
+        ThreadRowText(name: DMText.name(thread.name, deleted: thread.isDeleted), dimmed: thread.isDeleted,
+                      time: DMText.listTime(thread.t, now: now), excerpt: DMText.excerpt(thread), unread: thread.showsUnread)
         .frame(minHeight: DMLook.rowHeight)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel(DMThreadRow.spoken(thread, now: now))
     }
-
-    private var unread: Bool { thread.showsUnread }
 
     /// 読み上げの文（「未読、名前、本文、12分前」）
     nonisolated static func spoken(_ thread: DMThread, now: Date) -> String {
@@ -227,21 +187,77 @@ struct DMThreadRow: View {
     }
 }
 
-/// 「フォロー中」の顔の列（2026-11-11・案C の空の受信箱）。顔 52・名前 12pt 1行・横に流す。押すとその人との会話
+/// 受信箱の行の字と点（1対1・グループで共通）
+struct ThreadRowText: View {
+    let name: String
+    /// 退会した・外された（名前を沈める）
+    let dimmed: Bool
+    let time: String?
+    let excerpt: String
+    let unread: Bool
+
+    var body: some View {
+        HStack(spacing: JPSpace.s) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(name)
+                        .font(JPFont.body.weight(unread ? .bold : .medium))
+                        .foregroundStyle(dimmed ? WebTheme.text3 : WebTheme.text)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                    if let time {
+                        Text(time)
+                            .font(JPFont.caption.monospacedDigit())
+                            .foregroundStyle(WebTheme.text3)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                }
+                Text(excerpt)
+                    .jpSystemFont(14, weight: unread ? .medium : .regular)
+                    .foregroundStyle(unread ? WebTheme.text : WebTheme.text3)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if unread {
+                BrassDot()
+            } else {
+                Color.clear.frame(width: DMLook.dot, height: DMLook.dot)
+            }
+        }
+    }
+}
+
+/// 会話の読み込み中と、読めなかったとき（1対1・グループで共通）
+struct DMPendingThread: View {
+    let failed: Bool
+    let isOffline: Bool
+    let retry: () -> Void
+
+    var body: some View {
+        ScrollView {
+            if !failed {
+                JPLoadingState(kind: .bubbles).padding(.horizontal, JPSpace.gutter)
+            } else if DMOfflineStrip.showsFailure(offline: isOffline) {
+                // 圏外で読めなかった回は、上の圏外の帯だけ（帯を2本重ねない・つながったら読み直す）
+                ErrorBanner(title: L("会話を読み込めませんでした", "Couldn't load the conversation"),
+                            message: DMText.loadFailedMessage, retry: retry)
+                    .padding(.top, JPSpace.emptyTop)
+            }
+        }
+        .frame(maxHeight: .infinity)
+    }
+}
+
+/// 「フォロー中」の顔の列（案C の空の受信箱）。顔 52・名前 12pt 1行・横に流す。押すとその人との会話
 /// （最初の1通が 4 → 3 押しになる: 吹き出し → 顔 → 送信）。**写真の「送る」のシートの送る相手の列と同じ形にする**
-/// （札 #541・別の担当の枝 `claude/sns-share-reply`）
+/// （別の担当の枝 `claude/sns-share-reply`）
 struct DMPeopleFacesRow: View {
     let people: [FollowUser]
     /// 送る前に送れないと分かる相手（1.1.83 観光スポット・`DMSpotShare.unreachablePeers`）。顔を薄くする。
     /// 押せば呼ぶ側が理由を知らせる（送らない）
     var dimmed: Set<String> = []
     let onPick: (FollowUser) -> Void
-
-    init(people: [FollowUser], dimmed: Set<String> = [], onPick: @escaping (FollowUser) -> Void) {
-        self.people = people
-        self.dimmed = dimmed
-        self.onPick = onPick
-    }
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -279,7 +295,7 @@ struct DMOfflineStrip: View {
     let text: String
 
     /// 読めなかった知らせ（「もう一度」の帯）を出すか。**圏外なら出さない**——上の圏外の帯が言っていて、
-    /// つながったら読み直す（帯を2本重ねない・探すの場所の段の「読み込めませんでした」の帯と同じ決まり・2026-11-30）
+    /// つながったら読み直す（帯を2本重ねない・探すの場所の段の「読み込めませんでした」の帯と同じ決まり）
     static func showsFailure(offline: Bool) -> Bool { !offline }
 
     var body: some View {
@@ -339,15 +355,15 @@ struct DMActionToast: View {
     nonisolated static let duration: Duration = .seconds(4)
 }
 
-/// 送信欄（画面案: 欄 44・送る丸 44。案内・断りの文は欄の上）。**1対1とグループの会話で同じ部品**（2026-11-20・札 #582 で
+/// 送信欄（画面案: 欄 44・送る丸 44。案内・断りの文は欄の上）。**1対1とグループの会話で同じ部品**（札 #582 で
 /// `DMConversationView` から切り出した。写しを作らない）。
 ///
 /// - 欄は surface-2 に outline の縁（黒地 3.66:1・部品の縁 3:1 以上）。断られたら縁も赤（色だけにしない: 上に印と文）
-/// - 送れるときだけ真鍮の塗りに墨の矢印（7.11:1・板「写真の無い画面の主ボタン＝送信」・2026-11-11 案C）
+/// - 送れるときだけ真鍮の塗りに墨の矢印（7.11:1・板「写真の無い画面の主ボタン＝送信」）
 /// - 入力欄・送るの丸と、その下（下の札・画面の下端）の間は 12pt（`DMLook.composerBottomGap`）
 struct DMComposer<Notes: View>: View {
-    /// 打ちかけの文。**見張るのはこの部品だけ**（2026-12-13・軽量化）。会話の画面は箱を見張らずに持つので、
-    /// 1字打つたびに描き直すのは欄だけ（前は画面の `@State` の文で、吹き出しの一覧ごと描き直していた）
+    /// 打ちかけの文。**見張るのはこの部品だけ**（軽量化）。会話の画面は箱を見張らずに持つので、
+    /// 1字打つたびに描き直すのは欄だけ
     @ObservedObject var draft: TextDraft
     let focus: FocusState<Bool>.Binding
     /// 欄に打てるか（送れない会話では欄ごと止める）
@@ -360,7 +376,7 @@ struct DMComposer<Notes: View>: View {
     let hasError: Bool
     /// 欄の読み上げ（「〜さんへのメッセージ」）
     let fieldLabel: String
-    /// 欄の左の「＋」（1対1の会話だけ・2026-12-11 札 #875）。nil なら出さない
+    /// 欄の左の「＋」（1対1の会話だけ）。nil なら出さない
     var attach: DMComposerAttach? = nil
     let onSend: () -> Void
     @ViewBuilder let notes: () -> Notes
@@ -403,9 +419,7 @@ struct DMComposer<Notes: View>: View {
         .padding(.top, JPSpace.xs)
         .padding(.bottom, DMLook.composerBottomGap)
         .background(WebTheme.background, ignoresSafeAreaEdges: .bottom)
-        .overlay(alignment: .top) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.top)
     }
 }
 
@@ -441,11 +455,9 @@ struct DMAttachButton: View {
     }
 }
 
-/// 送った写真の札（2026-11-11・札 #541）。**1対1とグループの会話で同じ部品**（2026-11-20 に `DMConversationView` から切り出した）。
-/// 見られる写真は幅 220・4:5 の枠に全体を収める・角 14（縁も真鍮も載せない・写真が主役）で、下の黒地に題と撮影地。押すと写真の詳細。
-/// 見られない（消した・非公開・範囲の外・ブロック）は破線の枠と「写真は表示できません」。
-/// 中身が分からない（古い通・送った直後）は言い切らず「写真を送りました／届きました」（`DMPhotoCardState`）。
-/// **画像のファイルは渡さない**（札の縮小版を見せて、持ち主の写真の頁へ連れて行くだけ・CLAUDE.md「他人の写真は、その人のもの」）
+/// 送った写真の札。**1対1とグループの会話で同じ部品**。見られる写真は枠に全体を収め、押すと写真の詳細。
+/// 見られない（消した・非公開・範囲の外・ブロック）は「写真は表示できません」、分からない間は言い切らない（`DMPhotoCardState`）。
+/// **画像のファイルは渡さない**（札の縮小版を見せて、持ち主の写真の頁へ連れて行くだけ）
 struct DMPhotoCard<Menu: View>: View {
     let message: DMMessage
     let blocked: Set<String>
@@ -534,7 +546,7 @@ struct DMPhotoHitShape: Shape {
     }
 }
 
-/// 見られない札の破線の枠（幅 220・高さは 88 以上・角 14）。大きな文字や英語で字が欠けないよう、高さは最小だけ決める。写真と旅行プランの札で同じ形（2026-12-25 札 #877 で切り出した）
+/// 見られない札の破線の枠（幅 220・高さは 88 以上・角 14）。大きな文字や英語で字が欠けないよう、高さは最小だけ決める。写真と旅行プランの札で同じ形
 struct DMGoneCard: View {
     let text: String
     let systemImage: String
@@ -564,7 +576,7 @@ extension DMPhotoCard where Menu == EmptyView {
     }
 }
 
-/// 長押しのメニューを、付けてよいときだけ付ける（相手の札にはメニューを出さない・2026-11-12）
+/// 長押しのメニューを、付けてよいときだけ付ける（相手の札にはメニューを出さない）
 struct DMContextMenuIf<Menu: View>: ViewModifier {
     let enabled: Bool
     @ViewBuilder let menu: () -> Menu
@@ -583,7 +595,7 @@ struct DMContextMenuIf<Menu: View>: ViewModifier {
 @MainActor
 enum DMPhotoOpen {
     nonisolated static var notFoundMessage: String { L("この写真はここから開けません", "This photo can't be opened from here") }
-    /// 探す途中で読めなかった回（「開けません」と言い切らない・2026-12-12 判断）
+    /// 探す途中で読めなかった回（「開けません」と言い切らない）
     nonisolated static var failedMessage: String { L("写真を読み込めませんでした。もう一度お試しください", "Couldn't load the photo. Please try again.") }
 
     enum Outcome {
@@ -608,7 +620,7 @@ enum DMPhotoOpen {
         let feed: [Photo]
         do { feed = try await environment.gallery.fetchPhotos() } catch { feed = []; missed = true }
         if let found = feed.first(where: { $0.id == quote.id }) { return .found(found, isPublic: true) }
-        // 公開範囲を絞った写真（フォロワー・親しい友達）は公開の一覧に無い。自分に見えるぶんを読む（2026-11-11 確かめ役の指摘）
+        // 公開範囲を絞った写真（フォロワー・親しい友達）は公開の一覧に無い。自分に見えるぶんを読む
         let restricted: [Photo]
         do { restricted = try await environment.photos.restrictedFeed() } catch { restricted = []; missed = true }
         if let found = restricted.first(where: { $0.id == quote.id }) { return .found(found, isPublic: false) }

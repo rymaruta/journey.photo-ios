@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 撮影スポットの索引の解析の重さを数で見る（2026-10-31・札 #429 アプリ 1・3）。
+/// 撮影スポットの索引の解析の重さを数で見る（札 #429 アプリ 1・3）。
 ///
 /// 本番の索引（`spot-feed/index.json`）は 2026-10-31 に curl で見て **約 1.1MB・68 区分・2,853 件**。
 /// 同じくらいの大きさの索引を作り、
@@ -14,27 +14,15 @@ import FoundationNetworking
 ///
 /// を `measure` で測る。数は試験のログ（`measured [Time, seconds] average: …`）と、Mac の結果（xcresult）に残る。
 /// 合否は付けない（時間で落とすと、Mac の混み具合で赤くなる）。速くなったかは前後の数で比べる
-final class SpotIndexPerfTests: XCTestCase {
+final class SpotIndexPerfTests: StubbedTestCase {
 
-    private var session: URLSession!
     private let url = URL(string: "https://site.example.test/app/data/spots.json")!
     private var prefixes: [String] = []
     private var legacyNames: [String] = []
 
     override func setUp() {
         super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     override func tearDown() {
@@ -51,9 +39,8 @@ final class SpotIndexPerfTests: XCTestCase {
         super.tearDown()
     }
 
-    /// 本番と同じくらいの索引（68 区分 × 42 件 = 2,856 件・約 1MB）。
-    /// 区分の `bytes` は大きめにして、詳細の和が `detailPrefetchBudget` を超える形にする
-    /// （索引のあとに区分を全部読みに行かない＝索引の解析だけを測る）
+    /// 本番と同じくらいの索引（68 区分 × 42 件 = 2,856 件・約 1MB）。区分の `bytes` は大きめにして、詳細の和が
+    /// `detailPrefetchBudget` を超える形にする（索引のあとに区分を全部読みに行かない＝索引の解析だけを測る）
     static func largeIndex(shards: Int = 68, perShard: Int = 42) -> Data {
         var parts: [String] = []
         for s in 0..<shards {

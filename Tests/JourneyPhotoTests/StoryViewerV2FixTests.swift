@@ -25,18 +25,6 @@ final class StoryViewerV2FixTests: XCTestCase {
         return String(rest[..<(ends.min() ?? rest.endIndex)])
     }
 
-    private func assertInOrder(_ parts: [String], in text: String, _ what: String,
-                               file: StaticString = #filePath, line: UInt = #line) {
-        var cursor = text.startIndex
-        for part in parts {
-            guard let found = text.range(of: part, range: cursor..<text.endIndex) else {
-                XCTFail("\(what): 「\(part)」が無いか、順が違う", file: file, line: line)
-                return
-            }
-            cursor = found.upperBound
-        }
-    }
-
     // MARK: - 1. 動画は画面いっぱい
 
     /// 🔴 動画は層（`AVPlayerLayer`）を**切って埋める**敷き方で出す。`VideoPlayer` は縦横比のまま収めて黒い帯が出た

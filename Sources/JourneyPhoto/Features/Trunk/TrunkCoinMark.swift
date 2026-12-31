@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 羅針盤の硬貨（札 #716・2026-11-23 owner 採用）。**どの画面の硬貨もこの1つ**（カプセルの機械の数の行と重ねた硬貨・
+/// 羅針盤の硬貨。**どの画面の硬貨もこの1つ**（カプセルの機械の数の行と重ねた硬貨・
 /// トランクのカード・部品箱の帯・届いた画面の札・はじめての硬貨とお礼の硬貨・カバーのお誘い）。
 ///
 /// 黒地に、面ごとに明暗をつけた真鍮の羅針盤。縁のギザと内輪、北の印、縁の目盛りは大きさの段で足す（`TrunkCoinGeometry`）。
@@ -272,7 +272,7 @@ struct TrunkCoinPickUp: View {
 struct TrunkCoinShowcase: View {
     var size: Double
     @State private var picks = 0
-    /// 画面に出ている間だけ時計を回す（確かめ役の指摘 2026-11-23）
+    /// 画面に出ている間だけ時計を回す
     @State private var visible = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

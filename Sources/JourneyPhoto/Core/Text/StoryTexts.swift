@@ -1,18 +1,10 @@
 import Foundation
 
-/// ストーリーの上に**データで**置いたもの（文字・スタンプ・投票）。
-///
-/// Web のストーリーは文字を画像に焼き込まず、`texts` として持つ
-/// （`photo-gallery/lib/utils/storyText.ts`・`api-user/src/storyText.ts`）。
-/// **アプリはこれを読んでいなかった**ので、Web で文字・スタンプ・投票を置いた
-/// ストーリーは、アプリでは写真だけに見え、投票もできなかった（owner の
-/// 「ストーリーの自由度が低い」・2026-09-29 の調べ）。
+/// ストーリーの上に**データで**置いたもの（文字、スタンプ、投票）。Web のストーリーは文字を画像に焼き込まず、`texts` として持つ。
 ///
 /// 見た目の決まりは Web の `StoryTextOverlay` と同じ:
-/// - 位置は**絵の矩形**に対する割合。**置き場所の基準点は `(x, y)` の割合の点**
-///   （中心ではない。CSS の `translate(-x%, -y%)`）
-/// - 大きさは**絵の幅**に対する割合（字の大きさ）
-/// - 傾きは度・時計回りが正（無い＝0）
+/// - 位置は**絵の矩形**に対する割合。**基準点は `(x, y)` の割合の点**（中心ではない。CSS の `translate(-x%, -y%)`）
+/// - 大きさは**絵の幅**に対する割合（字の大きさ）。傾きは度、時計回りが正
 /// - **並びが重なり順**（後ろほど手前）
 enum StoryTextItem: Equatable {
     case text(Label)
@@ -129,32 +121,8 @@ enum StoryTextItem: Equatable {
         var question: String?
         var options: [String]?
 
-        init(kind: String? = nil, x: Double? = nil, y: Double? = nil, size: Double? = nil, rotate: Double? = nil,
-             text: String? = nil, font: String? = nil, color: String? = nil, bg: String? = nil,
-             stamp: String? = nil, question: String? = nil, options: [String]? = nil) {
-            self.kind = kind; self.x = x; self.y = y; self.size = size; self.rotate = rotate
-            self.text = text; self.font = font; self.color = color; self.bg = bg
-            self.stamp = stamp; self.question = question; self.options = options
-        }
-
         private enum CodingKeys: String, CodingKey {
             case kind, x, y, size, rotate, text, font, color, bg, stamp, question, options
-        }
-
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            kind = (try? c.decodeIfPresent(String.self, forKey: .kind)) ?? nil
-            x = (try? c.decodeIfPresent(Double.self, forKey: .x)) ?? nil
-            y = (try? c.decodeIfPresent(Double.self, forKey: .y)) ?? nil
-            size = (try? c.decodeIfPresent(Double.self, forKey: .size)) ?? nil
-            rotate = (try? c.decodeIfPresent(Double.self, forKey: .rotate)) ?? nil
-            text = (try? c.decodeIfPresent(String.self, forKey: .text)) ?? nil
-            font = (try? c.decodeIfPresent(String.self, forKey: .font)) ?? nil
-            color = (try? c.decodeIfPresent(String.self, forKey: .color)) ?? nil
-            bg = (try? c.decodeIfPresent(String.self, forKey: .bg)) ?? nil
-            stamp = (try? c.decodeIfPresent(String.self, forKey: .stamp)) ?? nil
-            question = (try? c.decodeIfPresent(String.self, forKey: .question)) ?? nil
-            options = (try? c.decodeIfPresent([String].self, forKey: .options)) ?? nil
         }
     }
 
@@ -211,6 +179,24 @@ enum StoryTextItem: Equatable {
     /// `boxStart + boxLength × f − element × f` に来る（揃えの線はその符号を返したもの）
     static func guide(fraction f: Double, element: Double, boxStart: Double, boxLength: Double) -> Double {
         element * f - (boxStart + boxLength * f)
+    }
+}
+
+extension StoryTextItem.Raw {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = (try? c.decodeIfPresent(String.self, forKey: .kind)) ?? nil
+        x = (try? c.decodeIfPresent(Double.self, forKey: .x)) ?? nil
+        y = (try? c.decodeIfPresent(Double.self, forKey: .y)) ?? nil
+        size = (try? c.decodeIfPresent(Double.self, forKey: .size)) ?? nil
+        rotate = (try? c.decodeIfPresent(Double.self, forKey: .rotate)) ?? nil
+        text = (try? c.decodeIfPresent(String.self, forKey: .text)) ?? nil
+        font = (try? c.decodeIfPresent(String.self, forKey: .font)) ?? nil
+        color = (try? c.decodeIfPresent(String.self, forKey: .color)) ?? nil
+        bg = (try? c.decodeIfPresent(String.self, forKey: .bg)) ?? nil
+        stamp = (try? c.decodeIfPresent(String.self, forKey: .stamp)) ?? nil
+        question = (try? c.decodeIfPresent(String.self, forKey: .question)) ?? nil
+        options = (try? c.decodeIfPresent([String].self, forKey: .options)) ?? nil
     }
 }
 

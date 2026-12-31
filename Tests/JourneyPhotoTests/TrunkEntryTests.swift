@@ -10,9 +10,7 @@ import FoundationNetworking
 final class TrunkEntryTests: XCTestCase {
 
     private lazy var session: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        return URLSession(configuration: config)
+        return ScriptedProtocol.session()
     }()
 
     override func setUp() {
@@ -376,9 +374,9 @@ final class TrunkEntryTests: XCTestCase {
         // MyPage は前面への戻りを裏からのときだけにする（口の確かめ・`TrunkForegroundGate`）
         XCTAssertTrue(page.contains("if trunkForeground.shouldRecheck(isBackground: phase == .background, isActive: phase == .active) {"))
         XCTAssertFalse(page.contains("simultaneousGesture(TapGesture().onEnded { TrunkEntryStore"))
-        // 2026-11-12: 入口は ≡ メニューの「旅の楽しみ」（設定の「旅の道具」から移した・並びは `SettingsOutlineTests`）
+        // 入口は ≡ メニューの「旅の楽しみ」（設定の「旅の道具」から移した・並びは `SettingsOutlineTests`）
         let settings = try AppSources.code("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
-        // とおまわり号の行は 2026-11-23 に消した（札 #709）。同じ所（トランクの行の下）に旅のスタンプ帳の行（札 #712）
+        // とおまわり号の行は 2026-11-23 に消した。同じ所（トランクの行の下）に旅のスタンプ帳の行
         XCTAssertTrue(settings.contains("                        trunkRow\n"))
         XCTAssertTrue(settings.contains("                        StampBookMenuRow()\n                    }\n"))
         XCTAssertFalse(settings.contains("camperRow"))

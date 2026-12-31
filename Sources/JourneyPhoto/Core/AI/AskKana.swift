@@ -124,8 +124,7 @@ enum AskKana {
         let word = String(chars[range]), after = String(chars[range.upperBound...].prefix(4))
         let before = range.lowerBound > 0 ? chars[range.lowerBound - 1] : " "
         switch word {
-        // 「仕舞って」「今年まで」「はなしまで」
-        // 「うみがめ」
+        // 「仕舞って」「今年まで」「はなしまで」「うみがめ」
         case "うみ": return !after.hasPrefix("がめ")
         // 「ほしがき」「ほしがる」「ほしのや」「ほしのりぞーと」
         case "ほし": return !hit(after, "^(が(き(?!れ)|り|る)|のや(?!ま)|のりぞ)")

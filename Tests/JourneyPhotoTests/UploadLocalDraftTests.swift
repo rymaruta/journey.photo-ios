@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 写真の投稿の端末の下書き（`UploadDraftStore`・`UploadViewModel.saveDraft/restoreDraft`・2026-10-11）。
+/// 写真の投稿の端末の下書き（`UploadDraftStore`・`UploadViewModel.saveDraft/restoreDraft`）。
 ///
 /// 🔴 投稿の画面を閉じると、選んだ写真と書いた題・説明が全部消えていた（「投稿をやめる」「書き続ける」の2択）
 @MainActor
@@ -29,13 +29,7 @@ final class UploadLocalDraftTests: XCTestCase {
     private func store() -> UploadDraftStore { UploadDraftStore(defaults: defaults, directory: directory) }
 
     private func model(owner: String?, session: URLSession? = nil) -> UploadViewModel {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        let session = session ?? URLSession(configuration: config)
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
-        let model = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                    photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let model = UploadViewModel(stub: session ?? ScriptedProtocol.session())
         model.drafts = store()
         model.draftOwner = owner
         // 縮小画像は作らない（Linux の模型では作れない。作り直すことは別の試験で見る）
@@ -51,8 +45,8 @@ final class UploadLocalDraftTests: XCTestCase {
                                       takenOn: "2026-09-12", dominantColor: "#334455")
     }
 
-    /// 本人の下書き（と書きかけ）の画像。**送信の控え（`Slot.send`・2026-10-16）の画像は数えない**——
-    /// 送るたびに投稿ごとの控えを書くので、ここで見たい下書きの片づけと混ざる（控えは `NoDataLossTests`）
+    /// 本人の下書き（と書きかけ）の画像。**送信の控え（`Slot.send`）の画像は数えない**——送るたびに投稿ごとの控えを
+    /// 書くので、ここで見たい下書きの片づけと混ざる（控えは `NoDataLossTests`）
     private func imageFiles() -> [String] {
         let journalHead = String(UploadDraftStore.filePrefix(forKey: UploadDraftStore.keyPrefix + ":send:").dropLast())
         return ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [])
@@ -624,7 +618,7 @@ final class UploadLocalDraftTests: XCTestCase {
 
 }
 
-/// お知らせの一覧の上の「通知をオンにする」（`ActivityPushBanner`・2026-10-11）
+/// お知らせの一覧の上の「通知をオンにする」（`ActivityPushBanner`）
 final class ActivityPushBannerTests: XCTestCase {
 
     /// まだ聞いていない → 許可を求める。断られた → 設定アプリ。許可済み・読めていない → 出さない

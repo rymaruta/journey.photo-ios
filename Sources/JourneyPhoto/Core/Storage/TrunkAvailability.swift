@@ -15,7 +15,7 @@ final class TrunkAvailability: ObservableObject {
 
     private let defaults: UserDefaults
     private var userId: String?
-    /// 読み込みを通す先（2026-10-18: マイページの札の数と1本にまとめる・`TrunkEntryStore.read`）
+    /// 読み込みを通す先（マイページの札の数と1本にまとめる・`TrunkEntryStore.read`）
     private let entry: TrunkEntryStore
 
     init(defaults: UserDefaults = .standard, entry: TrunkEntryStore? = nil) {
@@ -26,7 +26,7 @@ final class TrunkAvailability: ObservableObject {
     private static func key(_ userId: String) -> String { "trunk.available.\(userId)" }
     private static func checkedKey(_ userId: String) -> String { "trunk.availableCheckedAt.\(userId)" }
 
-    /// この起動で口を確かめに読んだ人（はじめての硬貨が、マイページの読み込みのあとにもう1本読まないため・2026-10-18）
+    /// この起動で口を確かめに読んだ人（はじめての硬貨が、マイページの読み込みのあとにもう1本読まないため）
     private(set) var checkedThisLaunch: Set<String> = []
 
     /// 入っている人のぶんを出す（要るときだけ読み直す）。見本（画面写真）では読まずに出す
@@ -40,7 +40,7 @@ final class TrunkAvailability: ObservableObject {
         let checkedAt = defaults.object(forKey: Self.checkedKey(userId)) as? Date
         guard TrunkAvailabilityRule.needsCheck(remembered: remembered, checkedAt: checkedAt, now: now, force: force) else { return }
         var failure: Error?
-        // 読めた中身は入口の札の数にも入る（同じ `GET /user/trunk` を2回読まない・2026-10-18）
+        // 読めた中身は入口の札の数にも入る（同じ `GET /user/trunk` を2回読まない）
         do { _ = try await entry.read(userId: userId, service: service, now: now) } catch is CancellationError { return } catch { failure = error }
         guard self.userId == userId, let decided = TrunkAvailabilityRule.decide(failure) else { return }
         // 答えが決まった（読めた・口が無い）ときだけ「確かめた」と覚える。取り消し・一時の失敗では覚えない
@@ -59,9 +59,9 @@ final class TrunkAvailability: ObservableObject {
 
 /// 読んだ結果から、行を出すかを決める（nil は「分からない・前のまま」）。道の無い 404・本文の無い 403 は「口が無い」
 enum TrunkAvailabilityRule {
-    /// 2026-10-17 判断: 一度読めた人は、覚えている値で行を出し、読み直しは **6時間に1回**
-    /// （と、アプリが前面に戻ったとき `force`）。マイページを開くたびに `GET /user/trunk` を叩かない。
-    /// まだ読めたことの無い人（口が出る前）は、開くたびに確かめる（出たらすぐ行を出すため）
+    /// 一度読めた人は、覚えている値で行を出し、読み直しは **6時間に1回**（と、アプリが前面に戻ったとき `force`）。
+    /// マイページを開くたびに `GET /user/trunk` を叩かない。まだ読めたことの無い人（口が出る前）は、開くたびに確かめる
+    /// （出たらすぐ行を出すため）
     static let recheckInterval: TimeInterval = 6 * 3600
 
     /// 読み直すか（覚えている値・前に確かめた時刻・いま）

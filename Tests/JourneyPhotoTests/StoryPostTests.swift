@@ -6,29 +6,12 @@ import FoundationNetworking
 
 /// 🔴 **「もう一度送る」で2本にしない**（`StoryService.post`）。
 ///
-/// サーバーは行の id を毎回新しく作る（`story-${randomUUID()}`）ので、行が出来たのに
-/// 返事だけ落ちた回に送り直すと2本になっていた。上げ終えた画像を覚えておき、
-/// 送り直しの前に一覧で同じ画像の自分の1本を探す
-final class StoryPostTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
+/// サーバーは行の id を毎回新しく作る（`story-${randomUUID()}`）ので、行が出来たのに返事だけ落ちた回に送り直すと
+/// 2本になっていた。上げ終えた画像を覚えておき、送り直しの前に一覧で同じ画像の自分の1本を探す
+final class StoryPostTests: StubbedTestCase {
 
     private func service() -> StoryService {
-        StoryService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                    tokenProvider: StubTokenProvider(token: "t"), session: session))
+        StoryService(api: .stub(session))
     }
 
     private let media = StoryService.UploadedMedia(
@@ -183,8 +166,7 @@ final class StoryPostTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requestCount, 2)
     }
 
-    /// 「返信を許可」を切ったときだけ `allowReplies: false` を送る（Web と同じ）。
-    /// 入のままなら鍵ごと送らない
+    /// 「返信を許可」を切ったときだけ `allowReplies: false` を送る（Web と同じ）。入のままなら鍵ごと送らない
     func testSendsRepliesOffOnlyWhenTurnedOff() async throws {
         StubProtocol.respondInOrder([(200, "[]"), (201, #"{"success":true}"#)])
         let off = StoryUploadCenter.Job(audience: .followers, imageData: Data([1]), caption: "", location: "", coords: nil,

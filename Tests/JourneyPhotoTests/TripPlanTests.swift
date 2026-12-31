@@ -6,10 +6,9 @@ import FoundationNetworking
 
 /// 旅行プラン（キャンバス 17・17b・17c ／ Web の `/trips`）。
 ///
-/// 見張るのは Web と揃えた約束: **読めた分だけ採る**・**日付は「2026年12月24日」**・
-/// **足せるのは保存済みの行きたい場所だけ**・**変えた項目だけ送る**・
-/// **書き込みの応答（書いたあとの一覧）をそのまま映す**。
-final class TripPlanTests: XCTestCase {
+/// 見張るのは Web と揃えた約束: **読めた分だけ採る**・**日付は「2026年12月24日」**・**足せるのは保存済みの行きたい
+/// 場所だけ**・**変えた項目だけ送る**・**書き込みの応答（書いたあとの一覧）をそのまま映す**。
+final class TripPlanTests: StubbedTestCase {
 
     // MARK: - 読む
 
@@ -111,8 +110,7 @@ final class TripPlanTests: XCTestCase {
         XCTAssertNotNil(TripPlanText.date(fromYMD: "2028-02-29"))
     }
 
-    /// **ピッカーの日は端末のゾーンで読む。** 東京の朝に選んだ 12月24日を、
-    /// UTC で読んで 12月23日として送らない
+    /// **ピッカーの日は端末のゾーンで読む。** 東京の朝に選んだ 12月24日を、UTC で読んで 12月23日として送らない
     func testPickedDateKeepsTheLocalDay() throws {
         let tokyo = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
         let picked = try XCTUnwrap(TripPlanText.pickerDate(fromYMD: "2026-12-24", in: tokyo))
@@ -205,7 +203,7 @@ final class TripPlanTests: XCTestCase {
         XCTAssertTrue(TripPlanText.choices(wishlistKeys: [], places: places, index: []).isEmpty)
     }
 
-    /// 項目の名前。撮影地は引けなければ鍵をそのまま。観光スポットの鍵（`sp_…`）は出さない（2026-11-23 判断）
+    /// 項目の名前。撮影地は引けなければ鍵をそのまま。観光スポットの鍵（`sp_…`）は出さない
     func testItemLabel() throws {
         let index = [try spot("takaya-jinja", name: "高屋神社")]
         let places = DerivedSpot.all(in: [try photo("a", location: "金沢")])
@@ -269,24 +267,8 @@ final class TripPlanTests: XCTestCase {
 
     // MARK: - 通信
 
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
-
     private func service() -> TripPlanService {
-        TripPlanService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                       tokenProvider: StubTokenProvider(token: "T"), session: session))
+        TripPlanService(api: .stub(session, token: "T"))
     }
 
     /// 道と方法が Web と同じ。**書き込みの応答（書いたあとの一覧）をそのまま返す**
@@ -348,9 +330,8 @@ final class TripPlanTests: XCTestCase {
     }
 }
 
-/// 出発と帰着の前後（帰着を出発より前にすると、日程の日付が全部消えていた）
-/// 旅行プランの題。**サーバーと同じ数え方で切る**（`sanitizeText(title, TRIP_TITLE_MAX)` は
-/// UTF-16 の単位・字の途中では切らない）
+/// 出発と帰着の前後（帰着を出発より前にすると、日程の日付が全部消えていた）。旅行プランの題。**サーバーと同じ数え方で
+/// 切る**（`sanitizeText(title, TRIP_TITLE_MAX)` はUTF-16 の単位・字の途中では切らない）
 final class TripPlanTitleTests: XCTestCase {
 
     func testTitleIsCountedLikeTheServer() {

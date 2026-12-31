@@ -1,10 +1,7 @@
 import SwiftUI
 
-/// 今年の旅のまとめ（2026-12-12 案「次のおすすめ6案」の1・デザインの板 頁20 の YearRecap）。
-///
-/// ホームの札「2026年の旅」から開く。見出し（行った県と国、距離）→ 写真、旅、行った県の数 →
-/// いちばん「いいね」が集まった1枚 → 毎月の1枚（月が少なければ季節ごとの1枚） → 「ストーリーに載せる」「画像を保存」。
-/// 押す回数: 札 → ストーリーに載せる の2回で作る画面が開く。写っている写真は全部自分の、全体に公開した写真（`YearRecap`）
+/// 今年の旅のまとめ。ホームの札「2026年の旅」から開く。
+/// 写っている写真は全部自分の、全体に公開した写真（`YearRecap`）
 struct YearRecapView: View {
 
     let summary: YearRecap.Summary
@@ -88,7 +85,7 @@ struct YearRecapView: View {
             NavigationLink {
                 PhotoDetailView(photo: photo, fromPublicFeed: LikedPhotos.fromPublicFeed(publicPhotos)(photo), context: [photo])
             } label: {
-                // 写真は切らずに全体、撮影地といいねは写真の下（2026-12-28 owner）。高さは写真の形から初めに決まる
+                // 写真は切らずに全体、撮影地といいねは写真の下。高さは写真の形から初めに決まる
                 VStack(alignment: .leading, spacing: JPSpace.xs) {
                     SpotHeroFrame(ratio: photo.aspectRatio) {
                         RemoteImage(url: photo.detailImageURL ?? photo.gridImageURL, contentMode: .fit,
@@ -269,7 +266,7 @@ struct YearRecapView: View {
     }
 }
 
-/// 今年の旅の2つの操作の進み具合（2026-12-27 判断、札 #1099）。止まった操作を覚え、「もう一度」は同じ操作をやり直す
+/// 今年の旅の2つの操作の進み具合。止まった操作を覚え、「もう一度」は同じ操作をやり直す
 struct YearRecapProgress: Equatable {
     enum Action: Equatable { case story, save }
 

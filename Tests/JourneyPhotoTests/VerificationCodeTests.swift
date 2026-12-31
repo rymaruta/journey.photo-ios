@@ -248,29 +248,29 @@ final class VerificationCodeTests: XCTestCase {
         XCTAssertEqual(view.components(separatedBy: "VerificationCodeField(").count - 1, 1,
                        "登録の確認と再設定で箱を別々に作っている")
         XCTAssertFalse(view.contains("L(\"登録を完了する\""), "「登録を完了する」のボタンが残っている")
-        let typed = try slice(view, from: "private func codeTyped", to: "/// 登録の確認: 6桁そろっていれば")
+        let typed = try requiredSection(view, from: "private func codeTyped", to: "/// 登録の確認: 6桁そろっていれば")
         XCTAssertTrue(typed.contains("attemptConfirmIfReady()"), "6桁で自動で確かめない")
         XCTAssertTrue(typed.contains("focusedField = .newPassword"), "再設定で新しいパスワードの欄へ移らない")
         XCTAssertTrue(typed.contains("if raw != codeEntry.code { code = codeEntry.code }"), "整えた6桁を欄へ書き戻さない")
-        let attempt = try slice(view, from: "private func attemptConfirmIfReady", to: "/// 電波が戻った")
+        let attempt = try requiredSection(view, from: "private func attemptConfirmIfReady", to: "/// 電波が戻った")
         for part in ["!auth.isWorking", "codeEntry.shouldSubmit(isOffline: connectivity.isOffline)", "codeEntry.beginCheck()"] {
             XCTAssertTrue(attempt.contains(part), "自動で確かめる条件に \(part) が無い")
         }
-        let screen = try slice(view, from: "private var codeScreen", to: "/// パスワードの再設定のコードの画面か")
+        let screen = try requiredSection(view, from: "private var codeScreen", to: "/// パスワードの再設定のコードの画面か")
         for part in ["JPStateBand(kind: .offline", "codeBackButton", "changeEmailButton", "codeStatusLine",
                      "UIAccessibility.post(notification: .announcement, argument: text)", "reconnected()"] {
             XCTAssertTrue(screen.contains(part), "確認コードの画面に \(part) が無い")
         }
         XCTAssertFalse(screen.contains("tileHeader"), "確認コードの画面に写真のタイルが残っている")
         // 既存の大事な動き: 確認の後の自動ログイン・名前の控え・aliasExists の戻し
-        let confirm = try slice(view, from: "private func confirmSignUp", to: "// MARK: - パスワードの再設定")
+        let confirm = try requiredSection(view, from: "private func confirmSignUp", to: "// MARK: - パスワードの再設定")
         for part in ["await auth.signIn(email: email, password: password)", "pending.forgetSignUp(email: email)",
                      "applyDisplayName(name)", "auth.lastFailure == .aliasExists", "mode = .signIn"] {
             XCTAssertTrue(confirm.contains(part), "登録の確認に \(part) が無い")
         }
         XCTAssertTrue(view.contains(".accessibilityLabel(L(\"ログインに戻る\", \"Back to sign in\"))"), "戻り道が無い")
         // 確かめ役の指摘（2026-11-23）
-        let back = try slice(view, from: "private var codeBackButton", to: "} label: {")
+        let back = try requiredSection(view, from: "private var codeBackButton", to: "} label: {")
         XCTAssertLessThan(try XCTUnwrap(back.range(of: "let wasReset = isResetCode")).lowerBound,
                           try XCTUnwrap(back.range(of: "mode = .signIn")).lowerBound, "再設定かを mode を変えた後に見ている")
         XCTAssertTrue(back.contains("if wasReset { password = \"\" }"))
@@ -281,19 +281,13 @@ final class VerificationCodeTests: XCTestCase {
         XCTAssertTrue(screen.contains("codeEntry.errorText ?? (resetPasswordVisible ? nil : auth.errorMessage)"),
                       "再設定でパスワードの節が出ていない間の失敗が出ない")
         XCTAssertTrue(screen.contains("if codeEntry.phase != .verified { focusedField = .code }"), "開いたとき焦点を当て直さない")
-        let failure = try slice(view, from: "private func applyCodeFailure", to: "/// 「コードを送り直す」")
+        let failure = try requiredSection(view, from: "private func applyCodeFailure", to: "/// 「コードを送り直す」")
         XCTAssertTrue(failure.contains("guard codeEntry.phase == .wrong else { return }"), "送り直した後に空に戻してしまう")
         // 2026-12-12 owner「まかせる」: 再設定でコードを間違えても、打った新しいパスワードは消さない
-        let reset = try slice(view, from: "private func confirmReset", to: "// MARK: - 右下のキーで進む")
+        let reset = try requiredSection(view, from: "private func confirmReset", to: "// MARK: - 右下のキーで進む")
         XCTAssertTrue(reset.contains("applyCodeFailure(hidesAccount: true)"))
         XCTAssertFalse(reset.contains("password = \"\""), "コードを間違えたら新しいパスワードまで消している")
         let field = try AppSources.text("Sources/JourneyPhoto/Features/Auth/VerificationCodeField.swift")
         XCTAssertTrue(field.contains(".onTapGesture { focus.wrappedValue = .code }"), "箱の端を押しても焦点が来ない")
-    }
-
-    private func slice(_ text: String, from start: String, to end: String) throws -> String {
-        let a = try XCTUnwrap(text.range(of: start), start)
-        let b = try XCTUnwrap(text.range(of: end, range: a.upperBound..<text.endIndex), end)
-        return String(text[a.lowerBound..<b.lowerBound])
     }
 }

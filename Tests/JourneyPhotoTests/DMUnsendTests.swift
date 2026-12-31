@@ -4,37 +4,20 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// DM の送信取り消し（2026-11-12・owner「DM 送信取り消し必要だわ」「取り消しました。みたいなメッセージはいらない」）。
+/// DM の送信取り消し（owner「DM 送信取り消し必要だわ」「取り消しました。みたいなメッセージはいらない」）。
 ///
 /// サーバー（journey.photo-web `api-user/src/dm.ts` の `unsendMessage`）の口の形・`full` の読み直し・
 /// 画面を持たない層（`DMThreadLog`・`DMUnsend`）と、画面の配線（元のファイルを読む）を見張る。
 /// 2026-11-12 判断: 試験は全部 `async`（`DirectMessageWiringTests` と同じ）。見る型はどれも main actor に乗らないので、
 /// 組は main actor にしない（`setUp` で `session` を書けなくなる）
-final class DMUnsendTests: XCTestCase {
+final class DMUnsendTests: StubbedTestCase {
 
     private static let me = "11111111-1111-4111-8111-111111111111"
     private static let peer = "22222222-2222-4222-8222-222222222222"
     private static let conv = "\(me)_\(peer)"
 
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
-
     private func service() -> DMService {
-        DMService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                 tokenProvider: StubTokenProvider(token: "t"), session: session,
-                                 retryPause: { _ in }))
+        DMService(api: APIClient.stub(session, retryPause: { _ in }))
     }
 
     private func message(_ id: String, mine: Bool = true, t: String, text: String? = nil,
@@ -97,8 +80,8 @@ final class DMUnsendTests: XCTestCase {
         XCTAssertEqual(log.messages.map(\.id), ["a-0000001", "b-0000002", "c-0000003"], "元の位置に戻らない")
     }
 
-    /// 2026-11-18（Mac run 1536）: 取り消しを押す前に送った読み直しの答え（取り消した1通を含む古い差分）が、
-    /// 外したあとに届いても1通を戻さない。ほかの新着は重ねる。消えていなかった（`restore`）ときだけ戻る
+    /// 取り消しを押す前に送った読み直しの答え（取り消した1通を含む古い差分）が、外したあとに届いても1通を戻さない。
+    /// ほかの新着は重ねる。消えていなかった（`restore`）ときだけ戻る
     func testStalePollAfterUnsendDoesNotBringTheMessageBack() async {
         let a = message("a-0000001", mine: false, t: "2026-11-12T00:00:01.000Z")
         let b = message("b-0000002", t: "2026-11-12T00:00:02.000Z")
@@ -143,7 +126,7 @@ final class DMUnsendTests: XCTestCase {
         XCTAssertEqual(log.messages.map(\.id), ["a-0000001"])
     }
 
-    /// 全部の読み直しを待っている間に送れた1通は、答え（読み始めた時点の姿）に無くても残る。取り消された通は消える（2026-12-25）
+    /// 全部の読み直しを待っている間に送れた1通は、答え（読み始めた時点の姿）に無くても残る。取り消された通は消える
     func testFullReplaceKeepsTheMessageSentWhileReading() async {
         var log = DMThreadLog(messages: [
             message("a-0000001", mine: false, t: "2026-11-12T00:00:01.000Z"),
@@ -265,7 +248,7 @@ final class DMUnsendTests: XCTestCase {
         XCTAssertTrue(menu.contains("if message.mine { unsendButton(message) }"), "相手の吹き出しにも取り消しが出る")
         XCTAssertTrue(view.contains(".contextMenu { bubbleMenu(message, text: text) }"))
         XCTAssertTrue(view.contains("unsendMenu(storyCard(for: message), for: message)"), "ストーリーへの返信の札から取り消せない")
-        // 写真の札は 1対1とグループで同じ部品（`DMPhotoCard`・2026-11-20 札 #582）。長押しは自分の通にだけ付ける
+        // 写真の札は 1対1とグループで同じ部品（`DMPhotoCard`）。長押しは自分の通にだけ付ける
         XCTAssertTrue(view.contains("menuEnabled: message.mine") && view.contains("menu: { unsendButton(message) })"),
                       "写真の札から取り消せない")
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMParts.swift").contains(".modifier(DMContextMenuIf(enabled: menuEnabled, menu: menu))"))

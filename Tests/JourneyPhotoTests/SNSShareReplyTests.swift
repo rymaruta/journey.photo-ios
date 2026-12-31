@@ -4,9 +4,9 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 札 #541（2026-11-11 owner 承認）の ①「写真をストーリーで紹介」と ②「コメントに返信」。
-/// サーバー（`api-user/src/storyPhotoShare.ts`・`comments.ts`・`notify.ts`）と同じ形を読み書きするか、
-/// 並べ方・送るシートの行動・札の寸法の決まりを見る
+/// 札 #541の ①「写真をストーリーで紹介」と ②「コメントに返信」。サーバー
+/// （`api-user/src/storyPhotoShare.ts`・`comments.ts`・`notify.ts`）と同じ形を読み書きするか、並べ方・送るシートの
+/// 行動・札の寸法の決まりを見る
 @MainActor
 final class SNSShareReplyTests: XCTestCase {
 
@@ -15,22 +15,12 @@ final class SNSShareReplyTests: XCTestCase {
         TypingDrafts.session.value = TypingDrafts()
     }
 
-
     private var session: URLSession!
 
     private func prepare() {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
+        session = StubProtocol.session()
         StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     override func tearDown() {
@@ -39,8 +29,7 @@ final class SNSShareReplyTests: XCTestCase {
     }
 
     private func api() -> APIClient {
-        APIClient(baseURL: URL(string: "https://api.example.test")!,
-                  tokenProvider: StubTokenProvider(token: "t"), session: session)
+        APIClient.stub(session)
     }
 
     private func comment(_ id: String, uid: String = "u", name: String = "名", replyTo: String? = nil,
@@ -359,8 +348,8 @@ final class SNSShareReplyTests: XCTestCase {
         XCTAssertGreaterThan(SendSheetLayout.height(hasPeople: true), SendSheetLayout.height(hasPeople: false))
     }
 
-    /// 🔴 「ストーリーに載せる」は**自分の写真だけ**（2026-11-12 owner の原則・#577）。人の写真は、送れる写真
-    /// （公開・ログイン中）でも出さない。持ち主・自分が分からないときも出さない
+    /// 🔴 「ストーリーに載せる」は**自分の写真だけ**（owner の原則）。人の写真は、送れる写真（公開・ログイン中）でも
+    /// 出さない。持ち主・自分が分からないときも出さない
     func testShareToStoryOnlyOwnPhoto() async {
         XCTAssertTrue(SendSheetLayout.canShareToStory(ownerId: "me", me: "me", canSendPhoto: true))
         XCTAssertFalse(SendSheetLayout.canShareToStory(ownerId: "mika", me: "me", canSendPhoto: true),
@@ -381,7 +370,7 @@ final class SNSShareReplyTests: XCTestCase {
         XCTAssertEqual(SendSheetLayout.peopleRow(loaded: true, people: people, canSend: true), .faces(people))
     }
 
-    /// 🔴 ⋯ の「SNS に載せる」（共有カードの画像を書き出す）は**自分の、全体に公開した写真だけ**（#577）
+    /// 🔴 ⋯ の「SNS に載せる」（共有カードの画像を書き出す）は**自分の、全体に公開した写真だけ**
     func testSocialCardOnlyOwnPhoto() async {
         XCTAssertTrue(PhotoDetailRules.showsSocialCard(ownerId: "me", me: "me", shareable: true))
         XCTAssertFalse(PhotoDetailRules.showsSocialCard(ownerId: "mika", me: "me", shareable: true),
@@ -390,8 +379,8 @@ final class SNSShareReplyTests: XCTestCase {
         XCTAssertFalse(PhotoDetailRules.showsSocialCard(ownerId: nil, me: nil, shareable: true))
     }
 
-    /// サーバーの断り（人の写真は 403「この写真はストーリーで紹介できません」・#577）を、送る係がそのまま出す
-    /// （日本語の画面。輪の「もう一度送る」と失敗の知らせの文）。英語の画面は 403 の決まった文
+    /// サーバーの断り（人の写真は 403「この写真はストーリーで紹介できません」）を、送る係がそのまま出す（日本語の画面。
+    /// 輪の「もう一度送る」と失敗の知らせの文）。英語の画面は 403 の決まった文
     func testNotOwnPhotoRefusalShownAsIs() async {
         let refusal = APIError.server(status: 403, message: "この写真はストーリーで紹介できません")
         XCTAssertEqual(refusal.description(language: "ja"), "この写真はストーリーで紹介できません")

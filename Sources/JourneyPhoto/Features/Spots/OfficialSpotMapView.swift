@@ -1,17 +1,11 @@
 import SwiftUI
 import MapKit
 
-/// 撮影スポットの頁の「地図で見る」（2026-10-11）。**アプリの中の地図**でそのスポットを開く。
+/// 撮影スポットの頁の「地図で見る」。**アプリの中の地図**でそのスポットを開く（外の地図へ出るのは「経路」の画面からだけ）。
 ///
-/// 以前は頁の「地図で見る」だけ Apple のマップ（アプリの外）へ飛んでいた。マイページ
-/// （`SavedSpotsMapView`）・探す（地図のタブ）の「地図で見る」はアプリの中の地図なので、
-/// 同じ語で行き先が割れていた。外の地図へ出るのは、下の「経路」で開く画面（`SpotRouteView`）からだけ。
-///
-///  - ピンは地図のタブ・行きたい場所の地図と同じ印（`SpotMapMarker`・真鍮）。押す動きは無い
-///    （このスポットの頁から来ているので、開く先が無い）
-///  - 地図は動かせる（頁の頭の地図は押せない・`OfficialSpotView.heroMap`）。自分の位置の点は
-///    位置の許可があるときだけ描かれる（ここでは尋ねない）
-///  - 下の帯（黒地）に名前・地域と「経路」。写真の無い画面の主ボタンなので真鍮の塗りに墨（CLAUDE.md）
+/// - ピンは地図のタブと同じ印（`SpotMapMarker`）。押す動きは無い（このスポットの頁から来ている）
+/// - 自分の位置の点は許可があるときだけ描かれる（ここでは尋ねない）
+/// - 下の帯に名前・地域と「経路」
 struct OfficialSpotMapView: View {
 
     let spot: OfficialSpot
@@ -67,12 +61,8 @@ struct OfficialSpotMapView: View {
         CLLocationCoordinate2D(latitude: coords.lat, longitude: coords.lng)
     }
 
-    /// 下の帯: 名前・地域と「経路」（今いる場所からの時間と道すじ・`SpotRouteView`）。
-    ///
-    /// **v2（2026-10-14・板 OfficialSpotMap）**: 黒地の札（上の角 24）に、真鍮の眉ラベル →
-    /// 明朝の名前 → 13 の text-2 の地域 → 真鍮の塗りの「経路」。2026-12-23 から「経路」はアプリの中の画面を開くので、
-    /// 外へ出る印（↗）と「経路だけ Apple のマップで開きます」の断り書きは消した。
-    /// 板にある座標の行は出さない——索引の座標は約1km に丸めてあり、小数4桁で出すと持っていない精度を言う
+    /// 下の帯: 名前・地域と「経路」（`SpotRouteView`）。
+    /// 座標の行は出さない——索引の座標は約1km に丸めてあり、小数4桁で出すと持っていない精度を言う
     private var bottomBar: some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
             VStack(alignment: .leading, spacing: JPSpace.xxs) {

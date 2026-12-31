@@ -40,10 +40,7 @@ final class PhotoArrangeUITests: JPUITestCase {
                                         thenHoldForDuration: 0.5)
         expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: reset)
         waitForExpectations(timeout: 5)
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "14r-並び順を変える"
-        shot.lifetime = .keepAlways
-        add(shot)
+        shoot(app, "14r-並び順を変える")
 
         app.buttons["閉じる"].firstMatch.tap()
         app.buttons["保存せずに閉じる"].firstMatch.tap()

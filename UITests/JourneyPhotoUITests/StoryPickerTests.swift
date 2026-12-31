@@ -1,6 +1,6 @@
 import XCTest
 
-/// **ストーリーで写真をライブラリから選んだら、「載せる」が押せるようになる**（2026-10-09）。
+/// **ストーリーで写真をライブラリから選んだら、「載せる」が押せるようになる**。
 ///
 /// owner の報告（TestFlight 1.0.72・1.0.73）: ストーリーを作り、ライブラリから写真を選ぶと、
 /// 投稿のボタンが灰色（押せない）のまま戻らない。ここで実際にシミュレータの写真の見本を選び、
@@ -15,39 +15,18 @@ final class StoryPickerTests: JPUITestCase {
         continueAfterFailure = true
     }
 
-    /// 巡回（`ScreenshotTests`）と同じ、鍵を持たないログインの利用者
-    private static let previewUserId = "67d49a68-80f1-7083-b0e0-c767886ef868"
-
     /// 「載せる」が押せるようになるまで待つ上限（秒）。
     /// 読み込みの上限（1枚 60 秒）より短く——返らない読み込みを「待てば直る」と見逃さない
     private static let shareDeadline: TimeInterval = 30
 
-    private func shoot(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
-
     private func note(_ name: String, _ text: String) {
         print("STORYREPRO \(name): \(text)")
-        let a = XCTAttachment(string: text)
-        a.name = name
-        a.lifetime = .keepAlways
-        add(a)
+        attach(text, as: name)
     }
 
     /// 一巡と同じ立ち上げ方で、投稿の2択 →「ストーリー」まで。開けなければ nil
     private func openComposer() -> XCUIApplication? {
-        let app = XCUIApplication.jp()
-        app.launchArguments += ["-legal.consent.version", "0"]
-        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        // 初期ユーザー章の贈り物（`FoundingGiftGate`・全画面）は「受け取り済み」にして出さない。
-        // 見本の利用者は章を持っていて、まだ名前の横に飾っていないと、新しいシミュレータの
-        // 最初の3回の起動で全画面が上に被さり、タブも名前の行も押せなくなる（run 403）
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        let app = XCUIApplication.jpPreview(userApi: false)
         // 落ちたとき、写真1枚ごとの「読み始め、届いた、整え終わり」の時刻を残す（どの段で止まったか・`StoryPickLoader`）
         enablePerfProbe(app)
         app.launch()
@@ -55,9 +34,7 @@ final class StoryPickerTests: JPUITestCase {
 
         let agree = app.buttons["legal.agree"]
         if agree.waitForExistence(timeout: 30) { agree.tap() }
-        let tabBar = app.tabBars.firstMatch
-        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 2 else { return nil }
-        tabBar.buttons.element(boundBy: 2).tap()
+        guard openTab(app, 2) else { return nil }
         let toStory = app.buttons["post.choice.story"].firstMatch
         guard toStory.waitForExistence(timeout: 5), toStory.isHittable else { return nil }
         toStory.tap()
@@ -66,8 +43,8 @@ final class StoryPickerTests: JPUITestCase {
 
     /// 埋め込みの写真選びの初回に出る「写真へのプライベートアクセス」の「OK」。閉じたら true。
     ///
-    /// 🔴 PR #201 の run（2026-10-09）: 案内は格子より遅れて出ることがあり、3秒待って見つからずに進むと、
-    /// 印を付けるはずの押しが案内に吸われて「写真を選んでください」のまま落ちた。`timeout` まで見張る
+    /// 🔴 PR #201 の run: 案内は格子より遅れて出ることがあり、3秒待って見つからずに進むと、印を付けるはずの押しが案内に
+    /// 吸われて「写真を選んでください」のまま落ちた。`timeout` まで見張る
     @discardableResult
     private func dismissPrivacyNotice(_ app: XCUIApplication, timeout: TimeInterval = 8) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
@@ -245,8 +222,8 @@ final class StoryPickerTests: JPUITestCase {
         }
         note("\(tag)-追加を押せた", added.description)
         shoot(app, "\(tag)-3-追加の直後")
-        // 🔴 **足した1枚が並びに出るのを待ってから**「載せる」を見る（2026-10-16）。前の写真だけで
-        // 「載せる」は押せるので、待たないと読み込みの前に通ってしまい、足した1枚が届かなくても緑になった
+        // 🔴 **足した1枚が並びに出るのを待ってから**「載せる」を見る。前の写真だけで「載せる」は押せるので、待たないと
+        // 読み込みの前に通ってしまい、足した1枚が届かなくても緑になった
         let addedShot = app.buttons["\(before + 1)枚目"].firstMatch
         guard addedShot.waitForExistence(timeout: Self.shareDeadline) else {
             shoot(app, "\(tag)-並びに出ない")
@@ -263,8 +240,8 @@ final class StoryPickerTests: JPUITestCase {
         captureAudienceSheet(tag: "90-ストーリー1枚")
     }
 
-    /// 「誰に見せる？」のシートの「撮影地の位置を付ける」（2026-10-18・投稿と同じ人ごとの覚え）。
-    /// 出なければ撮らずに抜ける（この試験の決まり）。切り替えは押さない（値は人ごとに端末に残る）
+    /// 「誰に見せる？」のシートの「撮影地の位置を付ける」（投稿と同じ人ごとの覚え）。出なければ撮らずに抜ける（この
+    /// 試験の決まり）。切り替えは押さない（値は人ごとに端末に残る）
     private func captureAudienceSheet(tag: String) {
         let app = XCUIApplication.jp()
         // 言葉ではなく印で探す（英語の端末でも見つかる）
@@ -278,7 +255,7 @@ final class StoryPickerTests: JPUITestCase {
         }
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "\(tag)-7-誰に見せる（撮影地の位置を付ける）")
-        // 親しい友達を選ぶと、人数の行と「変更」が出る（札 #1108）。撮ったらフォロワーに戻す
+        // 親しい友達を選ぶと、人数の行と「変更」が出る。撮ったらフォロワーに戻す
         let close = app.buttons["story.audience.closeFriends"].firstMatch
         XCTAssertTrue(close.exists, "「誰に見せる？」に親しい友達の行が無い")
         if close.exists, close.isHittable {

@@ -28,15 +28,13 @@ final class HomeViewerSwitchTests: XCTestCase {
     }
 
     private func gallery() -> PublicGalleryService {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         StubProtocol.reset()
         StubProtocol.respond(status: 200, body: """
         [{"id":"pub","src":"https://x/p.jpg","createdAt":"2026-01-02T00:00:00Z","userId":"u1"}]
         """)
         return PublicGalleryService(
             url: URL(string: "https://site.example.test/app/data/photos.json")!,
-            session: URLSession(configuration: config),
+            session: StubProtocol.session(),
             snapshot: PhotoSnapshotStore(fileName: UUID().uuidString)
         )
     }

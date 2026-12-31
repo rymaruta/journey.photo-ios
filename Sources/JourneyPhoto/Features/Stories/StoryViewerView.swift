@@ -31,7 +31,7 @@ struct StoryViewerView: View {
     /// 今の値が見えるが、`@Environment` は値を写しの中に持つので、
     /// 始めた瞬間の値のまま固まる——通知センターを出している間に次の1本へ
     /// 送られると、前面へ戻っても「止まっている」を見続け、その1本が
-    /// 進まなくなる（2026-09-26 のレビューで見つかった）
+    /// 進まなくなる
     @State private var isForeground = true
     @Environment(\.dismiss) private var dismiss
     /// 読み上げ（VoiceOver）が動いているか。**`isForeground` と同じ理由で `@State` へ写して読む**
@@ -115,7 +115,7 @@ struct StoryViewerView: View {
     @State private var showDeleteConfirm = false
     /// この画面で写真にした1本（ストーリーの id → 写真の id）。一覧の `keptAs` より新しい
     @State private var keptIds: [String: String] = [:]
-    /// 「写真にしました ›」で開いた写真（下書きなので編集の画面で開く・2026-11-11）
+    /// 「写真にしました ›」で開いた写真（下書きなので編集の画面で開く）
     @State private var openedKeptPhoto: Photo?
     /// 開いた写真の画面を「投稿として残す」の形（公開を選んだ状態・`EditPhotoView` の `posting`）で出すか。
     /// 「投稿として残す」のボタンから開いた回だけ立てる（「写真にしました ›」からは今までどおりの編集）
@@ -127,12 +127,12 @@ struct StoryViewerView: View {
     @State private var reply = ""
     @FocusState private var replyFocused: Bool
     @State private var message: String?
-    /// 返信が写る会話の門（承認前の残り・URL。札 #505・2026-11-10・`DMReplyGate`）。返信欄に入ったときに読む
+    /// 返信が写る会話の門（承認前の残り・URL・`DMReplyGate`）。返信欄に入ったときに読む
     @State private var dmGate: DMReplyGate?
     /// 返信を断った訳（URL・3通を使い切った）。欄の上に出す（入力は消さない・板の案 D）
     @State private var replyRefusal: String?
     /// 返信を送れなかった（圏外・サーバーの失敗）。**欄のすぐ上に危険の色で出し、「もう一度送る」を置く**
-    /// （板 DesignSystem 06「起きた所のすぐ上に、危険の色で。トーストにしない」・2026-11-30）。打った文は欄に残す
+    /// （板 DesignSystem 06「起きた所のすぐ上に、危険の色で。トーストにしない」）。打った文は欄に残す
     @State private var replyFailure: StoryPlayback.ReplyFailure?
     /// 送った直後の「送りました ›メッセージを見る」の会話（板の案 C・4秒）
     @State private var sentConversation: String?
@@ -184,10 +184,8 @@ struct StoryViewerView: View {
     let highlight: HighlightContext?
     /// 外の画面が止めている（ハイライトの編集シートなど）。**時計は直に読まない**（`isHeld`）
     let holds: Bool
-    /// `holds` の写し。**`isForeground` と同じ理由で `@State` に写してから読む**——
-    /// `holds` はただの `let` なので、時計（`runClock`）が持つ画面の写しの中では
-    /// 始めた瞬間の `false` のまま固まる。編集シートを開いても時計が進み、最後の1本
-    /// なら画面ごと戻されていた（`HighlightPlayerView` の「止める」が効いていなかった）
+    /// `holds` の写し。**`isForeground` と同じ理由で `@State` に写してから読む**——`holds` はただの `let` なので、
+    /// 時計（`runClock`）が持つ画面の写しの中では始めた瞬間の値のまま固まる
     @State private var isHeld: Bool
 
     /// 束の最後まで見た。**あれば閉じずにこれを呼ぶ**（人から人への並び・`StoryReelView`
@@ -295,7 +293,7 @@ struct StoryViewerView: View {
             mediaReady: mediaReady,
             // 前面に居ない間は止める（動画も止まり、戻ると続きから）
             inBackground: !isForeground,
-            // 送っていない返信が欄に残っている間も止める（2026-11-30・札を出す）
+            // 送っていない返信が欄に残っている間も止める（札を出す）
             draftHeld: draftHeld,
             // 開く写真を探している間も止める（次の1本へ進むと、押したのに何も開かない）
             findingPhoto: photoOpening.isFinding(on: current?.id)
@@ -339,7 +337,7 @@ struct StoryViewerView: View {
             }
         }
         // UI テストのときだけ（`PreviewSession.feedProbe`）: いま出しているストーリーを見えない要素に出す
-        // （2026-11-14 Mac の回 1246・`testCapturesSharedPhotoStory` で「写真を見る」が出なかった件。どの人の何本目を
+        // （`testCapturesSharedPhotoStory` で「写真を見る」が出なかった件。どの人の何本目を
         // 出していたかを、推定でなく値で見るため）。ふだんは何も足さない
         .overlay(alignment: .bottomLeading) {
             if PreviewSession.feedProbe {
@@ -351,14 +349,14 @@ struct StoryViewerView: View {
                     .accessibilityValue("story=\(current?.id ?? "-") index=\(index)/\(visible.count)"
                         + " user=\(current?.userId ?? "-") shared=\(current?.sharedPhotoId ?? "-")"
                         + " ids=\(visible.map(\.id).joined(separator: ","))"
-                        // 札 #596（2026-11-14）: 2本載せたあとに落ちる件。束の数・同じ id の重なり・アプリのメモリを値で見る
+                        // 札 #596: 2本載せたあとに落ちる件。束の数・同じ id の重なり・アプリのメモリを値で見る
                         + " count=\(stories.count) dupIds=\(stories.count - Set(stories.map(\.id)).count)"
                         + " mem=\((PerfTimeline.physFootprint() ?? 0) / 1_048_576)MB")
             }
         }
         // 曲（板の「♪」）。**鳴らしていなかった**——曲名を文字で出すだけだった
         .onAppear {
-            // 前に居るまま終わったときの足跡（札 #596）。閲覧画面を開いた（束の数と開く位置）
+            // 前に居るまま終わったときの足跡。閲覧画面を開いた（束の数と開く位置）
             ExitTrail.mark("story.viewer.open n=\(stories.count) i=\(index)")
             // 開いている間は場を返さない（動画の音を切らない）。返すのは閉じたとき
             MusicPreviewPlayer.shared.beginStoryViewing(viewingToken)
@@ -379,7 +377,7 @@ struct StoryViewerView: View {
     }
 
     var body: some View {
-        // 型の境目（札 #596・`storyTypeBoundary`）。前半は `viewerBase`
+        // 型の境目（`storyTypeBoundary`）。前半は `viewerBase`
         viewerBase.storyTypeBoundary()
         .onChange(of: frozen) { _, isFrozen in
             // **止まった瞬間にバーも止める。** 時計の見回り（`runClock`）を待つと、長押しから
@@ -463,30 +461,20 @@ struct StoryViewerView: View {
         MusicPreviewPlayer.shared.stop(releaseSession: false)
     }
 
-    /// **写真の上の飾り（見出し・足元・ひとこと・知らせ）の文字の大きさの上限。**
-    /// 文字は Dynamic Type に付いてくる（2026-10-02 まで `.system(size:)` の固定だった）が、
-    /// 写真の上は広さが決まっているので、ここで止める。写真に焼き込む文字
-    /// （`StoryTextLayer`）は見る人と同じ位置に出すため固定のまま。
+    /// **写真の上の飾り（見出し・足元・ひとこと・知らせ）の文字の大きさの上限。** 写真の上は広さが決まっているので止める。
+    /// 写真に焼き込む文字（`StoryTextLayer`）は見る人と同じ位置に出すため固定。
     ///
-    /// 2026-11-14 判断（人間工学の点検「追加の点検 4」）: 上限を残すのは**写真の上に重なる字**と、写真の下の決まった高さの
-    /// 帯（足元の返信欄・`StoryViewerMetrics.footerHeight`。下の札・道具の帯と同じく大きくできない帯）だけ。そこで押せる字には
-    /// 長押しで大きく見せる仕組み（`accessibilityShowsLargeContentViewer`）を付けた。「…」のシートと削除の確認は
-    /// ボタンなので上限を外した（`menuSheet`・`deleteConfirm`）
+    /// 上限を残すのは**写真の上に重なる字**と足元の返信欄だけ。そこで押せる字には長押しで大きく見せる仕組み
+    /// （`accessibilityShowsLargeContentViewer`）を付ける。「…」のシートと削除の確認には上限を付けない
     nonisolated static let chromeTypeLimit = DynamicTypeSize.xxLarge
 
     /// 写真の下に残す黒い帯の高さ（足元の操作がここに乗る。板は 844 のうち 84）
     private static let footerHeight: CGFloat = StoryViewerMetrics.footerHeight
 
-    /// **写真を画面いっぱいに敷き、全部をその上に重ねる**（ストーリーの板）。
+    /// **写真を画面いっぱいに敷き、全部をその上に重ねる**。
     ///
-    /// 以前は 進行バー → 見出し → 写真（`.fit`）→ ひとこと → 足元 と縦に積んでいて、
-    /// 写真の上下に黒い帯が出ていた。板は写真が上端まで伸び、下の角だけ丸く、
-    /// その下の黒い帯に返信欄が乗る
-    ///
-    /// **戻り値は `AnyView`、中身は5つに分けて境目でつなぐ**（札 #596・2026-11-14 判断）。この塊は写真・足元・
-    /// 進行バー・見出し・札・暗幕・メニュー・削除の確認に、`.task`・`.sheet` などの修飾子が 20 余り続く。
-    /// 1つの `some View` のままだと、実機で型の名前の解読が入れ子の深さだけ再帰し、メインスレッドのスタックを
-    /// 使い切って落ちた（TestFlight 1.1.87）。修飾子の順番は前と同じ
+    /// **戻り値は `AnyView`、中身は5つに分けて境目でつなぐ**。1つの `some View` のままだと、実機で型の名前の解読が
+    /// 入れ子の深さだけ再帰し、メインスレッドのスタックを使い切って落ちる（`storyTypeBoundary`）
     private func content(for story: Story) -> AnyView {
         let layers = contentLayers(for: story).storyTypeBoundary()
         let lifecycle = contentLifecycle(layers, for: story).storyTypeBoundary()
@@ -498,13 +486,13 @@ struct StoryViewerView: View {
     /// 重ねた層（写真・足元・進行バー・見出し・札・暗幕・メニュー・削除の確認）。`content(for:)` の1つ目
     private func contentLayers(for story: Story) -> some View {
         ZStack(alignment: .top) {
-            // **写真の枠はキーボードで縮めない**（2026-10-16・板 StoryViewerReply は写真 752 のまま、
+            // **写真の枠はキーボードで縮めない**（板 StoryViewerReply は写真 752 のまま、
             // 返信欄だけがキーボードの上へ上がる）。写真と足元の黒帯の場所はキーボードを無視して敷き、
             // 足元の中身だけを上に重ねてキーボードに付いていかせる。
-            // **ハイライトも同じ形**（2026-10-16・板 HighlightPlayer: 写真の下の角丸 24＋足元 92 の黒帯）
+            // **ハイライトも同じ形**（板 HighlightPlayer: 写真の下の角丸 24＋足元 92 の黒帯）
             ZStack(alignment: .bottom) {
                 VStack(spacing: 0) {
-                    // 型の境目（札 #596・`storyTypeBoundary`）
+                    // 型の境目（`storyTypeBoundary`）
                     photoArea(for: story).storyTypeBoundary()
                         .ignoresSafeArea(edges: .top)
                     // 足元の黒帯の場所（中身は下で重ねる）。高さは足元の中身と同じ
@@ -512,7 +500,7 @@ struct StoryViewerView: View {
                 }
                 .ignoresSafeArea(.keyboard, edges: .bottom)
                 Group {
-                    // 型の境目（札 #596・`storyTypeBoundary`）
+                    // 型の境目（`storyTypeBoundary`）
                     if let highlight {
                         highlightFooter(for: story, highlight: highlight).storyTypeBoundary()
                     } else {
@@ -526,7 +514,7 @@ struct StoryViewerView: View {
                 .allowsHitTesting(!chrome.hidesChrome)
             }
             VStack(spacing: 9) {
-                // 型の境目（札 #596・`storyTypeBoundary`）
+                // 型の境目（`storyTypeBoundary`）
                 progressBar(for: story).storyTypeBoundary()
                 header(for: story).storyTypeBoundary()
                     .opacity(chrome.hidesChrome ? 0 : 1)
@@ -538,7 +526,7 @@ struct StoryViewerView: View {
             if chrome.showsPill {
                 // 板 StoryViewerPaused: 札は**上から 360（中心 380／844）**——真ん中より少し上
                 GeometryReader { geo in
-                    // 型の境目（札 #596・`storyTypeBoundary`）
+                    // 型の境目（`storyTypeBoundary`）
                     pausedPill.storyTypeBoundary()
                         .dynamicTypeSize(...Self.chromeTypeLimit)
                         .position(x: geo.size.width / 2,
@@ -547,7 +535,7 @@ struct StoryViewerView: View {
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
             }
-            // **暗幕は画面全体に**（2026-10-16・板 StoryViewerMenu 50%・StoryDeleteConfirm 60% は
+            // **暗幕は画面全体に**（板 StoryViewerMenu 50%・StoryDeleteConfirm 60% は
             // `inset: 0`）。写真の中だけに敷いていたので、足元の黒帯と見出しが暗くならなかった
             if overlayDimOpacity > 0 {
                 Color.black
@@ -556,13 +544,13 @@ struct StoryViewerView: View {
                     .allowsHitTesting(false)
                     .transition(.opacity)
             }
-            // 「…」のシートと削除の確認は**文字の大きさの上限を置かない**（項目はボタン・HIG「少なくとも 200%」・
-            // 2026-11-14）。入りきらない大きさでは中だけ送る（`menuSheet`・`deleteConfirm` の `ViewThatFits`）
+            // 「…」のシートと削除の確認は**文字の大きさの上限を置かない**（項目はボタン・HIG「少なくとも 200%」）。
+            // 入りきらない大きさでは中だけ送る（`menuSheet`・`deleteConfirm` の `ViewThatFits`）
             if showMenu {
                 menuSheet(for: story)
             }
             if showDeleteConfirm {
-                // 型の境目（札 #596・`storyTypeBoundary`）。メニュー（`menuSheet`）は動きの `.transition` を外に残すため中で切る
+                // 型の境目（`storyTypeBoundary`）。メニュー（`menuSheet`）は動きの `.transition` を外に残すため中で切る
                 deleteConfirm(for: story).storyTypeBoundary()
             }
         }
@@ -575,7 +563,7 @@ struct StoryViewerView: View {
     private func contentLifecycle(_ base: AnyView, for story: Story) -> some View {
         base
         .task(id: story.id) {
-            // 前に居るまま終わったときの足跡（札 #596・本番の版でも書く・id は書かない）。この1本を出し始めた
+            // 前に居るまま終わったときの足跡（本番の版でも書く・id は書かない）。この1本を出し始めた
             ExitTrail.mark("story.show i=\(index)/\(visible.count) video=\(story.isVideo) mine=\(isMine(story))")
             // 端末の既読（輪の色）。**サーバーの応答を待たない**
             // ——圏外でも、見たものは見たことにする
@@ -595,7 +583,7 @@ struct StoryViewerView: View {
                 do {
                     let loaded = try await environment.stories.viewers(id: story.id)
                     guard !Task.isCancelled else { return }
-                    // ブロックした人は**読んだときに**落とす（数・顔が反応の画面の一覧と合うように・2026-10-07）
+                    // ブロックした人は**読んだときに**落とす（数・顔が反応の画面の一覧と合うように）
                     viewers = BlockFilter.viewers(loaded, blocked: hidden.blockedUserIds)
                     viewersLoaded = true
                 } catch {
@@ -622,20 +610,14 @@ struct StoryViewerView: View {
         .task(id: story.id) { await runClock(for: story) }
         // 次の写真と次の動画を先に読んでおく（1本ごとにバーが 0 のまま待たないように）
         .task(id: story.id) { prefetchNext() }
-        // 返信欄に入ったら、返信が写る会話の門を読む（承認前の残り・URL・札 #505）
+        // 返信欄に入ったら、返信が写る会話の門を読む（承認前の残り・URL）
         .task(id: replyFocused ? story.userId : nil) {
             guard replyFocused else { return }
             await loadDMGate(for: story)
         }
         // 「メッセージを見る」で開く会話（見ている間は止める・`frozen` の sheetOpen）
         .sheet(item: $openedConversation, onDismiss: { leaveIfBlocked(story) }) { target in
-            NavigationStack {
-                DMConversationView(conversationId: target.id)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-                    }
-            }
-            .sheetToasts(tabMoves: false)
+            closableSheet { DMConversationView(conversationId: target.id) }
         }
         .onAppear {
             isForeground = scenePhase == .active
@@ -664,7 +646,7 @@ struct StoryViewerView: View {
             ReportSheet(photoId: target.id, ownerId: target.userId)
         }
         // 一覧から開いたページでブロックしたら、その人の返信を外す。**見た人も外す**——返信を外すだけだと、
-        // ブロックした人が「見た人 N」の数と顔に残る（反応の一覧を閉じたときと同じ後始末・2026-10-07 のレビュー）
+        // ブロックした人が「見た人 N」の数と顔に残る（反応の一覧を閉じたときと同じ後始末）
         .sheet(isPresented: $showReplies, onDismiss: {
             viewers = BlockFilter.viewers(viewers, blocked: hidden.blockedUserIds)
             replies = BlockFilter.replies(replies, blocked: hidden.blockedUserIds)
@@ -678,46 +660,37 @@ struct StoryViewerView: View {
         base
         .sheet(isPresented: $showAuthor, onDismiss: { leaveIfBlocked(story) }) {
             if let userId = story.userId {
-                NavigationStack {
-                    UserProfileView(userId: userId)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-                        }
-                }
-                .sheetToasts(tabMoves: false)
-                // 閲覧画面の中から開いたページ。**顔の輪を出さない**（押すと閲覧画面が二重に重なる・`StoryAvatar`）
-                .environment(\.insideStoryViewer, true)
+                closableSheet { UserProfileView(userId: userId) }
+                    // 閲覧画面の中から開いたページ。**顔の輪を出さない**（押すと閲覧画面が二重に重なる・`StoryAvatar`）
+                    .environment(\.insideStoryViewer, true)
             }
         }
         // 「写真を見る」（札 #541 の ①）。紹介された写真の詳細。**見ている間は止める**（`frozen` の sheetOpen）
         .sheet(item: $sharedPhoto, onDismiss: { leaveIfBlocked(story) }) { photo in
-            NavigationStack {
-                PhotoDetailView(photo: photo, fromPublicFeed: true)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-                    }
-            }
-            .sheetToasts(tabMoves: false)
-            // 閲覧画面の中から開いたページ。**顔の輪を出さない**（押すと閲覧画面が二重に重なる・`StoryAvatar`）
-            .environment(\.insideStoryViewer, true)
+            closableSheet { PhotoDetailView(photo: photo, fromPublicFeed: true) }
+                .environment(\.insideStoryViewer, true)
         }
         // 撮影地から開いた撮影スポットのガイド。**見ている間は止める**（`frozen` の sheetOpen）
-        // 「写真にしました ›」（2026-11-11 判断）。写真は下書きで作るので、編集の画面で開く（Web と同じ）
-        // 2026-12-21: 「投稿として残す」から開いた回は投稿の形（`keptPhotoPosting`）。**見ている間は止める**
-        // （`frozen` の sheetOpen。前は止めておらず、編集している間に次の1本へ進んでいた）
+        // 「写真にしました ›」。写真は下書きで作るので、編集の画面で開く（Web と同じ）
+        // 「投稿として残す」から開いた回は投稿の形（`keptPhotoPosting`）。**見ている間は止める**
+        // （`frozen` の sheetOpen）
         .sheet(item: $openedKeptPhoto) { photo in
             NavigationStack { EditPhotoView(photo: photo, posting: keptPhotoPosting) }
         }
         .sheet(item: $guideSpot) { spot in
-            NavigationStack {
-                // 写真の一覧はこの画面に無い。**「この場所の写真（0）まだありません」を言わせない**
-                OfficialSpotView(spot: spot, spots: spots, photos: [], photosKnown: false)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-                    }
-            }
-            .sheetToasts(tabMoves: false)
+            // 写真の一覧はこの画面に無い。**「この場所の写真（0）まだありません」を言わせない**
+            closableSheet { OfficialSpotView(spot: spot, spots: spots, photos: [], photosKnown: false) }
         }
+    }
+
+    /// 左上に「閉じる」を持つシートの中身
+    private func closableSheet<Page: View>(@ViewBuilder _ page: () -> Page) -> some View {
+        NavigationStack {
+            page().toolbar {
+                ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
+            }
+        }
+        .sheetToasts(tabMoves: false)
     }
 
     /// 撮影スポットの索引・結び付け・反応の画面。`content(for:)` の5つ目
@@ -740,8 +713,7 @@ struct StoryViewerView: View {
             replies = BlockFilter.replies(replies, blocked: hidden.blockedUserIds)
         }) {
             NavigationStack {
-                // **閲覧画面が読んだ見た人・返信を渡す**（2026-10-16）。開くたびに同じ一覧を読み直していた。
-                // 両方読めていないときは渡さない（反応の画面が自分で読む）
+                // **閲覧画面が読んだ見た人・返信を渡す**。開くたびに同じ一覧を読み直していた。両方読めていないときは渡さない（反応の画面が自分で読む）
                 StoryInsightsView(story: story,
                                   seed: StoryInsightsView.Seed.from(viewers: viewers, viewersLoaded: viewersLoaded,
                                                                     replies: replies, repliesLoaded: repliesLoaded))
@@ -759,7 +731,7 @@ struct StoryViewerView: View {
             // 大きい寸法を申告するので、そのまま並べると ZStack ごと画面より
             // 広がり、上に重ねた文字や操作が画面の外へずれる
             Color.black
-            // 型の境目（札 #596・`storyTypeBoundary`）
+            // 型の境目（`storyTypeBoundary`）
             mediaLayer(for: story).storyTypeBoundary()
             // 上と下の暗がり（白い文字を写真の明るさに負けさせない。v2 の板は上 170・60%、下 260・70%）。
             // **重ねて置き、寸法の申告に加えない**（縦に積むと合わせて 430pt を求め、狭い枠で
@@ -780,11 +752,11 @@ struct StoryViewerView: View {
                     .allowsHitTesting(false)
             }
 
-            // 型の境目（札 #596・`storyTypeBoundary`）
+            // 型の境目（`storyTypeBoundary`）
             tapZones.storyTypeBoundary()
-                // 「投稿として残す」（2026-12-21 owner 承認・最高の案 43b）。写真の下の方・足元の上の真ん中に、
+                // 「投稿として残す」（最高の案 43b）。写真の下の方・足元の上の真ん中に、
                 // ガラスの丸い札。**送る的の上に重ねる**（押せるように。ZStack の子を増やさず、`photoArea` の
-                // 型を深くしない・札 #596）。止めている間は隠す（ひとことと同じ）
+                // 型を深くしない）。止めている間は隠す（ひとことと同じ）
                 .overlay(alignment: .bottom) { keepPostLayer(for: story) }
 
             // Web で置いた文字・スタンプ・投票（`texts`）。**送る的より上**——投票のボタンを
@@ -809,7 +781,7 @@ struct StoryViewerView: View {
             // 左右の送る的を塞がない（中で1つずつ `allowsHitTesting(false)` を付ける）。
             // **止めている間は隠す**（板 StoryViewerPaused は進み線・写真・札だけ）。
             // ハイライトも同じ高さ（日付はひとことの下に入った・板 HighlightPlayer）
-            // 型の境目（札 #596・`storyTypeBoundary`）
+            // 型の境目（`storyTypeBoundary`）
             captionBlock(for: story).storyTypeBoundary()
                 .dynamicTypeSize(...Self.chromeTypeLimit)
                 .padding(.horizontal, StoryViewerMetrics.captionInset)
@@ -821,7 +793,7 @@ struct StoryViewerView: View {
             // **送る的より上**（押せるように）。止めている間は隠す（ひとことと同じ）
             if let sharedId = story.sharedPhotoId, highlight == nil {
                 GeometryReader { geo in
-                    // 型の境目（札 #596・`storyTypeBoundary`）
+                    // 型の境目（`storyTypeBoundary`）
                     sharedPhotoButton(photoId: sharedId).storyTypeBoundary()
                         .position(x: geo.size.width / 2, y: geo.size.height * SharedPhotoStoryCard.buttonCenterY)
                 }
@@ -832,13 +804,13 @@ struct StoryViewerView: View {
             // 読めなかった写真の読み直し（`StoryPlayback.mediaSettled`）。**送る的より上**に置く
             // ——`RemoteImage` の中の読み直しの印は送る的の下になり、押せない
             if offersMediaRetry {
-                // 型の境目（札 #596・`storyTypeBoundary`）。Mac の回 1298 で、これを含む `photoArea` が深さ 27（上限 24）だった
+                // 型の境目（`storyTypeBoundary`）。Mac の回 1298 で、これを含む `photoArea` が深さ 27（上限 24）だった
                 mediaRetryButton.storyTypeBoundary()
             }
 
             // 送った直後（板の案 C）: 「送りました ›メッセージを見る」を4秒。押すと会話（戻るとストーリー）
             if let sentConversation {
-                // 型の境目（札 #596・`storyTypeBoundary`）
+                // 型の境目（`storyTypeBoundary`）
                 sentNotice(sentConversation).storyTypeBoundary()
             }
             if let message {
@@ -854,7 +826,7 @@ struct StoryViewerView: View {
                     .allowsHitTesting(false)
                     // **少しで消す。** 画面の外の知らせ（`ToastCenter`）は全画面の
                     // 上には出ないので、ここで出して自分で片づける。長さは「送りました ›メッセージを見る」と
-                    // 同じ（`DMActionToast.duration`・2026-11-30 にそろえた。前は 2.5秒で、読み切る前に消えた）
+                    // 同じ（`DMActionToast.duration`）
                     .task(id: message) {
                         try? await Task.sleep(for: DMActionToast.duration)
                         if !Task.isCancelled { self.message = nil }
@@ -880,7 +852,7 @@ struct StoryViewerView: View {
         .padding(.bottom, StoryViewerMetrics.keepPostBottom)
         .opacity(chrome.hidesChrome ? 0 : 1)
         .allowsHitTesting(!chrome.hidesChrome)
-        // 型の境目（札 #596・`storyTypeBoundary`）
+        // 型の境目（`storyTypeBoundary`）
         .storyTypeBoundary()
     }
 
@@ -926,7 +898,7 @@ struct StoryViewerView: View {
         .clipped()
     }
 
-    /// 送った直後の「送りました ›メッセージを見る」（板の案 C・4秒）。`photoArea` から分けた（札 #596）
+    /// 送った直後の「送りました ›メッセージを見る」（板の案 C・4秒）。`photoArea` から分けた
     private func sentNotice(_ conversation: String) -> some View {
         Button {
             openedConversation = DMSheetTarget(id: conversation)
@@ -977,7 +949,7 @@ struct StoryViewerView: View {
         }
         .buttonStyle(.plain)
         .disabled(photoOpening.isFinding)
-        // 字の大きさに上限を置いた写真の上の字。長押しで大きく見せる（Large Content Viewer・2026-11-14）
+        // 字の大きさに上限を置いた写真の上の字。長押しで大きく見せる（Large Content Viewer）
         .accessibilityShowsLargeContentViewer()
         .accessibilityIdentifier("story.viewer.sharedPhoto")
     }
@@ -1011,7 +983,7 @@ struct StoryViewerView: View {
         // `caption` を保存する・Web の `hasStoryTextItem` と同じ判定）
         let caption = captionHidden ? nil : StoryTextItem.bottomCaption(story.caption, texts: story.texts)
         // 画面に出す形（郵便番号・国を落とす・`LocationMatch.display`）。スポットへの結び付けは `spotLink` 側で元の文字から
-        // 撮影地の札を写真に焼き込んだ1本は固定の札を出さない（札 #499・二重に見える）。結び付け（`spotLink`）は変わらない
+        // 撮影地の札を写真に焼き込んだ1本は固定の札を出さない（二重に見える）。結び付け（`spotLink`）は変わらない
         let displayPlace = story.location.map { LocationMatch.display($0) }.flatMap { $0.isEmpty ? nil : $0 }
         let place = story.showsLocationCard ? displayPlace : nil
         // 焼き込み済みでも、スポットに結べたときだけ小さな導線を残す（札 #499 の直し・ガイドを開く・行きたい）
@@ -1020,7 +992,7 @@ struct StoryViewerView: View {
         // 曲は 2026-10-28 から**名前の下の1行**（`header`・`SongMarqueeLine`）。ここには出さない
         // ハイライトの日付「2026.09.12 · 残したストーリー」（板 HighlightPlayer: ひとことの下・13 の等幅・白 82%）
         let keptDate = highlight == nil ? nil : StoryPlayback.dotDate(story.createdAt)
-        // 写真にした1本の関係の札（2026-11-11 判断）。写真の上なので白
+        // 写真にした1本の関係の札。写真の上なので白
         let keptPhoto = keptPhotoId(story)
         if caption != nil || place != nil || keptDate != nil || spotEntry != nil || keptPhoto != nil {
             VStack(alignment: .leading, spacing: 8) {
@@ -1049,17 +1021,7 @@ struct StoryViewerView: View {
                     Button {
                         Task { await openKeptPhoto(keptPhoto) }
                     } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "photo").font(JPFont.footnote)
-                            Text(StoryPhotoLink.madeIntoPhoto).font(JPFont.footnote)
-                            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                        }
-                        .foregroundStyle(.white)
-                        .jpPhotoTextShadow()
-                        // 押せる所だけ上下に広げて 44pt に（並びは変えない・下の撮影スポットの行と同じ作り）
-                        .padding(.vertical, 15)
-                        .contentShape(Rectangle())
-                        .padding(.vertical, -15)
+                        photoLinkRow(symbol: "photo", text: Text(StoryPhotoLink.madeIntoPhoto), color: .white)
                     }
                     .buttonStyle(.plain)
                     .disabled(isSending || photoOpening.isFinding)
@@ -1070,20 +1032,11 @@ struct StoryViewerView: View {
                     Button {
                         guideSpot = spot
                     } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "mappin").font(JPFont.footnote)
-                            Text(L("観光スポットを見る", "See the tourist spot")).font(JPFont.footnote)
-                            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                        }
-                        .foregroundStyle(Color.white.opacity(StoryViewerMetrics.metaOpacity))
-                        .jpPhotoTextShadow()
-                        // 押せる所だけ上下に広げて 44pt に（並びは変えない・上の行と同じ作り）
-                        .padding(.vertical, 15)
-                        .contentShape(Rectangle())
-                        .padding(.vertical, -15)
+                        photoLinkRow(symbol: "mappin", text: Text(L("観光スポットを見る", "See the tourist spot")),
+                                     color: .white.opacity(StoryViewerMetrics.metaOpacity))
                     }
                     .buttonStyle(.plain)
-                    // 2026-12-21 判断: 「画面」「頁」と揺れていた呼び方を「観光スポットのページ」にそろえた
+                    // 「画面」「頁」と揺れていた呼び方を「観光スポットのページ」にそろえた
                     .accessibilityLabel(L("観光スポットのページを開く", "Open the spot page"))
                     .accessibilityIdentifier("story.viewer.spotEntry")
                 }
@@ -1123,7 +1076,21 @@ struct StoryViewerView: View {
         }
     }
 
-    /// 名前の下の「♪ 曲名 · 歌手」の行（2026-10-28 判断・モック「見る側の ♪ の行」）。
+    /// 写真の下の押せる行（印・字・右の矢印）。**押せる所だけ上下に広げて 44pt に**（並びは変えない）
+    private func photoLinkRow(symbol: String, text: Text, color: Color) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol).font(JPFont.footnote)
+            text.font(JPFont.footnote)
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+        }
+        .foregroundStyle(color)
+        .jpPhotoTextShadow()
+        .padding(.vertical, 15)
+        .contentShape(Rectangle())
+        .padding(.vertical, -15)
+    }
+
+    /// 名前の下の「♪ 曲名 · 歌手」の行（モック「見る側の ♪ の行」）。
     /// **札を焼き込んだ1本でも出す**（`Story.songLineShown`）。長い曲名は横に流し、動きを減らす設定では「…」で切る
     @ViewBuilder
     private func songRow(for story: Story) -> some View {
@@ -1149,15 +1116,11 @@ struct StoryViewerView: View {
 
     // MARK: - 進行バー
 
-    /// 1本ごとの区切り。写真は時計の経過、**動画は再生器が知らせた位置**で塗る
-    /// （2026-09-30）。動画の位置の知らせがまだ無い間だけ、少し明るい地で「今ここ」を示す
+    /// 1本ごとの区切り。写真は時計の経過、**動画は再生器が知らせた位置**で塗る。
+    /// 動画の位置の知らせがまだ無い間だけ、少し明るい地で「今ここ」を示す
     ///
-    /// **画面の描画ごとに伸ばす**（`TimelineView(.animation)`）。止まっている間は
-    /// 描き直しも止める（`paused`）。時計の刻みで伸ばすと、刻みの遅れがそのまま
-    /// 「一瞬止まってから動く」段差に見えた（`StoryPlayback.Clock`）
-    ///
-    /// **時計で描き直すのは今の1本だけ**（2026-12-13 判断・見た目は同じ）。前は区切り全部を毎フレーム組み直していた。
-    /// 前の区切りは塗り切り、後ろは空なので時刻で変わらない
+    /// **画面の描画ごとに伸ばす**（`TimelineView(.animation)`。時計の刻みで伸ばすと段差に見える・`StoryPlayback.Clock`）。
+    /// 止まっている間は描き直しも止める（`paused`）。**時計で描き直すのは今の1本だけ**
     private func progressBar(for story: Story) -> some View {
         let video = videoProgress?.storyId == story.id ? videoProgress?.progress : nil
         let duration = StoryPlayback.duration(seconds: story.durationSec)
@@ -1216,13 +1179,11 @@ struct StoryViewerView: View {
     // MARK: - 見出し
 
     /// アバター34・名前14・経過時間12を1行に。右に音の丸・「…」と ✕（44）。
-    /// 名前を押すと投稿者のページ（板のリンク）。
-    /// 2026-12-22（板 P41 案2）: 曲の頁へのリンクは名前の下の段へ移した（同じ段に音の丸が入り、名前が詰まるため）
+    /// 名前を押すと投稿者のページ（板のリンク）。曲の頁へのリンクは名前の下の段へ移した（同じ段に音の丸が入り、名前が詰まるため）
     private func header(for story: Story) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             headerRow(for: story)
-            // 曲の頁へのリンク（2026-11-26・審査 5.2.5）。曲の試聴を流しているストーリーだけ。写真の上なので白。
-            // 名前の列の左端（12＋顔 34＋間 10）にそろえる
+            // 曲の頁へのリンク（審査 5.2.5）。曲の試聴を流しているストーリーだけ。写真の上なので白。名前の列の左端（12＋顔 34＋間 10）にそろえる
             if let song = story.song, StoryPlayback.songURL(for: story) != nil {
                 AppleMusicLink(song: song, ground: .photo, compact: true)
                     .padding(.leading, 12 + 34 + 10)
@@ -1235,7 +1196,7 @@ struct StoryViewerView: View {
         HStack(spacing: 10) {
             // 自分の名前は押せない形で描く（自分のページはマイページ）。
             // 無効のボタンにすると薄く描かれ、読み上げも「使用不可」になる
-            // 型の境目（札 #596・`storyTypeBoundary`）
+            // 型の境目（`storyTypeBoundary`）
             if let highlight {
                 highlightLabel(highlight, story: story).storyTypeBoundary()
             } else if isMine(story) || story.userId == nil {
@@ -1249,13 +1210,12 @@ struct StoryViewerView: View {
                 .buttonStyle(.plain)
                 // UI テストの目印（作者のページのシートの中の写真の詳細・`testPhotoZoomSheetPullClosesSheet`）
                 .accessibilityIdentifier("story.viewer.author")
-                // 字の大きさに上限を置いた写真の上の字。長押しで大きく見せる（Large Content Viewer・2026-11-14）
+                // 字の大きさに上限を置いた写真の上の字。長押しで大きく見せる（Large Content Viewer）
                 .accessibilityShowsLargeContentViewer()
             }
             Spacer(minLength: 0)
-            // 音の入切の丸（板 P41 案2・2026-12-22）。音が出る1本だけ（`StoryPlayback.showsSpeaker`）。
-            // 1回で消せる・戻せる（前は「…」の奥にあった）。覚え方は前と同じ `muted`（`StoryAudioPreference` へ書く）。
-            // 写真の上なのでガラスの丸に白の印
+            // 音の入切の丸（板 P41 案2）。音が出る1本だけ（`StoryPlayback.showsSpeaker`）。
+            // 1回で消せる・戻せる。覚え方は前と同じ `muted`（`StoryAudioPreference` へ書く）。写真の上なのでガラスの丸に白の印
             if StoryPlayback.showsSpeaker(isVideo: story.isVideo, hasSong: StoryPlayback.songURL(for: story) != nil) {
                 Button {
                     muted.toggle()
@@ -1293,7 +1253,7 @@ struct StoryViewerView: View {
                     .font(.title3)
                     .foregroundStyle(.white)
                     .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
-                    // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`・2026-11-14）
+                    // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`）
                     .cornerTapArea(.topTrailing)
                     .accessibilityLabel(Labels.Common.close)
             }
@@ -1307,7 +1267,7 @@ struct StoryViewerView: View {
         HStack(spacing: 10) {
             Group {
                 if let url = highlight.coverURL {
-                    // 原寸の写真を 34pt の丸に。縮めて読む（2026-12-13・ストーリーの輪と同じ）
+                    // 原寸の写真なので縮めて読む
                     DownsampledRemoteImage(url: url, contentMode: .fill,
                                            assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
                                            appearAnimation: .easeOut(duration: 0.15))
@@ -1320,8 +1280,7 @@ struct StoryViewerView: View {
             // v2 HighlightPlayer: 表紙の丸の縁は白 50%（真っ白の輪はストーリーの輪と紛れる）
             .overlay(Circle().strokeBorder(Color.white.opacity(StoryViewerMetrics.highlightCoverRing), lineWidth: 1.5))
             VStack(alignment: .leading, spacing: 0) {
-                // 2026-10-14 判断: 板は明朝 16 だが、明朝は 18 未満に使わない決まり（細い横画が潰れる）。
-                // 見出しの行は高さが決まっているので SF の太字のまま
+                // 板は明朝 16 だが、明朝は 18 未満に使わない決まり（細い横画が潰れる）。見出しの行は高さが決まっているので SF の太字のまま
                 Text(highlight.title)
                     .font(JPFont.bodyEmphasis)
                     .foregroundStyle(.white)
@@ -1337,8 +1296,7 @@ struct StoryViewerView: View {
         .frame(minHeight: WebTheme.minTapTarget)
     }
 
-    /// ハイライトの足元（写真の下の黒帯）。**自分なら右に「編集」だけ**（2026-10-16・板 HighlightPlayer。
-    /// 日付はひとことの下へ移した・`captionBlock`）
+    /// ハイライトの足元（写真の下の黒帯）。**自分なら右に「編集」だけ**（板 HighlightPlayer。日付はひとことの下へ移した・`captionBlock`）
     private func highlightFooter(for story: Story, highlight: HighlightContext) -> some View {
         HStack {
             Spacer(minLength: 0)
@@ -1423,8 +1381,12 @@ struct StoryViewerView: View {
 
     // MARK: - 指の操作
 
-    /// 左 1/3 は前へ、右 2/3 は次へ（`StoryPlayback.leftTapFraction`・2026-10-22 判断。以前は半々）。
-    /// **押している間は止まる**（離すと再開）。
+    private func pressingChanged(_ pressedNow: Bool) {
+        pressing = pressedNow
+        if !pressedNow { longHeld = false }
+    }
+
+    /// 左 1/3 は前へ、右 2/3 は次へ（`StoryPlayback.leftTapFraction`）。**押している間は止まる**（離すと再開）。
     private var tapZones: some View {
         GeometryReader { geo in
             HStack(spacing: 0) {
@@ -1441,17 +1403,11 @@ struct StoryViewerView: View {
                             leftTap()
                         }
                     }
-                    .onLongPressGesture(minimumDuration: 0.35, perform: { longHeld = true }, onPressingChanged: { pressedNow in
-                        pressing = pressedNow
-                        if !pressedNow { longHeld = false }
-                    })
+                    .onLongPressGesture(minimumDuration: 0.35, perform: { longHeld = true }, onPressingChanged: pressingChanged)
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture { forward() }
-                    .onLongPressGesture(minimumDuration: 0.35, perform: { longHeld = true }, onPressingChanged: { pressedNow in
-                        pressing = pressedNow
-                        if !pressedNow { longHeld = false }
-                    })
+                    .onLongPressGesture(minimumDuration: 0.35, perform: { longHeld = true }, onPressingChanged: pressingChanged)
             }
         }
         // **払っても動く。** 他のアプリのストーリーは全部そうなので、
@@ -1465,7 +1421,7 @@ struct StoryViewerView: View {
                     // **払いを外が受け持つときも閉じる**——外は入力中の払いで動かない（`onTypingChange`）
                     if replyFocused { replyFocused = false; return }
                     let swipe = StoryPlayback.swipe(dx: value.translation.width, dy: value.translation.height)
-                    // **上へ払うと返信欄・自分の投稿なら見た人の一覧**（2026-10-22）。外の並び
+                    // **上へ払うと返信欄・自分の投稿なら見た人の一覧**。外の並び
                     // （`StoryReelView`）は上への払いを受けないので、並びの中でもここで受ける
                     if swipe == .up { swipeUp(); return }
                     guard !swipesHandledOutside else { return }
@@ -1478,8 +1434,7 @@ struct StoryViewerView: View {
                 }
         )
         // **読み上げ（VoiceOver）で操作できるように。** 左右の押す場所は `Color.clear` と
-        // 押す・払う動きだけで、読み上げでは触れられなかった（2026-10-02 の調査）。
-        // 画面いっぱいの1つの要素にして、上下に払う操作で選ぶ
+        // 押す・払う動きだけで、読み上げでは触れられなかった。画面いっぱいの1つの要素にして、上下に払う操作で選ぶ
         .accessibilityElement()
         .accessibilityLabel(storyAccessibilityLabel)
         .accessibilityHint(L("上下にスワイプして、次へ、前へ、一時停止を選べます",
@@ -1556,12 +1511,10 @@ struct StoryViewerView: View {
     private func leftTap() {
         // **メニューで止めているなら、押すと続きから**（板「25b」）
         if paused { paused = false; return }
-        // 🔴 **送っている間（返信・♡・残す・削除）は前後へ送らない。** 止めていたのは
-        // 時計だけで、タップや払いでは移れたため、結果の「残しました」「送れません
-        // でした」が別の1本の画面に出ていた。**払って閉じるのは止めない**（圏外で
-        // 返事を待つ間に閉じられなくなる）
+        // 🔴 **送っている間（返信・♡・残す・削除）は前後へ送らない**（結果の知らせが別の1本の画面に出る）。
+        // **払って閉じるのは止めない**（圏外で返事を待つ間に閉じられなくなる）
         guard !isSending else { return }
-        // **いつも1つ前へ**（経過を見ない・2026-10-22 判断。`StoryPlayback.leftTap`）
+        // **いつも1つ前へ**（経過を見ない。`StoryPlayback.leftTap`）
         switch StoryPlayback.leftTap(index: index, hasPreviousGroup: onGroupBack != nil) {
         case .previousGroup:
             onGroupBack?()
@@ -1626,7 +1579,7 @@ struct StoryViewerView: View {
     /// 「送りました」・見た人・返信の一覧が別のストーリーの画面に出ないように
     private func go(to target: Int) {
         guard visible.indices.contains(target) else { return }
-        // 打ちかけの返信は消さずに覚え、移った先の書きかけを欄に戻す（2026-11-30・`StoryPlayback.ReplyDrafts`）
+        // 打ちかけの返信は消さずに覚え、移った先の書きかけを欄に戻す（`StoryPlayback.ReplyDrafts`）
         if let leaving = current { StoryPlayback.ReplyDrafts.remember(reply, on: leaving) }
         index = target
         // 反応の並びは前の1本のもの（開いたまま次へ持ち越さない）
@@ -1680,11 +1633,9 @@ struct StoryViewerView: View {
             let before = Date()
             try? await Task.sleep(for: .milliseconds(Int(Self.clockStep * 1000)))
             if Task.isCancelled { return }
-            // 🔴 **間があきすぎた分は数えない**（`StoryPlayback.stalledSeconds`）。前面に戻る
-            // 合図（`isForeground`）より先にここが走ると、背面にいた時間を丸ごと足して
-            // 次の1本へ飛んでいた（2026-09-26 のバグ探し。旧 `tickDelta` と同じ守り）
-            // **間のうち、時計が動いていた部分だけを見る**（見回りが眠った後で動き出した
-            // 分まで捨てない）
+            // 🔴 **間があきすぎた分は数えない**（`StoryPlayback.stalledSeconds`）。前面に戻る合図より先にここが走ると、
+            // 背面にいた時間を丸ごと足して次の1本へ飛ぶ
+            // **間のうち、時計が動いていた部分だけを見る**（見回りが眠った後で動き出した分まで捨てない）
             let now = Date()
             if let since = clock.runningSince {
                 let stalled = StoryPlayback.stalledSeconds(gap: now.timeIntervalSince(max(before, since)))
@@ -1712,7 +1663,7 @@ struct StoryViewerView: View {
     /// （＝`URLCache.shared`・`JourneyPhotoApp` で容量を広げてある）に入れるだけ。
     /// **失敗は気にしない**（表示のときにもう一度読む）
     ///
-    /// 2026-10-16: **次の動画も読み始める**（`StoryPlayback.nextVideo`・`StoryVideoPreloader`）。
+    /// **次の動画も読み始める**（`StoryPlayback.nextVideo`・`StoryVideoPreloader`）。
     /// 持つのは1つ・先に読むのは数秒だけ（重くしすぎない）
     private func prefetchNext() {
         let shown = visible
@@ -1730,7 +1681,7 @@ struct StoryViewerView: View {
     /// 写真の読み込みが片付いた（`StoryPlayback.mediaSettled`）。**前の1本の知らせは当てない**
     private func mediaSettled(_ loaded: Bool, storyId: String, hasURL: Bool) {
         guard current?.id == storyId else { return }
-        // 絵を読み終えた（展開した後）の足跡（札 #596）
+        // 絵を読み終えた（展開した後）の足跡
         ExitTrail.mark("story.media \(loaded ? "ok" : "fail") i=\(index)/\(visible.count)")
         let settle = StoryPlayback.mediaSettled(loaded: loaded, hasURL: hasURL, retriesUsed: mediaRetries)
         offersMediaRetry = settle.offersRetry
@@ -1738,7 +1689,7 @@ struct StoryViewerView: View {
     }
 
     /// 読めなかった写真の知らせと「もう一度」（ほかの画面の失敗と同じ形・ボタンはガラス）。押すと写真を作り直して読み直す。
-    /// 前は知らせの字まで1つのボタンだった。字とまわりの空いた所は下の送る的へ通す（読めない1枚で止まらせない・`glassRetry`）
+    /// 字とまわりの空いた所は下の送る的へ通す（読めない1枚で止まらせない・`glassRetry`）
     private var mediaRetryButton: some View {
         ErrorBanner(title: L("写真を読み込めませんでした", "Couldn't load the photo"),
                     message: Labels.Common.checkConnection, glassRetry: true) {
@@ -1778,8 +1729,6 @@ struct StoryViewerView: View {
     }
 
     /// 危ない操作の文字（ブロック・通報・削除）。**危険の色 `WebTheme.danger`（#F0565A）**。
-    /// 以前は `#ff8a80` で「黒地用の danger は暗い面で読めない」としていたが、実際は
-    /// シート #161618 の上で 5.32:1、確認の面 #1E1E20 の上で 4.9:1 と文字の線を越える（デザインシステム「黒塗りの真鍮」）
     private static let storyDanger = WebTheme.danger
 
     /// 板「25b 長押しで一時停止」の札（v2 StoryViewerPaused: ガラス・高さ 40・左右 18・本文の字）
@@ -1805,14 +1754,14 @@ struct StoryViewerView: View {
     /// 出す項目は `StoryPlayback.menuItems` が決める（押しても何も起きない
     /// 項目は出さない）
     private func menuSheet(for story: Story) -> some View {
-        // 型の境目（札 #596・`storyTypeBoundary`）。動きの `.transition` はこの外に置いたまま（出し入れの動きを変えない）
+        // 型の境目（`storyTypeBoundary`）。動きの `.transition` はこの外に置いたまま（出し入れの動きを変えない）
         menuPanel(for: story).storyTypeBoundary()
             // 読み上げでも裏（見出し・返信欄）に触れさせない
             .accessibilityAddTraits(.isModal)
             .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
-    /// 「…」のシートの中身（`menuSheet` から分けた・札 #596）
+    /// 「…」のシートの中身（`menuSheet` から分けた）
     private func menuPanel(for story: Story) -> some View {
         let items = StoryPlayback.menuItems(
             isMine: isMine(story),
@@ -1820,14 +1769,14 @@ struct StoryViewerView: View {
             hasOwner: story.userId != nil,
             inHighlight: highlight != nil
         )
-        // 2026-11-14 判断（人間工学の点検「追加の点検 4」）: 文字の大きさの上限（AX1）を外した。項目はボタンなので
+        // 文字の大きさの上限（AX1）を外した。項目はボタンなので
         // 設定どおりに大きくし、画面に入りきらない大きさでは中だけ送れるようにする（入るときは今までどおり下に寄せる）。
-        // 中身は型の境目（`storyTypeBoundary`・札 #596）で切ってから2回使う（`ViewThatFits` で型の入れ子を深くしない）
+        // 中身は型の境目（`storyTypeBoundary`）で切ってから2回使う（`ViewThatFits` で型の入れ子を深くしない）
         let panel = VStack(spacing: 8) {
             VStack(spacing: 0) {
                 // **誰のストーリーかを先に出してから操作**（v2 StoryViewerMenu）。
                 // ブロック・通報を取り違えないように、顔と名前を先頭に置く
-                // 型の境目（札 #596・`storyTypeBoundary`）
+                // 型の境目（`storyTypeBoundary`）
                 menuHeader(for: story).storyTypeBoundary()
                 if items.contains(.pause) {
                     menuRow(symbol: paused ? "play" : "pause",
@@ -1836,7 +1785,7 @@ struct StoryViewerView: View {
                     }
                 }
                 if items.contains(.hideCaption) {
-                    // 2026-10-16: 板 StoryViewerMenu の「文字を隠す」。印は打ち消しの入った文字
+                    // 板 StoryViewerMenu の「文字を隠す」。印は打ち消しの入った文字
                     // （`strikethrough`）。出すときは打ち消しの無い文字（`textformat`）
                     menuRow(symbol: captionHidden ? "textformat" : "strikethrough",
                             title: captionHidden ? L("文字を出す", "Show text") : L("文字を隠す", "Hide text")) {
@@ -1857,7 +1806,7 @@ struct StoryViewerView: View {
                         showReport = true
                     }
                 }
-                // **確かめてから消す**（以前は押した瞬間に消えていた）
+                // **確かめてから消す**
                 if items.contains(.delete) {
                     menuRow(symbol: "trash", title: Labels.Common.delete, danger: true) {
                         showDeleteConfirm = true
@@ -1906,11 +1855,13 @@ struct StoryViewerView: View {
             if let highlight {
                 Group {
                     if let url = highlight.coverURL {
-                        // 原寸の写真を小さな丸に。縮めて読む（2026-12-13）
+                        // 原寸の写真なので縮めて読む
                         DownsampledRemoteImage(url: url, contentMode: .fill,
                                                assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
                                                appearAnimation: .easeOut(duration: 0.15))
-                    } else { Circle().fill(WebTheme.surface) }
+                    } else {
+                        Circle().fill(WebTheme.surface)
+                    }
                 }
                 .frame(width: StoryViewerMetrics.menuAvatar, height: StoryViewerMetrics.menuAvatar)
                 .clipShape(Circle())
@@ -1949,7 +1900,7 @@ struct StoryViewerView: View {
 
     /// メニューの1行（v2: 56・17pt・左右 20・印との間 14・上に白 10% の線）。**押したらメニューを閉じてから動く**
     ///
-    /// **`AnyView` を返す**（型の境目（札 #596・`storyTypeBoundary`）。中身は `menuRowContent`）
+    /// **`AnyView` を返す**（型の境目（`storyTypeBoundary`）。中身は `menuRowContent`）
     private func menuRow(symbol: String, title: String, danger: Bool = false,
                          action: @escaping () -> Void) -> AnyView {
         menuRowContent(symbol: symbol, title: title, danger: danger, action: action).storyTypeBoundary()
@@ -1985,7 +1936,7 @@ struct StoryViewerView: View {
     /// 板「25f」。**見た人の記録と返信も消える**ことを書く（`stories.ts` の
     /// deleteStory が返信と票を消してから行を消す）
     private func deleteConfirm(for story: Story) -> some View {
-        // 2026-11-14 判断（追加の点検 4）: 文字の大きさの上限（AX1）を外した。入りきらない大きさでは札の中だけ送る
+        // 文字の大きさの上限（AX1）を外した。入りきらない大きさでは札の中だけ送る
         let card = VStack(spacing: 0) {
             VStack(spacing: 6) {
                 // **何を消すかが分かるよう、ストーリーの写真を小さく入れる**（v2 StoryDeleteConfirm）
@@ -2011,7 +1962,7 @@ struct StoryViewerView: View {
             .padding(.top, 22)
             .padding(.bottom, 18)
             if let keptPhoto = keptPhotoId(story) {
-                // 2026-11-11 判断: 写真にした1本は「写真も一緒に消す」「ストーリーだけ消す」を縦に並べる
+                // 写真にした1本は「写真も一緒に消す」「ストーリーだけ消す」を縦に並べる
                 // （既定の選び方は無し・危険の色は写真も消える側だけ）。キャンセルは一番下
                 VStack(spacing: 0) {
                     confirmButton(StoryPhotoLink.deleteWithPhoto, color: Self.storyDanger, weight: .semibold) {
@@ -2019,51 +1970,39 @@ struct StoryViewerView: View {
                         Task { await deleteStory(story, withPhoto: keptPhoto) }
                     }
                     .accessibilityIdentifier("story.delete.withPhoto")
-                    Rectangle().fill(Color.white.opacity(0.12)).frame(height: JPStroke.hairline)
+                    confirmDivider
                     confirmButton(StoryPhotoLink.deleteStoryOnly, color: .white, weight: .semibold) {
                         showDeleteConfirm = false
                         Task { await deleteStory(story) }
                     }
                     .accessibilityIdentifier("story.delete.storyOnly")
-                    Rectangle().fill(Color.white.opacity(0.12)).frame(height: JPStroke.hairline)
-                    confirmButton(Labels.Common.cancel, color: .white, weight: .regular) {
-                        showDeleteConfirm = false
-                    }
+                    confirmDivider
+                    deleteCancelButton
                 }
                 .overlay(alignment: .top) {
-                    Rectangle().fill(Color.white.opacity(0.12)).frame(height: JPStroke.hairline)
+                    confirmDivider
                 }
                 .task(id: keptPhoto) { await loadKeptCounts(keptPhoto) }
             } else {
-            // v2: **キャンセル｜削除する の2つ並び**（系統の確認の形・削除は右で #F0565A。字はアプリ全体で同じ・札 #1108）。
-            // 横に入らない文字の大きさでは縦に積む（削除が上・2026-11-14 上限を外したため）
+            // v2: **キャンセル｜削除する の2つ並び**（系統の確認の形・削除は右で #F0565A。字はアプリ全体で同じ）。
+            // 横に入らない文字の大きさでは縦に積む（削除が上）
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 0) {
-                    confirmButton(Labels.Common.cancel, color: .white, weight: .regular) {
-                        showDeleteConfirm = false
-                    }
+                    deleteCancelButton
                     Rectangle().fill(Color.white.opacity(0.12)).frame(width: JPStroke.hairline)
-                    confirmButton(DeleteConfirmationText.confirm, color: Self.storyDanger, weight: .semibold) {
-                        showDeleteConfirm = false
-                        Task { await deleteStory(story) }
-                    }
+                    deleteButton(story)
                 }
                 VStack(spacing: 0) {
-                    confirmButton(DeleteConfirmationText.confirm, color: Self.storyDanger, weight: .semibold) {
-                        showDeleteConfirm = false
-                        Task { await deleteStory(story) }
-                    }
-                    Rectangle().fill(Color.white.opacity(0.12)).frame(height: JPStroke.hairline)
-                    confirmButton(Labels.Common.cancel, color: .white, weight: .regular) {
-                        showDeleteConfirm = false
-                    }
+                    deleteButton(story)
+                    confirmDivider
+                    deleteCancelButton
                 }
             }
-            // 型の境目（札 #596）: 横・縦の2つの並びを持つ `ViewThatFits` で入れ子を深くしない
+            // 型の境目: 横・縦の2つの並びを持つ `ViewThatFits` で入れ子を深くしない
             .storyTypeBoundary()
             .fixedSize(horizontal: false, vertical: true)
             .overlay(alignment: .top) {
-                Rectangle().fill(Color.white.opacity(0.12)).frame(height: JPStroke.hairline)
+                confirmDivider
             }
             }
         }
@@ -2071,7 +2010,7 @@ struct StoryViewerView: View {
         .background(Self.confirmFill, in: RoundedRectangle(cornerRadius: StoryViewerMetrics.confirmRadius))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L("このストーリーを削除しますか？", "Delete this story?"))
-        // 型の境目（札 #596）: 札を `ViewThatFits` で2回使うので、先に切る
+        // 型の境目: 札を `ViewThatFits` で2回使うので、先に切る
         .storyTypeBoundary()
         return ZStack {
             Color.clear
@@ -2086,10 +2025,25 @@ struct StoryViewerView: View {
         .accessibilityAddTraits(.isModal)
     }
 
+    private var deleteCancelButton: AnyView {
+        confirmButton(Labels.Common.cancel, color: .white, weight: .regular) { showDeleteConfirm = false }
+    }
+
+    private func deleteButton(_ story: Story) -> AnyView {
+        confirmButton(DeleteConfirmationText.confirm, color: Self.storyDanger, weight: .semibold) {
+            showDeleteConfirm = false
+            Task { await deleteStory(story) }
+        }
+    }
+
+    private var confirmDivider: some View {
+        Rectangle().fill(Color.white.opacity(0.12)).frame(height: JPStroke.hairline)
+    }
+
     /// 確認の地（v2 の `rgba(40,40,42,.96)`）
     private static let confirmFill = WebTheme.surface6.opacity(StoryViewerMetrics.confirmFillOpacity)
 
-    /// 確認のボタン。**`AnyView` を返す**（型の境目（札 #596・`storyTypeBoundary`）。中身は `confirmButtonContent`）
+    /// 確認のボタン。**`AnyView` を返す**（型の境目（`storyTypeBoundary`）。中身は `confirmButtonContent`）
     private func confirmButton(_ title: String, color: Color, weight: Font.Weight,
                                action: @escaping () -> Void) -> AnyView {
         confirmButtonContent(title, color: color, weight: weight, action: action).storyTypeBoundary()
@@ -2107,12 +2061,9 @@ struct StoryViewerView: View {
         .buttonStyle(.plain)
     }
 
-    /// ブロックの手順は `UserProfileViewModel.block` と同じ
-    /// （サーバー → 端末の控え → 公開一覧 → toast）。兄弟は全部同じ投稿者
-    /// なので、成功したら画面ごと閉じる
-    ///
-    /// **返事を待つ間は送っている扱い**（`keep`・`deleteStory` と同じ）。確認を閉じた時点で
-    /// 時計と払いが動き出し、次の1本・次の人へ移った後に `leaveGroup` がもう1人飛ばしていた
+    /// ブロックの手順は `UserProfileViewModel.block` と同じ（サーバー → 端末の控え → 公開一覧 → toast）。
+    /// 兄弟は全部同じ投稿者なので、成功したら画面ごと閉じる
+    /// **返事を待つ間は送っている扱い**（待つ間に次の人へ移ると、`leaveGroup` がもう1人飛ばす）
     private func block(_ story: Story) async {
         guard !isSending, let userId = story.userId else { return }
         isSending = true
@@ -2172,15 +2123,12 @@ struct StoryViewerView: View {
     @ViewBuilder
     private func footer(for story: Story) -> some View {
         if isMine(story) {
-            // **1行にまとめる**（owner が候補Bを選んだ・2026-09-29）。左に反応（顔と数・押すと
-            // 反応の画面）、右に返信と「…」の丸。削除は「…」の中へ（「投稿として残す」は写真の下のボタン・2026-12-21）。
-            // **高さは他の人のストーリーの返信欄と同じ**（上下 7 ＋ 46）——自分の投稿と
-            // 人の投稿を行き来しても写真の枠が変わらない。以前は反応の札と丸の列の2段で
-            // 足元が 134pt あり、写真が小さくなっていた
+            // 左に反応（顔と数・押すと反応の画面）、右に返信と「…」の丸。削除は「…」の中。
+            // **高さは他の人のストーリーの返信欄と同じ**——行き来しても写真の枠が変わらない
             HStack(spacing: 10) {
                 // 期限が切れた投稿は見た人・返信の記録が無い（サーバーが期限で消す）
                 if !isExpired(story) {
-                    // 型の境目（札 #596・`storyTypeBoundary`）
+                    // 型の境目（`storyTypeBoundary`）
                     insightsButton.storyTypeBoundary()
                     replyButton(for: story).storyTypeBoundary()
                 } else {
@@ -2189,7 +2137,7 @@ struct StoryViewerView: View {
                 moreButton.storyTypeBoundary()
             }
             // 送っている間（返信・残す・削除）は足元を押させない。「投稿として残す」を待つ間に反応や返信の画面を
-            // 開くと、写真の画面が出せずにストーリーが止まったままになった（2026-12-21 のレビュー）
+            // 開くと、写真の画面が出せずにストーリーが止まったままになった
             .disabled(isSending)
             .frame(height: 46)
             .padding(.horizontal, 12)
@@ -2199,23 +2147,23 @@ struct StoryViewerView: View {
             // 上に一言の候補と「だれに届くか」が出る**（板「25d 返信を書く」）
             VStack(alignment: .leading, spacing: 10) {
                 if replyFocused {
-                    // **反応の6つを入力欄の上に並べる**（2026-10-22・Instagram と同じ）。♡ の長押しの
+                    // **反応の6つを入力欄の上に並べる**（Instagram と同じ）。♡ の長押しの
                     // 並びは知られていなかった。押すとキーボードを閉じて送る（書きかけは消さない）
-                    // 型の境目（札 #596・`storyTypeBoundary`）
+                    // 型の境目（`storyTypeBoundary`）
                     replyReactionRow(for: story).storyTypeBoundary()
                     quickReplyRow(for: story).storyTypeBoundary()
                 }
                 // URL を断った訳（板の案 D: 写真の上なので白い字＋印・黒 55% のガラスの札。赤に頼らない）
                 if let replyRefusal {
-                    // 型の境目（札 #596・`storyTypeBoundary`）
+                    // 型の境目（`storyTypeBoundary`）
                     replyRefusalNote(replyRefusal).storyTypeBoundary()
                 } else if let replyFailure, replyFailure.storyId == story.id {
                     // 送れなかった（板 DesignSystem 06: 起きた所のすぐ上に危険の色で・その場で「もう一度送る」）
-                    // 型の境目（札 #596・`storyTypeBoundary`）
+                    // 型の境目（`storyTypeBoundary`）
                     replyFailureNote(replyFailure, story: story).storyTypeBoundary()
                 }
                 HStack(spacing: 6) {
-                    // 型の境目（札 #596・`storyTypeBoundary`）
+                    // 型の境目（`storyTypeBoundary`）
                     replyField(for: story).storyTypeBoundary()
                     if canSend || replyFocused {
                         Button {
@@ -2232,13 +2180,13 @@ struct StoryViewerView: View {
                         .disabled(isSending || !canSend || replyGate(for: story)?.limitReached == true)
                         .accessibilityLabel(Labels.Common.send)
                     } else {
-                        // 型の境目（札 #596・`storyTypeBoundary`）
+                        // 型の境目（`storyTypeBoundary`）
                         heartButton(for: story).storyTypeBoundary()
                     }
                 }
-                // 2026-10-16: 板 StoryViewerReply の並び「一言の候補 → 欄 → だれに届くか」。**欄の下**に置く。
-                // 2026-11-10（札 #505・画面案 A・B・E）: 返信はメッセージとして残るので、その一言に替えた。
-                // 2026-11-30: 返信の一覧の下と同じ言い方（`StoryPlayback.repliesStayInMessages`）。
+                // 板 StoryViewerReply の並び「一言の候補 → 欄 → だれに届くか」。**欄の下**に置く。
+                // 返信はメッセージとして残るので、その一言に替えた。
+                // 返信の一覧の下と同じ言い方（`StoryPlayback.repliesStayInMessages`）。
                 // 承認前の相手には2行目で上限を先に伝える
                 if replyFocused {
                     Text(StoryPlayback.repliesStayInMessages)
@@ -2269,7 +2217,7 @@ struct StoryViewerView: View {
     /// ♡ を大きくしている最中（弾む動きの山）
     @State private var heartPopped = false
 
-    /// 返信を書いている間の一言の候補（横に流す）。`footer` から分けた（札 #596）
+    /// 返信を書いている間の一言の候補（横に流す）。`footer` から分けた
     private func quickReplyRow(for story: Story) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
@@ -2296,7 +2244,7 @@ struct StoryViewerView: View {
         }
     }
 
-    /// 返信を断った訳の札（板の案 D）。`footer` から分けた（札 #596）
+    /// 返信を断った訳の札（板の案 D）。`footer` から分けた
     private func replyRefusalNote(_ text: String) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "exclamationmark.circle").accessibilityHidden(true)
@@ -2349,7 +2297,7 @@ struct StoryViewerView: View {
         .accessibilityIdentifier("story.reply.failure")
     }
 
-    /// 返信欄（線だけの丸い欄・書いている間は暗い地）。`footer` から分けた（札 #596）
+    /// 返信欄（線だけの丸い欄・書いている間は暗い地）。`footer` から分けた
     private func replyField(for story: Story) -> some View {
         JPTextField(L("返信する", "Reply"), text: $reply)
             // サーバーの上限（200）で止める——超えたぶんは黙って切られる
@@ -2383,11 +2331,10 @@ struct StoryViewerView: View {
                 lineWidth: JPStroke.hairline))
     }
 
-    /// ♡ の絵（送ったら塗る・弾む）。`footer` から分けた（札 #596）
+    /// ♡ の絵（送ったら塗る・弾む）。`footer` から分けた
     @ViewBuilder
     private func heartImage(for story: Story) -> some View {
-        // ♡ は定型の反応の ❤️ を送る（Web の ♡ と同じ `STORY_REACTIONS[0]`）。
-        // **長押しで6つから選ぶ**（サーバーは6つとも受ける。以前は ❤️ だけだった）。
+        // ♡ は定型の反応の ❤️ を送る（Web の ♡ と同じ `STORY_REACTIONS[0]`）。**長押しで6つから選ぶ**（サーバーは6つとも受ける）。
         // 🔴 **Button にしない。** Button に長押しを足すと、OS の版によっては長押しの
         // あとに Button の送信も走る（❤️ が送られてから並びが開く）。押すと長押しを
         // 別々の手振りにして、どちらか片方だけが効くようにする
@@ -2405,11 +2352,11 @@ struct StoryViewerView: View {
             .contentShape(Rectangle())
     }
 
-    /// ♡（押すと ❤️・長押しで6つから選ぶ）。修飾子の鎖が 20 余りあるので、絵（`heartImage`）との間に境目を置く（札 #596）
+    /// ♡（押すと ❤️・長押しで6つから選ぶ）。修飾子の鎖が 20 余りあるので、絵（`heartImage`）との間に境目を置く
     @ViewBuilder
     private func heartButton(for story: Story) -> some View {
         let reacted = sentReactions.emoji(on: story.id) != nil
-        // 型の境目（札 #596・`storyTypeBoundary`）
+        // 型の境目（`storyTypeBoundary`）
         heartImage(for: story).storyTypeBoundary()
             .onTapGesture {
                 guard !isSending else { return }
@@ -2436,7 +2383,7 @@ struct StoryViewerView: View {
             }
         .overlay(alignment: .bottomTrailing) {
             if showReactions {
-                // 型の境目（札 #596・`storyTypeBoundary`）
+                // 型の境目（`storyTypeBoundary`）
                 reactionPicker(for: story).storyTypeBoundary()
                     .dynamicTypeSize(...Self.chromeTypeLimit)
             }
@@ -2485,7 +2432,7 @@ struct StoryViewerView: View {
 
     /// 「写真にしました ›」: 写真（下書き）を本人の一覧から引いて、編集の画面で開く
     private func openKeptPhoto(_ photoId: String) async {
-        // 🔴 **「投稿として残す」を待っている間は何もしない**（2026-12-21 のレビュー）。待つ間に札が出て押せると、
+        // 🔴 **「投稿として残す」を待っている間は何もしない**。待つ間に札が出て押せると、
         // 後から返ったこちらが投稿の形の印を下ろし、「公開する」が入ったまま「写真を編集」「保存」の画面になって、
         // 保存で公開されていた。札もその間は押せない見た目にする
         guard !isSending else { return }
@@ -2625,7 +2572,7 @@ struct StoryViewerView: View {
     }
 
     /// 返信（届いた返信の一覧）。**丸い吹き出し**（`message`・メッセージの App と同じ形）。
-    /// 以前の角の吹き出し（`bubble.left`）は安っぽく、封筒は四角いと言われた（owner・2026-09-29）
+    /// 以前の角の吹き出し（`bubble.left`）は安っぽく、封筒は四角いと言われた
     private func replyButton(for story: Story) -> some View {
         Button {
             showReplies = true
@@ -2633,8 +2580,7 @@ struct StoryViewerView: View {
             ownCircle(symbol: "message")
                 .overlay(alignment: .topTrailing) {
                     if let badge = replyBadge(for: story), badge > 0 {
-                        // **件数バッジは共通の部品**（真鍮＋墨＋外側の黒 2・12pt の等幅・v2 Components 03）。
-                        // 以前はここだけ 10pt の字で、本文の最小 12 を割っていた。板の位置（上 −4・右 −6）
+                        // **件数バッジは共通の部品**（真鍮＋墨＋外側の黒 2・12pt の等幅・v2 Components 03）。板の位置（上 −4・右 −6）
                         CountBadge(count: badge, maximum: 99)
                             .offset(x: 6, y: -4)
                     }
@@ -2683,12 +2629,8 @@ struct StoryViewerView: View {
                           onReload: { await reloadReplies() }, storyId: current?.id)
     }
 
-    /// 返信を読み直す（返信のシートの引き下げ）。**読み直しの間に別の1本へ移ったら書かない**。
-    /// 読めなければ今の表示のまま
-    ///
-    /// **重ねて走らせない**（続けて押すと古い回が新しい回を上書きした）。**失敗を黙らせない**——
-    /// 以前は `catch {}` で、引き下げても「もう一度」を押しても何も起きないように見えた。
-    /// 何を出すかは反応の画面と同じ決まり（`StoryInsightsView.failureOutcome`）
+    /// 返信を読み直す（返信のシートの引き下げ）。**読み直しの間に別の1本へ移ったら書かない**。読めなければ今の表示のまま。
+    /// **重ねて走らせない**。**失敗を黙らせない**——何を出すかは `StoryInsightsView.failureOutcome`
     private func reloadReplies() async {
         guard let story = current, !repliesReloading else { return }
         repliesReloading = true
@@ -2775,16 +2717,11 @@ struct StoryViewerView: View {
         .offset(y: -56)
     }
 
-    /// 定型の反応を送る。
+    /// 定型の反応を送る。その1本にもう送っていたら**送らない**（`StoryPlayback.SentReactions`・サーバーは重ねて消さない）
     ///
-    /// その1本にもう送っていたら**送らない**（`StoryPlayback.SentReactions`・サーバーは重ねて消さない）
-    ///
-    /// 🔴 **返事を待たずに先に塗る**（2026-10-22 判断・Instagram と同じ）。押した瞬間に ♡ を塗り、
-    /// 弾ませて端末を震わせる（`heartPops`）。**送っている間も再生を止めない**——反応は
-    /// `isSending` を立てない（立てると時計が止まり、前後へも送れなくなる）。送れなかったら
-    /// 塗りを戻し、控えめに知らせる（`StoryPlayback.reactionFailedMessage`）。
-    /// 並び（`StoryReelView`）にも先に知らせ、失敗したら取り消す——返事を待つ間に人を回して
-    /// 戻っても、作り直した閲覧画面が塗りを忘れて2回目を送らないように
+    /// 🔴 **返事を待たずに先に塗る**。**送っている間も再生を止めない**——反応は `isSending` を立てない（立てると時計が止まり、
+    /// 前後へも送れなくなる）。送れなかったら塗りを戻し、控えめに知らせる（`StoryPlayback.reactionFailedMessage`）。
+    /// 並び（`StoryReelView`）にも先に知らせ、失敗したら取り消す——返事を待つ間に人を回して戻っても、2回目を送らないように
     private func sendReaction(_ emoji: String, to story: Story) async {
         guard sentReactions.begin(emoji, on: story.id) else {
             message = StoryPlayback.reactionAlreadySentMessage(sentReactions.emoji(on: story.id) ?? emoji)
@@ -2819,8 +2756,7 @@ struct StoryViewerView: View {
         return gate
     }
 
-    /// 返信が写る会話を読んで門を作る（札 #505）。404＝まだ会話が無い（3通まで）。
-    /// **読めなかったときは門を置かない**（止めすぎない。サーバーが写すときに断る）
+    /// 返信が写る会話を読んで門を作る。404＝まだ会話が無い（3通まで）。**読めなかったときは門を置かない**（止めすぎない。サーバーが写すときに断る）
     private func loadDMGate(for story: Story) async {
         guard let me = viewerId, let peer = story.userId, peer != me, !isMine(story) else { return }
         if dmGate?.peerId == peer { return }
@@ -2876,10 +2812,10 @@ struct StoryViewerView: View {
                 message = L("送りました", "Sent")
             }
         } catch where APIError.isContentRejected(error) {
-            // 言葉の判定の断り（2026-11-26）: 欄の下に出す。書いた文は欄に残す（打ち直させない）
+            // 言葉の判定の断り: 欄の下に出す。書いた文は欄に残す（打ち直させない）
             replyRefusal = APIError.contentRejectedText()
         } catch {
-            // 2026-11-30: 写真の下の知らせ（`message`）は遠く、すぐ消えて「黙って失敗した」に見えた。
+            // 写真の下の知らせ（`message`）は遠く、すぐ消えて「黙って失敗した」に見えた。
             // 欄のすぐ上に危険の色で残し、「もう一度送る」を置く。打った文は欄に残す。
             // 送り直しても通らない断りは、訳だけを出す
             replyRefusal = StoryPlayback.replyRefusalText(for: error)
@@ -2894,7 +2830,7 @@ struct StoryViewerView: View {
         await sendReply(failure.retryText(draft: reply), to: story, clearsDraft: failure.fromDraft)
     }
 
-    /// 「投稿として残す」（2026-12-21 owner 承認・最高の案 43b）。
+    /// 「投稿として残す」（最高の案 43b）。
     ///
     /// 既にある道を2つつなぐ: ① ストーリーの口 `POST /stories/{id}/keep` が、撮影地・座標・ひとこと（題）を
     /// 引き継いだ**非公開の写真**を作る（`storyKeep.ts`）② その写真を、公開を選んだ状態の編集の画面
@@ -2949,8 +2885,7 @@ struct StoryViewerView: View {
         return nil
     }
 
-    /// `withPhoto` があれば「写真も一緒に消す」——写真の口に `withStory=1` で頼む（2026-11-11・
-    /// 写真を消すには再ビルドの依頼まで要り、その鍵は写真の口にしか無い・`storyKeptDelete.ts`）
+    /// `withPhoto` があれば「写真も一緒に消す」——写真の口に `withStory=1` で頼む（写真を消すには再ビルドの依頼まで要り、その鍵は写真の口にしか無い・`storyKeptDelete.ts`）
     private func deleteStory(_ story: Story, withPhoto: String? = nil) async {
         guard !isSending else { return }
         isSending = true
@@ -2962,7 +2897,7 @@ struct StoryViewerView: View {
                 // 残っているので、続けてストーリーの口でも消す（一緒に消えていれば 404＝消せた）
                 try await environment.photos.delete(photoId: withPhoto, withStory: true)
                 // **写真を消せた直後に**公開一覧・控えから落とす（写真の詳細の削除と同じ・`ModerationStore.goneMarks`）。
-                // ストーリーの口があとで転んでも、消えた写真を一覧・詳細に残さない（確かめ役の指摘・2026-11-11）
+                // ストーリーの口があとで転んでも、消えた写真を一覧・詳細に残さない
                 await hidden.hideGone(withPhoto, for: owner, environment: environment, deleted: true)
                 do {
                     try await environment.stories.delete(id: story.id)
@@ -2982,12 +2917,8 @@ struct StoryViewerView: View {
             onDeleted?(story.id)
             // 消した1本の「消える前の知らせ」は、その場で取り消す
             Task { await StoryKeepReminderScheduler.shared.forget(storyId: story.id) }
-            // 🔴 **残りがあれば閉じない。** 以前は1本消すと画面ごと閉じ、3本のうち
-            // 1本を消しただけで残りの2本が見られなくなった。通報で落としたときと
-            // 同じく並びから外し、次の1本へ詰める（一覧は閉じたときに読み直す）
-            //
-            // **いま見ている1本を id で覚えてから外す**（位置で詰めると、消している間に
-            // 前後へ送っていた回に1本飛ばしたり、同じ1本の見た人・返信を空にしたりする）
+            // 🔴 **残りがあれば閉じない。** 並びから外し、次の1本へ詰める（一覧は閉じたときに読み直す）
+            // **いま見ている1本を id で覚えてから外す**（位置で詰めると、消している間に前後へ送っていた回に1本飛ばす）
             let viewingId = current?.id
             dropped.insert(story.id)
             onDropped?(story.id)
@@ -3009,37 +2940,27 @@ struct StoryViewerView: View {
     }
 }
 
-// MARK: - 型の境目（札 #596）
+// MARK: - 型の境目
 
 extension View {
-    /// **型の境目**（札 #596・2026-11-14 判断）。`AnyView` で包み、これより内側の具体的な型を外の型の名前から外す。
+    /// **型の境目**。`AnyView` で包み、これより内側の具体的な型を外の型の名前から外す。
     ///
-    /// 実機（TestFlight 1.1.87）で、ストーリーを開くとメインスレッドのスタックを使い切って落ちた。落ちた記録の段は、
-    /// `StoryViewerView.content(for:)` の具体的な型のメタデータを作る所（`__swift_instantiateConcreteTypeFromMangledNameV2`）
-    /// から上の 141 段がすべて型の名前の解読（`decodeMangledType` ⇄ `decodeGenericArgs` の再帰）だった。
-    /// `some View` を返す関数に分けても、外の型の名前には中の型がまるごと入る（解読は中まで再帰する）。
-    /// `AnyView` で包むと外の型の名前は `AnyView` の1語になり、中の型は包んだ所で別に（浅い深さで）作られる。
+    /// 🔴 外すと、実機でストーリーを開いたときにメインスレッドのスタックを使い切って落ちる（型の名前の解読が、入れ子の深さだけ再帰する）。
+    /// `some View` を返す関数に分けても、外の型の名前には中の型がまるごと入る。小さい `struct` に切り出すと、数十個の状態と関数を
+    /// `Binding` と閉包で渡し直すことになり、写しで値が固まる危険がある。包む中の型は毎回同じなので、SwiftUI は差分で更新する
+    /// （`.transition` を持つ所は、その外で包まない）。
     ///
-    /// **小さい `struct` に切り出さなかった訳**: この画面の部品は `@State`・`@FocusState` と画面の関数を数十個
-    /// 読み書きしていて、切り出すと全部を `Binding` と閉包で渡し直すことになる。見た目・動きを変えずに移すのが難しく、
-    /// 時計の写しで値が固まる件（`isForeground` の注記）と同じ種類の危険もある。`AnyView` は同じ画面の `body` の
-    /// 中で評価されたまま型だけを隠すので、描き方・状態・識別子・読み上げは今のまま。包む中の型は毎回同じなので、
-    /// SwiftUI は作り直さず差分で更新する（`.transition` を持つ所は、その外で包まないようにした・`menuSheet`）。
-    ///
-    /// 深さは `StoryViewTypeDepthTests` が Mac で塊ごとに測る（上限を超えたら落ちる）
+    /// 深さは `StoryViewTypeDepthTests` が Mac で塊ごとに測る
     func storyTypeBoundary() -> AnyView { AnyView(self) }
 
     /// **型の境目**（`storyTypeBoundary` と同じもの・ストーリー以外の画面で使う名前）。
     ///
-    /// 2026-11-16 判断: TestFlight 1.1.99 が実機（iOS 27.2.1）の起動で落ちた。落ちた記録は「Thread stack size exceeded」で、
-    /// `RootView.tabsBase.getter` の `__swift_instantiateConcreteTypeFromMangledNameV2` から上がすべて型の名前の解読の
-    /// 再帰だった（札 #596 と同じ形）。起動の画面（`RootView`）は修飾子の段（`tabsBase` → … → `tabsWithFoundingGift`）が
-    /// 12 段つながり、`some View` の段に分けても型の名前は全部入れ子になる。段の頭で切る。
-    /// 測るのは `RootViewTypeStackTests`（名前から組み立て直すスタックの量）
+    /// 🔴 修飾子の段がつながる画面では、段の頭で切る。`some View` の段に分けても型の名前は全部入れ子になり、
+    /// 起動やタブの切り替えでスタックを使い切って落ちる。測るのは `RootViewTypeStackTests`・`ScreenTypeStackTests`
     func viewTypeBoundary() -> AnyView { AnyView(self) }
 }
 
-/// 画面の型の深さを測る（札 #596・`StoryViewTypeDepthTests`）
+/// 画面の型の深さを測る（`StoryViewTypeDepthTests`）
 enum ViewTypeDepth {
     /// `String(reflecting:)` の型の名前の、`<`・`(` の入れ子の最大の深さ（`->` の `>` は数えない）
     static func depth(of name: String) -> Int {
@@ -3088,7 +3009,7 @@ extension StoryViewerView {
 }
 
 extension StoryViewerView {
-    /// **型の境目（`storyTypeBoundary`）で切った塊ごとの、具体的な型の名前**（札 #596・`StoryViewTypeDepthTests`）。
+    /// **型の境目（`storyTypeBoundary`）で切った塊ごとの、具体的な型の名前**（`StoryViewTypeDepthTests`）。
     /// 包む前の部品と、その部品を中に持つ関数を全部並べる（どの塊も、ここのどれかの型の名前に丸ごと出る）。
     /// 値は作るが `body` は呼ばない（環境の物を読まない）
     static func typeSegments() -> [(name: String, type: String)] {

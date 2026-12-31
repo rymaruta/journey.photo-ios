@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 下書きに入っている間に、写真の撮影地を裏で探しておく（2026-12-26 owner 採用）。固定したいのは:
+/// 下書きに入っている間に、写真の撮影地を裏で探しておく。固定したいのは:
 ///  1. 下書きの記録には触らない。控えが壊れても、前の版の下書きでも、今までどおり開ける
 ///  2. 探すのは、位置情報も撮影地も無い写真だけ。1枚ずつ、画面が落ち着いているときだけ
 ///  3. 探している間に下書きが消えた、直された、人が替わったら、答えを捨てる
@@ -425,10 +425,7 @@ final class DraftPlaceTests: XCTestCase {
     // MARK: - 保存して、開く
 
     private func model(entry id: String) -> UploadViewModel {
-        let session = URLSession(configuration: .ephemeral)
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!, tokenProvider: StubTokenProvider(token: "t"), session: session)
-        let model = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                    photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let model = UploadViewModel(stub: URLSession(configuration: .ephemeral))
         model.locationPreference = UploadLocationPreference(defaults: defaults)
         model.drafts = store(id)
         model.draftOwner = "a"
@@ -495,7 +492,7 @@ final class DraftPlaceTests: XCTestCase {
         let finder = try finder(library()) { _ in "" }
         finder.userChanged(to: "a")
         try await settle(finder)
-        // 一緒に選んだ写真の所は、その日の札にだけ出る（2026-12-30）
+        // 一緒に選んだ写真の所は、その日の札にだけ出る
         XCTAssertEqual(records(id).values.compactMap(\.places).flatMap { $0 }.map(\.source), [PlaceCandidate.Source.sameDay.rawValue],
                        "前の日の写真の位置を、同じころの所にした")
 

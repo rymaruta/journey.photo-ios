@@ -1,13 +1,12 @@
 import Foundation
 
-/// SVG の `d`（線の書き方）を、直線と3次の曲線の並びに読み直す（旅のトランク・2026-10-17）。
+/// SVG の `d`（線の書き方）を、直線と3次の曲線の並びに読み直す（旅のトランク）。
 ///
 /// モックのラベルとトランクの絵は SVG で描いてある。**手で写し替えると数字を取り違える**ので、
 /// 文字のまま持ち、ここで読む。画面は並びをそのまま `Path` に移すだけ。
 ///
-/// 読むのは `M L H V C S Q T A Z`（大文字＝絶対座標・小文字＝相対座標。小文字は相対座標の SVG 用・2026-10-18）。
-/// 弧（`A`）は SVG の決まり（端点から中心への変換・半径が足りなければ広げる）で
-/// 90° 以下の3次の曲線に分ける。
+/// 読むのは `M L H V C S Q T A Z`（大文字＝絶対座標・小文字＝相対座標。小文字は相対座標の SVG 用・2026-10-18）。弧
+/// （`A`）は SVG の決まり（端点から中心への変換・半径が足りなければ広げる）で90° 以下の3次の曲線に分ける。
 enum SVGPath {
 
     struct Point: Equatable {
@@ -111,7 +110,7 @@ enum SVGPath {
                            largeArc: large != 0, sweep: sweep != 0)
                 current = p
             case "a":
-                // 相対の弧（部品の汽車の車輪 `a3 3 0 1 0 0.1 0`・2026-10-17）。端点だけが今の点からの差
+                // 相対の弧（部品の汽車の車輪 `a3 3 0 1 0 0.1 0`）。端点だけが今の点からの差
                 guard let rx = number(), let ry = number(), let rotation = number(),
                       let large = number(), let sweep = number(), let d = point() else { return out }
                 let p = Point(x: current.x + d.x, y: current.y + d.y)

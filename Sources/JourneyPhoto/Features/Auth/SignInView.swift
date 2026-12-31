@@ -1,10 +1,10 @@
 import SwiftUI
 // 失敗の文の読み上げ（`UIAccessibility.post`）
 import UIKit
-// 「Apple でサインイン」のボタン（`SignInWithAppleButton`・札 #601）
+// 「Apple でサインイン」のボタン（`SignInWithAppleButton`）
 import AuthenticationServices
 
-/// Google のボタンの暗い形の色（Google のブランドの決まりの値。板の色ではないので `WebTheme` に置かない・札 #715）
+/// Google のボタンの暗い形の色（Google のブランドの決まりの値。板の色ではないので `WebTheme` に置かない）
 enum GoogleButtonColors {
     static let fill = Color(red: 0x13 / 255, green: 0x13 / 255, blue: 0x14 / 255)
     static let stroke = Color(red: 0x8E / 255, green: 0x91 / 255, blue: 0x8F / 255)
@@ -13,12 +13,8 @@ enum GoogleButtonColors {
 
 /// ログイン・新規登録・パスワードの再設定。1画面で切り替える。
 ///
-/// **行き止まりを作らない。** 確認コードが届かない／パスワードを忘れた、の
-/// 出口が無いと、その人はアカウントを作り直すしかなくなる。
-///
-/// **形（板 SignIn・2026-12-29）**: 上に写真のタイル（4列×3段・-4°）、**ロゴと一言は写真の下の黒い地**（写真に字を重ねない）、
-/// その下に欄とボタン。主ボタンは白（写真のある画面・CLAUDE.md の owner の好み）で、
-/// Apple のボタンも白（Apple の決まり・`appleButton`）
+/// **行き止まりを作らない。** 確認コードが届かない／パスワードを忘れた、の出口を必ず置く。
+/// 写真のタイルに字を重ねない（ロゴと一言はその下の黒い地）
 struct SignInView: View {
 
     var reason: String?
@@ -46,16 +42,16 @@ struct SignInView: View {
     @State private var offerVerification = false
     /// 上に敷く写真のタイル（板 41 の 3×3）。取れなければ地の色のまま
     @State private var tiles: [Photo] = []
-    /// いま打っている欄。**右下のキーで次の欄へ進め、最後の欄で送る**（2026-11-14 判断・`AuthFieldFlow`）
+    /// いま打っている欄。**右下のキーで次の欄へ進め、最後の欄で送る**（`AuthFieldFlow`）
     @FocusState private var focusedField: AuthFieldFlow.Field?
     /// 「Apple でサインイン」をサーバーで使えるか（`GET /auth/apple/status`）。鍵の入っていない環境・口がまだ無い本番では
-    /// ボタンを出さない（押しても進めないボタンを置かない）。**最初は前回の答えで描く**（`ExternalSignInMemory`・2026-11-23 判断。
+    /// ボタンを出さない（押しても進めないボタンを置かない）。**最初は前回の答えで描く**（`ExternalSignInMemory`。
     /// 答えを待ってから出すと、来たときに画面が組み変わっていた）。覚えが無ければ出さない形から
     @State private var appleAvailable = ExternalSignInMemory().initiallyShown(.apple)
     /// いま開いている Apple の頼みの nonce（Apple には SHA-256、サーバーには元の値を渡す・`SignInNonce`）。
-    /// 開いている間はボタンを止め、2つ目の頼みでも同じ nonce を使う（上書きして照らせなくなるのを防ぐ・2026-11-23 確かめ役の指摘）
+    /// 開いている間はボタンを止め、2つ目の頼みでも同じ nonce を使う（上書きして照らせなくなるのを防ぐ）
     @State private var appleNonce: SignInNonce?
-    /// 「Google でログイン」をサーバーで使えるか（`GET /auth/google/status`・札 #715）。最初は前回の答えで描く（Apple と同じ）
+    /// 「Google でログイン」をサーバーで使えるか（`GET /auth/google/status`）。最初は前回の答えで描く（Apple と同じ）
     @State private var googleAvailable = ExternalSignInMemory().initiallyShown(.google)
     /// 前回の答えの置き場（ログアウト・退会で消える）
     private let externalMemory = ExternalSignInMemory()
@@ -63,8 +59,7 @@ struct SignInView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     /// この画面が見せられる高さ（キーボードの出ていないとき）と、写真の下の段（ロゴから下の切り替えの一行まで）の高さ。
     /// **画面の下から積み、上の写真は残った高さに合わせて縮む**——送らずに全部が1画面に収まり、ボタンや失敗の文が
-    /// 出ても欄は動かない（`SignInLayout`・2026-11-23 owner「新規会員登録やログイン画面でスクロールしないといけないのが嫌だ」、
-    /// 模型 NL2x の案）
+    /// 出ても欄は動かない（`SignInLayout`、模型 NL2x の案）
     @State private var viewportHeight: CGFloat = 0
     @State private var formHeight: CGFloat = 0
     /// Google の画面を開いている間（ボタンを止める。2つ目の頼みを開かない）
@@ -91,7 +86,7 @@ struct SignInView: View {
     /// 登録の続きがほかの画面で終わったのを受ける（`followResume`）
     @ObservedObject private var resumes = SignUpResumeStore.shared
 
-    /// - Parameter entry: 開いたときの側。お願いの「新規登録」から来たら登録の側で開く（札 #630・2026-11-15）。
+    /// - Parameter entry: 開いたときの側。お願いの「新規登録」から来たら登録の側で開く。
     ///   **画面の見た目と流れは変えない**——今の「新規登録」を押した後と同じ状態から始めるだけ
     /// - Parameter resume: 確認コード待ちの登録の続き。あれば、どちらの側を頼まれても確認コードの画面から開く
     init(reason: String?, entry: SignInEntry, resume: SignUpResume? = SignUpResumeStore.shared.current()) {
@@ -108,7 +103,7 @@ struct SignInView: View {
     }
 
     /// 確認コードの画面の出口。**続きから開いた回は、本人が頼んだ画面ではない**ので、開いた元の「閉じる」「戻る」・設定の
-    /// 並ぶ上のバーを残す（画面いっぱいで出る所は払っても閉じず、出口が無くなる・2026-12-26 確かめ役の指摘）。
+    /// 並ぶ上のバーを残す（画面いっぱいで出る所は払っても閉じず、出口が無くなる）。
     /// 左上の丸は、戻るが2つ並ぶので出さない。ログインしたい人には、欄の画面と同じ切り替えの一行を出す
     struct CodeExits: Equatable {
         let bar: Bool
@@ -158,8 +153,7 @@ struct SignInView: View {
     }
 
     /// 側を名指ししないで開く（マイページ・お知らせ・投稿など、押したのがログインとも登録とも決まっていない所）。
-    /// この端末でログインしたことが無い人は登録の側、ある人はログインの側（`SignInHistory`・2026-12-22 判断）。
-    /// 上の一言は、いま居る側に合わせる
+    /// この端末でログインしたことが無い人は登録の側、ある人はログインの側（`SignInHistory`）。上の一言は、いま居る側に合わせる
     init(reason: String?, signUpReason: String?, history: SignInHistory = SignInHistory()) {
         self.init(reason: reason, entry: history.entry)
         self.signUpReason = signUpReason
@@ -170,8 +164,7 @@ struct SignInView: View {
         Self.shownReason(mode: mode, signIn: reason, signUp: signUpReason)
     }
 
-    /// 再設定では出さない（「いいねするにはログインしてください」が残っていると、何の画面か迷う。
-    /// 2026-12-23 判断・札 #1055 の行10）
+    /// 再設定では出さない（「いいねするにはログインしてください」が残っていると、何の画面か迷う）
     nonisolated static func shownReason(mode: Mode, signIn: String?, signUp: String?) -> String? {
         switch mode {
         case .signIn: return signIn
@@ -213,8 +206,7 @@ struct SignInView: View {
         // 登録の続きから開いた回は逆（バーを残し、丸を出さない・`CodeExits`）
         .toolbar(showsCodeScreen && !codeExits.bar ? .hidden : .automatic, for: .navigationBar)
         // シートの中で出たとき、確認コードの間は下へ払っても閉じない（メールを見に行って戻った人が払うと、登録が最初からに
-        // なっていた・2026-12-21）。やめるのは左上の「ログインに戻る」。シートの外（マイページなど）では何もしない。
-        // 登録の続きから開いた回は、払って閉じられる（続きは残る）
+        // なっていた）。やめるのは左上の「ログインに戻る」。シートの外（マイページなど）では何もしない。登録の続きから開いた回は、払って閉じられる（続きは残る）
         .sheetSwipeGuard(showsCodeScreen ? codeExits.swipe : .close)
         // **黒地にする。** 付け忘れていたので、ここだけ既定の灰色の
         // 段が並び、アプリの中で1枚だけ別のアプリに見えていた
@@ -243,7 +235,7 @@ struct SignInView: View {
 
     /// ログイン・新規登録・再設定のメールアドレス（写真のタイルとロゴの画面）
     private var formScreen: some View {
-        // 上に写真のタイル（残った高さに合わせて縮む）、その下の黒い地にロゴと欄（板 SignIn・2026-12-29）
+        // 上に写真のタイル（残った高さに合わせて縮む）、その下の黒い地にロゴと欄（板 SignIn）
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -287,18 +279,14 @@ struct SignInView: View {
             }
         }
         // 詰めた形では字の大きさの上限を「特大（xxxLarge）」に留める（アクセシビリティの大きい字では欄と説明が
-        // 何倍にもなり、主ボタンと失敗の文が1画面の外へ出る。手本は写真の編集、パスの画面の `typeLimit`）。
-        // それでも収まらないときは送れる（2026-11-23 判断: 主ボタンと失敗の文が見えるのを優先）
+        // 何倍にもなり、主ボタンと失敗の文が1画面の外へ出る。手本は写真の編集、パスの画面の `typeLimit`）。それでも収まらないときは送れる
         .dynamicTypeSize(...(density == .regular ? .accessibility5 : SignInLayout.compactTypeLimit))
         .scrollDismissesKeyboard(.interactively)
         // 見せられる高さは、キーボードの出ていないときだけ測る（打ち始めて形が替わり、欄が跳ねないように）
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
             if focusedField == nil { viewportHeight = height }
         }
-        // 実機の絵の道しるべ（`ScreenshotTests`）。**この画面が出ている回は、
-        // 絵の名前にそう書く**——「14-マイページ」という名前で**ログイン画面**を
-        // 撮っていた（run 55 まで）。名前と中身が食い違うと、見た人が
-        // 「マイページはこういう画面だ」と誤読する。確認コードの画面も同じ名前（`codeScreen`）
+        // UI テストの道しるべ（`ScreenshotTests`）。ログイン画面が出ている回は、絵の名前にそう書く。確認コードの画面も同じ名前（`codeScreen`）
         .accessibilityIdentifier("signin.form")
     }
 
@@ -335,26 +323,13 @@ struct SignInView: View {
         WebTheme.surface
             .frame(height: SignInLayout.tileHeight)
             .overlay {
-                if let photo {
-                    AsyncImage(url: StoreDemo.imageURL(photo.gridImageURL),
-                               transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
-                        if case .success(let image) = phase {
-                            image.resizable()
-                                .aspectRatio(contentMode: .fill)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: photo.gridAlignment)
-                        }
-                    }
-                }
+                if let photo { LoadedPhotoFill(photo: photo) }
             }
             .clipped()
     }
 
-    /// 大きいロゴと一文（板: マーク＋serif。一文は 2026-10-16 にアプリの一言 `Labels.Brand.tagline` にそろえた）。
-    /// 写真の下の黒い地に置く（2026-12-29・写真に字を重ねない）。一文は明朝 18（段の下限）
-    ///
-    /// **どの画面の大きさでも見出しと一文を出す**（2026-11-25 owner「タイトルとかも小さいし、サブタイトルも消えるの嫌だ」）。
-    /// 見出しの大きさは形で 40・32・28（`SignInLayout.Metrics.brand`）。板 SignIn は 32 だが、入る画面では owner の
-    /// 「ロゴが小さい」（2026-11-25）を取って 40 のまま
+    /// 大きいロゴと一文（`Labels.Brand.tagline`）。写真の下の黒い地に置く（写真に字を重ねない）。
+    /// **どの画面の大きさでも見出しと一文を出す**。大きさは形で変える（`SignInLayout.Metrics.brand`）
     private var brand: some View {
         VStack(alignment: .leading, spacing: SignInLayout.brandGap) {
             AppLogo(size: .points(metrics.brand))
@@ -421,12 +396,8 @@ struct SignInView: View {
         pendingUsername == nil && (mode == .signIn || mode == .signUp)
     }
 
-    /// 案内と失敗の文（板 06「失敗の知らせの置き場所」: 起きた所のすぐ上・danger・13pt・丸に！の印・トーストにしない）。
-    ///
-    /// 2026-11-23 判断: ログイン・新規登録では**主ボタンのすぐ上**（欄の下）に置く。前はいちばん下のボタンの下にあり、
-    /// 1画面の下端より下に押し出されて見えなかった（模型 NL2x の「Apple が失敗」）。主ボタンのすぐ下に Apple・Google の
-    /// 段が続くので、どのボタンで失敗しても押した所の近くに出る。失敗の文の高さは形を決める見積もりに先に入れてあるので、出ても全部が
-    /// 1画面に収まる（`SignInLayout.density`）
+    /// 案内と失敗の文。ログイン・新規登録では**主ボタンのすぐ上**（起きた所の近く）に置く。
+    /// 失敗の文の高さは形を決める見積もりに先に入れてあるので、出ても1画面に収まる（`SignInLayout.density`）
     @ViewBuilder
     private var messages: some View {
         if let notice {
@@ -483,7 +454,7 @@ struct SignInView: View {
             }
         }
         // 欄のまとまり（欄の名前の行＋箱）の枠を UI テストが測る（失敗の文から欄の上端までの間・模型 NL2x の 12）。
-        // 2026-11-23 判断（Mac run 1769）: 試験は箱の内側の打つ所を測って 47.67pt と出し、間 12 の模型どおりの画面を落としていた
+        // 試験は箱の内側の打つ所を測って 47.67pt と出し、間 12 の模型どおりの画面を落としていた
         .modifier(SignInFieldGroup(identifier: group))
     }
 
@@ -492,7 +463,7 @@ struct SignInView: View {
         metrics.fieldLabels ? regular : title
     }
 
-    /// ログイン・新規登録（模型 NL2x の案・2026-11-23）: Apple と Google（使えるときだけ）→ 失敗の文 → 欄 → 主ボタン →
+    /// ログイン・新規登録（模型 NL2x の案）: Apple と Google（使えるときだけ）→ 失敗の文 → 欄 → 主ボタン →
     /// 切り替えの一行。**画面の下から積む**ので、上に Apple と Google や失敗の文が出ても、欄と主ボタンは動かない（上の写真とロゴが縮む）。
     /// キーボードの出ていないとき、送らずに全部が1画面に収まる（`SignInLayout.density`）。キーボードが出ている間は、
     /// 主ボタンを見える所の下端へ送り（打っている欄はそのすぐ上）、右下のキーで次の欄へ、最後の欄で送る（`AuthFieldFlow`）
@@ -509,18 +480,18 @@ struct SignInView: View {
             authField(L("メールアドレス", "Email"), group: "signin.email.field", isWrong: wrongCredentials) {
                 JPTextField(placeholder(L("メールアドレス", "Email"), regular: "you@example.com"), text: $email)
                     .keyboardType(.emailAddress)
-                    // **`.username`（2026-11-24 判断・札 #661）。** iPhone に保存した journey-photo.com のパスワードを
+                    // **`.username`。** iPhone に保存した journey-photo.com のパスワードを
                     // キーボードの上に候補として出すには、アカウントの欄を `.username` にする（Apple の Password AutoFill の決まり）。
                     // `.emailAddress` のままだと、出るのは連絡先の自分のメールだけで、保存したアカウントは出ない。
                     // 登録（`.newPassword` と組む）でも同じ欄なので、作った強いパスワードがこのメールで保存される
                     .textContentType(.username)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    // 右下のキーで次の欄へ（2026-11-14 判断・`AuthFieldFlow`）
+                    // 右下のキーで次の欄へ（`AuthFieldFlow`）
                     .focused($focusedField, equals: .email)
                     .submitLabel(AuthFieldFlow.key(for: .email, in: flowForm).label)
                     .onSubmit { advance(from: .email) }
-                    // UI テストが名指しで打つ（`CriticalFlowTests`・2026-10-22）
+                    // UI テストが名指しで打つ（`CriticalFlowTests`）
                     .accessibilityIdentifier("signin.email")
                     .accessibilityHint(wrongHint)
             }
@@ -537,8 +508,7 @@ struct SignInView: View {
             }
                 .viewTypeBoundary()
             if mode == .signUp {
-                // 2026-12-27 判断: 決まりはパスワードの欄のすぐ下で、打ちながら満たした物に印が付く（パスワードを変える画面と同じ部品）。
-                // 前は表示名の下の長い1文で、足りているかは送って断られるまで分からなかった
+                // 決まりはパスワードの欄のすぐ下で、打ちながら満たした物に印が付く（パスワードを変える画面と同じ部品）。
                 PasswordRuleList(password: password)
                     .viewTypeBoundary()
                 authField(L("表示名（あとで変えられます）", "Display name (you can change it later)")) {
@@ -561,10 +531,8 @@ struct SignInView: View {
                 // 板: 欄の下に右寄せ・13px・白72%
                 Button {
                     mode = .resetRequested
-                    // **ログインで打ったパスワードを持ち越さない。** 再設定の
-                    // 「新しいパスワード」欄は同じ値に繋がっているので、伏せ字で
-                    // 古い文字が入ったまま始まり、続けて打つと「古い＋新しい」が
-                    // 新しいパスワードになっていた（本人が知らないパスワード）
+                    // **ログインで打ったパスワードを持ち越さない。** 再設定の「新しいパスワード」欄は同じ値に繋がっているので、
+                    // 続けて打つと「古い＋新しい」が、本人の知らない新しいパスワードになる
                     password = ""
                     code = ""
                     clearMessages()
@@ -581,16 +549,12 @@ struct SignInView: View {
                 .opacity(auth.isWorking ? 0.4 : 1)
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 // 当たりは 44pt のまま、見た目の間だけ詰める（板: 欄の下に margin-top -6）。
-                // 詰めないと欄と主ボタンの間が 29pt ずつ空き、ほかの間（9〜17pt）の倍近くになって主ボタンが離れて見えた（2026-11-24 実測）
+                // 詰めないと欄と主ボタンの間が 29pt ずつ空き、ほかの間（9〜17pt）の倍近くになって主ボタンが離れて見えた
                 .padding(.vertical, -SignInLayout.forgotPull)
             }
 
-            // 主ボタン（カプセル・墨の字）。**2026-10-14 判断: 白**——CLAUDE.md の owner の好み
-            // 「写真のある画面の主ボタン（ログインなど）は白」と、v2 の段の指示に合わせた。
-            // ⚠️ 2026-10-02 には owner「ログインボタンもテーマカラーの真鍮の色にしたい」で真鍮にしていた
-            // （v2 の板の付箋もそれを引く）。食い違いは報告済み——戻すなら `SignInLayout.primaryStyle` の1か所。
-            // 同じ画面の続き（登録の完了・コードを送る・パスワードを変える）も揃える。
-            // 高さは模型 NL2x の案（2026-11-23）: 小さい画面 48、ほか 52
+            // 主ボタン（カプセル・墨の字）。写真のある画面なので**白**（変えるなら `SignInLayout.primaryStyle` の1か所）。
+            // 同じ画面の続き（登録の完了・コードを送る・パスワードを変える）も揃える
             Button {
                 // **押したらキーボードを下ろす**（右下のキーで送るとき `advance` と同じ）。2026-11-23 判断（Mac run 1771
                 // `testSignInFailureIsVisibleAboveFields`「主ボタンが画面の外へ押し出された」）: ボタンで送るとキーボードが残り、
@@ -615,7 +579,7 @@ struct SignInView: View {
         }
     }
 
-    /// 下の切り替えの一行（模型 NL2x の案・2026-11-23）。枠つきのボタン（高さ 44）をやめ、「はじめての方は アカウントを作る」
+    /// 下の切り替えの一行（模型 NL2x の案）。枠つきのボタン（高さ 44）をやめ、「はじめての方は アカウントを作る」
     /// 「アカウントをお持ちの方は ログイン」の1行（当たり 44・リンクは真鍮。黒地の上なので板の決まりどおり）
     private var switchLine: some View {
         Button {
@@ -646,17 +610,13 @@ struct SignInView: View {
         .accessibilityIdentifier("signin.switch")
     }
 
-    /// 外のアカウントの入口（「Apple でサインイン」札 #601・「Google でログイン」札 #715・2026-11-23）。
-    /// 押す回数は Apple が2回（ボタン → Face ID）、Google が2〜3回（ボタン → アカウントを選ぶ（→ 続ける））。
+    /// 外のアカウントの入口（「Apple でサインイン」「Google でログイン」）。
     ///
-    /// 🔴 **Apple の標準のボタン（`SignInWithAppleButton`）をそのまま使う**（審査指針 4.8・Apple の HIG。
-    /// 形・字・印を作り替えない）。黒地なので白の形。**板 SignIn の「黒い地に白い線」にはしない**——Apple の決まりは、
-    /// 黒を「don't use it on black or dark backgrounds」、白を「Use this style on dark backgrounds」と言う（2026-12-28 に確認）。**Apple がいちばん上、Google と同じ幅と高さ**
-    /// （小さい画面 46、ほか 50・模型 NL2x）、角はカプセル。登録の側では「Apple で登録」の字にする（押した後の流れは同じ）。
+    /// 🔴 **Apple の標準のボタン（`SignInWithAppleButton`）をそのまま使う**（審査指針 4.8・HIG。形・字・印を作り替えない）。
+    /// 黒地なので白の形（Apple の決まり）。**Apple がいちばん上、Google と同じ幅と高さ**。登録の側では「Apple で登録」の字にする。
     ///
-    /// 置き場所（2026-11-23 判断・模型 NL2x の案）: 欄の上。前は答えが来てから出るので、出たときにメールの欄が約 150pt
-    /// 下へずれた。いまは画面の下から積むので、出し入れで欄は動かず、上の写真の側が縮む。さらに前回の答えで最初から
-    /// 描く（`ExternalSignInMemory`）。いちばん詰めた形では「またはメールアドレスで」の線を消す
+    /// 画面の下から積むので、出し入れで欄は動かず、上の写真の側が縮む。前回の答えで最初から描く（`ExternalSignInMemory`）。
+    /// いちばん詰めた形では「またはメールアドレスで」の線を消す
     private var externalSection: some View {
         VStack(alignment: .leading, spacing: metrics.externalGap) {
             // いちばん詰めた形（`paired`）だけ横に並べる（Apple が左・同じ幅と高さ。Apple の決まり: ほかのボタンと同じ大きさ）
@@ -742,18 +702,17 @@ struct SignInView: View {
         .disabled(auth.isWorking || appleNonce != nil)
         .opacity(auth.isWorking || appleNonce != nil ? 0.4 : 1)
         .accessibilityIdentifier("signin.apple")
-        // 2026-11-25 判断（札 #730・Mac run 1808）: Apple のボタンの字は作ったときの値のまま残る（UIKit のボタンを包んだ部品で、
+        // Apple のボタンの字は作ったときの値のまま残る（UIKit のボタンを包んだ部品で、
         // 字を後から替えない）。登録とログインを切り替えたら作り直して、字を「Appleで登録」⇄「Appleでサインイン」に替える
         .id(mode == .signUp)
     }
 
-    /// 「Google でログイン」（札 #715・2026-11-23）。Apple のボタンの下（札の決まり: Apple が上）。
+    /// 「Google でログイン」。Apple のボタンの下（札の決まり: Apple が上）。
     ///
     /// Google のボタンの決まり（Google Identity の「Sign in with Google」のブランドの決まり）の**暗い形**:
     /// 地 #131314・縁 #8E918F・字 #E3E3E3、左に Google の正式な「G」の印（色を変えない・`GoogleG` の素材）。
     /// 形は Apple のボタンにそろえて高さ 50・カプセル（Google の決まりは角の丸い形を許す）。字はシステムの中太
-    /// （2026-11-23 判断: 板の決まり「本文はシステム」。Google は Roboto を勧めるが必須ではない）。
-    /// 板の黒地に置いて浮かない色で、白の Apple のボタンより一段控えめに見える
+    /// （Google は Roboto を勧めるが必須ではない）。板の黒地に置いて浮かない色で、白の Apple のボタンより一段控えめに見える
     private var googleButton: some View {
         Button {
             Task { await startGoogle() }
@@ -763,7 +722,7 @@ struct SignInView: View {
                     .resizable()
                     .frame(width: 20, height: 20)
                     .accessibilityHidden(true)
-                // 2026-12-21 判断: 大きな文字の設定に追従させる（前は 17 のまま止まっていた）。高さは最小の値にし、
+                // 大きな文字の設定に追従させる。高さは最小の値にし、
                 // 字が大きくなったら札も伸ばす（既定の大きさでは前と同じ高さ）。Google の決まりの色と印はそのまま
                 Text(mode == .signUp ? L("Google で登録", "Sign up with Google") : L("Google でログイン", "Sign in with Google"))
                     .jpSystemFont(17, weight: .medium, relativeTo: .body)
@@ -918,8 +877,7 @@ struct SignInView: View {
             return true
         } catch {
             // 入れられなくてもログインは成功のまま（あとから編集で直せる）。
-            // 控えは残すので、次のログインでもう一度試せる。
-            // **言葉の判定で断られた名前は控えを捨てる**（2026-11-26）——同じ名前はログインのたびに断られ続ける。
+            // 控えは残すので、次のログインでもう一度試せる。**言葉の判定で断られた名前は控えを捨てる**——同じ名前はログインのたびに断られ続ける。
             // 名前はプロフィールの編集で直せる
             return Self.dropsPendingName(after: error)
         }
@@ -1013,7 +971,7 @@ struct SignInView: View {
 
     // MARK: - 確認コードの画面（登録の確認・パスワードの再設定）
 
-    /// 確認コードの画面（模型 NL2x「登録の確認コード」「確認コードの状態」「パスワードの再設定」・2026-11-23 owner「これでいいよ」）。
+    /// 確認コードの画面（模型 NL2x「登録の確認コード」「確認コードの状態」「パスワードの再設定」）。
     ///
     /// - **上の写真のタイルを外す**（キーボードが下半分を占め、375×667 で箱が押し出されるため）。戻るは板の「積む画面」の
     ///   左上のガラスの丸（`ログインに戻る`）
@@ -1181,10 +1139,8 @@ struct SignInView: View {
             .accessibilityIdentifier("signin.code.sent")
     }
 
-    /// 「メールアドレスを変える」（真鍮・当たり 44）。打ち間違えたアドレスへ送った人の戻り道。
-    /// 登録の確認は登録（またはログイン）の欄へ、再設定はメールアドレスの欄へ戻り、メールアドレスの欄を打てる状態で開く。
-    /// 控え（`pending`）は捨てない——正しいアドレスだったなら、次のログインで「未確認」から同じ画面に戻れる。
-    /// 開いただけでこの画面に進む続き（`SignUpResume`）は忘れる
+    /// 「メールアドレスを変える」。打ち間違えたアドレスへ送った人の戻り道。メールアドレスの欄を打てる状態で開く。
+    /// 控え（`pending`）は捨てない——正しいアドレスだったなら、次のログインで同じ画面に戻れる。`SignUpResume` は忘れる
     private var changeEmailButton: some View {
         Button {
             let reset = isResetCode
@@ -1557,11 +1513,8 @@ struct SignInView: View {
                 pending.forget(email: email)
             }
         } else if auth.lastFailure == .aliasExists {
-            // 別のアカウントがこのメールで確認済み。案内（ログインか再設定）に
-            // 従えるよう、ログインの欄へ戻す。**登録の ID は捨て、名前だけ残す**——
-            // ID を残すと、確認済みのアカウントでの打ち間違いのたびに、確認できない
-            // 重複アカウントの確認画面へ誘っていた。名前は、そのアカウントに入った
-            // とき名前が空なら入れる（ログイン成功後の処理）
+            // 別のアカウントがこのメールで確認済み。ログインの欄へ戻す。**登録の ID は捨て、名前だけ残す**——ID を残すと、
+            // 確認できない重複アカウントの確認画面へ誘ってしまう。名前は、そのアカウントに入ったとき名前が空なら入れる
             pending.forgetSignUp(email: email)
             pendingUsername = nil
             mode = .signIn
@@ -1579,8 +1532,7 @@ struct SignInView: View {
     /// 再設定のコードを送る前（メールアドレスの欄）。コードを送ったら確認コードの画面（`codeScreen`）へ
     private var resetSection: some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
-            // 題（コードを入れる画面と同じ言葉・板 ForgotPassword の明朝 22）。前は無く、何の画面か分からなかった
-            // （2026-12-23 判断・札 #1055 の行10）
+            // 題（コードを入れる画面と同じ言葉・板 ForgotPassword の明朝 22）。
             Text(Self.resetTitle)
                 .font(JPFont.cardTitle)
                 .foregroundStyle(WebTheme.foreground)
@@ -1590,11 +1542,11 @@ struct SignInView: View {
             JPField(L("メールアドレス", "Email"), height: metrics.field) {
                 JPTextField("you@example.com", text: $email)
                     .keyboardType(.emailAddress)
-                    // 保存したアカウントのメールを候補から選べる（ログインの欄と同じ `.username`・札 #661）
+                    // 保存したアカウントのメールを候補から選べる（ログインの欄と同じ `.username`）
                     .textContentType(.username)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    // コードを送る前はここだけ。右下のキー（送信）でコードを送る（2026-11-14 判断・`AuthFieldFlow`）
+                    // コードを送る前はここだけ。右下のキー（送信）でコードを送る（`AuthFieldFlow`）
                     .focused($focusedField, equals: .email)
                     .submitLabel(AuthFieldFlow.key(for: .email, in: flowForm).label)
                     .onSubmit { advance(from: .email) }
@@ -1657,7 +1609,7 @@ struct SignInView: View {
                 email: email, code: sent, newPassword: password
             )
             guard done else {
-                // コードだけ打ち直してもらう。打った新しいパスワードは残す（2026-12-12 owner「まかせる」）
+                // コードだけ打ち直してもらう。打った新しいパスワードは残す
                 applyCodeFailure(hidesAccount: true)
                 return
             }
@@ -1730,7 +1682,7 @@ struct SignInView: View {
     }
 }
 
-/// ログイン画面の決まり（v2 の板 SignIn・2026-10-14）。テストで見張る
+/// ログイン画面の決まり（v2 の板 SignIn）。テストで見張る
 enum SignInLayout {
     /// 主ボタン: 写真のある画面なので白（CLAUDE.md の owner の好み。v2 の板の真鍮の案は取らない）
     static let primaryStyle = JPPillStyle.main(onPhoto: true)
@@ -1766,7 +1718,7 @@ enum SignInLayout {
     /// 写真の帯の高さ: 測れる前の値と、いちばん高いとき（タイル3段の下の端が見えない高さ）
     static let photoInitial: CGFloat = 160
     static let photoMax: CGFloat = 330
-    /// 写真の溶け（2026-11-24 owner「写真の下の方がフェードアウトしていて少し悲しい」）。暗さは浅くし、黒になるのは帯の下端だけ
+    /// 写真の溶け。暗さは浅くし、黒になるのは帯の下端だけ
     static let fadeStops: [(opacity: Double, location: CGFloat)] = [(0.10, 0), (0.22, 0.5), (0.62, 0.82), (1.0, 1.0)]
     /// ロゴと一文の間（行の高さが乗るので、前の 10 は見た目で約 26pt 空いていた）
     static let brandGap: CGFloat = 4
@@ -1783,15 +1735,13 @@ enum SignInLayout {
     /// 詰めた形の字の大きさの上限（特大。アクセシビリティの大きい字はここで止める）
     static let compactTypeLimit: DynamicTypeSize = .xxxLarge
 
-    /// 4つの形（2026-11-23・模型 NL2x の案と owner「スクロールしないといけないのが嫌だ」）。
-    /// - `regular`: 390×844 以上の寸法（Apple と Google 50、欄 50、主ボタン 52、間 12、見出し 40）
-    /// - `compact`: 375×667 の寸法（46、44、48、間 10、見出し 32）
-    /// - `tight`: シートの見出しや上の一文で `compact` でも入らないとき、欄の名前の行と「またはメールアドレスで」の線を消し、間 8、見出し 28
-    /// - `paired`: `tight` では写真が細い帯になるとき（375×667）、Apple と Google を横に並べる（板 SignIn の小さい画面）
+    /// 4つの形（スクロールさせない）。
+    /// - `regular`: 390×844 以上
+    /// - `compact`: 375×667
+    /// - `tight`: シートの見出しや上の一文で `compact` でも入らないとき。欄の名前の行と「または」の線を消す
+    /// - `paired`: `tight` では写真が細い帯になるとき、Apple と Google を横に並べる
     ///
-    /// **見出しと一文は、どの形でも必ず出す**（2026-11-25 owner「タイトルとかも小さいし、サブタイトルも消えるの嫌だ」。
-    /// 前は小さい画面で一文を消し、見出しを 22 にしていた）。詰めるのは上の写真のタイル（`photoHeight`）と、欄の名前の行・
-    /// 「または」の線・ボタンの並べ方。見出し・一文・ボタン・欄は削らない
+    /// **見出し・一文・ボタン・欄は、どの形でも削らない**
     enum Density: Equatable, CaseIterable { case regular, compact, tight, paired }
 
     struct Metrics: Equatable {

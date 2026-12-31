@@ -1,14 +1,11 @@
 import Foundation
 
-/// プロフィール。`GET /user/profile`（自分）と `GET /profile/{userId}`（他人）
-/// が同じ形を返す。
+/// プロフィール。`GET /user/profile`（自分）と `GET /profile/{userId}`（他人）が同じ形を返す。
 ///
-/// **すべて optional にしてある。** Web 側は `as UserProfile` の素通しで
-/// 型の合わない値を画面まで通し、`bio` にオブジェクトが入っていた回は
-/// ページ全体がエラーカードで覆われた（`lib/utils/profileShape.ts`）。
-/// Swift の Decodable は型が違えば弾くので同じ壊れ方はしないが、
-/// **1項目の型違いで全体の復号が失敗する**のは同じくらい困る。
-/// 落としても構わない項目は optional にして、欠けても読めるようにする。
+/// **すべて optional にしてある。** Web 側は `as UserProfile` の素通しで型の合わない値を画面まで通し、`bio` に
+/// オブジェクトが入っていた回はページ全体がエラーカードで覆われた（`lib/utils/profileShape.ts`）。Swift の Decodable は
+/// 型が違えば弾くので同じ壊れ方はしないが、**1項目の型違いで全体の復号が失敗する**のは同じくらい困る。落としても
+/// 構わない項目は optional にして、欠けても読めるようにする。
 struct UserProfile: Decodable, Equatable, Identifiable {
     let userId: String
     let username: String?
@@ -18,24 +15,21 @@ struct UserProfile: Decodable, Equatable, Identifiable {
     let statusText: String?
     /// 居住地（モック2-1 の「📍Tokyo, Japan」）。**自由入力の1行**。
     ///
-    /// **写真の撮影地とは別物。** あちらは `/location/*` と地図に効くが、
-    /// こちらは自己紹介の一部で、集約にも地図にも使わない
-    /// （使うと、住んでいる場所が地図にピンとして出る）。
+    /// **写真の撮影地とは別物。** あちらは `/location/*` と地図に効くが、こちらは自己紹介の一部で、集約にも地図にも
+    /// 使わない（使うと、住んでいる場所が地図にピンとして出る）。
     let homeLocation: String?
     /// 認証済みの印（名前の横のバッジ）。
     ///
-    /// **立てられるのは運営だけ**（`api-user` の更新の経路は受け取らない）。
-    /// 誰も立てていなければ誰にも出ない——それは正しい状態であって
-    /// 「機能が無い」のではない。
+    /// **立てられるのは運営だけ**（`api-user` の更新の経路は受け取らない）。誰も立てていなければ誰にも出ない——それは
+    /// 正しい状態であって「機能が無い」のではない。
     let verified: Bool?
     let themeColor: String?
     let pinnedPhotoIds: [String]?
     /// プロフィールのBGM（モック2-4）。**最大5曲**でサーバーが持っている
     /// （`api-user/src/userProfile.ts` の `songs`・`PROFILE_SONGS_MAX`）。
     ///
-    /// 以前ここに「プロフィールに曲の項目が無い」と書いて ⛔ にしていたのは
-    /// **誤り**——`toPublicProfile` は前から返していた。アプリが復号して
-    /// いなかっただけ。
+    /// 以前ここに「プロフィールに曲の項目が無い」と書いて ⛔ にしていたのは**誤り**——`toPublicProfile` は前から
+    /// 返していた。アプリが復号していなかっただけ。
     let songs: [Photo.Song]?
 
     // MARK: バッジと Pro（第1段階・2026-10-09）
@@ -49,17 +43,17 @@ struct UserProfile: Decodable, Equatable, Identifiable {
     private let displayBadge: LenientText?
     /// Pro 会員か（**まだ誰も Pro ではない**が、立てば印が出る）
     private let pro: LenientFlag?
-    /// Pro マークの形（`iris` / `plate`）。**`none` は本人が印を外している**（2026-10-10）
+    /// Pro マークの形（`iris` / `plate`）。**`none` は本人が印を外している**
     private let proMarkStyle: LenientText?
     /// すれちがいの特別な乗車券の券面を相手に見せてよいか（**2026-10-17**・サーバーの公開プロフィールの `passFace`）。
     /// Pro マークを外した Pro の人は公開プロフィールで `pro` が落ちるので、印とは別の項目で持つ。
     /// 古いサーバーは返さない → nil（`showsPassFace` は `isPro` で決める）
     private let passFace: LenientFlag?
-    /// 本人が認証済みの印を外しているか（2026-10-10）。**本人の応答だけに載る**。
-    /// 公開プロフィールでは、外した人は `verified` ごと返ってこない（サーバーの `toPublicProfile`）
+    /// 本人が認証済みの印を外しているか。**本人の応答だけに載る**。公開プロフィールでは、外した人は `verified` ごと
+    /// 返ってこない（サーバーの `toPublicProfile`）
     private let verifiedMarkOff: LenientFlag?
-    /// 初期メンバーの印を名前の横に出すか（2026-10-28・**サーバーが決めた結果**）。公開・本人の
-    /// どちらの応答にも載る（公開は出すときだけ `true`）。古いサーバーは返さない → 出さない
+    /// 初期メンバーの印を名前の横に出すか（**サーバーが決めた結果**）。公開・本人のどちらの応答にも載る（公開は
+    /// 出すときだけ `true`）。古いサーバーは返さない → 出さない
     private let earlyMark: LenientFlag?
     /// 初期メンバーの印の**本人の設定**（`true` 付ける・`false` 外す・`null` 既定）。本人の応答だけに載る。
     /// 既定は「名前の横にほかの印が何も出ていなければ付く」（サーバーの `showsEarlyMark`）
@@ -117,15 +111,15 @@ struct UserProfile: Decodable, Equatable, Identifiable {
         return supporter?.value
     }
 
-    /// 光と天気の知らせ（Pro・2026-10-09）を受け取るか。**本人の応答だけに載る**（公開プロフィールには無い）。
-    /// サーバーは行に無ければ「受け取る」を返す（`userProfile.ts` の `withBadgeFields`）
+    /// 光と天気の知らせ（Pro）を受け取るか。**本人の応答だけに載る**（公開プロフィールには無い）。サーバーは行に
+    /// 無ければ「受け取る」を返す（`userProfile.ts` の `withBadgeFields`）
     private let lightAlert: LenientFlag?
 
     /// 前の晩の知らせを受け取るか。**無い（古いサーバー）ときは受け取る**（サーバーの既定と同じ）
     var wantsLightAlert: Bool { lightAlert?.value ?? true }
 
-    /// 検索エンジンにプロフィールを表示しない（2026-11-11 owner 承認・#526）。**本人の応答だけに載る**
-    /// （公開プロフィールには無い）。サーバーは行に無ければ偽（＝表示する）を返す
+    /// 検索エンジンにプロフィールを表示しない。**本人の応答だけに載る**（公開プロフィールには無い）。サーバーは行に
+    /// 無ければ偽（＝表示する）を返す
     private let searchHidden: LenientFlag?
 
     /// 検索エンジンにプロフィールを表示しないか。**無い（古いサーバー）ときは表示する**（サーバーの既定と同じ）
@@ -169,8 +163,8 @@ struct UserProfile: Decodable, Equatable, Identifiable {
     /// 初期メンバーの印の資格（初期ユーザーのバッジを持っている）
     var hasEarlyMemberQualification: Bool { earnedBadges[FoundingGiftGate.badgeKey] != nil }
 
-    /// マイページに出す曲（2026-12-14 owner「マイページの曲5個くらい設定できるようにして欲しい」）。
-    /// 鳴らせる曲だけを、サーバーの並びのまま最大5曲（`ProfileSongs.max`）。先頭が最初に出る
+    /// マイページに出す曲（owner「マイページの曲5個くらい設定できるようにして欲しい」）。鳴らせる曲だけを、サーバーの
+    /// 並びのまま最大5曲（`ProfileSongs.max`）。先頭が最初に出る
     var bgmSongs: [Photo.Song] {
         var list = ProfileSongs.playable(songs ?? [])
         #if DEBUG
@@ -212,11 +206,9 @@ struct UserProfile: Decodable, Equatable, Identifiable {
         return Labels.Common.unnamedUser
     }
 
-    /// アイコン。`profiles/<uid>` は**固定キーで中身が差し替わる**ので、
-    /// サーバーもアップロードも `no-store` を付けている
-    /// （`public/sw.js` がこれを控えないのと同じ理由）。
-    /// URLSession のキャッシュに残らないよう、変更を知りたい場面では
-    /// `cacheBust` を渡す。
+    /// アイコン。`profiles/<uid>` は**固定キーで中身が差し替わる**ので、サーバーもアップロードも `no-store` を
+    /// 付けている（`public/sw.js` がこれを控えないのと同じ理由）。URLSession のキャッシュに残らないよう、変更を知りたい
+    /// 場面では`cacheBust` を渡す。
     func avatarURL(cacheBust: String? = nil) -> URL? {
         Self.profileAssetURL(userId: userId, suffix: nil, cacheBust: cacheBust)
     }
@@ -226,9 +218,8 @@ struct UserProfile: Decodable, Equatable, Identifiable {
         Self.profileAssetURL(userId: userId, suffix: "cover", cacheBust: cacheBust)
     }
 
-    /// **サイトのドメインで組み立てる。** CloudFront の既定ドメインを直接
-    /// 指すと別オリジンになり、Web 側が 2026-09-13 に揃えた
-    /// （`lib/utils/seo.ts` の `publicImageUrl`）状態から逆戻りする。
+    /// **サイトのドメインで組み立てる。** CloudFront の既定ドメインを直接指すと別オリジンになり、Web 側が 2026-09-13 に
+    /// 揃えた（`lib/utils/seo.ts` の `publicImageUrl`）状態から逆戻りする。
     static func profileAssetURL(userId: String, suffix: String?, cacheBust: String?) -> URL? {
         guard let encoded = userId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
             return nil
@@ -248,9 +239,8 @@ struct UserProfile: Decodable, Equatable, Identifiable {
 
 /// アイコン・カバーの `?v=`（`UserProfile.profileAssetURL` の `cacheBust`）を**いつ替えるか**。
 ///
-/// **読み直すたびに替えない（2026-10-02）。** マイページと人のページは、読み込みのたび
-/// （タブに戻る・画面に戻る）に今の時刻を `?v=` にしていた。URL が毎回変わるので、
-/// 出ていた絵まで捨てて取り直し、見出しが一瞬空になっていた。
+/// **読み直すたびに替えない。** マイページと人のページは、読み込みのたび（タブに戻る・画面に戻る）に今の時刻を `?v=`
+/// にしていた。URL が毎回変わるので、出ていた絵まで捨てて取り直し、見出しが一瞬空になっていた。
 ///
 /// 替えるのは:
 /// - **アプリを開き直したとき**（`launch`）——Web や別の端末で変えた分は、ここで拾う

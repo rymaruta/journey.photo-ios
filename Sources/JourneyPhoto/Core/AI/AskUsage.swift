@@ -1,7 +1,7 @@
 import Foundation
 
-/// AI の回数（札 #652・2026-11-20 owner 承認）。**どの道で読んでも、答える前にサーバーで1回取る**
-/// （`POST /user/trip-ai` `{"action":"reserve","kind":"ask"|"trip","via":"device"|"server"}`）。
+/// AI の回数。**どの道で読んでも、答える前にサーバーで1回取る**（`POST /user/trip-ai`
+/// `{"action":"reserve","kind":"ask"|"trip","via":"device"|"server"}`）。
 ///
 /// 上限（サーバーが決める。ここの数は返事が無いときの表示だけ・`AskLimits`）:
 /// - AI に頼む: 無料 1日20回かつ月300回、Pro 1日50回かつ月1000回（2026-12-15 ひゃんさんの依頼で上げた。札 #935。

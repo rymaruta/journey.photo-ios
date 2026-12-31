@@ -229,12 +229,9 @@ final class TimeZoneChangeTests: XCTestCase {
         defaults.set(String(repeating: "ab", count: 32), forKey: "photo-gallery-apns-token")
         defaults.set(enabled, forKey: "photo-gallery-push-enabled.a")
         defaults.set(true, forKey: "photo-gallery-push-owner-known")
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = StubProtocol.session()
         return PushCenter(service: {
-            PushService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                       tokenProvider: StubTokenProvider(token: "t"), session: session))
+            PushService(api: .stub(session))
         }, defaults: defaults, releaseDevice: {}, readAuthorization: { true }, readPermission: { .allowed },
            currentTimeZone: { [unowned self] in zone })
     }

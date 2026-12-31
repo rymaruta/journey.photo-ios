@@ -5,7 +5,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// 意見箱（札 #546・2026-11-11 owner 承認「フォームまかせる」「形式は自由記述」）。
+/// 意見箱（owner 承認「フォームまかせる」「形式は自由記述」）。
 ///
 /// 送る口は api-user の `feedback.ts`:
 ///   - ログインしている → `POST /user/feedback`（返事が欲しいを受ける・送った人が分かる）
@@ -151,7 +151,7 @@ struct FeedbackService {
         case unreachable
         /// サーバーの一時的な不調（5xx・408）。次の機会に送る
         case serverBusy
-        /// その日の上限（429）。**消さずに次の日（JST の0時）まで待って送る**（2026-11-11 確かめ役の指摘）
+        /// その日の上限（429）。**消さずに次の日（JST の0時）まで待って送る**
         case dailyLimit
         /// ログインが切れた（トークンが無い・401）。**その場でログインしていない人の口で送り直す**
         case signedOut
@@ -182,8 +182,8 @@ struct FeedbackService {
         }
     }
 
-    /// 断られた回を端末の記録に残すときの中身（2026-11-14 判断・1.1.91）。**失敗の種類と HTTP の状態だけ**——
-    /// 本文・サーバーの文・利用者の情報は入れない（種類は型の名前か決まった短い名前）
+    /// 断られた回を端末の記録に残すときの中身（1.1.91）。**失敗の種類と HTTP の状態だけ**——本文・サーバーの文・利用者の
+    /// 情報は入れない（種類は型の名前か決まった短い名前）
     static func failureNote(_ error: Error) -> (kind: String, status: Int?) {
         switch error {
         case APIError.server(let status, _): return ("server", status)

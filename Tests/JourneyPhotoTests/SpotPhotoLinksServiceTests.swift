@@ -4,22 +4,13 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 自動の結びの表（`/app/data/spot-photo-links.json`）と、投稿の候補の索引（`/app/data/spot-match.json`）の
-/// 読み方（2026-10-31・journey.photo-ios#425）。**撮影スポットの索引と同じ仕組み**（控え → 条件付きの通信 →
-/// 圏外・5xx・HTML・壊れた中身は前回の控え → 404 は控えも消して空）
-final class SpotPhotoLinksServiceTests: XCTestCase {
+/// 自動の結びの表（`/app/data/spot-photo-links.json`）と、投稿の候補の索引（`/app/data/spot-match.json`）の読み方。
+/// **撮影スポットの索引と同じ仕組み**（控え → 条件付きの通信 →圏外・5xx・HTML・壊れた中身は前回の控え → 404 は控えも
+/// 消して空）
+final class SpotPhotoLinksServiceTests: StubbedTestCase {
 
-    private var session: URLSession!
     private let url = URL(string: "https://site.example.test/app/data/spots.json")!
     private var prefixes: [String] = []
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
 
     override func tearDown() {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -87,7 +78,7 @@ final class SpotPhotoLinksServiceTests: XCTestCase {
         XCTAssertEqual(offline.links["p1"], "sp_a", "圏外で表が消えた")
     }
 
-    /// 表を読めなかった回と、表が空・下げた回を分ける（空と同じに扱うと、頁が「まだ写真がありません」と言う・札 #1099）
+    /// 表を読めなかった回と、表が空・下げた回を分ける（空と同じに扱うと、頁が「まだ写真がありません」と言う）
     func testUnreadTableIsNotAnEmptyTable() async {
         let path = "/app/data/spot-photo-links.json"
         StubProtocol.fail(with: URLError(.notConnectedToInternet))

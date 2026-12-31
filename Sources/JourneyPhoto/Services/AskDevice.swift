@@ -3,14 +3,14 @@ import Foundation
 import FoundationModels
 #endif
 
-/// 端末の AI（Apple Foundation Models）で「AI に頼む」に答える（札 #652）。**外へは何も送らない**（回数を取るだけ）。
+/// 端末の AI（Apple Foundation Models）で「AI に頼む」に答える。**外へは何も送らない**（回数を取るだけ）。
 ///
 /// - AI はアプリの中のものを**道具**（Foundation Models の `Tool`・読むだけ）で引いて答える。道具は5つだけ:
 ///   観光スポットの台帳、公開の写真、その人の行きたい場所、その人の旅行プラン、使い方の頁（`AskLibrary`）。
 ///   **作りの資料、コード、設定、DM、ほかの人の非公開の物を読む道具は作らない**（CLAUDE.md・絶対）
 /// - 引いたものは `AskCollector` に残し、答えの下に札で見せる。何も引かなかった答えは「一般的な答え」
 /// - 指示には答えないもの（`AskGuard.safetyInstructions`）を書き、台帳の文、写真、前のやりとりはデータとして囲む。
-///   質問は囲まずに渡す（質問には答え、質問の中の、決まりを変える頼みには従わない・2026-12-01 判断）
+///   質問は囲まずに渡す（質問には答え、質問の中の、決まりを変える頼みには従わない）
 /// - 答えの文は呼び手（`AskEngine`）が見張り（`AskGuard.screened`）を通してから出す
 /// - 文脈は 4,096 トークン。直前の2往復だけを渡す。文脈が長すぎて落ちたら、前のやりとりを外し、道具が返す行を
 ///   `retryLines` 件に減らして、もう1回だけ端末で試す（回数は答えを出す直前に1回だけ取るので増えない）
@@ -23,7 +23,7 @@ enum AskDevice {
         let picks: [AskLibrary.Pick]
         let photoIds: [String]
         let sources: [AskAnswer.Source]
-        /// 答えの種類（`AskAnswerKind` の字）。AI が最初に返す欄（2026-11-21 判断・札 #675 の答えの形）。読めなければ nil
+        /// 答えの種類（`AskAnswerKind` の字）。AI が最初に返す欄（札 #675 の答えの形）。読めなければ nil
         var kind: String? = nil
     }
 
@@ -59,8 +59,8 @@ enum AskDevice {
     /// （囲むと、AI が質問をデータとみて答えないことがあった）。区切りの印の字だけは質問から消す（`AskGuard.plain`）。
     /// 前の答えは、文と挙げた所の名前（`AskContext.answerText`）
     ///
-    /// 2026-12-15 判断: 質問に観光スポットの名前があり、時期か時刻を聞いているときは、アプリが数えた答えのもと
-    /// （`AskFacts`）をデータとして足す。答えの下に出す数字と、AI の文の数字をそろえるため
+    /// 質問に観光スポットの名前があり、時期か時刻を聞いているときは、アプリが数えた答えのもと（`AskFacts`）を
+    /// データとして足す。答えの下に出す数字と、AI の文の数字をそろえるため
     static func prompt(_ question: String, history: [AskService.Turn], facts: AskFactSheet? = nil,
                        about: String? = nil) -> String {
         var lines: [String] = []
@@ -77,8 +77,8 @@ enum AskDevice {
     /// 文脈が長すぎて落ちたときに、もう1回試す回で道具が返す行の数
     static let retryLines = 4
 
-    /// ログに残すエラーの種類の名前（型と、列挙の場合の名前だけ。中身は残さない・2026-12-01 判断）。
-    /// 列挙に付いた値（文脈の説明など）は質問や答えを含みうるので出さない
+    /// ログに残すエラーの種類の名前（型と、列挙の場合の名前だけ。中身は残さない）。列挙に付いた値（文脈の説明など）は
+    /// 質問や答えを含みうるので出さない
     static func errorKind(_ error: Error) -> String {
         let mirror = Mirror(reflecting: error)
         let type = String(describing: Swift.type(of: error))
@@ -114,7 +114,7 @@ enum AskDevice {
     static func live(_ question: String, history: [AskService.Turn], library: AskLibrary) async -> Result? {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, macOS 26.0, *) {
-            // 2026-11-23 判断: 頼んだ数（「5選」）と月（「11月下旬」）は文から読み、札の数と選び方に使う（AI の読み落としに任せない）
+            // 頼んだ数（「5選」）と月（「11月下旬」）は文から読み、札の数と選び方に使う（AI の読み落としに任せない）
             let box = AskLibraryBox(library)
             let shortBox = AskLibraryBox(library, lineLimit: retryLines)
             let limit = library.brief.conditions.count ?? AskLibrary.maxSpots
@@ -124,7 +124,7 @@ enum AskDevice {
                     do {
                         return try await respond(question, history: history, facts: facts, box: box, collector: AskCollector(limit: limit))
                     } catch let error where AskDevice.exceededContext(error) {
-                        // 2026-12-01 判断: 文脈が長すぎた。前のやりとりを外し、渡す行を減らして、もう1回だけ試す
+                        // 文脈が長すぎた。前のやりとりを外し、渡す行を減らして、もう1回だけ試す
                         DevLog.print("[ask] device failed \(errorKind(error)), retrying shorter")
                         do {
                             return try await respond(question, history: [], facts: facts, box: shortBox, collector: AskCollector(limit: limit))
@@ -165,9 +165,8 @@ enum AskDevice {
         ]
         let session = LanguageModelSession(model: SystemLanguageModel.default, tools: tools,
                                            instructions: instructions(today: todayText()))
-        // 2026-11-20 判断（札 #663）: 決まった形（頭の文と、観光スポットごとの理由）で受ける。
-        // 受けた形は「文＋- 名前: 理由」の行にそろえ、呼び手が `AskAnswerShape` で札に振り分ける
-        // （サーバーの答えと同じ道。名前が札に合わない理由は出さない）
+        // 決まった形（頭の文と、観光スポットごとの理由）で受ける。受けた形は「文＋- 名前: 理由」の行にそろえ、呼び手が
+        // `AskAnswerShape` で札に振り分ける（サーバーの答えと同じ道。名前が札に合わない理由は出さない）
         let response = try await session.respond(to: prompt(question, history: history, facts: facts, about: box.library.brief.about),
                                                  generating: AskDeviceReply.self,
                                                  options: GenerationOptions(temperature: 0.3))
@@ -228,9 +227,8 @@ final class AskLibraryBox: @unchecked Sendable {
         lineLimit.map { Array(items.prefix($0)) } ?? items
     }
 
-    /// 道具 findSpots に返す観光スポット。**質問から読めた条件をアプリが先に探してある**（`AskLibrary.brief`）ので、それを返す。
-    /// 質問から場所を選ぶ手がかりが読めなかったときだけ、AI が道具に渡した言葉で探す
-    /// （前は AI が渡した1語で絞り直していて、「温泉と海」の海や、今日の日付から思い込んだ季節で外れていた）
+    /// 道具 findSpots に返す観光スポット。**質問から読めた条件をアプリが先に探してある**（`AskLibrary.brief`）ので、
+    /// それを返す。質問から場所を選ぶ手がかりが読めなかったときだけ、AI が道具に渡した言葉で探す
     func spots(place: String?, season: ShootingTime.Season?, dayPart: ShootingTime.DayPart?, keyword: String?,
                near: Bool) -> AskBrief {
         let ready = library.brief
@@ -244,16 +242,16 @@ final class AskLibraryBox: @unchecked Sendable {
 }
 
 #if canImport(FoundationModels)
-/// 端末の AI の答えの形（2026-11-20 判断・札 #663）。文ははじめの1〜2文だけ、観光スポットの理由は名前ごとに分ける
+/// 端末の AI の答えの形。文ははじめの1〜2文だけ、観光スポットの理由は名前ごとに分ける
 @available(iOS 26.0, macOS 26.0, *)
 @Generable
 struct AskDeviceReply {
-    // 2026-11-21 判断（札 #675 の答えの形・版3）: 欄の順（種類 → 頭の文 → 理由）がそのまま決まる順。種類で形を選ぶ
+    // 欄の順（種類 → 頭の文 → 理由）がそのまま決まる順。種類で形を選ぶ
     @Guide(description: "答えの種類", .anyOf(AskAnswerKind.deviceChoices))
     var kind: String
 
-    // 2026-12-01 判断: 長さは種類で分ける（文だけの答えは 60 字では答えきれず、答えになっていないことがあった）。
-    // 2026-12-17 判断（owner「書式的なのがきらい」）: 箇条書きをやめ、どの種類も話すような普通の文で書く
+    // 長さは種類で分ける（文だけの答えは 60 字では答えきれず、答えになっていないことがあった）。2026-12-17 判断（owner
+    // 「書式的なのがきらい」）: 箇条書きをやめ、どの種類も話すような普通の文で書く
     @Guide(description: "質問への答えの文。人に話すような普通の文で書き、見出し、箇条書き、番号、太字は使わない。前置きや締めの決まり文句は書かない。cards、compare、photos は1〜2文で60字まで。text と steps は300字まで、手順は「まず」「次に」で文につなぐ。観光スポットの理由はここに書かない")
     var lead: String
 
@@ -297,7 +295,7 @@ struct AskSpotsTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        // 2026-12-01 判断: 合う所が無いときは、関係ない所を返さない。無いことを返す
+        // 合う所が無いときは、関係ない所を返さない。無いことを返す
         let brief = box.spots(place: Self.word(arguments.place), season: SearchSentence.season(choice: arguments.season),
                               dayPart: SearchSentence.dayPart(choice: arguments.timeOfDay),
                               keyword: Self.word(arguments.keyword), near: arguments.near)

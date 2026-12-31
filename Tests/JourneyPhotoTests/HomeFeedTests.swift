@@ -1,7 +1,7 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// ホームの1本の並び（札 #595・2026-11-13 owner 決定・`HomeFeed`）。
+/// ホームの1本の並び（`HomeFeed`）。
 ///
 /// 上から: 1. フォロー中の人の新しい写真 → 2. 選ばれた写真→いいね順 → 3. 新着（2 の間に4つめごとに混ぜる）。
 /// **同じ写真は2回出さない。** 続きのページを読んでも、もう出ている所の順は動かない。
@@ -79,7 +79,7 @@ final class HomeFeedTests: XCTestCase {
         XCTAssertEqual(HomeFeedPageMemo.newestOtherTile(rows, latest: latest, viewerId: "me"), 2,
                        "自分の写真の札を「新着の作者」の札にした（自分の輪を開いてしまう）")
         XCTAssertNil(HomeFeedPageMemo.newestOtherTile(rows, latest: [mine], viewerId: "me"))
-        // 番号は送るとずれるので、UI テストは写真の id で札を選ぶ（2026-12-27）
+        // 番号は送るとずれるので、UI テストは写真の id で札を選ぶ
         XCTAssertEqual(HomeFeedPageMemo.newestOtherPhotoId(rows, latest: latest, viewerId: "me"), "theirs")
         XCTAssertNil(HomeFeedPageMemo.newestOtherPhotoId(rows, latest: [mine], viewerId: "me"))
     }
@@ -287,19 +287,11 @@ final class HomeFeedTests: XCTestCase {
 @MainActor
 final class HomeFeedSelectionTests: XCTestCase {
 
-    // `GalleryViewModel` は `PublicGalleryService` を既定で作り、
-    // その既定引数が `AppConfig` を読む。Info.plist の無い Linux では
-    // ここを差し替えないと落ちる
+    // `GalleryViewModel` は `PublicGalleryService` を既定で作り、その既定引数が `AppConfig` を読む。Info.plist の無い
+    // Linux ではここを差し替えないと落ちる
     override func setUp() {
         super.setUp()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     override func tearDown() {
@@ -307,8 +299,7 @@ final class HomeFeedSelectionTests: XCTestCase {
         super.tearDown()
     }
 
-    /// **ログイン状態の反映で範囲・並びを替えない**（ホームはいつも「すべて」の新着の並びを材料にする・#595）。
-    /// 以前はここで範囲を「自分」へ倒していた穴があった
+    /// **ログイン状態の反映で範囲・並びを替えない**（ホームはいつも「すべて」の新着の並びを材料にする）。
     func testSignedInUpdateKeepsTheScopeAndSort() async {
         let model = GalleryViewModel()
         model.use(viewerId: "me", following: ["a"])
@@ -332,9 +323,8 @@ final class HomeFeedSelectionTests: XCTestCase {
         XCTAssertEqual(model.followingIds, ["b"])
     }
 
-    /// 🔴 **後から始めた取得の答えを、先に始めた取得の遅れた答えで戻さない。**
-    /// 「フォロー中」を押した取得（古い一覧）の答えが、引き下げの取得（フォローしたばかりの
-    /// 人を含む一覧）より後に着くと、その人が「フォロー中」から消えていた
+    /// 🔴 **後から始めた取得の答えを、先に始めた取得の遅れた答えで戻さない。**「フォロー中」を押した取得（古い一覧）の
+    /// 答えが、引き下げの取得（フォローしたばかりの人を含む一覧）より後に着くと、その人が「フォロー中」から消えていた
     func testOlderFollowingFetchDoesNotOverwriteANewerOne() async {
         let model = GalleryViewModel()
         model.use(viewerId: "me", following: ["a"])
@@ -438,9 +428,8 @@ final class HomeFeedSelectionTests: XCTestCase {
         XCTAssertFalse(model.followingFailed)
     }
 
-    /// **同じ人で取れなかった回は、手元の集合を潰さない。** 詳細から戻って
-    /// `.task` が走り直した回に空にすると、「フォロー中」の一覧が空になり、
-    /// 開いた詳細の元のタイルが消えて閉じる（3d75af1 のレビュー）
+    /// **同じ人で取れなかった回は、手元の集合を潰さない。** 詳細から戻って`.task` が走り直した回に空にすると、
+    /// 「フォロー中」の一覧が空になり、開いた詳細の元のタイルが消えて閉じる（3d75af1 のレビュー）
     func testFailedFollowingForTheSameUserKeepsTheSet() async {
         let model = GalleryViewModel()
         model.use(viewerId: "me", following: ["u1"])
@@ -467,9 +456,8 @@ final class HomeFeedSelectionTests: XCTestCase {
         XCTAssertFalse(model.followingFailed)
     }
 
-    /// **人が替わった直後（`use` の前）に取れた今の人の集合を捨てない。** 前の人の集合を
-    /// 捨てるのは画面の `auth.userId` の見比べ——モデルが `self.viewerId` と比べると
-    /// ここで今の人の正しい集合まで捨てていた（ccb3390 のレビュー）
+    /// **人が替わった直後（`use` の前）に取れた今の人の集合を捨てない。** 前の人の集合を捨てるのは画面の `auth.userId`
+    /// の見比べ——モデルが `self.viewerId` と比べるとここで今の人の正しい集合まで捨てていた（ccb3390 のレビュー）
     func testFollowingForTheNewUserBeforeUseIsKept() async {
         let model = GalleryViewModel()
         model.use(viewerId: "a", following: ["a1"])
@@ -479,9 +467,8 @@ final class HomeFeedSelectionTests: XCTestCase {
         XCTAssertFalse(model.followingFailed)
     }
 
-    /// **A→B→A と戻った A の一覧を捨てない。** 戻った A は `use` まで「離れた人」に
-    /// 入ったままで、その間に引き下げで取れた A の一覧を捨てていた（画面は
-    /// `.task` の頭で `expect` を呼ぶ）
+    /// **A→B→A と戻った A の一覧を捨てない。** 戻った A は `use` まで「離れた人」に入ったままで、その間に引き下げで
+    /// 取れた A の一覧を捨てていた（画面は`.task` の頭で `expect` を呼ぶ）
     func testFollowingForAViewerWhoCameBackIsKept() async {
         let model = GalleryViewModel()
         model.use(viewerId: "a", following: ["a1"])
@@ -497,6 +484,5 @@ final class HomeFeedSelectionTests: XCTestCase {
         model.refreshFollowing(["b1"], viewerId: "b")
         XCTAssertEqual(model.followingIds, ["a2"], "離れた人の一覧を今の人に書いた")
     }
-
 
 }

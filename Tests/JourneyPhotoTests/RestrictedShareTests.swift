@@ -1,21 +1,13 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// 公開範囲を絞った写真は、共有で個別ページを配らない（バグ探し 2026-09-27）。
-/// 一覧には `/feed/restricted` の写真も混ざる（`published: true`）が、`photos.json` に
-/// 載らず個別ページが建たない——配ると受け取った人が開けない 404 になっていた
+/// 公開範囲を絞った写真は、共有で個別ページを配らない（バグ探し）。一覧には `/feed/restricted` の写真も混ざる
+/// （`published: true`）が、`photos.json` に載らず個別ページが建たない——配ると受け取った人が開けない 404 になっていた
 final class RestrictedShareTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     override func tearDown() {

@@ -1,8 +1,7 @@
 import Foundation
 
-// Linux では URLSession が別モジュールに居る。**iOS では何も起きない**が、
-// これがないと Linux 上で `swift build` / `swift test` ができない
-// （Xcode の無い環境で型検査できる唯一の層なので、そこを塞がない）
+// Linux では URLSession が別モジュールに居る。**iOS では何も起きない**が、これがないと Linux 上で `swift build` /
+// `swift test` ができない（Xcode の無い環境で型検査できる唯一の層なので、そこを塞がない）
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -13,15 +12,10 @@ import FoundationNetworking
 ///     2. PUT  <署名付き URL>          … S3 へ本体を置く
 ///     3. POST /upload/save            … DynamoDB に1行作る
 ///
-/// **2 だけは背景の転送で送る**（`BackgroundTransfer`）——アプリを離れても本体は届き、
-/// 戻った・起こされたところで 3 を送る。1 と 3 は小さいので前面の URLSession のまま。
+/// **2 だけは背景の転送で送る**（`BackgroundTransfer`）。
 ///
-/// **2 と 3 の間で落ちたら S3 に迷子のファイルが残る。** ただし 3 の失敗は
-/// **その場では片付けない**——保存は通っていて応答だけ失われたのかもしれず、
-/// やり直しは同じ鍵で送る（`stage` の注記）。片付けるのは、本人がその写真を
-/// 諦めたとき（`DELETE /upload/discard`。`api-user/src/upload.ts` の
-/// `discardUpload`。保存済みの写真が使っているキーはふつう消せない。行の書き込みが
-/// 遅れている間は消えうる——`UploadViewModel` の deinit の注記）。
+/// 🔴 **2 と 3 の間で落ちても、S3 のファイルをその場では片付けない。** 保存は通っていて応答だけ失われたのかもしれず、やり直しは同じ鍵で送る
+/// （`stage`）。片付けるのは、本人がその写真を諦めたとき（`DELETE /upload/discard`）
 struct UploadService {
 
     private let api: APIClient
@@ -32,9 +26,8 @@ struct UploadService {
     /// 50MB のアップロードを走らせてから 400 を食う無駄をなくす。
     static let maxFileSize = 50 * 1024 * 1024
 
-    /// api-user が受け付ける画像の MIME（`uploadPolicy.ts` の
-    /// `ALLOWED_IMAGE_TYPES`）。**`image/svg+xml` は入っていない**
-    /// ——SVG はスクリプトを書ける文書で、同一オリジンで返るため。
+    /// api-user が受け付ける画像の MIME（`uploadPolicy.ts` の`ALLOWED_IMAGE_TYPES`）。**`image/svg+xml` は
+    /// 入っていない**——SVG はスクリプトを書ける文書で、同一オリジンで返るため。
     static let allowedImageTypes: Set<String> = [
         "image/jpeg", "image/png", "image/webp",
         "image/avif", "image/gif", "image/heic", "image/heif",
@@ -58,10 +51,9 @@ struct UploadService {
         let key: String
         let publicUrl: String
         let photoId: String?
-        /// **PUT で送る Content-Type はこれと完全に一致させること。**
-        /// presigner が content-type を署名対象に入れているので、
-        /// 違う値で送ると SignatureDoesNotMatch で弾かれる
-        /// （`uploadPolicy.ts` の長いコメントがその経緯）。
+        /// **PUT で送る Content-Type はこれと完全に一致させること。** presigner が content-type を署名対象に
+        /// 入れているので、違う値で送ると SignatureDoesNotMatch で弾かれる（`uploadPolicy.ts` の長いコメントがその
+        /// 経緯）。
         let contentType: String
     }
 
@@ -104,12 +96,11 @@ struct UploadService {
             try RequestCancellation.throwIfCancelled()
             response = try await transfer.upload(request, body: data, key: presigned.key)
         } catch {
-            // **取り消しを「通信できません」にしない**（2026-10-30 判断・#378）。`CancellationError` で返すのは
-            // 2つ: 呼んだ処理が取り消されている（`Task.isCancelled`。`RequestCancellation` や背景の転送の
-            // `withTaskCancellationHandler` が返す `URLError(.cancelled)` もここで拾う）か、
-            // 下から `CancellationError` そのものが届いた回（どちらも取り消しで、通信の失敗ではない）。
-            // 呼び手が生きているのに `URLError(.cancelled)` で終わった回（OS が背景の転送を止めた）は
-            // 取り消しに数えない——本体が届いていないので、今までどおり失敗（unreachable）として知らせる
+            // **取り消しを「通信できません」にしない**。`CancellationError` で返すのは2つ: 呼んだ処理が取り消されている
+            // （`Task.isCancelled`。`RequestCancellation` や背景の転送の`withTaskCancellationHandler` が返す
+            // `URLError(.cancelled)` もここで拾う）か、下から `CancellationError` そのものが届いた回（どちらも取り
+            // 消しで、通信の失敗ではない）。呼び手が生きているのに `URLError(.cancelled)` で終わった回（OS が背景の
+            // 転送を止めた）は取り消しに数えない——本体が届いていないので、今までどおり失敗（unreachable）として知らせる
             if error is CancellationError || Task.isCancelled {
                 throw CancellationError()
             }
@@ -125,15 +116,14 @@ struct UploadService {
 
     // MARK: - 3. 1行作る
 
-    /// 保存の応答。旅のトランク（2026-10-17）で `label`（配った1枚 or null）と
-    /// `labelSkipped`（配らなかった理由）が増えた。**どちらも包みで読み、古いサーバーが返さなくても、
-    /// 形が違っても投稿は成功のまま**（ラベルが読めないだけ）
+    /// 保存の応答。旅のトランクで `label`（配った1枚 or null）と`labelSkipped`（配らなかった理由）が増えた。**どちらも
+    /// 包みで読み、古いサーバーが返さなくても、形が違っても投稿は成功のまま**（ラベルが読めないだけ）
     struct SaveResponse: Decodable {
         let success: Bool
         let photo: Photo?
         let label: TrunkLabel?
         let labelSkipped: TrunkLabelSkip?
-        /// 配った硬貨（0 か 1・2026-10-17 次の版）
+        /// 配った硬貨（0 か 1）
         let coin: Int
 
         private enum CodingKeys: String, CodingKey { case success, photo, label, labelSkipped }
@@ -164,7 +154,7 @@ struct UploadService {
         let result: SaveResponse = try await api.authorized(
             .post, "/upload/save", body: body, as: SaveResponse.self
         )
-        // 投稿すると Vol. の数え方が変わる（`MagazineVolume`・2026-11-19）
+        // 投稿すると Vol. の数え方が変わる（`MagazineVolume`）
         MagazineVolume.forget()
         return Saved(photo: result.photo, label: result.label, labelSkipped: result.labelSkipped, coin: result.coin)
     }
@@ -210,12 +200,10 @@ struct UploadService {
 
     /// 1 と 2（置き場所をもらって本体を置く）。**保存（3）はまだ。**
     ///
-    /// 保存を分けてあるのは、🔴 **保存のやり直しを同じ鍵で送るため。**
-    /// 保存の応答が失われた（圏外・API Gateway の 29 秒）ときも、サーバーには
-    /// 行ができていることがある。以前は1〜3を毎回通していたので、やり直すと
-    /// 新しい鍵で2枚目の行ができていた。サーバーは写真の ID を鍵から導き
-    /// （`upload.ts` の `idFromUploadKey`）、同じ鍵の再保存を今回の内容で
-    /// 書き直して成功を返すので、**同じ鍵で送り直せば二重にならない**。
+    /// 保存を分けてあるのは、🔴 **保存のやり直しを同じ鍵で送るため。**保存の応答が失われた（圏外・API Gateway の 29
+    /// 秒）ときも、サーバーには行ができていることがある。以前は1〜3を毎回通していたので、やり直すと新しい鍵で2枚目の
+    /// 行ができていた。サーバーは写真の ID を鍵から導き（`upload.ts` の `idFromUploadKey`）、同じ鍵の再保存を今回の
+    /// 内容で書き直して成功を返すので、**同じ鍵で送り直せば二重にならない**。
     ///
     /// PUT で落ちたら S3 の迷子を片付けてから投げ直す（行はまだ無い）。
     func stage(data: Data, fileName: String, fileType: String) async throws -> PresignResponse {
@@ -268,21 +256,12 @@ struct UploadService {
     }
 }
 
-/// S3 に PUT するときに付ける `Cache-Control`。**値はここだけで決める。**
+/// S3 に PUT するときに付ける `Cache-Control`。**値はここだけで決め、Web と同じ値を送る**（CloudFront とブラウザが覚えておく時間になる）。
 ///
-/// ⚠️ **2026-11-25 判断: Web と同じ値を送る。** S3 は PUT の見出しの `Cache-Control` を
-/// その実体の見出しとして覚え、CloudFront とブラウザはそれを見て覚えておく時間を決める。
-/// iOS はこれまで付けておらず、iOS から上げた写真だけ指定が無かった（SEO の見直しで見つかった）。
+/// - `photo`: 1年。投稿の鍵は毎回新しいので、同じ URL の中身が変わることはない
+/// - `profileImage`: `no-store`。アイコンとカバーは鍵が固定（`profiles/<uid>`）なので、覚えさせると変更が届かない
 ///
-/// - `photo`: Web の `lib/utils/uploadToS3.ts`（`presignAndPut`）・`app/user/upload/page.tsx`（サムネ）・
-///   `StoryViewer.tsx` と同じ `max-age=31536000`（1年）。投稿の鍵は毎回新しい（`uploads/<uid>/<uuid>.<ext>`）ので、
-///   同じ URL の中身が変わることはなく、長く覚えさせてよい
-/// - `profileImage`: Web の `app/user/profile/page.tsx` と同じ `no-store`。アイコンとカバーは鍵が固定
-///   （`profiles/<uid>`）で上書きするので、覚えさせると変更が届かない
-///
-/// 🔴 **サーバーの署名には入れない（入っていない）。** api-user の presign（`upload.ts`・`profile.ts`）は
-/// `signableHeaders` に `content-type`（と `content-length`）だけを渡していて、`cache-control` は署名対象の外。
-/// だから付けても付けなくても署名は合う。署名に入れて縛ると、付けていない古い版のアプリが 403 で上げられなくなる
+/// 🔴 **サーバーの署名には入れない。** 入れて縛ると、付けていない古い版のアプリが 403 で上げられなくなる
 enum UploadCacheControl {
     static let photo = "max-age=31536000"
     static let profileImage = "no-store"
@@ -302,14 +281,12 @@ struct PhotoDraft {
     var albumId: String?
     /// 原本から読み取った撮影情報。**GPS は含まない**
     var exif: ExifFields?
-    /// 代表色（`#rrggbb`）。**読み込み中の地の色**。
-    /// Web は前から送っていて、アプリだけ送っていなかった
+    /// 代表色（`#rrggbb`）。**読み込み中の地の色**。Web は前から送っていて、アプリだけ送っていなかった
     var dominantColor: String?
     /// 同じ投稿としてまとめる印。**行は1枚ずつのまま**
     var groupId: String?
 
-    /// 公開範囲。**既定は全体に公開**（これまでと同じ）。
-    /// 絞ると静的サイトに載らない＝検索から辿り着けなくなる
+    /// 公開範囲。**既定は全体に公開**（これまでと同じ）。絞ると静的サイトに載らない＝検索から辿り着けなくなる
     /// （`Audience.photoNote` に書いてある）。
     var audience: Audience = .everyone
 
@@ -317,10 +294,10 @@ struct PhotoDraft {
     /// （owner「スポットの詳細からこのスポットの写真を上げたい」2026-09-29）。
     /// 名前の一致で付けることはしない（`link-photos-to-spots.ts` の決まり）
     var spotId: String?
-    /// 「この写真を見て撮影」の元の写真の ID（2026-10-14）。**付けないときは送らない**（キーごと落ちる）。
-    /// 見られない元の写真はサーバーが黙って付けない——付いたかは応答の `photo.inspiredBy` で見る
+    /// 「この写真を見て撮影」の元の写真の ID。**付けないときは送らない**（キーごと落ちる）。見られない元の写真は
+    /// サーバーが黙って付けない——付いたかは応答の `photo.inspiredBy` で見る
     var inspiredBy: String?
-    /// 自動の結びを外した印（`"off"` だけ・2026-10-31 #425）。**本人が投稿画面の切り替えを切った写真だけ**
+    /// 自動の結びを外した印（`"off"` だけ）。**本人が投稿画面の切り替えを切った写真だけ**
     /// （`SpotUploadAuto.spotAutoToSend`）。自動の候補は `spotId` に書かない（Web の静的な生成が結ぶ）
     var spotAuto: String?
     /// 日常の写真か（2026-12-31）。旅のときは何も送らない
@@ -328,9 +305,8 @@ struct PhotoDraft {
 
     /// `POST /upload/save` に送る形。
     ///
-    /// **座標は端末側でも丸めてから送る。** サーバーも約1km（小数第2位）に
-    /// 丸めるが（`sanitize.ts` の `sanitizeCoords`）、丸める前の値を
-    /// 電波に乗せる理由が無い。
+    /// **座標は端末側でも丸めてから送る。** サーバーも約1km（小数第2位）に丸めるが（`sanitize.ts` の
+    /// `sanitizeCoords`）、丸める前の値を電波に乗せる理由が無い。
     func saveBody(key: String, publicUrl: String, thumbUrl: String? = nil) -> SaveBody {
         SaveBody(
             key: key,

@@ -2,8 +2,8 @@ import Foundation
 
 /// アプリ全体の CPU の時間とメモリを読む（測るだけ）。
 ///
-/// 2026-11-23 判断（札 #709）: とおまわり号を消すときに、`CamperRenderMeter` から引っ越した。
-/// 旅のトランクの計測（`TrunkPerfMeter`）が読む。中身は前と同じ
+/// とおまわり号を消すときに、`CamperRenderMeter` から引っ越した。旅のトランクの計測（`TrunkPerfMeter`）が読む。中身は
+/// 前と同じ
 enum ProcessUsage {
 
     /// アプリ全体の CPU の時間（ミリ秒・起動からの合計）と、メモリ（phys_footprint・MB）。Linux では無い

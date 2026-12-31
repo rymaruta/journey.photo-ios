@@ -31,8 +31,7 @@ enum PassFaceTextures {
     }
 
     /// 21 裾の金粉（モック: 霞は裾に溜まる。細かな粒）。明るい粒と淡い粒。
-    /// 2026-10-17 の Mac の画面写真で、粒が多すぎて字の上まで散っていた（モックより濃い）。
-    /// 名前の行（`dustTop` より上）には置かず、裾へ向けて増やす（2026-10-17 の読み直し: 名前にかかっていた）
+    /// 2026-10-17 の Mac の画面写真で、粒が多すぎて字の上まで散っていた（モックより濃い）。名前の行（`dustTop` より上）には置かず、裾へ向けて増やす
     static let dustTop = 350.0
     static let goldDust: (bright: Path, faint: Path) = {
         var rng = Seeded(state: 21)
@@ -51,8 +50,7 @@ enum PassFaceTextures {
         return (bright, faint)
     }()
 
-    /// 21 の裏の平目地（金粉の散らし・2026-10-18 owner がすやり霞を外した）。`PassHirame` の 140×64 の中で、
-    /// **右下の隅ほど濃く**撒く。明るい粒と淡い粒
+    /// 21 の裏の平目地（金粉の散らし）。`PassHirame` の 140×64 の中で、**右下の隅ほど濃く**撒く。明るい粒と淡い粒
     static let hirame: (bright: Path, faint: Path) = {
         var bright = Path(), faint = Path()
         for dot in hirameDots {

@@ -1,14 +1,12 @@
 import SwiftUI
 
-/// 手持ちのラベル（モック Pocket.dc.html・上限つき・2026-10-17）。
+/// 手持ちのラベル（モック Pocket.dc.html・上限つき）。
 ///
 /// 上の札: まだ貼っていないラベルの数と上限の棒・いっぱいの間の説明・Pro の案内。
 /// 格子は3列（#121212 の札 104・選んでいる札は真鍮の 2pt の縁と右上のチェック）。
-/// ラベルの下に土地と時季の字。
-/// 下の帯: 選んでいるラベル → 貼る（真鍮の塗り）・好きなデザインで作る（作れる回数があるときだけ・#706）・削除（赤い字だけ）。
-/// 2026-11-23（札 #706）: Pro の月3回の作り直しはやめた（作り直しは届いた画面で、全員が1枚につき3回）。
-/// **「捨てる」とは言わない**（削除）。削除は確認してから（戻せない）。
-/// 2026-12-12（案1）: 入口は貼る画面の「一覧と設定」（シート）。いちばん下に受け取りのスイッチ。
+/// ラベルの下に土地と時季の字。下の帯: 選んでいるラベル → 貼る（真鍮の塗り）・好きなデザインで作る（作れる回数があるときだけ）・削除（赤い字だけ）。
+/// Pro の月3回の作り直しはやめた（作り直しは届いた画面で、全員が1枚につき3回）。**「捨てる」とは言わない**（削除）。削除は確認してから（戻せない）。
+/// 入口は貼る画面の「一覧と設定」（シート）。いちばん下に受け取りのスイッチ。
 struct TrunkPocketView: View {
     @ObservedObject var model: TrunkViewModel
     /// 0枚のときの「写真を投稿する」（貼る画面ごと閉じてから投稿の画面を開く）
@@ -18,9 +16,9 @@ struct TrunkPocketView: View {
     @ToastSender private var toasts
     @State private var selectedId: String?
     @State private var confirmDelete = false
-    /// 好きなデザインで作るラベル（#706）
+    /// 好きなデザインで作るラベル
     @State private var customTarget: TrunkLabel?
-    /// 作り直しの最中・届かなかった（届いた画面と同じ部品 `TrunkRedoSection`・#706）
+    /// 作り直しの最中・届かなかった（届いた画面と同じ部品 `TrunkRedoSection`）
     @State private var rolling = false
     @State private var redoFailed = false
     @EnvironmentObject private var connectivity: Connectivity
@@ -69,7 +67,7 @@ struct TrunkPocketView: View {
                                actionTitle: TrunkPocketEmpty.offersPost(receives: state.receiveLabels, reachable: tabMovesReachable)
                                    ? MyPageEmpty.postTitle : nil,
                                actionIdentifier: "trunk.pocket.post", action: onPost)
-                        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける（2026-10-17・run 464）
+                        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("trunk.pocket.empty")
                 } else {
@@ -98,7 +96,7 @@ struct TrunkPocketView: View {
             Toggle(isOn: Binding(get: { model.state?.receiveLabels ?? true },
                                  set: { on in
                                      Task {
-                                         // 失敗の一行は画面の上に出て、下のこの切り替えからは見えないことがある。その場でも知らせる（2026-12-12）
+                                         // 失敗の一行は画面の上に出て、下のこの切り替えからは見えないことがある。その場でも知らせる
                                          let saved = await model.setReceiveLabels(on)
                                          if !saved, let error = model.actionError {
                                              toasts.show(error, kind: .failure)
@@ -150,7 +148,7 @@ struct TrunkPocketView: View {
     /// 上の札（数・棒・説明・Pro の案内）
     private func header(_ state: TrunkState) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            // 横に入らない大きさ（文字の大きさの設定）では数を眉ラベルの下へ回す（2026-10-21・Mac run 628 で
+            // 横に入らない大きさ（文字の大きさの設定）では数を眉ラベルの下へ回す（Mac run 628 で
             // 「まだ貼っていないラ…」と切れた）
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline) {
@@ -253,7 +251,7 @@ struct TrunkPocketView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("trunk.pocket.stick")
-        // 作れる回数があるときだけ出す（無い人に押せないボタンを見せない・#706）
+        // 作れる回数があるときだけ出す（無い人に押せないボタンを見せない）
         if canMakeCustom(state) {
             Button {
                 guard let selected else { return }
@@ -274,7 +272,7 @@ struct TrunkPocketView: View {
         .accessibilityIdentifier("trunk.pocket.delete")
     }
 
-    /// 選んでいるラベルの作り直し（#706）: 届いた画面と同じ候補の列とボタン
+    /// 選んでいるラベルの作り直し: 届いた画面と同じ候補の列とボタン
     @ViewBuilder
     private func redoSection(_ state: TrunkState) -> some View {
         if let selected = state.pocket.first(where: { $0.id == selectedId }) {
@@ -293,7 +291,7 @@ struct TrunkPocketView: View {
                 .font(JPFont.footnote)
                 .foregroundStyle(TrunkStyle.muted)
                 .lineLimit(1)
-            // 横に入らない大きさ（文字の大きさの設定）では3つのボタンを縦に積む（2026-10-21・横 3 つでは字が切れる）
+            // 横に入らない大きさ（文字の大きさの設定）では3つのボタンを縦に積む（横 3 つでは字が切れる）
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { actionButtons(state, selected: selected, stacked: false) }
                 VStack(spacing: 8) { actionButtons(state, selected: selected, stacked: true) }

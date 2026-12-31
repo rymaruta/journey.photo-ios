@@ -1,6 +1,6 @@
 import Foundation
 
-/// 旅行プランの1日を地図で見る（2026-09-30・owner の判断「次」の段「プランを地図で見る・順に経路」）。
+/// 旅行プランの1日を地図で見る（owner の判断「次」の段「プランを地図で見る・順に経路」）。
 ///
 /// その日の項目を**日程の順のまま**番号を振って地図に置き、1か所ずつ「前の場所からの経路」を
 /// Apple のマップで開く（iOS はアプリから複数地点の経路を一度に渡す口を持たない）。
@@ -32,7 +32,7 @@ enum TripDayMap {
               name: { TripPlanText.label(for: $0, index: index, places: places) })
     }
 
-    /// 鍵の表で引く版（2026-12-14 軽量化・札 #899）。答えは索引を渡したときと同じ
+    /// 鍵の表で引く版（2026-12-14 軽量化）。答えは索引を渡したときと同じ
     static func stops(of day: TripDay, lookup: TripPlanText.SpotLookup, places: [DerivedSpot.Place],
                       startNumber: Int = 1) -> [Stop] {
         stops(of: day, places: places, startNumber: startNumber,

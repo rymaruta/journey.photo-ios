@@ -1,9 +1,8 @@
 import Foundation
 
-/// MetricKit が OS から受け取った診断（クラッシュ・ハング・起動時間）を、端末のログ（`os.Logger`）に
-/// 出す一行にする整形（2026-11-07 判断）。**サーバーには送らない**（新しい口は承認が要る・
-/// プライバシーマニフェストにも「収集」を足さずに済む）。MetricKit に触らない純粋な部分だけをここに置き、
-/// Linux の単体テストで確かめる（受け取り口は `MetricKitReceiver`）。
+/// MetricKit が OS から受け取った診断（クラッシュ・ハング・起動時間）を、端末のログ（`os.Logger`）に出す一行にする
+/// 整形。**サーバーには送らない**（新しい口は承認が要る・プライバシーマニフェストにも「収集」を足さずに済む）。
+/// MetricKit に触らない純粋な部分だけをここに置き、Linux の単体テストで確かめる（受け取り口は `MetricKitReceiver`）。
 ///
 /// 見るとき: Mac の Console.app か `log show --predicate 'category == "MetricKit"'`、
 /// 実機なら Xcode の Organizer（クラッシュ）と合わせて読む。
@@ -55,17 +54,17 @@ enum DiagnosticsSummary {
         return result
     }
 
-    /// 前面での終わり方の回数（`MXAppExitMetric.foregroundExitData`・札 #596・2026-11-14）。
-    /// `memory` がメモリの上限で OS に止められた回（jetsam）。クラッシュ報告が出ない終わり方も数に入る
+    /// 前面での終わり方の回数（`MXAppExitMetric.foregroundExitData`）。`memory` がメモリの上限で OS に止められた回
+    /// （jetsam）。クラッシュ報告が出ない終わり方も数に入る
     static func foregroundExits(normal: Int, memory: Int, abnormal: Int, badAccess: Int, illegal: Int,
                                 watchdog: Int, appVersion: String) -> String {
         "fgExit version=\(appVersion) normal=\(normal) memoryLimit=\(memory) abnormal=\(abnormal) "
             + "badAccess=\(badAccess) illegalInstruction=\(illegal) watchdog=\(watchdog)"
     }
 
-    /// 呼び出し履歴（`MXCallStackTree.jsonRepresentation`）から、**落ちたスレッドの上から `limit` 個**を
-    /// `名前+0x位置` の形で取り出す（札 #596）。位置は実行ファイルの中の場所（`offsetIntoBinaryTextSegment`）で、
-    /// 版の dSYM があれば行に直せる。利用者・端末の情報は入っていない。読めなければ nil
+    /// 呼び出し履歴（`MXCallStackTree.jsonRepresentation`）から、**落ちたスレッドの上から `limit` 個**を`名前+0x位置`
+    /// の形で取り出す。位置は実行ファイルの中の場所（`offsetIntoBinaryTextSegment`）で、版の dSYM があれば行に直せる。
+    /// 利用者・端末の情報は入っていない。読めなければ nil
     static func crashedFrames(_ json: Data, limit: Int = 8) -> String? {
         guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
               let stacks = root["callStacks"] as? [[String: Any]] else { return nil }

@@ -30,20 +30,19 @@ struct PassEncounter: Codable, Equatable, Identifiable {
     var noteHidden: Bool? = nil
     /// ひとことを通報した（写真を通報するときに補足に一緒に入れる・`ReportSheet.carriedPassNote`）
     var noteReported: Bool? = nil
-    /// 相手が乗車券の「発」「着」に自分で書いた字（2026-10-16・無ければ自動の形）。署名は無い
+    /// 相手が乗車券の「発」「着」に自分で書いた字（無ければ自動の形）。署名は無い
     var originLabel: String? = nil
     var destinationLabel: String? = nil
     /// 区間の字を伏せた（伏せたら自動の形に戻す・この端末だけ）
     var labelsHidden: Bool? = nil
-    /// 相手が選んだ券面の電波の番号（2026-10-17・版 3 の中身だけが持つ）。無ければマルス券。
-    /// **見せるのは相手が Pro だと確かめられたときだけ**（`PassTicketFaceStyle.shown`・`PassCardContent.faceStyle`）
+    /// 相手が選んだ券面の電波の番号（版 3 の中身だけが持つ）。無ければマルス券。**見せるのは相手が Pro だと
+    /// 確かめられたときだけ**（`PassTicketFaceStyle.shown`・`PassCardContent.faceStyle`）
     var face: UInt8? = nil
-    /// 公開一覧を読めた時に、写真が一覧に無かった（消した・非公開にした。一覧に戻れば nil に戻す・2026-12-30）。
-    /// **使うのは知らせの枚数だけ**（`PassStore.instantNoticeCount`）。見せるかは今までどおり `isVisible` が決め、
-    /// カードも消さない
+    /// 公開一覧を読めた時に、写真が一覧に無かった（消した・非公開にした。一覧に戻れば nil に戻す）。**使うのは知らせの
+    /// 枚数だけ**（`PassStore.instantNoticeCount`）。見せるかは今までどおり `isVisible` が決め、カードも消さない
     var photoMissing: Bool? = nil
-    /// 受け取った所の時差（秒・UTC から・2026-12-30）。券面の日付と帳の日の見出しを、受け取った所の時刻で出す。
-    /// 前の記録には無いので、無ければ端末の今の時間帯で出す
+    /// 受け取った所の時差（秒・UTC から）。券面の日付と帳の日の見出しを、受け取った所の時刻で出す。前の記録には
+    /// 無いので、無ければ端末の今の時間帯で出す
     var metOffset: Int? = nil
 
     /// 受け取った所の時刻で日付を出す暦（`metOffset` が無ければ `base` のまま）
@@ -54,8 +53,8 @@ struct PassEncounter: Codable, Equatable, Identifiable {
         return calendar
     }
 
-    /// 見せるひとこと（伏せていれば空）。**連絡先の形（URL・メール・電話番号）を含む字は出さない**
-    /// （2026-10-16 owner の決定・`ContactText`。前のアプリや手を加えた端末からは届きうる）
+    /// 見せるひとこと（伏せていれば空）。**連絡先の形（URL・メール・電話番号）を含む字は出さない**（`ContactText`。前の
+    /// アプリや手を加えた端末からは届きうる）
     var shownNote: String { noteHidden == true || noteHasContact ? "" : note }
 
     /// 連絡先の形の印（**受け取った時に一度だけ判定して持つ**・`PassStore.record`）。前の記録には無いので、
@@ -109,20 +108,20 @@ struct PassSettings: Codable, Equatable {
     var originLabel: String? = nil
     /// 乗車券の「着」を自分で書いた字（nil なら自動: すれちがった所）
     var destinationLabel: String? = nil
-    /// 選んだ券面の電波の番号（2026-10-17・nil はマルス券）。**Pro をやめても残す**（自分の見本はマルス券に戻し、
-    /// また Pro になれば選んだ券面に戻る・`PassTicketFaceStyle.own`）
+    /// 選んだ券面の電波の番号（nil はマルス券）。**Pro をやめても残す**（自分の見本はマルス券に戻し、また Pro になれば
+    /// 選んだ券面に戻る・`PassTicketFaceStyle.own`）
     var faceStyle: UInt8? = nil
-    /// わたしの乗車券を旅のトランクにも入れるか（2026-10-18・人のトランク）。**既定はオフ（nil）**——今まで乗車券は
-    /// 近くの人に電波で渡るだけだったので、広く見える所へ黙って出さない。オンでも、すれちがいがオンで乗車券を
-    /// 選んであるときだけ入る（`TrunkTicket.wanted`）。前の版の設定には無いので省略できる形
+    /// わたしの乗車券を旅のトランクにも入れるか（人のトランク）。**既定はオフ（nil）**——今まで乗車券は近くの人に電波で
+    /// 渡るだけだったので、広く見える所へ黙って出さない。オンでも、すれちがいがオンで乗車券を選んであるときだけ入る
+    /// （`TrunkTicket.wanted`）。前の版の設定には無いので省略できる形
     var ticketInTrunk: Bool? = nil
-    /// 届き方（2026-11-10・設定の「夕方にまとめて受け取る」）。**nil は「すぐ」**（`deliveryMode`）。
+    /// 届き方（設定の「夕方にまとめて受け取る」）。**nil は「すぐ」**（`deliveryMode`）。
     ///
-    /// **2026-11-10 判断: 前の版から上げた人も「すぐ」にする（前の形を引き継がない）。** 前の版には選ぶ所が無く、
-    /// 夕方 18 時は本人が選んだ値ではなかった（設定の JSON にこの欄が無い＝選んでいない）。owner の決めた既定に
-    /// そろえる。上げた時にまだ届いていなかった夕方の分は、その場で届いた扱いにする（`PassStore.catchUpInstant`）
+    /// **前の版から上げた人も「すぐ」にする（前の形を引き継がない）。** 前の版には選ぶ所が無く、夕方 18 時は本人が
+    /// 選んだ値ではなかった（設定の JSON にこの欄が無い＝選んでいない）。owner の決めた既定にそろえる。上げた時にまだ
+    /// 届いていなかった夕方の分は、その場で届いた扱いにする（`PassStore.catchUpInstant`）
     var delivery: PassExchange.Delivery? = nil
-    /// 配るのを止めた写真の id（2026-12-30）。乗車券に選んでいる写真を**この端末で**消した・非公開にした時に入る
+    /// 配るのを止めた写真の id。乗車券に選んでいる写真を**この端末で**消した・非公開にした時に入る
     /// （`PassStore.holdTicket`）。選んだ写真（`cardPhotoId`）は残し、公開に戻したら配るのも戻す
     var heldPhotoId: String? = nil
 
@@ -172,7 +171,7 @@ struct PassSettings: Codable, Equatable {
 /// すれちがい帳の並べ方と数え方（板 PassBook）。
 enum PassBook {
 
-    /// 帳の並べ方の札（2026-10-31 #426: マイページと同じ下線の札・`PagedTab`）
+    /// 帳の並べ方の札（マイページと同じ下線の札・`PagedTab`）
     enum Order: String, CaseIterable, Identifiable, PagedTab {
         case bound, place, person
         var id: String { rawValue }
@@ -269,10 +268,10 @@ enum PassBook {
     /// した（`showsFrom`）カードで、持ち主の公開プロフィールの居住地から都道府県が読めたものだけ——0 は「来ていない」
     /// ではなく「まだ分からない」。読み上げも「まだ分かりません」と言う。
     ///
-    /// 「発」を自分で書いたカードは数えない（`PassSettings.setOrigin(.custom)` が `showsFrom` を偽にする）。
-    /// 書いた字は本人が居住地と決めた値ではなく（旅先の名前・好きな地名でもよい）、都道府県として数えると
-    /// 本人が出していない居住地を出すことになるため、変えない（2026-11-10）。
-    /// カードが 0 枚のときは帳がこの数を出さず、空の案内（`PassBookView` の `EmptyState`）だけになる
+    /// 「発」を自分で書いたカードは数えない（`PassSettings.setOrigin(.custom)` が `showsFrom` を偽にする）。書いた字は
+    /// 本人が居住地と決めた値ではなく（旅先の名前・好きな地名でもよい）、都道府県として数えると本人が出していない
+    /// 居住地を出すことになるため、変えない。カードが 0 枚のときは帳がこの数を出さず、空の案内（`PassBookView` の
+    /// `EmptyState`）だけになる
     static func statItems(_ stats: Stats) -> [StatItem] {
         let cards = PassExchange.grouped(stats.cards)
         let cardLabel = L("枚の乗車券", "tickets")
@@ -349,7 +348,7 @@ enum PassBook {
     }
 }
 
-/// すれちがい帳の頭の1行（札 #519・提案「旅の道具の置き場」第5版の仕様 1）。
+/// すれちがい帳の頭の1行（提案「旅の道具の置き場」第5版の仕様 1）。
 ///
 /// 題は「すれちがい乗車券はオンです／オフです」、2行目は**止まっている訳を、上から先に当たったものだけ**出す:
 /// オフ → 乗車券を選んでいない → Bluetooth がオフ → Bluetooth の使用が許可されていない →

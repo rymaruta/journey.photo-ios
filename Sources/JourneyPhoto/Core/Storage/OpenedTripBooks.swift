@@ -8,16 +8,11 @@ import Foundation
 /// 入れるのは `HomeTopCard.bookKey`: 日付で束ねた一冊は**旅の始まりの日**（旅の id は写真を
 /// 足し引きするだけで変わるので使わない）、旅の写真の流れの束の一冊は**束の id**（`group#…`）。
 ///
-/// 鍵は人ごとに分ける（同じ端末で人が替わったとき、前の人の印で札を下げない）。
-/// 未ログインでは使わない（自分の写真が無いので一冊の札も出ない）。
-/// **増え続けないよう、新しい順に `limit` 件だけ残す**
+/// 鍵は人ごとに分ける（同じ端末で人が替わったとき、前の人の印で札を下げない）。未ログインでは使わない（自分の写真が
+/// 無いので一冊の札も出ない）。**増え続けないよう、新しい順に `limit` 件だけ残す**
 struct OpenedTripBooks {
 
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+    var defaults: UserDefaults = .standard
 
     private static let key = "journey-photo-opened-trip-books"
     static let limit = 50

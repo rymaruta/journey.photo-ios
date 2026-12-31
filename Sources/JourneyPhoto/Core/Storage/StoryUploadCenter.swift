@@ -3,20 +3,13 @@ import Combine
 // 背面に回っても送り終えるまで少し待ってもらう（`beginBackgroundTask`）
 import UIKit
 
-/// **ストーリーを裏で送る係**（板 27「投稿した直後——上がるまで自分の輪が進み具合を示す」）。
+/// **ストーリーを裏で送る係。** 「ストーリーに投稿」で画面を閉じ、ここが順に送る。ホームの自分の輪は `phase` を見て進み具合を出す。
 ///
-/// 以前は投稿画面の中で送り終えるまで待ち、その間は画面を閉じられなかった
-/// （`interactiveDismissDisabled`）。いまは「ストーリーに投稿」で画面を閉じ、
-/// ここが順に送る。ホームの自分の輪は `phase` を見て進み具合と「送信中…」を出す。
+/// 🔴 **途中で失敗したら、そこで止める。** 残りを出し続けると、何本出たのかが誰にも分からなくなる。出たぶんは残し、送れなかった残りは
+/// 持ったまま、輪から「もう一度送る」か「やめる」を選ばせる。
 ///
-/// 🔴 **途中で失敗したら、そこで止める**（投稿画面にあった決まりをそのまま移した）。
-/// 残りを出し続けると「何本出たのか」が誰にも分からなくなる。出たぶんは残し、
-/// **送れなかった残りは捨てずに持つ**——輪から「もう一度送る」か「やめる」を選ぶ。
-///
-/// 🔴 **送り終えていない並びは端末にも書く**（`directory`）。以前はメモリだけで、
-/// 送っている途中にアプリを強制終了すると投稿が黙って消えた。起動し直したら
-/// 「送れませんでした」として戻し、輪から送り直すかやめるかを選ばせる
-/// （黙って送り直さない——閉じた人が「出したつもりか」は分からない）。
+/// 🔴 **送り終えていない並びは端末にも書く**（`directory`）。途中でアプリが終了しても投稿を失わない。起動し直したら「送れませんでした」として戻す
+/// （黙って送り直さない。閉じた人が出したつもりかは分からない）
 @MainActor
 final class StoryUploadCenter: ObservableObject {
 
@@ -24,7 +17,7 @@ final class StoryUploadCenter: ObservableObject {
 
     /// 1本ぶん。**焼き込み済みの画像**を持つ（文字の配置は投稿画面の中の話）
     struct Job: Identifiable {
-        let id: UUID
+        var id: UUID = UUID()
         /// 見せる相手。**既定の値を置かない**（`StoryAudience` の注記）。送り直しも、起動し直しも、この値のまま送る
         let audience: StoryAudience
         let imageData: Data
@@ -35,16 +28,14 @@ final class StoryUploadCenter: ObservableObject {
         let durationSec: Int
         let archive: Bool
         /// 返信を受けるか（切ったときだけサーバーへ `false` を送る）
-        let allowReplies: Bool
-        /// 写真の上にデータで置くもの（投票と、そのときのひとこと・`StoryPostText.list`）。
-        /// 無ければ送らない
-        let texts: [StoryPostText]?
+        var allowReplies: Bool = true
+        /// 写真の上にデータで置くもの（投票と、そのときのひとこと・`StoryPostText.list`）。無ければ送らない
+        var texts: [StoryPostText]?
         /// 曲の札をこの写真に焼き込んだか（見る画面の ♪ の行を出さない）
-        let songOnPhoto: Bool
-        /// 撮影地の札をこの写真に焼き込んだか（見る画面は固定の撮影地の札を出さない・札 #499）
-        let locationOnPhoto: Bool
-        /// 動画の本体（札 #500）。**動画の1本は `imageData` に表紙の1コマ（JPEG）を持ち、本体はここ**。
-        /// 無ければ写真
+        var songOnPhoto: Bool = false
+        /// 撮影地の札をこの写真に焼き込んだか（見る画面は固定の撮影地の札を出さない）
+        var locationOnPhoto: Bool = false
+        /// 動画の本体。**動画の1本は `imageData` に表紙の1コマ（JPEG）を持ち、本体はここ**。無ければ写真
         var video: Video?
         /// 上げ終えた画像（送り直しで二重に出さないための目印・`StoryService.post`）
         var uploaded: StoryService.UploadedMedia?
@@ -52,36 +43,10 @@ final class StoryUploadCenter: ObservableObject {
         var sharedPhotoId: String? = nil
         /// 写真に焼き込んだ文字の文（`StoryTextEditing.photoText`）。無ければ nil
         var photoText: String? = nil
-        /// 作る画面に戻すための、焼き込む前の1枚（文字・投票を動かせる形）。**メモリだけ**（端末には書かない）。
-        /// 言葉の判定で断られたとき、作る画面へ戻して書いた文を直してもらう（`takeBackForEditing`・2026-11-26 判断）。
-        /// 動画の1本・起動し直して戻した並びは nil（戻せないので「やめる」だけ）
+        /// 作る画面に戻すための、焼き込む前の1枚（文字・投票を動かせる形）。**メモリだけ**（端末には書かない）。言葉の
+        /// 判定で断られたとき、作る画面へ戻して書いた文を直してもらう（`takeBackForEditing`）。動画の1本・起動し直して
+        /// 戻した並びは nil（戻せないので「やめる」だけ）
         var editShot: StoryDraftStore.ShotInput? = nil
-
-        init(id: UUID = UUID(), audience: StoryAudience, imageData: Data, caption: String, location: String,
-             coords: Photo.Coords?, song: Photo.Song?, durationSec: Int, archive: Bool,
-             allowReplies: Bool = true, texts: [StoryPostText]? = nil,
-             songOnPhoto: Bool = false, locationOnPhoto: Bool = false,
-             video: Video? = nil,
-             uploaded: StoryService.UploadedMedia? = nil,
-             sharedPhotoId: String? = nil, photoText: String? = nil) {
-            self.id = id
-            self.audience = audience
-            self.imageData = imageData
-            self.caption = caption
-            self.location = location
-            self.coords = coords
-            self.song = song
-            self.durationSec = durationSec
-            self.archive = archive
-            self.allowReplies = allowReplies
-            self.texts = texts
-            self.songOnPhoto = songOnPhoto
-            self.locationOnPhoto = locationOnPhoto
-            self.video = video
-            self.uploaded = uploaded
-            self.sharedPhotoId = sharedPhotoId
-            self.photoText = photoText
-        }
     }
 
     /// 動画の本体（端末の中のファイル）と送る種類（`StoryVideoRules.allowedFileTypes`）
@@ -103,8 +68,8 @@ final class StoryUploadCenter: ObservableObject {
     }
 
     @Published private(set) var phase: Phase = .idle
-    /// 止まった理由が言葉の判定の断り（`content_rejected`・2026-11-26）。**同じ文では通らないので送り直さない**
-    /// （`retry` が受けない）。作る画面へ戻して直す（`takeBackForEditing`）か、やめるかを選ぶ
+    /// 止まった理由が言葉の判定の断り（`content_rejected`）。**同じ文では通らないので送り直さない**（`retry` が
+    /// 受けない）。作る画面へ戻して直す（`takeBackForEditing`）か、やめるかを選ぶ
     @Published private(set) var needsEditing = false
     /// **全部送り終えた回数。** 輪はこれを見て一覧を読み直す
     /// （回数で伝えるのは `TabRouter` と同じ理由——真偽値だと2回目が効かない）
@@ -137,9 +102,8 @@ final class StoryUploadCenter: ObservableObject {
     /// 戻した並びを送り終えたときに下書きを片づける（`draftToClear` を渡す）。
     /// 戻した並びには投稿画面の `onAllSent` が無いので、アプリが起動時に渡す
     private var clearDraft: ((String) -> Void)?
-    /// 送り終えたら片づける下書きの印（`StoryDraftStore.Draft.savedAt`）。
-    /// 端末にも書く——書かないと、起動し直して送った回に下書きが残り、
-    /// 「続きから」で同じ投稿をもう1本出しやすい
+    /// 送り終えたら片づける下書きの印（`StoryDraftStore.Draft.savedAt`）。端末にも書く——書かないと、起動し直して送った
+    /// 回に下書きが残り、「続きから」で同じ投稿をもう1本出しやすい
     private var draftToClear: String?
 
     /// 送り終えていない並びを書く場所。nil ならメモリだけ（試験）
@@ -178,8 +142,7 @@ final class StoryUploadCenter: ObservableObject {
         self.clearDraft = clearDraft
     }
 
-    /// 送り始める。**前の投稿が片付いていなければ受けない**（false）——
-    /// 2つの並びが混ざると、どれが出たのか分からなくなる
+    /// 送り始める。**前の投稿が片付いていなければ受けない**（false）——2つの並びが混ざると、どれが出たのか分からなくなる
     @discardableResult
     func start(_ jobs: [Job],
                ownerId: String,
@@ -195,9 +158,8 @@ final class StoryUploadCenter: ObservableObject {
         self.currentUserId = currentUserId
         self.send = send
         self.onAllSent = onAllSent
-        // 🔴 **その場で「送信中」にする。** 裏の `Task` が動き出すまで `.idle` のままだと、
-        // その隙の二度押しをもう1本として受けてしまう（テストで捕まえた）。
-        // 輪もこの瞬間から「送信中…」を出せる
+        // 🔴 **その場で「送信中」にする。** 裏の `Task` が動き出すまで `.idle` のままだと、その隙の二度押しをもう
+        // 1本として受けてしまう（テストで捕まえた）。輪もこの瞬間から「送信中…」を出せる
         phase = .sending(done: 0, total: total)
         persist(writingImages: true)
         // 作る画面はすぐ閉じるので、移った先の画面で「送っています」を出す
@@ -224,11 +186,9 @@ final class StoryUploadCenter: ObservableObject {
         Task { await run() }
     }
 
-    /// 失敗した残りを捨てる（出せたぶんはそのまま）。
-    /// **上げ終えていた画像も片づける**（使われている鍵はサーバーが消さない）。
-    /// 🔴 **1本でも出ていたら、元の下書きも片づける**（送り終えたときと同じ `clearDraft`）。
-    /// 残すと印が消えて「続きから」が出て、出た1本をもう一度出しやすい。
-    /// 1本も出ていなければ残す（下書きから出し直せる）
+    /// 失敗した残りを捨てる（出せたぶんはそのまま）。**上げ終えていた画像も片づける**（使われている鍵はサーバーが
+    /// 消さない）。🔴 **1本でも出ていたら、元の下書きも片づける**（送り終えたときと同じ `clearDraft`）。残すと印が
+    /// 消えて「続きから」が出て、出た1本をもう一度出しやすい。1本も出ていなければ残す（下書きから出し直せる）
     func discard() {
         guard case .failed = phase else { return }
         if total - pending.count > 0, let draftToClear { clearDraft?(draftToClear) }
@@ -261,8 +221,8 @@ final class StoryUploadCenter: ObservableObject {
         let draftStamp: String?
     }
 
-    /// 言葉の判定で断られた残りを、作る画面へ戻す（2026-11-26 判断）。**並びからは外す**——戻した画面の
-    /// 「ストーリーに投稿」でまた並びに入る。出せたぶんがあれば元の下書きは片づける（`discard` と同じ決まり）
+    /// 言葉の判定で断られた残りを、作る画面へ戻す。**並びからは外す**——戻した画面の「ストーリーに投稿」でまた並びに
+    /// 入る。出せたぶんがあれば元の下書きは片づける（`discard` と同じ決まり）
     func takeBackForEditing() -> TakenBack? {
         guard canTakeBackForEditing, let first = pending.first else { return nil }
         let posted = total - pending.count
@@ -293,14 +253,12 @@ final class StoryUploadCenter: ObservableObject {
         while let job = pending.first {
             // **本人のままか、送る前に毎回照らす**（別の人のトークンで出さない）
             let current = currentUserId?()
-            // **誰か分からない（ログインしていない・圏外で起動して確かめられない）
-            // ときは捨てない。** 残したまま止める——捨てると、圏外で起動して
-            // 「もう一度送る」を押しただけで、送信待ちが知らせも無く消えていた。
-            // 本人に戻れば送り直せ、別の人が入れば `userChanged` が捨てる
+            // **誰か分からない（ログインしていない・圏外で起動して確かめられない）ときは捨てない。** 残したまま
+            // 止める——捨てると、圏外で起動して「もう一度送る」を押しただけで、送信待ちが知らせも無く消えていた。本人に
+            // 戻れば送り直せ、別の人が入れば `userChanged` が捨てる
             guard let current else {
-                // 何本出たかは残す（輪の「もう一度送る」の文言に出る）。
-                // **知らせ（トースト）は出さない**——本当のログアウトでは直後に
-                // `userChanged(nil)` が残りを捨てるので、「送り直して」と言うと嘘になる
+                // 何本出たかは残す（輪の「もう一度送る」の文言に出る）。**知らせ（トースト）は出さない**——本当の
+                // ログアウトでは直後に`userChanged(nil)` が残りを捨てるので、「送り直して」と言うと嘘になる
                 let message = StoryQueue.partialFailure(
                     posted: total - pending.count, total: total,
                     reason: L("ログインしてから、もう一度送ってください",
@@ -438,18 +396,18 @@ final class StoryUploadCenter: ObservableObject {
             /// 曲の札を焼き込んだ印。**書かないと、途中で落ちて戻したときに曲名が2か所に出た**
             /// （686566d のレビュー・`texts` と同じ形）。前の版には無い（nil＝立てない）
             let songOnPhoto: Bool?
-            /// 撮影地の札を焼き込んだ印（札 #499）。**書かないと、途中で落ちて戻したときに撮影地が2か所に出る**。前の版には無い
+            /// 撮影地の札を焼き込んだ印。**書かないと、途中で落ちて戻したときに撮影地が2か所に出る**。前の版には無い
             let locationOnPhoto: Bool?
-            /// 動画の本体の拡張子（`<id>.<拡張子>` で並びの置き場に写す・札 #500）。前の版には無い（nil＝写真）
+            /// 動画の本体の拡張子（`<id>.<拡張子>` で並びの置き場に写す）。前の版には無い（nil＝写真）
             let videoExtension: String?
             let videoFileType: String?
-            /// 紹介した写真の id（札 #541）。**書かないと、途中で落ちて戻したときに「写真を見る」の無い
-            /// ストーリーとして出て、持ち主にも知らせが届かない**。前の版には無い（nil＝紹介ではない）
+            /// 紹介した写真の id。**書かないと、途中で落ちて戻したときに「写真を見る」の無いストーリーとして出て、持ち
+            /// 主にも知らせが届かない**。前の版には無い（nil＝紹介ではない）
             let sharedPhotoId: String?
             /// 写真に焼き込んだ文字の文。**書かないと、途中で落ちて戻したときに題と読み上げが無くなる**。前の版には無い
             let photoText: String?
-            /// 見せる相手（札 #1108）。**フォロワーのときも書く**——欄が無いのは前の版だけなので、フォロワーに戻してよい。
-            /// 読めない値は親しい友達に戻る（`StoryAudience`）
+            /// 見せる相手。**フォロワーのときも書く**——欄が無いのは前の版だけなので、フォロワーに戻してよい。読めない
+            /// 値は親しい友達に戻る（`StoryAudience`）
             let audience: StoryAudience?
         }
         let ownerId: String
@@ -502,8 +460,7 @@ final class StoryUploadCenter: ObservableObject {
             }, draftToClear: draftToClear)
             try JSONEncoder().encode(manifest).write(to: manifestURL, options: .atomic)
         } catch {
-            // 書けなくても送信は続ける（メモリの並びは生きている）。強制終了に
-            // 備えられないだけ
+            // 書けなくても送信は続ける（メモリの並びは生きている）。強制終了に備えられないだけ
         }
     }
 

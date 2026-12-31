@@ -28,7 +28,7 @@ struct SpotLookEntry: View {
     }
 }
 
-/// 「下見」（2026-12-22）。空から見た立体の地図が、その場所のまわりをゆっくり1周する。
+/// 「下見」。空から見た立体の地図が、その場所のまわりをゆっくり1周する。
 ///
 /// - 触ったら止まり、あとは自分で動かせる。「動きを減らす」の人には、傾けた止まった地図から始める
 /// - Apple のマップに地上の写真がある所だけ「空から | 地上から」を出す（無い所では切り替えごと出さない）
@@ -154,19 +154,10 @@ struct SpotLookView: View {
 
     /// 閉じる（メダルやトランクを回す全画面と同じ形・右上）
     private var closeButton: some View {
-        Button { dismiss() } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                .jpGlass(in: Circle())
-                .cornerTapArea(.topTrailing)
-        }
-        .buttonStyle(.plain)
-        .padding(.trailing, 12)
-        .padding(.top, 8)
-        .accessibilityLabel(Labels.Common.close)
-        .accessibilityIdentifier("spotLook.close")
+        GlassCornerButton(corner: .topTrailing) { dismiss() }
+            .padding(.trailing, 12)
+            .padding(.top, 8)
+            .accessibilityIdentifier("spotLook.close")
     }
 }
 

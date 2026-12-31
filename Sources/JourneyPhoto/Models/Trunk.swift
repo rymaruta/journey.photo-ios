@@ -1,22 +1,15 @@
 import Foundation
 
-// 旅のトランク（2026-10-17 owner 承認・モック「旅のトランク」）。
-//
-// サーバーは `api-user/src/trunk.ts`（photo-gallery の `claude/journey-photo-ios-features-herhk1`）。
-// 応答の形は `view()`＋`posts`:
+// 旅のトランク。サーバーは `api-user/src/trunk.ts`。応答の形は `view()`＋`posts`:
 //
 //     { model, effectiveModel, pocket[], stuck[], limit, isPro,
 //       rerolls{left, month}, pendingReroll?{labelId, seeds[], at}, posts, receiveLabels,
 //       custom?{n, t, every, rerolls} }
 //
-// 2026-11-23（札 #706・owner 承認）: 作り直しは全員・ラベルごとに3回（ラベルの `rr`・候補 `cs`）。
-// Pro の月3回（`rerolls`・`pendingReroll`）はやめた——古いサーバーと古いアプリのための欄で、画面では使わない。
-// 好きなデザインで作る（ラベルの `cu`・状態の `custom`）。**`custom` の欄が無いサーバーでは、どちらの口も出さない**
+// 作り直しは全員、ラベルごとに3回（ラベルの `rr`・候補 `cs`）。`rerolls` と `pendingReroll` は古いサーバーのための欄で、画面では使わない。
+// **`custom` の欄が無いサーバーでは、作り直しも「好きなデザインで作る」（ラベルの `cu`）も出さない。**
 //
-// **どの項目も包みで読み、欠けても型が違っても投げない**（`UserProfile` の決まり）。
-// 古いサーバー（口が無い）では画面が「読み込めませんでした」になるだけで、ほかの画面は壊れない。
-// ラベルの**絵は持たない**——アプリが `kind`・`place`・`season`・`timeslot`・`milestone`・`seed`
-// から決まった描き方で描く（`TrunkLabelDesign`）。
+// **どの項目も包みで読み、欠けても型が違っても投げない。** ラベルの**絵は持たない**（アプリが `kind`、`place`、`seed` などから描く・`TrunkLabelDesign`）
 
 /// 1枚のラベル。**id と seed と土地の名前が読めない行は落とす**（描けない・貼れない）
 struct TrunkLabel: Decodable, Equatable, Identifiable, Hashable {
@@ -51,16 +44,16 @@ struct TrunkLabel: Decodable, Equatable, Identifiable, Hashable {
     let at: String
     /// 箔押し（まれに・2%）
     let foil: Bool
-    /// 自分の手で貼った置き場（貼ったラベルだけ・2026-10-17 次の版）。無ければおまかせの置き場（`TrunkSlots`）
+    /// 自分の手で貼った置き場（貼ったラベルだけ）。無ければおまかせの置き場（`TrunkSlots`）
     let pos: TrunkPos?
-    /// おまかせの置き場の番号（`TrunkSlots.slots` の番号・置き場 `pos` の無い貼ったラベルだけ・2026-10-19）。
-    /// はがすときに、ずれるラベルへサーバーが同じ1回で書く（`TrunkPlacement.slotsBeforeUnstick`）。無ければ並びの何番目かで置く
+    /// おまかせの置き場の番号（`TrunkSlots.slots` の番号・置き場 `pos` の無い貼ったラベルだけ）。はがすときに、ずれる
+    /// ラベルへサーバーが同じ1回で書く（`TrunkPlacement.slotsBeforeUnstick`）。無ければ並びの何番目かで置く
     let slot: Int?
-    /// 作り直した回数（0〜`TrunkLabel.rerollMax`・サーバーの `rr`・#706）。はがしても残る
+    /// 作り直した回数（0〜`TrunkLabel.rerollMax`・サーバーの `rr`）。はがしても残る
     let rerolls: Int
-    /// 作り直しの候補の種（先頭は最初の1枚・サーバーの `cs`・#706）。貼ったら消える
+    /// 作り直しの候補の種（先頭は最初の1枚・サーバーの `cs`）。貼ったら消える
     let candidates: [Int]
-    /// 好きなデザインで作った形・色・絵（サーバーの `cu`・#706）。無ければ種から決める
+    /// 好きなデザインで作った形・色・絵（サーバーの `cu`）。無ければ種から決める
     let custom: TrunkLabelCustom?
 
     /// ラベル1枚の作り直しの上限（サーバーの `REROLLS_PER_LABEL`）
@@ -141,7 +134,7 @@ struct TrunkLabel: Decodable, Equatable, Identifiable, Hashable {
         }
         self.id = id
         self.seed = seed
-        // 2026-10-17: サーバーは photoId を保存しなくなった（id が写真の id）。無い・空なら id を使う
+        // サーバーは photoId を保存しなくなった（id が写真の id）。無い・空なら id を使う
         let storedPhotoId = ((try? c.decodeIfPresent(String.self, forKey: .photoId)) ?? nil)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         photoId = (storedPhotoId?.isEmpty == false ? storedPhotoId : nil) ?? id
@@ -164,7 +157,7 @@ struct TrunkLabel: Decodable, Equatable, Identifiable, Hashable {
         // 番号は置き場の無いラベルだけ・範囲の内だけ読む（違えば並びの何番目かで置く）
         let slotValue = LenientInt.read(c, .slot)
         slot = pos == nil ? slotValue.flatMap { (0..<TrunkSlots.capacity).contains($0) ? $0 : nil } : nil
-        // 作り直し・好きなデザイン（#706）。**包みで読み、範囲の外は無いものとする**（古いサーバーは返さない）
+        // 作り直し・好きなデザイン。**包みで読み、範囲の外は無いものとする**（古いサーバーは返さない）
         rerolls = min(Self.rerollMax, max(0, LenientInt.read(c, .rr) ?? 0))
         let rawCandidates = ((try? c.decodeIfPresent([Lenient<Int>].self, forKey: .cs)) ?? nil)?.compactMap(\.value) ?? []
         candidates = rawCandidates.count <= Self.rerollMax + 1 && rawCandidates.allSatisfy({ $0 >= 0 }) ? rawCandidates : []
@@ -179,18 +172,12 @@ struct TrunkLabel: Decodable, Equatable, Identifiable, Hashable {
     }
 }
 
-/// 好きなデザインの番号（サーバーの `cu`・#706）。形・色・絵は `TrunkLabelDesign.customShapes`・`customPalettes`・
+/// 好きなデザインの番号（サーバーの `cu`）。形・色・絵は `TrunkLabelDesign.customShapes`・`customPalettes`・
 /// `customArts` の並びの番号。**範囲の外は読まない**（ふつうの図柄で描く）
 struct TrunkLabelCustom: Codable, Equatable, Hashable {
     let shape: Int
     let palette: Int
     let art: Int
-
-    init(shape: Int, palette: Int, art: Int) {
-        self.shape = shape
-        self.palette = palette
-        self.art = art
-    }
 
     /// 番号がどれも並びの中か
     var isValid: Bool {
@@ -200,7 +187,9 @@ struct TrunkLabelCustom: Codable, Equatable, Hashable {
     }
 
     private enum CodingKeys: String, CodingKey { case shape, palette, art }
+}
 
+extension TrunkLabelCustom {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         guard let shape = LenientInt.read(c, .shape), let palette = LenientInt.read(c, .palette),
@@ -214,7 +203,7 @@ struct TrunkLabelCustom: Codable, Equatable, Hashable {
     }
 }
 
-/// 好きなデザインで作るまでの進み（サーバーの `custom`・#706）
+/// 好きなデザインで作るまでの進み（サーバーの `custom`）
 struct TrunkCustomProgress: Equatable {
     /// 進み（0〜`every`−1）
     let posts: Int
@@ -238,8 +227,8 @@ struct TrunkCustomProgress: Equatable {
     /// あと何回の投稿で作れるか（1 以上）
     var postsLeft: Int { max(1, every - posts) }
 
-    /// 好きなデザインで作れる（使える回数がある）。**進みでは決めない**——使わずに次を投稿すると進みが 1 以上でも
-    /// 回数は残っている（2026-11-23 確かめ役の指摘: 前は進みが 0 のときだけ出していて、回数があるのに主ボタンが消えた）
+    /// 好きなデザインで作れる（使える回数がある）。**進みでは決めない**——使わずに次を投稿すると進みが 1 以上でも回数は
+    /// 残っている（確かめ役の指摘: 前は進みが 0 のときだけ出していて、回数があるのに主ボタンが消えた）
     var canMake: Bool { tickets > 0 }
 }
 
@@ -256,25 +245,27 @@ struct TrunkPos: Codable, Equatable, Hashable {
     let x: Double
     let y: Double
     let rot: Double
-    let side: TrunkSide
-
-    init(x: Double, y: Double, rot: Double, side: TrunkSide = .front) {
-        self.x = x
-        self.y = y
-        self.rot = rot
-        self.side = side
-    }
+    var side: TrunkSide = .front
 
     /// 傾きの上限（サーバーの `ROT_MAX`）
     static let rotMax: Double = 30
-
-    var isBack: Bool { side == .back }
 
     /// 同じ所のまま面だけ替えたもの
     func on(_ side: TrunkSide) -> TrunkPos { TrunkPos(x: x, y: y, rot: rot, side: side) }
 
     private enum CodingKeys: String, CodingKey { case x, y, rot, side }
 
+    /// 送るときは背面のときだけ `side` を付ける（正面は今までと同じ本文）
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(x, forKey: .x)
+        try c.encode(y, forKey: .y)
+        try c.encode(rot, forKey: .rot)
+        if side == .back { try c.encode(side, forKey: .side) }
+    }
+}
+
+extension TrunkPos {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let x = try c.decode(Double.self, forKey: .x)
@@ -286,15 +277,6 @@ struct TrunkPos: Codable, Equatable, Hashable {
         }
         let side = try c.decodeIfPresent(TrunkSide.self, forKey: .side) ?? .front
         self.init(x: x, y: y, rot: rot, side: side)
-    }
-
-    /// 送るときは背面のときだけ `side` を付ける（正面は今までと同じ本文）
-    func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(x, forKey: .x)
-        try c.encode(y, forKey: .y)
-        try c.encode(rot, forKey: .rot)
-        if side == .back { try c.encode(side, forKey: .side) }
     }
 }
 
@@ -313,19 +295,6 @@ struct TrunkEquipped: Codable, Equatable, Hashable {
     var patches: [String] = []
 
     static let none = TrunkEquipped()
-
-    init(handle: String? = nil, corner: String? = nil, lock: String? = nil, lining: String? = nil, tag: String? = nil,
-         charm: String? = nil, key: String? = nil, pins: [String] = [], patches: [String] = []) {
-        self.handle = handle
-        self.corner = corner
-        self.lock = lock
-        self.lining = lining
-        self.tag = tag
-        self.charm = charm
-        self.key = key
-        self.pins = pins
-        self.patches = patches
-    }
 
     /// 1つの場所に付けている id（ピン・ワッペンは並び）
     func ids(_ kind: TrunkPartKind) -> [String] {
@@ -380,16 +349,6 @@ struct TrunkEquipped: Codable, Equatable, Hashable {
 
     private enum CodingKeys: String, CodingKey { case handle, corner, lock, lining, tag, charm, key, pins, patches }
 
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        func one(_ key: CodingKeys) -> String? { (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil }
-        func list(_ key: CodingKeys) -> [String] {
-            ((try? c.decodeIfPresent([Lenient<String>].self, forKey: key)) ?? nil)?.compactMap(\.value) ?? []
-        }
-        self.init(handle: one(.handle), corner: one(.corner), lock: one(.lock), lining: one(.lining), tag: one(.tag),
-                  charm: one(.charm), key: one(.key), pins: list(.pins), patches: list(.patches))
-    }
-
     /// `PUT /user/trunk/equip` の本文。**場所を全部送り、外した場所は null**（サーバーは null を「外す」と読む）
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -402,6 +361,17 @@ struct TrunkEquipped: Codable, Equatable, Hashable {
     }
 }
 
+extension TrunkEquipped {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func one(_ key: CodingKeys) -> String? { (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil }
+        func list(_ key: CodingKeys) -> [String] {
+            ((try? c.decodeIfPresent([Lenient<String>].self, forKey: key)) ?? nil)?.compactMap(\.value) ?? []
+        }
+        self.init(handle: one(.handle), corner: one(.corner), lock: one(.lock), lining: one(.lining), tag: one(.tag),
+                  charm: one(.charm), key: one(.key), pins: list(.pins), patches: list(.patches))
+    }
+}
 
 /// トランクの型（サーバーの `FREE_MODELS`・`PRO_MODELS`）
 enum TrunkModel: String, CaseIterable, Identifiable {
@@ -422,9 +392,8 @@ struct TrunkPendingReroll: Equatable {
     let seeds: [Int]
 }
 
-/// 手荷物タグの枠ごとの選び（2026-11-08 owner 承認・札 #501）。サーバーの `tagPicks` の1要素:
-/// `""` = おまかせ（新しいラベルから自動）・`"_"` = その枠にタグを吊るさない・それ以外 = 貼ったラベルの id
-/// （人のトランクでは、その返答の中の番号 `s<n>`）
+/// 手荷物タグの枠ごとの選び。サーバーの `tagPicks` の1要素: `""` = おまかせ（新しいラベルから自動）・`"_"` = その枠に
+/// タグを吊るさない・それ以外 = 貼ったラベルの id（人のトランクでは、その返答の中の番号 `s<n>`）
 enum TrunkTagPick: Equatable, Hashable {
     case auto
     /// 「タグを外す」: その枠には何も吊るさない
@@ -485,32 +454,32 @@ struct TrunkState: Decodable, Equatable {
     let posts: Int?
     /// ラベルを受け取るか
     let receiveLabels: Bool
-    /// 硬貨の枚数（公開の投稿1件で1枚・カプセルの機械で使う・2026-10-17 次の版）。古いサーバーは 0
+    /// 硬貨の枚数（公開の投稿1件で1枚・カプセルの機械で使う）。古いサーバーは 0
     let coins: Int
     /// 持っている部品の id（台帳にあるものだけ・新しい順）
     let parts: [String]
-    /// かけらを硬貨に替えた知らせ（2026-11-29 判断（札 #763）。サーバーが残ったかけらを替えた印）。替えていない・古いサーバーは nil
+    /// かけらを硬貨に替えた知らせ（サーバーが残ったかけらを替えた印）。替えていない・古いサーバーは nil
     let fragmentsConverted: TrunkFragmentsConverted?
     /// 付けている部品（持っているものだけ）
     let equipped: TrunkEquipped
-    /// ほかの人にトランクを見せるか（2026-10-18・人のトランク）。**欄の無い応答（人のトランクの口がまだ無いサーバー）は false**
-    /// ——見せる口が無いのに「見せています」と言わない
+    /// ほかの人にトランクを見せるか（人のトランク）。**欄の無い応答（人のトランクの口がまだ無いサーバー）は
+    /// false**——見せる口が無いのに「見せています」と言わない
     let showTrunk: Bool
     /// サーバーが人のトランク（見せる設定・わたしの乗車券）に対応しているか。**応答に `showTrunk` の欄があるか**で決める
     /// （対応したサーバーはいつも返す。いまの本番は返さない）。対応していない間は、設定の節を出さず、PUT も送らない
     let supportsSharing: Bool
     /// わたしの乗車券（人のトランクの中に出す1枚・サーバーに置いたもの）。置いていなければ nil
     let ticket: TrunkTicket?
-    /// 手荷物タグの枠ごとの選び（2026-11-08・サーバーが、はがした枠を直して返す）。無ければ全部おまかせ
+    /// 手荷物タグの枠ごとの選び（サーバーが、はがした枠を直して返す）。無ければ全部おまかせ
     let tagPicks: [TrunkTagPick]
-    /// 好きなデザインで作るまでの進み（#706）。**欄の無い応答（古いサーバー）は nil**——そのときは作り直しも
-    /// 好きなデザインも出さない（古いサーバーは本文の回数を読まず、Pro の月の数え方のまま）
+    /// 好きなデザインで作るまでの進み。**欄の無い応答（古いサーバー）は nil**——そのときは作り直しも好きなデザインも
+    /// 出さない（古いサーバーは本文の回数を読まず、Pro の月の数え方のまま）
     let custom: TrunkCustomProgress?
     /// サーバーがタグの選びに対応しているか。**応答に `tagPicks` の欄があるか**で決める（対応したサーバーはいつも返す）。
     /// 対応していない間は、選ぶ口を出さず、PUT も送らない（旧サーバーが黙って捨てる設定を「保存した」と言わない）
     let supportsTagPicks: Bool
-    /// サーバーが背面に貼るのに対応しているか（2026-12-11）。**応答に `sides` の欄があるか**で決める。
-    /// 対応していない間は、面の切り替えを出さない（背面へ送っても古いサーバーは正面に貼ってしまう）
+    /// サーバーが背面に貼るのに対応しているか。**応答に `sides` の欄があるか**で決める。対応していない間は、面の切り
+    /// 替えを出さない（背面へ送っても古いサーバーは正面に貼ってしまう）
     let supportsSides: Bool
 
     init(model: TrunkModel, effectiveModel: TrunkModel? = nil, pocket: [TrunkLabel], stuck: [TrunkLabel],
@@ -621,28 +590,28 @@ struct TrunkState: Decodable, Equatable {
         }
         posts = LenientInt.read(c, .posts).map { max(0, $0) }
         receiveLabels = ((try? c.decodeIfPresent(Bool.self, forKey: .receiveLabels)) ?? nil) ?? true
-        // 硬貨・部品・付けている部品（2026-10-17 次の版）。**どれも包みで読み、無ければ 0・空**
-        // （部品の口が無い古いサーバーでも、トランクの画面は今までどおり）
+        // 硬貨・部品・付けている部品。**どれも包みで読み、無ければ 0・空**（部品の口が無い古いサーバーでも、トランクの
+        // 画面は今までどおり）
         coins = max(0, LenientInt.read(c, .coins) ?? 0)
         var seen = Set<String>()
         parts = (((try? c.decodeIfPresent([Lenient<String>].self, forKey: .parts)) ?? nil)?.compactMap(\.value) ?? [])
             .filter { TrunkPartCatalog.part($0) != nil && seen.insert($0).inserted }
-        // 2026-11-29（札 #763）: `fragments` はもう読まない（かけらはやめた）。替えた知らせだけ包みで読む
+        // `fragments` はもう読まない（かけらはやめた）。替えた知らせだけ包みで読む
         fragmentsConverted = (try? c.decodeIfPresent(Lenient<TrunkFragmentsConverted>.self, forKey: .fragmentsConverted))??.value
         let rawEquipped = (try? c.decodeIfPresent(Lenient<TrunkEquipped>.self, forKey: .equipped))??.value ?? .none
         equipped = rawEquipped.sanitized(owned: Set(parts))
-        // 見せる設定とわたしの乗車券（2026-10-18）。**包みで読む**。欄が無ければ、サーバーが対応していない（見せない・乗車券なし）
+        // 見せる設定とわたしの乗車券。**包みで読む**。欄が無ければ、サーバーが対応していない（見せない・乗車券なし）
         let shows = (try? c.decodeIfPresent(Bool.self, forKey: .showTrunk)) ?? nil
         supportsSharing = shows != nil
         showTrunk = shows ?? false
         ticket = (try? c.decodeIfPresent(Lenient<TrunkTicket>.self, forKey: .ticket))??.value
-        // 手荷物タグの選び（2026-11-08）。**包みで読む**。欄が無ければ、サーバーが対応していない（全部おまかせ・選ぶ口を出さない）
+        // 手荷物タグの選び。**包みで読む**。欄が無ければ、サーバーが対応していない（全部おまかせ・選ぶ口を出さない）
         let picks = (try? c.decodeIfPresent([Lenient<String>].self, forKey: .tagPicks)) ?? nil
         supportsTagPicks = picks != nil
         tagPicks = TrunkTagPick.list(wire: picks?.map { $0.value ?? "" } ?? [])
-        // 背面に貼る（2026-12-11）。欄があれば対応している（値は見ない）
+        // 背面に貼る。欄があれば対応している（値は見ない）
         supportsSides = c.contains(.sides)
-        // 好きなデザインで作るまでの進み（#706）。**欄が無い・形が違えば nil**（作り直しの口を出さない）
+        // 好きなデザインで作るまでの進み。**欄が無い・形が違えば nil**（作り直しの口を出さない）
         if let k = try? c.nestedContainer(keyedBy: CustomKeys.self, forKey: .custom) {
             custom = TrunkCustomProgress(posts: LenientInt.read(k, .n) ?? 0, tickets: LenientInt.read(k, .t) ?? 0,
                                          every: LenientInt.read(k, .every) ?? (pro ? 2 : 3),
@@ -665,21 +634,22 @@ struct TrunkState: Decodable, Equatable {
 /// 配った結果（`POST /upload/save` と、下書きを公開した `PUT /photos/{id}` の応答の `label`・`labelSkipped`）。
 /// **どちらも包みで読み、古いサーバーが返さなくても、形が違っても投げない**
 struct TrunkDealt: Decodable, Equatable {
-    let label: TrunkLabel?
-    let labelSkipped: TrunkLabelSkip?
-    /// 配った硬貨（0 か 1・2026-10-17 次の版）。**手持ちがいっぱい・受け取らない設定でも配られる**
-    let coin: Int
-    // 2026-11-29 判断（札 #763）: 投稿のお礼はラベルと硬貨だけ。応答の `fragment` は読まない（サーバーはいつも 0 を返す）
-    // 2026-11-23（札 #709）: とおまわり号を消したので、応答の `camper.added` は読まない（サーバーは返し続けても害は無い）
-
-    init(label: TrunkLabel? = nil, labelSkipped: TrunkLabelSkip? = nil, coin: Int = 0) {
-        self.label = label
-        self.labelSkipped = labelSkipped
-        self.coin = coin
-    }
+    var label: TrunkLabel?
+    var labelSkipped: TrunkLabelSkip?
+    /// 配った硬貨（0 か 1）。**手持ちがいっぱい・受け取らない設定でも配られる**
+    var coin: Int = 0
+    // 投稿のお礼はラベルと硬貨だけ。応答の `fragment` は読まない（サーバーはいつも 0 を返す）。2026-11-23: とおまわり号を
+    // 消したので、応答の `camper.added` は読まない（サーバーは返し続けても害は無い）
 
     private enum CodingKeys: String, CodingKey { case label, labelSkipped, coin }
 
+    /// 応答の本文から読む（読めなければ空）
+    static func read(_ data: Data) -> TrunkDealt {
+        (try? JSONDecoder.api.decode(TrunkDealt.self, from: data)) ?? TrunkDealt()
+    }
+}
+
+extension TrunkDealt {
     init(from decoder: Decoder) throws {
         guard let c = try? decoder.container(keyedBy: CodingKeys.self) else {
             self.init()
@@ -691,18 +661,13 @@ struct TrunkDealt: Decodable, Equatable {
                   labelSkipped: ((try? c.decodeIfPresent(String.self, forKey: .labelSkipped)) ?? nil).map(TrunkLabelSkip.init),
                   coin: coin == 1 ? 1 : 0)
     }
-
-    /// 応答の本文から読む（読めなければ空）
-    static func read(_ data: Data) -> TrunkDealt {
-        (try? JSONDecoder.api.decode(TrunkDealt.self, from: data)) ?? TrunkDealt()
-    }
 }
 
 /// 投稿の保存（`POST /upload/save`）で、ラベルを配らなかった理由（サーバーの `labelSkipped`）
 enum TrunkLabelSkip: Equatable {
     /// 手持ちがいっぱい（貼るか削除すると、また届く）
     case full
-    /// トランクの行の大きさが上限に近く、受け取れなかった（サーバーの `storage`・2026-10-17）
+    /// トランクの行の大きさが上限に近く、受け取れなかった（サーバーの `storage`）
     case storage
     /// 受け取らない設定
     case off
@@ -731,14 +696,14 @@ enum TrunkLabelSkip: Equatable {
     }
 }
 
-/// カプセルの機械を回した結果（`POST /user/trunk/gacha` → `{ part, duplicate, refunded, coins }`・2026-10-17 次の版）。
-/// **部品の id がこの版の台帳に無ければ投げる**（描けない部品を「出た」と見せない。画面は読み直す）
+/// カプセルの機械を回した結果（`POST /user/trunk/gacha` → `{ part, duplicate, refunded, coins }`）。**部品の id がこの
+/// 版の台帳に無ければ投げる**（描けない部品を「出た」と見せない。画面は読み直す）
 struct TrunkGachaResult: Decodable, Equatable {
     let part: TrunkPart
     /// 持っている部品だった
     let duplicate: Bool
-    /// 持っている部品が出て、サーバーが硬貨を戻した（2026-11-29 判断（札 #763））。
-    /// **欄の無い応答（古いサーバー）は false**——古いサーバーは硬貨を使ったまま（かけらを足していた）なので、戻したと言わない
+    /// 持っている部品が出て、サーバーが硬貨を戻した。**欄の無い応答（古いサーバー）は false**——古いサーバーは硬貨を
+    /// 使ったまま（かけらを足していた）なので、戻したと言わない
     let refunded: Bool
     /// 回したあとの硬貨の数
     let coins: Int
@@ -772,8 +737,8 @@ struct TrunkGachaResult: Decodable, Equatable {
     }
 }
 
-/// 残っていたかけらを硬貨に替えた知らせ（`GET /user/trunk` の `fragmentsConverted`・2026-11-29 判断（札 #763））。
-/// サーバーが5つごとに1枚（端数は切り上げ・99 枚まで）に替え、`at` ごとに1回だけ知らせる（`TrunkFragmentsNotice`）
+/// 残っていたかけらを硬貨に替えた知らせ（`GET /user/trunk` の `fragmentsConverted`）。サーバーが5つごとに1枚（端数は
+/// 切り上げ・99 枚まで）に替え、`at` ごとに1回だけ知らせる（`TrunkFragmentsNotice`）
 struct TrunkFragmentsConverted: Decodable, Equatable, Identifiable {
     var id: String { at }
     /// 替えた時刻（知らせを出したかの印に使う）

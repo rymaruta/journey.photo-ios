@@ -4,9 +4,9 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// ストーリーの動画（札 #500・owner 2026-11-08）。上限は Web と同じ 60 秒・50MB、許可は mp4 / webm / mov。
-/// AVFoundation に触る書き出しの本物は Mac の CI と実機で確かめる。ここは決まりと、送る形と、圏外の預かり。
-final class StoryVideoTests: XCTestCase {
+/// ストーリーの動画。上限は Web と同じ 60 秒・50MB、許可は mp4 / webm / mov。AVFoundation に触る書き出しの本物は Mac の
+/// CI と実機で確かめる。ここは決まりと、送る形と、圏外の預かり。
+final class StoryVideoTests: StubbedTestCase {
 
     // MARK: - 上限
 
@@ -89,24 +89,8 @@ final class StoryVideoTests: XCTestCase {
 
     // MARK: - 投稿の本文
 
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
-
     private func service() -> StoryService {
-        StoryService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                    tokenProvider: StubTokenProvider(token: "t"), session: session))
+        StoryService(api: .stub(session))
     }
 
     private let media = StoryService.UploadedMedia(

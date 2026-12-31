@@ -1,10 +1,10 @@
 import Foundation
 
-/// 貼ったあとに動かしたラベルの「よれ」（自分の手で貼る・2026-10-17 次の版）。
+/// 貼ったあとに動かしたラベルの「よれ」（自分の手で貼る）。
 ///
-/// サーバーは置き場（x・y・rot）しか持たないので、**動かした回数はこの端末にだけ控える**
-/// （2026-10-17 判断: よれは飾りで、別の端末で消えても困らない。サーバーの1行の残りは 1.7KB しかない）。
-/// 人ごとに分け、退会で消す（`AccountLocalData`）。多くても 200 枚ぶん（古いものから落とす）
+/// サーバーは置き場（x・y・rot）しか持たないので、**動かした回数はこの端末にだけ控える**（よれは飾りで、別の端末で
+/// 消えても困らない。サーバーの1行の残りは 1.7KB しかない）。人ごとに分け、退会で消す（`AccountLocalData`）。多くても
+/// 200 枚ぶん（古いものから落とす）
 struct TrunkWrinkles {
 
     static let maxEntries = 200
@@ -22,7 +22,7 @@ struct TrunkWrinkles {
     /// ラベルの id → 動かした回数
     var moves: [String: Int] {
         #if DEBUG
-        // 画面写真の見本（札 #605）: 「月崎」の切符だけを、決まった回数動かしたことにする
+        // 画面写真の見本: 「月崎」の切符だけを、決まった回数動かしたことにする
         if let n = PreviewSession.trunkWrinkleMoves { return [TrunkSample.creased.id: n] }
         #endif
         guard let userId, let raw = defaults.dictionary(forKey: Self.key(userId)) else { return [:] }

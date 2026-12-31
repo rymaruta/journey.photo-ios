@@ -2,10 +2,9 @@ import Foundation
 
 /// プロフィールの「旅の記録」の数。数え方は `TravelDistance`・`TravelRoute` のままで、ここは**どの写真から数えるか**だけを決める:
 ///
-/// - **マイページ**: 自分の写真すべて（`myPhotos()`・下書きも入る）
-/// - **人のページ**: その人の公開写真だけ（`PhotoTrip.isPublic`・2026-10-16 判断）。見ている人がフォロワーなら
-///   限定の写真も手元に混ざるので、入れると見る人によって数が変わる。**ブロックの関係なら何も作らない**。
-///   出すのは国と距離の数だけで、旅の一冊・線・地図は本人にしか見せない（2026-12-31 owner）
+/// - **マイページ**: 自分の写真すべて（下書きも入る）
+/// - **人のページ**: 🔴 **その人の公開写真だけ**（`PhotoTrip.isPublic`）。限定の写真を数に入れると、見る人によって数が変わる。
+///   **ブロックの関係なら何も作らない**。出すのは国と距離の数だけで、旅の一冊・線・地図は本人にしか見せない
 enum ProfileTravelRecord {
 
     /// 旅の記録の数（`TravelRecordView` に渡すもの）
@@ -19,9 +18,9 @@ enum ProfileTravelRecord {
         /// 一番古い写真の年
         let firstYear: Int?
 
-        /// 2026-10-28 判断（マイページの送りの重さ）: 距離・線・最初の年は**同じ写真を同じ古い順に並べたもの**
-        /// から作るので、並べ替えは1回にする（以前は `total`・`coordinates`・`firstYear` がそれぞれ並べ直していた）。
-        /// 答えは `TravelDistance.total`・`TravelRoute.coordinates`・`TravelRoute.firstYear` と同じ（テストで見張る）
+        /// 2026-10-28 判断（マイページの送りの重さ）: 距離・線・最初の年は**同じ写真を同じ古い順に並べたもの**から
+        /// 作るので、並べ替えは1回にする。答えは `TravelDistance.total`・`TravelRoute.coordinates`・
+        /// `TravelRoute.firstYear` と同じ（テストで見張る）
         init(photos: [Photo]) {
             let dated = TravelRoute.datedOldestFirst(photos)
             kilometers = TravelDistance.connect(dated)
@@ -35,7 +34,7 @@ enum ProfileTravelRecord {
         var isEmpty: Bool { countries.isEmpty && !(kilometers > 0) }
     }
 
-    /// 人のページで旅の記録を作ってよい写真（2026-10-16 判断・上の注記）。
+    /// 人のページで旅の記録を作ってよい写真（上の注記）。
     /// - Parameter blocked: 見ている人がこの人をブロックしている。**何も返さない**
     static func othersPhotos(_ photos: [Photo], blocked: Bool) -> [Photo] {
         guard !blocked else { return [] }

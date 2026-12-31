@@ -1,9 +1,8 @@
 import Foundation
 
-/// ホームの上の札に「この旅をホームに出さない」とした旅行プラン（2026-11-12 owner「旅行プラン当日のやつは
-/// ホームに出てくると思うけど、削除するときは旅行プランのページに行かないといけないのめんどくさい」）。
+/// ホームの上の札に「この旅をホームに出さない」とした旅行プラン（owner「旅行プラン当日のやつはホームに出てくると
+/// 思うけど、削除するときは旅行プランのページに行かないといけないのめんどくさい」）。
 ///
-/// 2026-11-12 判断:
 /// - **端末の中だけで覚える**（サーバーに欄を足さない＝DB の変更をしない）。旅行プランそのものは消さない
 /// - 覚えるのは**その旅の日付ごと**（プランの id・出発日・帰着日）。同じプランの日付を替えて次の旅にしたら、
 ///   また札に出る（「この旅の間だけ」）
@@ -17,16 +16,6 @@ struct HomeHiddenTrips {
         let startDate: String?
         let endDate: String?
 
-        init(planId: String, startDate: String?, endDate: String?) {
-            self.planId = planId
-            self.startDate = startDate
-            self.endDate = endDate
-        }
-
-        init(_ plan: TripPlan) {
-            self.init(planId: plan.planId, startDate: plan.startDate, endDate: plan.endDate)
-        }
-
         /// この印が、このプランの**今の日付の旅**を指しているか
         func matches(_ plan: TripPlan) -> Bool {
             plan.planId == planId && plan.startDate == startDate && plan.endDate == endDate
@@ -39,11 +28,7 @@ struct HomeHiddenTrips {
         }
     }
 
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+    var defaults: UserDefaults = .standard
 
     private static let key = "journey-photo-home-hidden-trips"
     /// 増え続けないよう新しい順にこの件数だけ残す（旅が終われば消えるので、ふつうは数件）
@@ -96,5 +81,11 @@ struct HomeHiddenTrips {
         plans.filter { plan in
             !excluding.contains(plan.planId) && !hidden.contains { $0.matches(plan) }
         }
+    }
+}
+
+extension HomeHiddenTrips.Entry {
+    init(_ plan: TripPlan) {
+        self.init(planId: plan.planId, startDate: plan.startDate, endDate: plan.endDate)
     }
 }

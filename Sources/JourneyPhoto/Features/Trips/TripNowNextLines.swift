@@ -26,7 +26,7 @@ private func noteLines(_ size: DynamicTypeSize) -> Int {
     size.isAccessibilitySize ? 4 : 2
 }
 
-/// 次の場所の札に添える、日程に書いたメモ（2026-12-30）
+/// 次の場所の札に添える、日程に書いたメモ
 struct TripNowNoteLine: View {
     let note: String
 
@@ -38,8 +38,7 @@ struct TripNowNoteLine: View {
     }
 }
 
-/// 次の場所の札に添える、公式サイトで読んだ時間（2026-12-30）。**ある所だけ**。
-/// 本文と一緒に後から届くので、**経路と「着いた」の下に置く**（押そうとしたボタンを下げない）。
+/// 次の場所の札に添える、公式サイトで読んだ時間。**ある所だけ**。本文と一緒に後から届くので、**経路と「着いた」の下に置く**（押そうとしたボタンを下げない）。
 /// 出どころは別の行に置く（長い時間を2行で切っても、出どころは消えない）
 struct TripNowHoursLine: View {
     let hours: String

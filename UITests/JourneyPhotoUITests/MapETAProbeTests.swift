@@ -1,7 +1,7 @@
 import MapKit
 import XCTest
 
-/// 移動の見込み（旅行プラン・札 #521）の前に、**事実を取る**ための小さな試験（2026-11-10 判断）。
+/// 移動の見込み（旅行プラン）の前に、**事実を取る**ための小さな試験。
 ///
 /// `MKDirections.calculateETA` が日本の区間で、車・歩き・公共交通（`.transit`）の時間を返すかを、
 /// Mac のシミュレーターから Apple のサーバーに聞いて確かめる。公式の文書では「公共交通は所要時間の
@@ -58,8 +58,7 @@ final class MapETAProbeTests: JPUITestCase {
                     if let mk = error as? MKError { fields += " mkError=\(mk.code.rawValue)" }
                     fields += " message=\(ns.localizedDescription.replacingOccurrences(of: " ", with: "_"))"
                 }
-                print(fields)
-                XCTContext.runActivity(named: fields) { _ in }
+                logLine(fields)
                 // 短い間に多く聞くと loadingThrottled で断られる（Apple の文書）ので、間を空ける
                 try await Task.sleep(nanoseconds: 1_500_000_000)
             }

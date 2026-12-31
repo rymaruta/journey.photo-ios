@@ -9,28 +9,28 @@ struct ReportSheet: View {
     let photoId: String
     /// 通報と同時にブロックもできるようにする。相手が分からない場合は nil
     let ownerId: String?
-    /// メッセージの会話の通報（2026-11-10・札 #505 の画面案「通報」）。写真の通報と同じ型で、理由に
+    /// メッセージの会話の通報（札 #505 の画面案「通報」）。写真の通報と同じ型で、理由に
     /// 「未成年へのいやな接触・誘い出し」「なりすまし」を並べ、送られる範囲（直近の抜粋）と相手に知らされないことを書く。
     /// 送る口は `POST /dm/{id}/report`（`photoId` は使わない）。ブロックの相手は `ownerId`（会話の相手）
     var conversation: Conversation? = nil
-    /// 旅行プランの会話の1通の通報（2026-11-14・札 #597・審査ガイドライン 1.2）。DM の会話の通報と同じ理由・同じ言葉で、
+    /// 旅行プランの会話の1通の通報（審査ガイドライン 1.2）。DM の会話の通報と同じ理由・同じ言葉で、
     /// どの通かを上に出す。送る口は `POST /trip-share/{planId}/report`（`photoId` は使わない）。ブロックの相手は `ownerId`（書いた人）
     var tripMessage: TripMessage? = nil
-    /// グループの会話の通報（2026-11-20・札 #582）。会話全体か、1通を名指し（`messageId`）。理由と言葉は DM と同じ。
+    /// グループの会話の通報。会話全体か、1通を名指し（`messageId`）。理由と言葉は DM と同じ。
     /// 送る口は `POST /groups/{id}/report`（サーバーが直近20通を、誰の通かとグループの名前を付けて写す）。
     /// ブロックの相手は `ownerId`（1通を名指ししたときは書いた人・会話全体なら無し）
     var group: GroupReport? = nil
-    /// 人（プロフィール）の通報（2026-12-07・札 #782。前はメールのアプリを開いていた）。理由と言葉は写真の通報と同じ。
+    /// 人（プロフィール）の通報。理由と言葉は写真の通報と同じ。
     /// 送る口は `POST /users/{id}/report`（`photoId` は使わない）。ブロックの相手は `ownerId`（通報する人）
     var user: UserReport? = nil
-    /// 自分のストーリーに届いた返信1件の通報（2026-12-07・札 #782。前はメールのアプリを開いていた）。理由と言葉は
+    /// 自分のストーリーに届いた返信1件の通報。理由と言葉は
     /// 写真の通報と同じで、どの返信かを上に出す（コメントの通報と同じ形）。送る口は
     /// `POST /stories/{id}/replies/{replyId}/report`。ブロックの相手は `ownerId`（返した人）
     var storyReply: StoryReplyReport? = nil
-    /// コメントの通報（2026-10-11）。写真の通報の口に、誰のどのコメントかを補足に書いて送る
+    /// コメントの通報。写真の通報の口に、誰のどのコメントかを補足に書いて送る
     /// （`ModerationService.commentReportNote`）。ブロックの相手はコメントを書いた人
     var comment: ModerationService.ReportedComment? = nil
-    /// すれちがいのカードのひとことの通報（2026-10-16）。署名が無いので、写真は隠さず・持ち主をブロックする口も
+    /// すれちがいのカードのひとことの通報。署名が無いので、写真は隠さず・持ち主をブロックする口も
     /// 出さない。補足に印と本文を入れて送る（`ModerationService.passNoteReportNote`）
     var passNote: String? = nil
     /// 写真の通報で、同じカードのひとことを前に通報していたら、その本文（上書きで消えないよう補足に一緒に入れる）
@@ -98,7 +98,7 @@ struct ReportSheet: View {
     }
 
     /// 何が運営に届き、相手には知らされないかの一行。会話（DM・グループ・旅行プラン）と、人と返信の通報で
-    /// 形と言葉をそろえる（2026-12-10・札 #850。人と返信の通報もサーバーから運営に届くようになった）
+    /// 形と言葉をそろえる（人と返信の通報もサーバーから運営に届くようになった）
     nonisolated static func scopeText(_ scope: Scope, language: String = Locale.preferredAppLanguage) -> String {
         switch scope {
         case .message:
@@ -146,7 +146,7 @@ struct ReportSheet: View {
     /// 補足を書いたまま閉じるときの確かめ（`unsavedCloseGuard`）
     @State private var confirmClose = false
 
-    /// 閉じるときの扱い（`UnsavedLeave`）。2026-12-21 判断（細かい直し 5）: 補足を書いたまま「閉じる」や下へ払うと、
+    /// 閉じるときの扱い（`UnsavedLeave`）。補足を書いたまま「閉じる」や下へ払うと、
     /// 確かめなしに消えていた。受け付けたあと（`done`）は書いた補足も届いているので確かめない
     nonisolated static func leave(note: String, done: Bool, isWorking: Bool) -> UnsavedLeave {
         let typed = !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -220,7 +220,7 @@ struct ReportSheet: View {
                                 .lineLimit(3)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        // 2026-12-10 判断（長い説明の移し先・owner「過剰な説明は…移設したい」）: 「前の通報はこの通報で
+                        // 「前の通報はこの通報で
                         // 置き換わる」の注記は消した。サーバーは「1人1写真に1件」で上書きするが、前のひとことの通報は
                         // この通報の補足に入れて送る（`carriedPassNote`）ので、運営に届く中身は失われず、利用者が知らなくても困らない
                         reasons
@@ -234,7 +234,7 @@ struct ReportSheet: View {
                                     if kept != new { note = kept }
                                 }
                         }
-                        // 上限の手前で残りを出す（黙って打てなくならない・2026-12-21 細かい直し 10）
+                        // 上限の手前で残りを出す（黙って打てなくならない）
                         RemainingCount(text: note, limit: noteLimit)
                         if blockTarget != nil {
                             JPCard(fill: WebTheme.surface) {
@@ -277,7 +277,7 @@ struct ReportSheet: View {
     private static let sheetBackground = WebTheme.sheet
 
     private var header: some View {
-        // 閉じるは左上のシートの「閉じる」（2026-11-13 owner 承認・#187。前は v2 の板どおり右上のガラスの ×）
+        // 閉じるは左上のシートの「閉じる」
         HStack(spacing: JPSpace.s) {
             SheetCloseButton(onContent: true, action: {
                 if leave == .confirm { confirmClose = true } else { dismiss() }
@@ -393,8 +393,7 @@ struct ReportSheet: View {
                         Text(Self.buttonTitle(done: done, failed: errorMessage != nil))
                     }
                 }
-                // 写真の無い画面の主ボタンは真鍮の塗り（owner「デザインの箇所は白より真鍮色が好き」（2026-09-29）・
-                // v2 の板も真鍮の塗り）。決まりは `JPPillStyle.main(onPhoto:)` で引く
+                // 写真の無い画面の主ボタンは真鍮の塗り（v2 の板も真鍮の塗り）。決まりは `JPPillStyle.main(onPhoto:)` で引く
                 .jpPillButton(JPPillStyle.main(onPhoto: false))
             }
             .buttonStyle(.plain)
@@ -433,34 +432,34 @@ struct ReportSheet: View {
         let blocker = hidden.owner
         do {
             if let conversation {
-                // 会話の通報（2026-11-10 札 #505）。写真の印は付けない（会話の写しはサーバーが取る）
+                // 会話の通報。写真の印は付けない（会話の写しはサーバーが取る）
                 try await environment.dm.report(conversation.id, reason: dmReason.serverReason,
                                                  note: dmReason.note(adding: note))
                 await finishReport(blocker: blocker)
                 return
             }
             if let group {
-                // グループの会話の通報（2026-11-20 札 #582）。会話の写しはサーバーが取る
+                // グループの会話の通報。会話の写しはサーバーが取る
                 try await environment.groups.report(group.groupId, reason: dmReason.serverReason, messageId: group.messageId,
                                                     note: dmReason.note(adding: note))
                 await finishReport(blocker: blocker)
                 return
             }
             if let user {
-                // 人の通報（2026-12-07 札 #782）。写真の印は付けない（プロフィールの写しはサーバーが取る）
+                // 人の通報。写真の印は付けない（プロフィールの写しはサーバーが取る）
                 try await environment.moderation.report(userId: user.userId, reason: reason, note: note)
                 await finishReport(blocker: blocker)
                 return
             }
             if let storyReply {
-                // ストーリーへの返信の通報（2026-12-07 札 #782）。返信の写しはサーバーが取る
+                // ストーリーへの返信の通報。返信の写しはサーバーが取る
                 try await environment.moderation.report(storyId: storyReply.storyId, replyId: storyReply.replyId,
                                                         reason: reason, note: note)
                 await finishReport(blocker: blocker)
                 return
             }
             if let tripMessage {
-                // 旅行プランの会話の1通の通報（2026-11-14 札 #597）。会話の写しはサーバーが取る
+                // 旅行プランの会話の1通の通報。会話の写しはサーバーが取る
                 try await environment.tripShare.report(planId: tripMessage.planId, messageId: tripMessage.messageId,
                                                        reason: dmReason.serverReason, note: dmReason.note(adding: note))
                 await finishReport(blocker: blocker)
@@ -483,13 +482,13 @@ struct ReportSheet: View {
     }
 
     /// 下のボタンの字。受け付けた後（ブロックだけ落ちた）は「閉じる」、送れなかった後は「もう一度試す」
-    /// （赤字の文の下で押し直せることが分かるように・2026-12-07）
+    /// （赤字の文の下で押し直せることが分かるように）
     nonisolated static func buttonTitle(done: Bool, failed: Bool) -> String {
         if done { return Labels.Common.close }
         return failed ? Labels.Common.retry : Labels.Common.report
     }
 
-    /// 送れなかったときの文。**道がまだ無い 404**（新しい通報の口がサーバーに出る前の版・2026-12-07 札 #782）は
+    /// 送れなかったときの文。**道がまだ無い 404**（新しい通報の口がサーバーに出る前の版）は
     /// 「見つかりませんでした」と言わず、時間をおいてもう一度と書く（相手が消えたように読ませない）
     nonisolated static func failureText(_ error: Error) -> String {
         if let api = error as? APIError, api.isMissingRoute {
@@ -513,10 +512,9 @@ struct ReportSheet: View {
         }
         await applyHidden()
         onReported?()
-        // **受け付けたことを伝える。** それまでは黙って閉じるだけで、
-        // 押した人には届いたのか分からなかった
+        // **受け付けたことを伝える。**
         // **知らせは1つ。** 全部うまくいけば閉じてトーストで伝える
-        // （以前はシートの完了画面とトーストの二重だった）。ブロックだけ
+        // 。ブロックだけ
         // 落ちたときは閉じずに、その旨を読ませる。
         // ストーリーの全画面（`StoryReelView`）にも同じ知らせを重ねてある
         if errorMessage == nil {
@@ -529,7 +527,7 @@ struct ReportSheet: View {
     }
 }
 
-/// 通報の理由の1行（v2 の板 Report・2026-10-14）。**左に丸**、選ぶと真鍮の太い輪（輪の幅 6 で中が小さく残る）。
+/// 通報の理由の1行（v2 の板 Report）。**左に丸**、選ぶと真鍮の太い輪（輪の幅 6 で中が小さく残る）。
 /// 行の高さは 48（押せる 44 より大きい）、行の間は白 8% の線（最後の行は引かない）。
 ///
 /// 共通の `JPRadioRow`（右に白い丸・札の中の行）は設定などが使っているので変えない——v2 の通報の板だけの形
@@ -572,10 +570,10 @@ private struct ReportReasonRow: View {
     }
 }
 
-/// 会話の通報の理由（画面案「通報」の並び・2026-11-10 札 #505）。
+/// 会話の通報の理由（画面案「通報」の並び）。
 ///
 /// サーバーが受ける理由は写真の通報と同じ許可リスト（`REPORT_REASONS`）。画面案の「なりすまし」はリストに無いので、
-/// **2026-11-10 判断: 「その他」で送り、補足の頭に「なりすまし」と書く**（サーバーを変えずに運営が読める）
+/// **「その他」で送り、補足の頭に「なりすまし」と書く**（サーバーを変えずに運営が読める）
 enum DMReportReason: String, CaseIterable, Identifiable {
     case harassment, sexual, minor, spam, impersonation, other
 

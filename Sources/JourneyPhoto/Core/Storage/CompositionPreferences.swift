@@ -2,9 +2,9 @@ import Foundation
 
 /// 「構図を重ねて撮る」で選んだものを端末に覚える（最後の構図・最近の4つ・構図ごとの向き・回した角度・線の濃さ）。
 ///
-/// **サーバーには送らない**（端末の好みだけ・2026-10-10）。アカウントにも結び付けない——
-/// 構図の好みは人の情報ではなく道具の設定なので、同じ端末で別の人が使っても困らない。
-/// 壊れた値・知らない名前（構図を減らした版で残った値）は黙って捨て、既定（三分割）に戻す。
+/// **サーバーには送らない**（端末の好みだけ）。アカウントにも結び付けない——構図の好みは人の情報ではなく道具の
+/// 設定なので、同じ端末で別の人が使っても困らない。壊れた値・知らない名前（構図を減らした版で残った値）は黙って捨て、
+/// 既定（三分割）に戻す。
 struct CompositionPreferences {
 
     private let defaults: UserDefaults
@@ -18,8 +18,8 @@ struct CompositionPreferences {
         static let recents = "journey-photo-composition-recents"
         static let variants = "journey-photo-composition-variants"
         static let lineOpacity = "journey-photo-composition-line-opacity"
-        /// 構図ごとの回した角度（2026-10-16）。**向き（反転）の `variants` とは別の鍵**——前の版で
-        /// 覚えた向きの値（整数）はそのまま読める
+        /// 構図ごとの回した角度。**向き（反転）の `variants` とは別の鍵**——前の版で覚えた向きの値（整数）はそのまま
+        /// 読める
         static let rotations = "journey-photo-composition-rotations"
     }
 
@@ -47,13 +47,13 @@ struct CompositionPreferences {
     /// 構図を選んだ。nil は「なし」（最近には足さない）
     func select(_ kind: CompositionKind?) {
         defaults.set(kind?.rawValue ?? Self.noneValue, forKey: Key.last)
-        // 2026-10-16 判断: 回した角度は「その構図を選び直すまで」保つ。シートで選び直したら真っ直ぐ（0°）に戻す
+        // 回した角度は「その構図を選び直すまで」保つ。シートで選び直したら真っ直ぐ（0°）に戻す
         setRotation(0, for: kind)
         guard let kind else { return }
         defaults.set(CompositionGuide.recents(adding: kind, to: recents).map(\.rawValue), forKey: Key.recents)
     }
 
-    /// 構図の説明の「この構図で撮る」（2026-12-22）。説明の絵で見ていた向きのまま撮り始める
+    /// 構図の説明の「この構図で撮る」。説明の絵で見ていた向きのまま撮り始める
     func choose(_ kind: CompositionKind, variant: Int) {
         select(kind)
         if kind.hasVariants { setVariant(variant, for: kind) }

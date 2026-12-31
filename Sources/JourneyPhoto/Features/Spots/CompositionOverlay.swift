@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 構図の線を描く（2026-10-10・「構図を重ねて撮る」）。線の形は `CompositionGuide.marks` が決め、ここは描くだけ。
+/// 構図の線を描く（「構図を重ねて撮る」）。線の形は `CompositionGuide.marks` が決め、ここは描くだけ。
 ///
 /// - 線は白・1pt・黒 25% の影（明るい空でも暗い森でも見える）。形の段（L字・S字など）は破線、
 ///   水準器が水平のときだけ太く
@@ -18,7 +18,7 @@ struct CompositionOverlay: View {
     var levelDegrees: Double = 0
     /// 持った向き（0〜3・横持ちなら線を写真の向きに回す・`CompositionGuide.screenMarks`）
     var quarterTurns = 0
-    /// 人が回した角度（時計回りの度・2026-10-16）。90° 単位は線を作り直して回し
+    /// 人が回した角度（時計回りの度）。90° 単位は線を作り直して回し
     /// （`CompositionGuide.screenMarks` の注記）、残り（-45〜45°）は絵ごと回す。水準器には効かせない
     var rotationDegrees = 0.0
     var lineWidth = 1.0
@@ -116,8 +116,8 @@ struct CompositionOverlay: View {
     }
 }
 
-/// 撮る画面の構図の線（2026-10-10）。**傾き（`LevelMotion`）を見るのはここだけ**——撮る画面全体が
-/// 30 回/秒で描き直されないように、線だけを子の View に分けた（確かめ役の指摘）
+/// 撮る画面の構図の線。**傾き（`LevelMotion`）を見るのはここだけ**——撮る画面全体が
+/// 30 回/秒で描き直されないように、線だけを子の View に分けた
 struct CompositionLines: View {
     let kind: CompositionKind
     let variant: Int
@@ -138,7 +138,7 @@ struct CompositionThumbnail: View {
     let kind: CompositionKind?
     var variant = 0
     var cornerRadius = 4.0
-    /// 撮る画面で回している角度（「構図」の行の小さな絵も同じ向きに・2026-10-16）
+    /// 撮る画面で回している角度（「構図」の行の小さな絵も同じ向きに）
     var rotationDegrees = 0.0
 
     var body: some View {

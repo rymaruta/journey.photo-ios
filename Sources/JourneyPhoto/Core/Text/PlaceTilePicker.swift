@@ -1,6 +1,6 @@
 import Foundation
 
-/// 探すの最初の画面の「場所から探す」の札6つの選び方（札 #797・2026-12-02 owner「案Aいいかも」）。**端末の中だけで決める**。
+/// 探すの最初の画面の「場所から探す」の札6つの選び方（owner「案Aいいかも」）。**端末の中だけで決める**。
 ///
 /// 1. 季節の表（アプリに持つ）から6つ。冬 12〜2月、春 3〜5月、夏 6〜8月、秋 9〜11月（`SpotBodyText.season(ofMonth:)`）
 /// 2. 端末で数えた「よく見る県」（直近60日に3回以上、県の一覧を開いた県・`PrefectureViewLog`）を、多い順に最大2つ先頭に置く
@@ -60,8 +60,8 @@ enum PlaceTilePicker {
     }
 }
 
-/// 場所の札と季節の札の件数（公開中の観光スポット・札 #797）。**索引が替わったときだけ、主スレッドの外で数える**（`SearchView`）。
-/// 読み込む前は nil（札の件数は骨格・「0件」と言わない）
+/// 場所の札と季節の札の件数（公開中の観光スポット）。**索引が替わったときだけ、主スレッドの外で数える**
+/// （`SearchView`）。読み込む前は nil（札の件数は骨格・「0件」と言わない）
 struct SearchPlaceCounts: Equatable, Sendable {
     /// 県 → 観光スポットの数
     var prefectures: [String: Int]?
@@ -69,7 +69,7 @@ struct SearchPlaceCounts: Equatable, Sendable {
     var sights: [SpotSight: Int]?
     /// 季節 → 季節の案内がある観光スポットの数（索引の季節の印で数える・`SpotListFilter.matches`）
     var seasons: [ShootingTime.Season: Int]?
-    /// 日本の外の観光スポットの数。**県の数には入れない**（「海外の国と地域」の入口を出すかを決める。札 #1057）
+    /// 日本の外の観光スポットの数。**県の数には入れない**（「海外の国と地域」の入口を出すかを決める。）
     var abroad = 0
 
     /// 「季節で探す」に並べる札の数（3列で1段）

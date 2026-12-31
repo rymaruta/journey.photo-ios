@@ -4,8 +4,7 @@ import UIKit
 
 /// ストーリーを撮る画面。中身は iPhone の標準の撮影の画面（`CameraPicker`。写真と、60 秒までの音つきの動画）。
 ///
-/// 2026-12-30 判断（owner「その形で進めて」）: ストーリー用に自分で作ったカメラ（タイマー、長押しの動画など）はやめた。
-/// 標準の画面は、許可を断られていても黒いまま何も言わない。開く前にここで確かめて、断られていたら案内を出す
+/// ストーリー用に自分で作ったカメラ（タイマー、長押しの動画など）はやめた。標準の画面は、許可を断られていても黒いまま何も言わない。開く前にここで確かめて、断られていたら案内を出す
 struct StoryCaptureView: View {
 
     let onPhoto: (CameraCapture) -> Void
@@ -97,7 +96,7 @@ struct StoryCaptureView: View {
                     .foregroundStyle(.white)
                     .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
                     .jpGlass(in: Circle())
-                    // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`・2026-11-14）
+                    // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`）
                     .cornerTapArea(.topLeading)
             }
             .buttonStyle(.plain)

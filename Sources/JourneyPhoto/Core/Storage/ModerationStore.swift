@@ -5,10 +5,8 @@ import Combine
 
 /// 「見せない」の控え。
 ///
-/// **審査 1.2 の「不適切な内容を出さない仕組み」の実体。** 通報とブロックが
-/// 押せるだけでは足りず、**押したあと実際に消えて**いないと意味がない。
-/// 公開の写真一覧はビルド時に焼いた静的 JSON なので、サーバー側では
-/// 絞れない——端末で落とす。
+/// **審査 1.2 の「不適切な内容を出さない仕組み」の実体。** 通報とブロックが押せるだけでは足りず、**押したあと実際に
+/// 消えて**いないと意味がない。公開の写真一覧はビルド時に焼いた静的 JSON なので、サーバー側では絞れない——端末で落とす。
 ///
 /// 控えは**アカウントごと**に分ける（`FavoritesStore` と同じ理由）。
 @MainActor
@@ -16,28 +14,18 @@ final class ModerationStore: ObservableObject {
 
     @Published private(set) var blockedUserIds: Set<String> = []
     @Published private(set) var reportedPhotoIds: Set<String> = []
-    /// 自分で消した・非公開にした写真と、控えた時刻。**公開一覧の写しから落とす**
-    /// （`BlockFilter.photos` の `gone`）。
+    /// 自分で消した、非公開にした写真と、控えた時刻。**公開一覧の写しから落とす**（`BlockFilter.photos` の `gone`）。
+    /// 公開一覧は静的な `photos.json` で、サイトの建て直し（通常は数分）まで載ったままなので、落とさないと、もう無い写真が開いて 404 になる。
     ///
-    /// 公開一覧は静的な `photos.json` で、消しても非公開にしてもサイトの建て直し
-    /// （通常は数分）まで載ったまま。端末の控え（60秒の記憶と `PhotoSnapshotStore`）も
-    /// 残るので、消した写真がホーム・探す・地図・保存・近くの写真に出続け、押すと
-    /// もう無い写真が開いて いいね・保存・コメントが 404 になっていた。
-    /// 通報（`reportedPhotoIds`）と同じ道——`revision` を進め、`setHidden` で
-    /// 公開一覧へ渡す——に乗せるので、画面ごとの配線は増やしていない。
-    ///
-    /// **端末に残す（`goneLifetime` まで）。** 起動し直しても圏外なら円盤の控えが出るし、
-    /// 建て直しの合図（`repository_dispatch`）が落ちると、週1の定期ビルドまで
-    /// 最大7日 載ったままになる。id は使い回されないので、消した写真を長めに
-    /// 覚えていても害は無い。公開に戻したら `unmarkGone` で外す
+    /// **端末に残す（`goneLifetime` まで）。** 圏外なら円盤の控えが出るし、建て直しの合図が落ちると最大7日 載ったままになる。
+    /// id は使い回されないので、長めに覚えていても害は無い。公開に戻したら `unmarkGone` で外す
     @Published private(set) var goneMarks: [String: Date] = [:]
     var gonePhotoIds: Set<String> { Set(goneMarks.keys) }
     /// `goneMarks` のうち**消した**写真（非公開にしただけの写真は入らない）。
     ///
-    /// **2026-10-07 判断: 「消した」と「非公開にした」を分ける。** 束の一冊（自分だけの一冊を含む）は
-    /// 非公開の写真も入れるので、非公開にした写真を `goneMarks` で落とすと一冊の中だけ消え、
-    /// 棚の枚数とずれた。束の一冊は消した写真だけを落とす（`TripBookView.visible`）。
-    /// 端末には残さない——起動し直せば自分の写真はサーバーから読み直す
+    /// **「消した」と「非公開にした」を分ける。** 束の一冊（自分だけの一冊を含む）は非公開の写真も入れるので、
+    /// 非公開にした写真を `goneMarks` で落とすと一冊の中だけ消え、棚の枚数とずれた。束の一冊は消した写真だけを落とす
+    /// （`TripBookView.visible`）。端末には残さない——起動し直せば自分の写真はサーバーから読み直す
     private(set) var deletedPhotoIds: Set<String> = []
     /// 覚えておく長さ。**週1の定期ビルド（最大7日）に合わせる**
     static let goneLifetime: TimeInterval = 7 * 24 * 60 * 60
@@ -46,9 +34,8 @@ final class ModerationStore: ObservableObject {
     /// 2つの集合を別々に見ると、通報とブロックを続けて行う回
     /// （`ReportSheet` の「通報してブロックもする」）に全件取得が2回走る。
     @Published private(set) var revision = 0
-    /// 人が替わるたびに増える（`revision` も同時に進む）。
-    /// **ブロックでは絞るだけの画面が、人の入れ替わりでは読み直すため**
-    /// （地図はブロックのたびに読み直さない——`PhotoMapView.needsDrop`）
+    /// 人が替わるたびに増える（`revision` も同時に進む）。**ブロックでは絞るだけの画面が、人の入れ替わりでは読み
+    /// 直すため**（地図はブロックのたびに読み直さない——`PhotoMapView.needsDrop`）
     private(set) var userRevision = 0
 
     private let defaults: UserDefaults
@@ -65,10 +52,8 @@ final class ModerationStore: ObservableObject {
 
     /// **本当に変わったときだけ数を進める。**
     ///
-    /// 何も変わっていないのに進めると、画面が全件取得をやり直す。
-    /// 「ブロックした人」の画面は開くたびにサーバーの一覧で上書きする
-    /// （`replaceBlocked`）ので、そこを無条件に数えると**開くたびに
-    /// 公開一覧を丸ごと取り直す**ことになる。
+    /// 何も変わっていないのに進めると、画面が全件取得をやり直す。「ブロックした人」の画面は開くたびにサーバーの一覧で
+    /// 上書きする（`replaceBlocked`）ので、そこを無条件に数えると**開くたびに公開一覧を丸ごと取り直す**ことになる。
     private func bumpIfChanged(since before: ModerationSnapshot) {
         guard before != snapshot else { return }
         revision += 1
@@ -89,15 +74,13 @@ final class ModerationStore: ObservableObject {
         goneMarks = loadGoneMarks()
         if changedUser { deletedPhotoIds = [] }
         blockEdits.reset(owner: userId)
-        // **人が変わったときも数を進める。** 進めないと、画面は
-        // `.onChange(of: revision)` を見ているので読み直さず、
-        // **前の人の絞り込みで読んだ一覧**が新しい人に見えたままになる
-        // （前の人がブロックした相手の写真が、新しい人には出てこない）。
+        // **人が変わったときも数を進める。** 進めないと、画面は`.onChange(of: revision)` を見ているので読み直さず、
+        // **前の人の絞り込みで読んだ一覧**が新しい人に見えたままになる（前の人がブロックした相手の写真が、新しい人には
+        // 出てこない）。
         //
-        // 🔴 **集合が同じでも進める。** 公開一覧には前の人あての
-        // 「フォロワーのみ／親しい友達」が混ざっている（`setRestrictedLoader`）。
-        // 前の人も次の人もブロック・通報が0件だと数が進まず、検索・ホームに
-        // 前の人あての写真が残っていた
+        // 🔴 **集合が同じでも進める。** 公開一覧には前の人あての「フォロワーのみ／親しい友達」が混ざっている
+        // （`setRestrictedLoader`）。前の人も次の人もブロック・通報が0件だと数が進まず、検索・ホームに前の人あての
+        // 写真が残っていた
         if changedUser {
             userRevision += 1
             revision += 1
@@ -115,9 +98,8 @@ final class ModerationStore: ObservableObject {
     /// - Parameters:
     ///   - owner: 取りに行ったときの人。**返ってくる間に人が替わって
     ///     いたら書かない**（前の人のブロックを次の人の控えに書かない）
-    ///   - mark: 取りに行く前の `blockSyncMark`。**その後にブロック・解除した分は
-    ///     残す**（起動直後にブロックした人の写真が、押す前の一覧でまた出ていた）。
-    ///     別の人の印なら書かない
+    ///   - mark: 取りに行く前の `blockSyncMark`。**その後にブロック・解除した分は残す**（起動直後にブロックした人の
+    ///     写真が、押す前の一覧でまた出ていた）。別の人の印なら書かない
     func replaceBlocked(with ids: [String], for owner: String?, since mark: LocalEdits.Mark? = nil) {
         guard owner == userId else { return }
         var next = Set(ids)
@@ -131,9 +113,8 @@ final class ModerationStore: ObservableObject {
         bumpIfChanged(since: before)
     }
 
-    /// 手元に持っている写真の一覧から、いま「見せない」ものを落とす。
-    /// **読み込み済みの画面が、ブロック／通報の直後に消すため**
-    /// （公開一覧の側は次に読んだときに落ちるが、画面はもう持っている）
+    /// 手元に持っている写真の一覧から、いま「見せない」ものを落とす。**読み込み済みの画面が、ブロック／通報の直後に
+    /// 消すため**（公開一覧の側は次に読んだときに落ちるが、画面はもう持っている）
     func visible(_ photos: [Photo]) -> [Photo] {
         BlockFilter.photos(photos, blocked: blockedUserIds, reported: reportedPhotoIds, gone: gonePhotoIds)
     }
@@ -178,9 +159,8 @@ final class ModerationStore: ObservableObject {
     /// いまの控えの持ち主。**サーバーの答えを待つ前に取り、`block(_:for:)` に渡す**
     var owner: String? { userId }
 
-    /// サーバーの答えを待った後にブロックを控える。**待っている間に人が替わって
-    /// いたら書かない**——書くと前の人のブロックで次の人の画面から人が消え、
-    /// 「同期の間に押した分」（`LocalEdits`）として次の人の同期でも消えない
+    /// サーバーの答えを待った後にブロックを控える。**待っている間に人が替わっていたら書かない**——書くと前の人の
+    /// ブロックで次の人の画面から人が消え、「同期の間に押した分」（`LocalEdits`）として次の人の同期でも消えない
     func block(_ id: String, for owner: String?) {
         guard owner == userId else { return }
         block(id)
@@ -215,11 +195,9 @@ final class ModerationStore: ObservableObject {
         defaults.removeObject(forKey: "moderation.gone.\(userId)")
     }
 
-    /// 通報した写真は、その人の画面からは即座に消す。
-    /// **サーバーは消さない**（読むのは人で、すぐには終わらない）。
-    /// 通報の答えを待った後に控える。**待っている間に人が替わっていたら書かない**
-    /// （`block(_:for:)` と同じ）——書くと、未ログインの控えに入り、以後だれの
-    /// 画面からもその写真が消えていた
+    /// 通報した写真は、その人の画面からは即座に消す。**サーバーは消さない**（読むのは人で、すぐには終わらない）。通報の
+    /// 答えを待った後に控える。**待っている間に人が替わっていたら書かない**（`block(_:for:)` と同じ）——書くと、
+    /// 未ログインの控えに入り、以後だれの画面からもその写真が消えていた
     func markReported(_ photoId: String, for owner: String?) {
         guard owner == userId else { return }
         markReported(photoId)
@@ -259,9 +237,8 @@ final class ModerationStore: ObservableObject {
     /// サーバーが「公開中」と答えた自分の写真の印を外す（Web や別の端末で公開に
     /// 戻した写真が、この端末でだけ最大7日出なかった）。
     ///
-    /// **付けたばかりの印は外さない**（`graceSeconds`）。自分の一覧（`/user/photos`）は
-    /// 索引の写しを読むので、非公開にした直後は古い「公開中」を返しうる——それで
-    /// 外すと、非公開にした写真がすぐ一覧に戻る
+    /// **付けたばかりの印は外さない**（`graceSeconds`）。自分の一覧（`/user/photos`）は索引の写しを読むので、
+    /// 非公開にした直後は古い「公開中」を返しうる——それで外すと、非公開にした写真がすぐ一覧に戻る
     ///
     /// - Parameter readStartedAt: その答えを**取りに行った時刻**。それより後に付いた印は
     ///   外さない（取りに行った後に非公開にした写真の、古い答え）

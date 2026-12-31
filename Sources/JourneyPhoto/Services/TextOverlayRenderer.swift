@@ -1,21 +1,10 @@
 import Foundation
 import UIKit
 
-/// 写真に文字を**焼き込む**。
+/// 写真に文字を**焼き込む**（サーバーは文字の位置を持てない・`TextOverlay` の注記）。
 ///
-/// **サーバーは位置を持てない。** ストーリーの `caption` は 200字の
-/// 文字列1本で（`api-user/src/stories.ts`）、座標も色も入らない。
-/// 保存できる形にするには API の変更が要るので、ここでは
-/// **投稿する画像そのものに描き込む**——Web 側は何も変えなくても
-/// そのまま見える。
-///
-/// 代わりに**後から文字だけ直すことはできない**（直すなら投稿し直し）。
-/// Instagram なども同じ割り切り。
-///
-/// **EXIF は増やさない。** 元の JPEG は `ImagePreparer` が
-/// 「撮影情報も GPS も落ちたことを確かめた」ものなので、ここで描き直した
-/// 結果も同じく持たない（`UIGraphicsImageRenderer` は元の付帯情報を
-/// 引き継がない）。
+/// 🔴 **EXIF は増やさない。** 元の JPEG は `ImagePreparer` が撮影情報も GPS も落としたもので、`UIGraphicsImageRenderer` は元の付帯情報を
+/// 引き継がない
 enum TextOverlayRenderer {
 
     /// 焼き込んだ JPEG。文字が無く写真も合わせていなければ**元のデータをそのまま返す**
@@ -24,8 +13,8 @@ enum TextOverlayRenderer {
     /// `framing` は写真の合わせ方（拡大・位置・回し・`PhotoFraming`）。**枠の大きさは元の
     /// 写真のまま**で、その中へ合わせたとおりに描き、届かない所は黒で埋める
     ///
-    /// `song` は付けた曲とジャケット（2026-10-28）。**形のある曲の札は形で焼く**（`SongStickerPainter`・
-    /// 作る画面と同じ絵の止まった形）。無ければ曲の札も文字で焼く（前の版と同じ）
+    /// `song` は付けた曲とジャケット。**形のある曲の札は形で焼く**（`SongStickerPainter`・作る画面と同じ絵の止まった
+    /// 形）。無ければ曲の札も文字で焼く（前の版と同じ）
     static func burn(_ overlays: [TextOverlay], framing: PhotoFraming = .identity, into data: Data,
                      quality: Double = ImagePreparer.jpegQuality,
                      song: SongStickerPainter.Art? = nil,
@@ -43,10 +32,9 @@ enum TextOverlayRenderer {
             ?? original
         guard size.width > 0, size.height > 0 else { return data }
 
-        // 🔴 **倍率は 1 に固定する。** 既定の書式は端末の画面の倍率（3x）を
-        // 継ぐので、`size`（＝元の画像の画素数）の3倍の画素で書き出していた。
-        // 送る画像が縦横3倍・画素数9倍になり、`ImagePreparer` が抑えた
-        // 大きさを台無しにしていた（2026-09-26 のバグ探し）
+        // 🔴 **倍率は 1 に固定する。** 既定の書式は端末の画面の倍率（3x）を継ぐので、`size`（＝元の画像の画素数）の
+        // 3倍の画素で書き出していた。送る画像が縦横3倍・画素数9倍になり、`ImagePreparer` が抑えた大きさを
+        // 台無しにしていた
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
@@ -66,8 +54,8 @@ enum TextOverlayRenderer {
                                       width: place.drawSize.width, height: place.drawSize.height))
                 cg.restoreGState()
             }
-            // 描画の線（2026-11-09）は写真の上・文字と札の下（`StoryDrawing` の注記）。写真の画素の上に、
-            // 線だけの透明な層としてまとめて描く（消しゴムが写真を消さない）
+            // 描画の線は写真の上・文字と札の下（`StoryDrawing` の注記）。写真の画素の上に、線だけの透明な
+            // 層としてまとめて描く（消しゴムが写真を消さない）
             #if !os(Linux)
             StoryDrawingPainter.draw(drawing, size: size, in: context.cgContext)
             #endif
@@ -82,7 +70,7 @@ enum TextOverlayRenderer {
         // **短い辺に対する割合で大きさを決める。** 長辺で決めると、
         // 横長と縦長で同じ指定が別の見え方になる。編集画面と同じ関数を通す
         let fontSize = TextOverlay.fontSize(overlay.size, in: size)
-        // 形のある曲の札（2026-10-28）。中心へ移して回し、札の左上から描く（文字の札と同じ置き方）
+        // 形のある曲の札。中心へ移して回し、札の左上から描く（文字の札と同じ置き方）
         if let layout = SongStickerPainter.layout(for: overlay, art: song, unit: fontSize) {
             let center = overlay.center(in: CGRect(x: 0, y: 0, width: size.width, height: size.height))
             context.saveGState()
@@ -96,9 +84,8 @@ enum TextOverlayRenderer {
         let (attributes, edge) = attributes(for: overlay, fontSize: fontSize)
         // 場所と曲は印（📍 ♪）を頭に付けて焼く。最後の改行は落とす（`drawnText`）
         let text = overlay.drawnText as NSString
-        // **改行した文字は段落として描く**（揃えは段落の揃え）。行の送りは字の組み方
-        // （代わりに使われる字・絵文字の高さ）に任せる——編集画面の `Text` と同じ仕組み。
-        // 1行は これまでどおり `draw(at:)`（見た目を変えない）
+        // **改行した文字は段落として描く**（揃えは段落の揃え）。行の送りは字の組み方（代わりに使われる字・絵文字の
+        // 高さ）に任せる——編集画面の `Text` と同じ仕組み。1行は これまでどおり `draw(at:)`（見た目を変えない）
         let multiline = overlay.drawnText.contains("\n")
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = Self.textAlignment(overlay.align)
@@ -108,8 +95,7 @@ enum TextOverlayRenderer {
             return NSAttributedString(string: overlay.drawnText, attributes: merged)
         }
         let bounds = Self.textBounds(overlay.drawnText, attributes: attributes)
-        // 位置は中心で持っている（0...1 の相対値）。**回しは中心の周りで**
-        // （編集画面の `rotationEffect` も中心の周り）
+        // 位置は中心で持っている（0...1 の相対値）。**回しは中心の周りで**（編集画面の `rotationEffect` も中心の周り）
         let center = overlay.center(in: CGRect(x: 0, y: 0, width: size.width, height: size.height))
         context.saveGState()
         defer { context.restoreGState() }
@@ -125,9 +111,8 @@ enum TextOverlayRenderer {
                               width: bounds.width + padding * 2,
                               height: bounds.height + padding))
         }
-        // **縁を先に、塗りを上に。** 負の `strokeWidth`（塗り＋縁を1回で）は縁が字の
-        // 輪郭の内側にも食い込み、編集画面（縁を外側にだけ敷く）より字が細く焼ける。
-        // 正の幅（縁だけ）で描いてから塗りを重ね、内側の半分を隠す
+        // **縁を先に、塗りを上に。** 負の `strokeWidth`（塗り＋縁を1回で）は縁が字の輪郭の内側にも食い込み、編集画面
+        // （縁を外側にだけ敷く）より字が細く焼ける。正の幅（縁だけ）で描いてから塗りを重ね、内側の半分を隠す
         if multiline {
             let box = CGRect(origin: origin, size: bounds)
             if let edge {
@@ -151,11 +136,10 @@ enum TextOverlayRenderer {
 
     private static func textBounds(_ text: String, attributes: [NSAttributedString.Key: Any]) -> CGSize {
         guard text.contains("\n") else { return (text as NSString).size(withAttributes: attributes) }
-        // **測るのは揃えを付けずに**（行の幅は揃えに関係ない）。中央・右の段落を
-        // 果てしなく広い枠で測ると、寄せる計算で桁が落ちるおそれがある（6e76bf5 のレビュー）。
-        // 揃えは描くときだけ付ける
-        // 枠は**有限の広さ**で測る（右から左の文字は揃えの既定が右寄せになり、果てしない枠だと
-        // 同じ桁落ちが起きうる・ec4645b のレビュー）。写真の画素より十分広い
+        // **測るのは揃えを付けずに**（行の幅は揃えに関係ない）。中央・右の段落を果てしなく広い枠で測ると、寄せる計算で
+        // 桁が落ちるおそれがある（6e76bf5 のレビュー）。揃えは描くときだけ付ける。枠は**有限の広さ**で測る（右から左の
+        // 文字は揃えの既定が右寄せになり、果てしない枠だと同じ桁落ちが起きうる・ec4645b のレビュー）。写真の画素より
+        // 十分広い
         let rect = NSAttributedString(string: text, attributes: attributes).boundingRect(
             with: CGSize(width: 100_000, height: 100_000),
             options: .usesLineFragmentOrigin, context: nil)

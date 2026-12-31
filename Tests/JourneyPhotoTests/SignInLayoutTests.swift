@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// ログイン・新規登録の画面の置き方（2026-11-23・模型 NL2x で見つかった2つ）。
+/// ログイン・新規登録の画面の置き方（模型 NL2x で見つかった2つ）。
 ///
 /// 1. Apple・Google のボタンが答えの後から出て、メールの欄が約 150pt ずれた
 ///    → 前回の答えを覚えて最初からその形で描く。画面の下から積むので、出し入れで欄が動かない（上の写真とロゴが縮む）
@@ -28,22 +28,12 @@ final class SignInLayoutTests: XCTestCase {
         StubProtocol.reset()
     }
 
-    private func slice(_ text: String, from start: String, to end: String) throws -> String {
-        let lower = try XCTUnwrap(text.range(of: start), "「\(start)」が見つからない")
-        let upper = try XCTUnwrap(text.range(of: end, range: lower.upperBound..<text.endIndex), "「\(end)」が見つからない")
-        return String(text[lower.lowerBound..<upper.lowerBound])
-    }
-
     private func position(of part: String, in text: String) throws -> String.Index {
         try XCTUnwrap(text.range(of: part), "「\(part)」が見つからない").lowerBound
     }
 
     private func api() -> APIClient {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        return APIClient(baseURL: URL(string: "https://api.example.test")!,
-                         tokenProvider: StubTokenProvider(token: nil),
-                         session: URLSession(configuration: config))
+        return APIClient.stub(StubProtocol.session(), token: nil)
     }
 
     // MARK: - 1. 前回の答えを覚える
@@ -126,27 +116,27 @@ final class SignInLayoutTests: XCTestCase {
         XCTAssertTrue(view.contains("@State private var appleAvailable = ExternalSignInMemory().initiallyShown(.apple)"))
         XCTAssertTrue(view.contains("@State private var googleAvailable = ExternalSignInMemory().initiallyShown(.google)"))
         XCTAssertFalse(view.contains("@State private var appleAvailable = false"), "答えを待ってから出す形に戻っている")
-        let refresh = try slice(view, from: "private func refreshExternal", to: "private func startGoogle")
+        let refresh = try requiredSection(view, from: "private func refreshExternal", to: "private func startGoogle")
         XCTAssertTrue(refresh.contains("externalMemory.remember(answer, for: provider)"))
         XCTAssertTrue(refresh.contains("ExternalSignInMemory.changeDuration(reduceMotion: reduceMotion)"),
                       "動きを減らす設定を見ていない")
         let store = try AppSources.text("Sources/JourneyPhoto/Core/Auth/AuthStore.swift")
-        let settle = try slice(store, from: "func settleSignedOut(", to: "state = .signedOut")
+        let settle = try requiredSection(store, from: "func settleSignedOut(", to: "state = .signedOut")
         XCTAssertTrue(settle.contains("externalSignInMemory.forget()"))
     }
 
     /// 並び（模型 NL2x の案）: Apple → Google → 失敗の文 → メール → パスワード → 主ボタン → 切り替えの一行
     func testOrderStacksFromBottom() throws {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
-        let section = try slice(view, from: "private var credentialsSection", to: "/// 下の切り替えの一行")
+        let section = try requiredSection(view, from: "private var credentialsSection", to: "/// 下の切り替えの一行")
         let order = ["externalSection", "\n            messages\n", "signin.email", "signin.password", "signin.submit", "switchLine"]
         let positions = try order.map { try position(of: $0, in: section) }
         XCTAssertEqual(positions, positions.sorted(), "並びが Apple と Google → 失敗の文 → 欄 → 主ボタン → 切り替え でない")
-        let stack = try slice(view, from: "private var externalSection", to: "private func refreshExternal")
+        let stack = try requiredSection(view, from: "private var externalSection", to: "private func refreshExternal")
         XCTAssertLessThan(try position(of: "appleButton", in: stack), try position(of: "googleButton", in: stack),
                           "Apple のボタンがいちばん上でない")
         XCTAssertTrue(view.contains(".frame(height: metrics.external)"), "Apple のボタンの高さが決まっていない")
-        // 2026-12-21: Google は大きな文字で伸びるよう、同じ値を最小の高さにした（既定の大きさでは Apple とそろう）
+        // Google は大きな文字で伸びるよう、同じ値を最小の高さにした（既定の大きさでは Apple とそろう）
         XCTAssertTrue(view.contains(".frame(minHeight: metrics.external)"), "Google のボタンの最小の高さが Apple とそろっていない")
         // 上の段は見せられる高さから下の段を引いた残り（下から積む）
         XCTAssertTrue(view.contains(".frame(height: SignInLayout.photoHeight(viewport: viewportHeight, below: formHeight))"))
@@ -158,13 +148,13 @@ final class SignInLayoutTests: XCTestCase {
     /// 枠つきの「新規登録」をやめ、1行（リンクは真鍮）
     func testSwitchIsOneLineWithBrassLink() throws {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
-        let line = try slice(view, from: "private var switchLine", to: "/// 外のアカウントの入口")
+        let line = try requiredSection(view, from: "private var switchLine", to: "/// 外のアカウントの入口")
         for part in [#"L("はじめての方は", "New here?")"#, #"L("新規登録", "Create an account")"#,
                      #"L("アカウントをお持ちの方は", "Have an account?")"#, "WebTheme.accent", "signin.switch",
                      "minHeight: SignInLayout.switchHeight"] {
             XCTAssertTrue(line.contains(part), "切り替えの一行に \(part) が無い")
         }
-        let section = try slice(view, from: "private var credentialsSection", to: "/// 外のアカウントの入口")
+        let section = try requiredSection(view, from: "private var credentialsSection", to: "/// 外のアカウントの入口")
         XCTAssertFalse(section.contains("jpPillButton(.outline)"), "ログインと新規登録に枠つきの切り替えが残っている")
         XCTAssertGreaterThanOrEqual(SignInLayout.switchHeight, 44)
     }
@@ -174,7 +164,7 @@ final class SignInLayoutTests: XCTestCase {
     /// 失敗の文は欄のすぐ上。出たら読み上げる。板どおり danger・13pt・丸に！の印
     func testErrorSitsRightAboveFieldsAndIsAnnounced() throws {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
-        let messages = try slice(view, from: "private var messages", to: "/// 欄（いちばん詰めた形では")
+        let messages = try requiredSection(view, from: "private var messages", to: "/// 欄（いちばん詰めた形では")
         for part in ["WebTheme.danger", "JPFont.footnote", "exclamationmark.circle", "signin.error"] {
             XCTAssertTrue(messages.contains(part), "失敗の文に \(part) が無い")
         }
@@ -191,7 +181,7 @@ final class SignInLayoutTests: XCTestCase {
             XCTAssertLessThanOrEqual(SignInLayout.metrics(density).gap, 12, "並びの間が模型より広い（\(density)）")
         }
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
-        let messages = try slice(view, from: "private var messages", to: "/// 欄（いちばん詰めた形では")
+        let messages = try requiredSection(view, from: "private var messages", to: "/// 欄（いちばん詰めた形では")
         XCTAssertFalse(messages.contains(".padding(.bottom"), "失敗の文の下の間を模型の寸法から変えている")
         XCTAssertTrue(view.contains("authField(L(\"メールアドレス\", \"Email\"), group: \"signin.email.field\", isWrong: wrongCredentials)"),
                       "メールの欄のまとまりに試験が測る識別子が無い")
@@ -204,13 +194,13 @@ final class SignInLayoutTests: XCTestCase {
     /// 残ったキーボードの下に主ボタンが隠れた
     func testSubmitButtonDismissesKeyboard() throws {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
-        let button = try slice(view, from: "focusedField = nil\n                Task { await submitCredentials() }", to: ".accessibilityIdentifier(\"signin.submit\")")
+        let button = try requiredSection(view, from: "focusedField = nil\n                Task { await submitCredentials() }", to: ".accessibilityIdentifier(\"signin.submit\")")
         XCTAssertFalse(button.isEmpty, "主ボタンで送るときにキーボードを下ろしていない")
         // 送っている間の輪と読み上げ、違う欄の赤い縁と読み上げ、再設定の題（札 #1055 の行10）
         XCTAssertTrue(button.contains("primaryLabel(") && button.contains(".accessibilityValue(sendingValue)"), "送信中の輪か読み上げが無い")
         XCTAssertEqual(view.components(separatedBy: "isWrong: wrongCredentials").count - 1, 2, "赤い縁がメールとパスワードの2つの欄に無い")
         XCTAssertEqual(view.components(separatedBy: ".accessibilityHint(wrongHint)").count - 1, 2, "違う欄の読み上げが無い")
-        let reset = try slice(view, from: "private var resetSection", to: "private func requestReset")
+        let reset = try requiredSection(view, from: "private var resetSection", to: "private func requestReset")
         XCTAssertLessThan(try position(of: "Text(Self.resetTitle)", in: reset), try position(of: "signin.reset.email", in: reset),
                           "再設定の最初の画面の題が欄の上に無い")
     }
@@ -241,8 +231,8 @@ final class SignInLayoutTests: XCTestCase {
         XCTAssertEqual(SignInLayout.primaryOpacity(enabled: false, sending: false), 0.4)
     }
 
-    /// マイページのタブを未ログインで開いた人には、登録すると何が残るかを1行で言う（2026-12-29）。
-    /// 欄を詰める小さい画面でも切れないよう、幅320（1行に17字）の2行までに収める
+    /// マイページのタブを未ログインで開いた人には、登録すると何が残るかを1行で言う。欄を詰める小さい画面でも
+    /// 切れないよう、幅320（1行に17字）の2行までに収める
     func testMyPageTellsWhatAnAccountKeeps() {
         XCTAssertEqual(SignInPrompt.myPageSignUp, L("登録すると、旅の写真と行った県が残ります",
                                                     "Sign up to keep your trips and the places you've been"))
@@ -279,8 +269,8 @@ final class SignInLayoutTests: XCTestCase {
         XCTAssertEqual(SignInLayout.compactTypeLimit, .xxxLarge)
     }
 
-    /// 見出しと一文は、どの形でも出す（2026-11-25 owner「タイトルとかも小さいし、サブタイトルも消えるの嫌だ」）。
-    /// 見出しは前の小さい画面の 22 より大きく、28 以上
+    /// 見出しと一文は、どの形でも出す（owner「タイトルとかも小さいし、サブタイトルも消えるの嫌だ」）。見出しは前の
+    /// 小さい画面の 22 より大きく、28 以上
     func testBrandAndTaglineAlwaysShown() throws {
         for density in SignInLayout.Density.allCases {
             XCTAssertGreaterThanOrEqual(SignInLayout.metrics(density).brand, 28, "見出しが小さい（\(density)）")
@@ -288,7 +278,7 @@ final class SignInLayoutTests: XCTestCase {
         }
         XCTAssertEqual(SignInLayout.brandHeight(.regular), 82)
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
-        let brand = try slice(view, from: "private var brand: some View", to: "/// いまの形。")
+        let brand = try requiredSection(view, from: "private var brand: some View", to: "/// いまの形。")
         XCTAssertTrue(brand.contains("Text(Labels.Brand.tagline)"), "一文が無い")
         XCTAssertTrue(brand.contains("AppLogo(size: .points(metrics.brand))"), "見出しの大きさが形の値でない")
         XCTAssertFalse(brand.contains("if "), "形によって一文や見出しを出し分けている")
@@ -312,8 +302,8 @@ final class SignInLayoutTests: XCTestCase {
                 }
             }
         }
-        // 375×667 のタブのログインは、Apple と Google を横に並べて写真を残す（板 SignIn の小さい画面・2026-12-29）。
-        // ロゴと一文が写真の上から下へ移った分、縦に積むと失敗の文が出たとき写真が細い帯になる
+        // 375×667 のタブのログインは、Apple と Google を横に並べて写真を残す（板 SignIn の小さい画面）。ロゴと一文が
+        // 写真の上から下へ移った分、縦に積むと失敗の文が出たとき写真が細い帯になる
         XCTAssertEqual(SignInLayout.density(viewport: 554, signUp: false, externalCount: 2, hasReason: false, largeText: false), .paired)
         XCTAssertGreaterThan(554 - SignInLayout.need(.paired, signUp: false, externalCount: 2, hasReason: false), 96)
         // Apple と Google が使えない回は並べる物が無いので、縦の形のまま

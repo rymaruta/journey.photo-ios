@@ -12,14 +12,10 @@ struct NotificationsView: View {
     @ToastSender private var toasts
     /// 手元に無い写真を引き当てられなかったとき、圏外なら「消された」と言わない（`findPhoto`）
     @EnvironmentObject private var connectivity: Connectivity
-    /// メッセージの未読会話（アイコンの数字に残す分・2026-11-10 札 #505）
+    /// メッセージの未読会話（アイコンの数字に残す分）
     @EnvironmentObject private var messages: DMInboxStore
-    /// **通知を押すたびに読み直すため**に見ている。
-    ///
-    /// お知らせタブを開いたまま通知を押した回は、`RootView` の
-    /// `selection` が既に `.notifications` なので何も変わらない
-    /// ——`.task` は一度きりなので、**押した当の通知が出ないまま**
-    /// アイコンの数字も残っていた。
+    /// **通知を押すたびに読み直すため**に見ている。お知らせを開いたまま通知を押した回は `RootView` の `selection` が
+    /// 変わらず、`.task` も走り直さない
     @ObservedObject private var router = NotificationRouter.shared
     @StateObject private var model = NotificationsViewModel()
     @State private var filter: NotificationFilter = .all
@@ -33,20 +29,19 @@ struct NotificationsView: View {
     /// ここに行き先を立て、一覧の外（`navigationDestination`）から開く
     /// 開いている行き先の箱（`PageBox`）
     @State private var opened: PageBox<NotificationsViewModel.Route>?
-    /// ストーリーへの返信の通知から開く返信の一覧（シート・2026-10-16）。`StoryRepliesSheet` は
+    /// ストーリーへの返信の通知から開く返信の一覧（シート）。`StoryRepliesSheet` は
     /// シートとして作られている（自分の見出しのバーを持つ）ので、積まずに下から出す
     @State private var repliesStory: StoryRepliesTarget?
     /// メンションの通知から開くストーリー（1本だけ・全画面。DM の札から開くのと同じ形）
     @State private var mentionedStory: Story?
-    /// 「通知をオンにする」の帯（`ActivityPushBanner`・2026-10-11）から許可を尋ねている最中（二度押しで重ねない）
+    /// 「通知をオンにする」の帯（`ActivityPushBanner`）から許可を尋ねている最中（二度押しで重ねない）
     @State private var isTurningOnPush = false
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         Group {
             if auth.isResolving {
-                // v2（Components 06）: 回る印ではなく行の形の灰の骨格。
-                // 2026-11-12 判断（第2章）: お知らせの行と同じ形（顔 44・2 行の字・右に小さな写真）
+                // v2（Components 06）: 回る印ではなく行の形の灰の骨格。お知らせの行と同じ形（顔 44・2 行の字・右に小さな写真）
                 ScrollView { JPLoadingState(kind: .personRows(trailing: .thumb)).padding(.horizontal, JPSpace.gutter) }
             } else if auth.userId == nil {
                 SignInView(reason: L("お知らせを見るにはログインしてください", "Sign in to see your activity"),
@@ -71,8 +66,7 @@ struct NotificationsView: View {
         // 出ていた。同じくシートで開くメッセージの一覧（`DMInboxView`）と同じ形
         .navigationBarTitleDisplayMode(.inline)
         // **通知の設定**（板 15 の右上の歯車）。閉じる口は `RootView` が
-        // 左に置いているので、右に置いてぶつからない。
-        // 2026-11-18 判断（案 B7）: 行き先は設定のいちばん上ではなく、お知らせの入切だけの画面（`NotificationSettingsPage`）
+        // 左に置いているので、右に置いてぶつからない。行き先は設定のいちばん上ではなく、お知らせの入切だけの画面（`NotificationSettingsPage`）
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink { NotificationSettingsPage() } label: {
@@ -102,11 +96,7 @@ struct NotificationsView: View {
     /// アイコンの数字に残すメッセージの未読会話（お知らせを読んでも 0 にしない）
     private var messagesUnread: Int { messages.inbox.unreadConversations(hiding: hidden.blockedUserIds) }
 
-    /// 種類で絞る（提案の絵）。**数の多い順ではなく決まった並び**
-    /// ——押すたびに位置が変わると、目で追えない
-    ///
-    /// **v2（2026-10-14・Notifications の板）: 共通のチップ（`PillChip`）に寄せた。**
-    /// 見た目 34・当たり 44・選ぶと真鍮の字と縁＋チェック。以前はここだけ自前の札（40 前後・印なし）だった
+    /// 種類で絞る。**数の多い順ではなく決まった並び**——押すたびに位置が変わると、目で追えない
     private var filterChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: JPSpace.xs) {
@@ -123,7 +113,7 @@ struct NotificationsView: View {
 
     /// 出す行（ブロックで落とし、種類で絞る・`Self.shown`）。
     ///
-    /// **描くたびに `hidden.blockedUserIds` で絞る**（2026-10-16 判断）——`hidden` が変わると描き直されるので、
+    /// **描くたびに `hidden.blockedUserIds` で絞る**——`hidden` が変わると描き直されるので、
     /// ブロックした瞬間にも、表示のときにも効く。ほかの一覧（`FollowListView`）は行が `NavigationLink` なので
     /// 写しを取るが、ここの行き先は `opened`・`repliesStory` に持っていて行とは切れている
     /// ——行が消えても開いている画面は閉じない
@@ -146,7 +136,7 @@ struct NotificationsView: View {
                                followBackSending: model.followBackSending,
                                followBackErrors: model.followBackErrors,
                                onFollowBack: { await model.followBack($0, environment: environment) },
-                               // 押した行の未読の点は、その場で消す（最高の案「新しい案」5・2026-12-21。前は開き直すまで残った）
+                               // 押した行の未読の点は、その場で消す（最高の案「新しい案」5）
                                onOpen: target.map { target in { model.markRead(entry.memberIds); open(target) } },
                                onOpenProfile: { model.markRead(entry.memberIds); open(.user($0)) },
                                isOpening: target.map(model.isFinding) ?? false)
@@ -159,7 +149,7 @@ struct NotificationsView: View {
     private func open(_ target: NotificationsViewModel.Route, fromPush: Bool = false) {
         model.noteOpened()
         if case .findPhoto(let photoId, let commentId) = target {
-            // 手元に無い写真は取り直して引き当てる（2026-11-30 判断）。読んでいる間は押した行に印を出し、二度押しは受けない。
+            // 手元に無い写真は取り直して引き当てる。読んでいる間は押した行に印を出し、二度押しは受けない。
             // 別の行やプッシュ通知を押したら、前の引き当てをやめて新しい方へ替える（`findPhoto`）。
             // 無ければ「削除されたか、見られなくなった」、読めなければ「もう一度」を添えて言う（どちらも開かない）
             Task {
@@ -198,7 +188,7 @@ struct NotificationsView: View {
         }
     }
 
-    /// 積む画面の箱。**プッシュ通知から来たら、いつも新しい箱**（ホームと受信箱と同じ・2026-12-30）——開いた写真から先の画面へ
+    /// 積む画面の箱。**プッシュ通知から来たら、いつも新しい箱**（ホームと受信箱と同じ）——開いた写真から先の画面へ
     /// 進んだまま、同じ写真の通知をもう一度押したとき、前の箱のままでは画面が動かず、その写真へ戻らなかった。
     /// 一覧の行を押したときは、続けて2回押しても積み直さない
     static func box(for target: NotificationsViewModel.Route, over current: PageBox<NotificationsViewModel.Route>?,
@@ -209,8 +199,8 @@ struct NotificationsView: View {
     /// 何も無いときの画面（モック10 の「まだ通知はありません」）。
     /// **「1件も無い」と「この種類が無い」を分ける**
     ///
-    /// **v2（2026-10-14・Components 06）: 共通の `EmptyState`**（明朝 20 の見出し → 15 の text-2）。
-    /// 2026-12-26 判断: 板の「写真を投稿する」を、1件も無いときだけ置く。シートは下の札を隠すので、同じ入口は見えていない。
+    /// **v2（Components 06）: 共通の `EmptyState`**（明朝 20 の見出し → 15 の text-2）。
+    /// 板の「写真を投稿する」を、1件も無いときだけ置く。シートは下の札を隠すので、同じ入口は見えていない。
     /// 押すとお知らせを閉じてから投稿の画面が開く。「この種類が無い」側は、すぐ上に「すべて」があるので置かない
     private var emptyState: some View {
         let total = Self.emptyIsTotal(rows: model.rows, blocked: hidden.blockedUserIds)
@@ -229,7 +219,7 @@ struct NotificationsView: View {
     }
 
     private var list: some View {
-        // 出す行は1回だけ絞る（空かどうかと並べる所の両方で使う・2026-12-13 軽量化・札 #899）
+        // 出す行は1回だけ絞る（空かどうかと並べる所の両方で使う）
         let rows = shownRows
         let requests = companions.visible(blocked: hidden.blockedUserIds)
         // 一覧も読めなかった回は、一覧の「もう一度」が両方を読み直すので、失敗を2つ並べない
@@ -238,7 +228,7 @@ struct NotificationsView: View {
         let area = Self.emptyArea(isTotal: Self.emptyIsTotal(rows: model.rows, blocked: hidden.blockedUserIds),
                                   hasRequests: !requests.isEmpty, requests: companions.state)
         return List {
-            // 届かない端末では一覧のいちばん上で言う（決まりは `ActivityPushBanner`・2026-10-11）
+            // 届かない端末では一覧のいちばん上で言う（決まりは `ActivityPushBanner`）
             if let banner = ActivityPushBanner.state(permission: push.permission) {
                 pushBanner(banner)
                     .listRowBackground(Color.clear)
@@ -260,7 +250,6 @@ struct NotificationsView: View {
             }
 
             // v2（Components 06）: 読めなかった回は共通の `ErrorBanner`（灰の三角・「もう一度」）。
-            // 以前は赤い字だけだった——読めないのは人の誤りではなく、危険の色は使わない
             if let message = model.errorMessage {
                 ErrorBanner(message: message, isBusy: model.isLoading) {
                     Task { await reload() }
@@ -270,7 +259,7 @@ struct NotificationsView: View {
             } else if (model.rows.isEmpty && model.isLoading) || (rows.isEmpty && area == .skeleton) {
                 // 一覧のあとに確認待ちを待つ間も同じ枝で描く（枝を分けると、骨格が一度消えてまた出る）
                 // 中身と同じ形の灰の骨格（0.3 秒より早ければ出さない）。
-                // 2026-11-12 判断（第2章）: 2本の線ではなくお知らせの行の形（顔 44・2 行の字・右に小さな写真）
+                // 2本の線ではなくお知らせの行の形（顔 44・2 行の字・右に小さな写真）
                 JPLoadingState(kind: .personRows(trailing: .thumb))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -360,11 +349,8 @@ extension NotificationsView {
     /// フォローバックの見た目 36 の上下に足す押せる余白（36＋4＋4＝44）
     nonisolated static let followBackSlack: CGFloat = (WebTheme.minTapTarget - JPHeight.inlineButton) / 2
 
-    /// 一覧に出す行（2026-10-16 判断）。**ブロックした人（行の送り手）を落としてから種類で絞る。**
-    /// サーバー（`api-user/src/notifications.ts`）は読み直せば落とすが、返信の一覧のシートや人のページで
-    /// ブロックして戻ると、読み直すまでその人の名前・顔・行が残っていた。
-    /// 種類の分からないお知らせは「すべて」にだけ出す——捨てると届いたことが伝わらないし、
-    /// 当て推量で仕分けると嘘になる
+    /// 一覧に出す行。**ブロックした人（行の送り手）を落としてから種類で絞る。**
+    /// 種類の分からないお知らせは「すべて」にだけ出す（捨てない・当て推量で仕分けない）
     /// その種類の未読の行の数（一覧に出す行と同じ絞り方で数える）
     nonisolated static func unreadCount(_ rows: [AppNotification], unreadIds: Set<String>, blocked: Set<String>,
                                         filter: NotificationFilter) -> Int {
@@ -374,7 +360,7 @@ extension NotificationsView {
     nonisolated static func shown(_ rows: [AppNotification], blocked: Set<String>,
                                   filter: NotificationFilter) -> [AppNotification] {
         BlockFilter.notifications(rows, blocked: blocked).filter { row in
-            // メッセージの受信箱に入ったストーリーの返信はベルに出さない（受信箱と二重にしない・2026-11-10 札 #505）
+            // メッセージの受信箱に入ったストーリーの返信はベルに出さない（受信箱と二重にしない）
             guard !row.isInMessages else { return false }
             guard let kind = row.kind else { return filter == .all }
             return filter.matches(kind)
@@ -410,7 +396,7 @@ extension NotificationsView {
         }
     }
 
-    /// 押したプッシュの行き先を開くか（2026-10-16 判断）。**送り手をブロックしていたら開かない**——
+    /// 押したプッシュの行き先を開くか。**送り手をブロックしていたら開かない**——
     /// ブロックの前に届いたプッシュを後で押すと、その人の写真・人のページへ進んでいた。お知らせの一覧に留まる
     nonisolated static func opensPushTarget(_ target: AppNotification, blocked: Set<String>) -> Bool {
         !BlockFilter.notifications([target], blocked: blocked).isEmpty
@@ -420,8 +406,6 @@ extension NotificationsView {
     nonisolated static let pushBannerFill = BrandPalette.surface4
 
     /// 「通知をオンにする」の帯。灰の地と細い縁、合図のアイコンと押す所の字は真鍮、文字は白。押せる所は 44pt。
-    ///
-    /// 2026-12-23 判断（札 #1055 の行11・板 NotificationsTop）: 前は真鍮の地に真鍮の塗りのボタンだった
     fileprivate func pushBanner(_ banner: ActivityPushBanner) -> some View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: "bell.badge")
@@ -499,7 +483,7 @@ private struct NotificationRow: View {
     var onOpen: (() -> Void)?
     /// 左のアイコンを押したとき（相手のプロフィールを開く）
     var onOpenProfile: ((String) -> Void)?
-    /// 押した行き先を読んでいる最中（手元に無い写真を引き当てている間・2026-11-30）。小窓に回る印を出し、もう押させない
+    /// 押した行き先を読んでいる最中（手元に無い写真を引き当てている間）。小窓に回る印を出し、もう押させない
     var isOpening = false
 
     private var notification: AppNotification { entry.lead }
@@ -549,8 +533,7 @@ private struct NotificationRow: View {
     private func mainContent(_ line: NotificationText.Line) -> some View {
             HStack(spacing: JPSpace.s) {
                 VStack(alignment: .leading, spacing: 2) {
-                    // 初めてのいいね・コメントは、その人に一度だけ真鍮の小さな印と眉ラベルを添える（2026-11-08・案 A）。
-                    // 印だけに頼らず字でも言う。黒地の上なので真鍮
+                    // 初めてのいいね・コメントは、その人に一度だけ真鍮の小さな印と眉ラベルを添える（案 A）。印だけに頼らず字でも言う。黒地の上なので真鍮
                     if let first = entry.firstReaction {
                         HStack(spacing: JPSpace.xxs) {
                             Image(systemName: "sparkle")
@@ -635,7 +618,7 @@ private struct NotificationRow: View {
         if notification.kind == .badge, let key = notification.key {
             // 新しいメダル: 顔の代わりにメダルの絵（44pt・板 15）。押す先は行の本体と同じ棚なので
             // ここは押せないまま（同じ行き先のボタンを2つ並べない）
-            // 大きい絵を表示の画素ちょうどに縮める（名前の横と同じ・2026-10-09 判断。`-s` の引き伸ばしはぼやけた）
+            // 大きい絵を表示の画素ちょうどに縮める（名前の横と同じ。`-s` の引き伸ばしはぼやけた）
             RasterBadgeArt(image: BadgeCatalog.largeImage(key, tier: notification.tier ?? 1), side: 44)
                 .shadow(color: Color.black.opacity(0.7), radius: 1.5, x: 0, y: 1)
                 .accessibilityHidden(true)
@@ -660,8 +643,7 @@ private struct NotificationRow: View {
         }
     }
 
-    /// 顔の 44pt の枠。まとめた行は、2人の顔を左上と右下に重ねる（2026-12-28 判断・板 Notifications: 32 を2つ、黒 2 の輪）。
-    /// 押した先は今までどおり先頭の人
+    /// 顔の 44pt の枠。まとめた行は、2人の顔を左上と右下に重ねる（板 Notifications: 32 を2つ、黒 2 の輪）。押した先は今までどおり先頭の人
     @ViewBuilder
     private var faces: some View {
         if let second = entry.second {
@@ -751,14 +733,13 @@ final class NotificationsViewModel: ObservableObject {
         case light
         /// 自分のストーリーの返信の一覧（ストーリーへの返信・まだ消えていない自分のストーリーだけ）
         case storyReplies(String)
-        /// 写真を開いて、そのコメントの位置へ（コメントへの返信・札 #541）
+        /// 写真を開いて、そのコメントの位置へ（コメントへの返信）
         case comment(Photo, fromPublicFeed: Bool, commentId: String)
-        /// 手元の一覧に無い写真（範囲を絞った写真・一覧の控えが古い・消えた写真）。押したら取り直して引き当て、
-        /// 無ければ「削除されたか、見られなくなった」と言う（札 #541・全部の種類で 2026-12-28）
+        /// 手元の一覧に無い写真（範囲を絞った写真・一覧の控えが古い・消えた写真）。押したら取り直して引き当て、無ければ「削除されたか、見られなくなった」と言う
         case findPhoto(photoId: String, commentId: String?)
-        /// まだ出ているストーリーを1本だけ開く（メンションされたストーリー・2026-11-30）
+        /// まだ出ているストーリーを1本だけ開く（メンションされたストーリー）
         case story(Story)
-        /// メッセージの会話（終わったストーリーへの文字の返信が受信箱に入っていた回・2026-11-30）
+        /// メッセージの会話（終わったストーリーへの文字の返信が受信箱に入っていた回）
         case conversation(String)
         /// 終わったストーリーへの返信。押すと「ストーリーは終了しました」と言う（押して何も起きない行にしない）
         case storyEnded
@@ -827,7 +808,7 @@ final class NotificationsViewModel: ObservableObject {
     @Published private(set) var rows: [AppNotification] = []
     /// 写真を引き当てるための手元の一覧（公開のぶん）
     private var feed: [Photo] = []
-    /// 手元の一覧を読めたか。**お知らせの行はこれを待たずに出す**（2026-12-27）ので、いいねとコメントの行の行き先は
+    /// 手元の一覧を読めたか。**お知らせの行はこれを待たずに出す**ので、いいねとコメントの行の行き先は
     /// 一覧が届くと変わる。届いたら描き直すように `@Published`
     enum PoolState { case idle, loading, loaded, failed }
     @Published private(set) var feedState = PoolState.idle
@@ -845,7 +826,7 @@ final class NotificationsViewModel: ObservableObject {
     /// 未読の行（真鍮の点）。**既読にする前の数から決める**——開いたときに
     /// 既読化するので、`unread` はすぐ 0 になる。読み直すまでは点を残す
     @Published private(set) var unreadIds: Set<String> = []
-    /// その人にとって初めてのいいね・コメントの行（行の id → 種類・2026-11-08・`FirstReaction`）。
+    /// その人にとって初めてのいいね・コメントの行（行の id → 種類・`FirstReaction`）。
     /// 端末の控えで決まる＝一度だけ。読めた一覧のたびに決め直すが、控えが在れば同じ行のまま
     @Published private(set) var firstReactions: [String: FirstReaction.Kind] = [:]
     /// いまフォローしている人。**フォローバックを出すかの判断だけに使う**
@@ -854,10 +835,10 @@ final class NotificationsViewModel: ObservableObject {
     /// 分けないと、取れなかった回に全員へフォローバックが出る
     @Published private(set) var following: Set<String>?
     /// **まだ出ている自分のストーリー**の id（`GET /stories` のうち自分の行）。ストーリーへの返信の
-    /// 行き先を決めるのに使う（2026-10-16）。nil は「まだ分からない」——押せないまま出す
+    /// 行き先を決めるのに使う。nil は「まだ分からない」——押せないまま出す
     @Published private(set) var liveStoryIds: Set<String>?
     /// **まだ出ているほかの人のストーリー**（同じ `GET /stories` の自分以外の行・id → 1本）。メンションの行き先を
-    /// 決めるのに使う（2026-11-30）。nil は「まだ分からない」——メンションは今までどおり投稿者のプロフィールへ
+    /// 決めるのに使う。nil は「まだ分からない」——メンションは今までどおり投稿者のプロフィールへ
     @Published private(set) var othersLiveStories: [String: Story]?
     @Published private(set) var isLoading = false
     @Published var errorMessage: String?
@@ -866,7 +847,7 @@ final class NotificationsViewModel: ObservableObject {
     @Published private(set) var followBackErrors: [String: String] = [:]
     /// いまフォローバックを送っている相手。**送りの頭で止める**
     ///
-    /// 🔴 **ボタンの `disabled` だけでは2本走る**（2026-10-17）。描き直しの前にもう一度押すと、
+    /// 🔴 **ボタンの `disabled` だけでは2本走る**。描き直しの前にもう一度押すと、
     /// 両方の `Task` が `followBack` に入る。ボタン側で印を下ろすと、先に終わった方（送らなかった方）が
     /// 印を消して、まだ送っている間にまた押せる。プロフィールのフォローと同じ形で、ここで止める
     @Published private(set) var followBackSending: Set<String> = []
@@ -893,9 +874,7 @@ final class NotificationsViewModel: ObservableObject {
         unreadIds.subtract(ids)
     }
 
-    /// 人が替わった。**前の人のお知らせ・写真の手元の一覧・フォロー中を捨てる。**
-    /// シートは人が替わっても閉じないので、捨てないと次の人のログイン直後に
-    /// 前の人の行が描かれ、押すと前の人の写真（下書きを含む）が開いていた。
+    /// 人が替わった。**前の人のお知らせ・写真の手元の一覧・フォロー中を捨てる**（シートは人が替わっても閉じない）。
     /// 走っている前の人の読み込みの答えも、世代を進めて書かせない
     func forget() {
         userEra += 1
@@ -940,22 +919,16 @@ final class NotificationsViewModel: ObservableObject {
     /// 行き先を決める。
     ///
     /// - フォローは相手のプロフィール
-    /// - いいね・コメントはその写真。公開一覧に無ければ**自分の一覧**から
-    ///   引き当てる（投稿直後・下書きは公開一覧に載っていない）。
-    ///   **どちらにも無ければ `.findPhoto`**（押したら取り直して引き当て、消えた写真ならそう言う・2026-12-28）
-    /// - この写真を見て撮影（`inspired`）は**付けた人の新しい写真**（`photoId`）。引き当て方は
-    ///   いいね・コメントと同じ（公開でしか届かないので、ふつうは公開一覧に居る）
-    /// - ストーリーへの返信は、**そのストーリーがまだ出ている間だけ**自分の返信の一覧（2026-10-16）。
-    ///   サーバーは `photoId` にストーリーの id を入れて送る（`api-user/src/storyReplies.ts`）。
-    ///   終わった（24時間・削除）と分かったら、受信箱に入った会話（`dmConvId`）があればそこ、無ければ押すと
-    ///   「ストーリーは終了しました」と言う（2026-11-30・押して何も起きない行にしない）。
-    ///   出ているか分からない間は、会話があればそこ、無ければ押せないまま（終わったと嘘を言わない）
-    /// - メンションは、そのストーリーがまだ出ていればその1本を直接開く（押す回数 2→1・2026-11-30）。
-    ///   終わった・分からない間は投稿者のプロフィール。**並びを読んだあとに期限が過ぎた1本も開かない**
-    ///   （`StoryPlayback.remaining` が nil＝過ぎた・読めない。開くと何も映らず閉じるだけになる・確かめ役の指摘）
-    /// - 新しいメダルは自分のバッジの棚（知らない鍵は行が描かれないので押せない）
-    /// - 光と天気の知らせ（プッシュだけ）は行きたい場所の光。Pro でなくなっていたら、その画面が
-    ///   「Pro の機能です」と言う（ここでは Pro かを見ない——見るのはサーバー）
+    /// - いいね・コメントはその写真。公開一覧に無ければ**自分の一覧**から引き当てる（投稿直後・下書き）。
+    ///   **どちらにも無ければ `.findPhoto`**（押したら取り直して引き当て、消えた写真ならそう言う）
+    /// - この写真を見て撮影（`inspired`）は**付けた人の新しい写真**（`photoId`）。引き当て方は同じ
+    /// - ストーリーへの返信は、**そのストーリーがまだ出ている間だけ**自分の返信の一覧（`photoId` にストーリーの id が入る）。
+    ///   終わったと分かったら、受信箱の会話（`dmConvId`）か、無ければ押すと「ストーリーは終了しました」。
+    ///   分からない間は、会話があればそこ、無ければ押せないまま（終わったと嘘を言わない）
+    /// - メンションは、まだ出ていればその1本を直接開く。終わった・分からない間は投稿者のプロフィール。
+    ///   **並びを読んだあとに期限が過ぎた1本も開かない**（`StoryPlayback.remaining` が nil。開くと何も映らず閉じる）
+    /// - 新しいメダルは自分のバッジの棚
+    /// - 光と天気の知らせは行きたい場所の光。Pro かはここでは見ない（見るのはサーバー）
     func destination(for notification: AppNotification) -> Destination {
         switch notification.kind {
         case .follow, .storymention:
@@ -966,14 +939,14 @@ final class NotificationsViewModel: ObservableObject {
                StoryPlayback.remaining(until: story.expiresAt) != nil {
                 return .story(story)
             }
-            // フォローは相手、メンションは投稿者（`byId`）のプロフィールへ（2026-11-09）
+            // フォローは相手、メンションは投稿者（`byId`）のプロフィールへ
             if let id = notification.targetUserId ?? notification.byId { return .user(id) }
             return .none
-        // 紹介（`storyshare`）は紹介された自分の写真、返信（`commentreply`）はコメントの付いた写真（札 #541）
-        // 呼ばれた（`commentmention`）も、返信と同じくそのコメントの位置へ（#901）
+        // 紹介（`storyshare`）は紹介された自分の写真、返信（`commentreply`）はコメントの付いた写真
+        // 呼ばれた（`commentmention`）も、返信と同じくそのコメントの位置へ
         case .like, .comment, .inspired, .storyshare, .commentreply, .commentmention:
             guard let id = notification.photoId else { return .none }
-            // 返信・コメントは**そのコメントの位置へ**送り、返信の欄を開く（`commentId`・札 #541、コメントは
+            // 返信・コメントは**そのコメントの位置へ**送り、返信の欄を開く（`commentId`、コメントは
             // 2026-11-18 の案 B4 から）。`commentId` の無い古いコメントの知らせは今までどおり写真の頭
             let commentId = [.commentreply, .commentmention, .comment].contains(notification.kind) ? notification.commentId : nil
             if let photo = feed.first(where: { $0.id == id }) {
@@ -984,8 +957,7 @@ final class NotificationsViewModel: ObservableObject {
                 return commentId.map { .comment(photo, fromPublicFeed: false, commentId: $0) } ?? .photo(photo, fromPublicFeed: false)
             }
             // 手元に無い写真は、押したときに取り直して引き当てる（`findPhoto`）。範囲を絞った人の写真は手元の一覧に載らない。
-            // 2026-12-28 判断: いいねやコメントの行も同じにした。見つからなければ「削除されたか、見られなくなった」と言う
-            // （前は、消えた写真の行だけが、ほかの行と同じ見た目なのに押しても何も起きなかった）
+            // いいねやコメントの行も同じにした。見つからなければ「削除されたか、見られなくなった」と言う
             return PathID.isSafe(id) ? .findPhoto(photoId: id, commentId: commentId) : .none
         case .badge:
             guard let key = notification.key, BadgeCatalog.isKnown(key) else { return .none }
@@ -1003,7 +975,7 @@ final class NotificationsViewModel: ObservableObject {
         }
     }
 
-    /// 手元に無い写真を引き当てた答え（2026-11-30 判断: 「消えた」と「読めなかった」で言うことを分ける）
+    /// 手元に無い写真を引き当てた答え
     enum PhotoLookup: Equatable {
         /// 見つかった（開く）
         case found(Route)
@@ -1058,9 +1030,9 @@ final class NotificationsViewModel: ObservableObject {
     /// （公開・範囲を絞った写真）→ 自分の写真（読み込み中なら待ち、読めていなければ読み直す）。
     ///
     /// - 引き当てている間に**同じ写真**を押されたら nil（二度押しで2本読まない）。**別の写真なら前の引き当てをやめて
-    ///   新しい方へ替える**（2026-12-27。前は新しい方を捨て、先に押した写真が開いた）。人が替わった回、やめた回も nil
+    ///   新しい方へ替える**。人が替わった回、やめた回も nil
     /// - **圏外では「消えた」と言わない**: 一覧は圏外だと端末の控えを返すので、控えに無いだけかもしれない（`offline`）
-    /// - **どちらかの一覧を読めなかった回も「消えた」と言わない**（2026-12-27）。もう一度押すと、読めなかった方も読み直す
+    /// - **どちらかの一覧を読めなかった回も「消えた」と言わない**。もう一度押すと、読めなかった方も読み直す
     func findPhoto(_ photoId: String, commentId: String?, environment: AppEnvironment,
                    offline: Bool = false) async -> PhotoLookup? {
         guard findingPhotoId != photoId else { return nil }
@@ -1105,11 +1077,10 @@ final class NotificationsViewModel: ObservableObject {
 
     // MARK: - 手元の一覧
 
-    /// 公開の一覧と自分の写真を読み始める。**お知らせはどちらも待たない**（2026-12-27 判断）。前は順に待っていたので、
-    /// 自分の写真の口が遅いと、もう読めるお知らせまで最長20秒出なかった。
+    /// 公開の一覧と自分の写真を読み始める。**お知らせはどちらも待たない**。
     ///
-    /// 画面の `task` には乗せない（乗せると、行を押して進んだときに取り消され、引き当てを待つ `findPhoto` まで
-    /// 読めなかったことになる）。遅れて届いた答えは `claimPools` と世代で止める
+    /// 画面の `task` には乗せない（行を押して進んだときに取り消され、引き当てを待つ `findPhoto` まで読めなかったことになる）。
+    /// 遅れて届いた答えは `claimPools` と世代で止める
     private func startPools(environment: AppEnvironment, generation: Int) {
         feedState = .loading
         mineState = .loading
@@ -1179,12 +1150,8 @@ final class NotificationsViewModel: ObservableObject {
     ///   取得に失敗した回にアイコンだけ 0 にすると、タブのバッジは 3 のまま
     ///   アイコンは 0、という食い違いが残る。
     @discardableResult
-    /// いまフォローしている人を読む。
-    ///
-    /// **ID の一覧（`GET /user/following`・最大2000人）で決める。** 以前は名前つきの
-    /// 一覧（`/users/{id}/following`）を使っていたが、あちらは**新しい順に50人で切る**
-    /// （`follow.ts` の `FOLLOWING_PAGE`）ので、古くからフォローしている相手からの
-    /// フォロー通知に「フォローバック」が出ていた
+    /// いまフォローしている人を読む。**ID の一覧（`GET /user/following`・最大2000人）で決める。**
+    /// 名前つきの一覧（`/users/{id}/following`）は**新しい順に50人で切る**ので使わない
     private func loadFollowing(environment: AppEnvironment, viewerId: String?, era: Int) async {
         guard let me = viewerId, !me.isEmpty else { return }
         guard let ids = try? await environment.social.myFollowingIds() else { return }
@@ -1193,8 +1160,7 @@ final class NotificationsViewModel: ObservableObject {
         following = Set(ids)
     }
 
-    /// まだ出ているストーリーを読む（返信の行き先・2026-10-16、メンションの行き先・2026-11-30）。
-    /// 返信・メンションの行が無ければ読みに行かない。人が替わった後に返った答えは書かない
+    /// まだ出ているストーリーを読む（返信の行き先、メンションの行き先）。返信・メンションの行が無ければ読みに行かない。人が替わった後に返った答えは書かない
     private func loadLiveStories(_ items: [AppNotification], environment: AppEnvironment,
                                  viewerId: String?, era: Int) async {
         guard let me = viewerId, !me.isEmpty,
@@ -1233,16 +1199,9 @@ final class NotificationsViewModel: ObservableObject {
 
     /// 読めた1ページを画面の状態に移す。
     ///
-    /// - Parameter refreshing: 引っぱって読み直した回か。
-    ///
-    /// **未読の点は、同じ画面にいる間は前のぶんを保つ（和をとる）。**
-    /// 開いた回の最後に既読にするので、行・歯車・アイコンを押して戻った
-    /// だけで `.task` が走り直すと、サーバーは `unread=0` を返す。
-    /// 入れ替えると、読んでもいないのに点が消える。
-    /// 入れ替えるのは**引っぱって読み直したときだけ**（「読んだ」の合図）。
-    /// 一覧から消えた行の id は落とす
-    /// - Parameter generation: `beginLoad()` の返り値。より新しい読み込みが
-    ///   **既に画面に移していたら**何もしない（nil なら世代を見ない）
+    /// - Parameter refreshing: 引っぱって読み直した回か。**そのときだけ未読の点を入れ替える。** ほかの回は前のぶんを保つ（和をとる）。
+    ///   開いた回の最後に既読にするので、行を押して戻っただけの読み直しではサーバーが `unread=0` を返し、入れ替えると点が消える
+    /// - Parameter generation: `beginLoad()` の返り値。より新しい読み込みが**既に画面に移していたら**何もしない（nil なら見ない）
     /// - Returns: 画面に移したか
     @discardableResult
     func apply(_ page: NotificationService.Page, refreshing: Bool, generation: Int? = nil) -> Bool {
@@ -1325,16 +1284,9 @@ final class NotificationsViewModel: ObservableObject {
             await loadFollowing(environment: environment, viewerId: viewerId, era: era)
             // ストーリーへの返信の行があるときだけ、自分のストーリーがまだ出ているかを読む（取れなければ押せないまま）
             await loadLiveStories(page.items, environment: environment, viewerId: viewerId, era: era)
-            // ⚠️ **取得と既読化のすきまに届いた通知は、一度も未読に見えない。**
-            // サーバーの既読化（`api-user/src/notifications.ts` の
-            // `readNotifications`）は無条件の `SET unread = :z` なので、
-            // fetch のあとに積まれたぶんも既読に数えてしまう。直すにはサーバーが
-            // 「読んだ件数」か「最後に見た時刻」を受け取り、その差だけ減らす
-            // 必要がある（端末側だけでは直せない）。
-            // **開いたときに1回だけ既読にする。** 読めたあとに呼ぶので、
-            // 取得に失敗した回でバッジだけ消える事故が起きない
-            // 🔴 **人が替わっていたら既読にしない。** 既読化は今のトークンで送るので、
-            // 前の人の読み込みの続きが送ると、**次の人のお知らせ**が黙って既読になる
+            // ⚠️ 取得と既読化のすきまに届いた通知は、一度も未読に見えない（サーバーの既読化が無条件に 0 を書く。端末側だけでは直せない）
+            // **開いたときに1回だけ既読にする。** 読めたあとに呼ぶので、取得に失敗した回でバッジだけ消えない
+            // 🔴 **人が替わっていたら既読にしない。** 既読化は今のトークンで送るので、**次の人のお知らせ**が黙って既読になる
             if page.unread > 0, era == userEra {
                 let marked = (try? await environment.notifications.markRead()) != nil
                 if marked {

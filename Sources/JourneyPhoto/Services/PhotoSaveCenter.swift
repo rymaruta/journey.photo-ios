@@ -36,7 +36,7 @@ struct PhotoSaveWriter: Sendable {
         })
 }
 
-/// **写真への保存は全部ここを通す**（2026-12-26 判断）。
+/// **写真への保存は全部ここを通す**。
 ///
 /// 前は7か所がそれぞれ保存し、許可を断られていると文が数秒出て消えるだけで、設定へ行く口が無かった。撮った写真を裏で残す
 /// カメラ（投稿、ストーリー）は、残らなくても何も言わなかった。
@@ -332,7 +332,7 @@ final class PhotoSaveCenter: ObservableObject {
 
 /// その画面が開いている間だけ生きる印。**無くなったら（閉じたら）知らせと待っている物を手放す。**
 ///
-/// `onDisappear` では見ない——カメラや写真の編集を上に重ねただけでも呼ばれ、待っている写真を捨てていた（2026-12-26 確かめ役の指摘）
+/// `onDisappear` では見ない——カメラや写真の編集を上に重ねただけでも呼ばれ、待っている写真を捨てていた
 final class PhotoSaveScreen: ObservableObject {
     private let place: PhotoSaveCenter.Place
     private let center: PhotoSaveCenter

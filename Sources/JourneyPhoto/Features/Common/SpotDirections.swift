@@ -7,7 +7,7 @@ import MapKit
 /// 名前で探し直して、丸めた座標から `OfficialSpotIndex.directionsMatchKm` 以内でいちばん近い
 /// 地点を使う。見つからない・`directionsTimeout` 秒で返らなければ、丸めた座標に名前を付けて渡す。
 ///
-/// 2026-12-23: 観光スポットへの「経路」は、すぐ Apple のマップへ飛ばず、先に経路の画面（`SpotRouteView`）を開く
+/// 観光スポットへの「経路」は、すぐ Apple のマップへ飛ばず、先に経路の画面（`SpotRouteView`）を開く
 @MainActor
 enum SpotDirections {
 
@@ -28,7 +28,7 @@ enum SpotDirections {
         Found(item: await item(name: name, coords: coords))
     }
 
-    /// 探した地点を、探した仕事から受け取る側へ1回だけ渡す包み（2026-11-25 判断・Swift 6）。
+    /// 探した地点を、探した仕事から受け取る側へ1回だけ渡す包み（Swift 6）。
     /// `MKMapItem` は Sendable と書かれていない。包む前に名前を付け終え、包んだ後は誰も書き換えず、
     /// 受け取った側だけが使う（並べて探す `async let` と時間切れの待ち `firstWithin` で、境目を1回越えるだけ）
     struct Found: @unchecked Sendable {
@@ -90,7 +90,7 @@ enum SpotDirections {
     }
 
     /// 探し終えたあとに Apple のマップを開いてよいか。**取り消された・画面を離れた回は開かない**
-    /// （判断を値で試せるように切り出した・2026-10-11）
+    /// （判断を値で試せるように切り出した）
     nonisolated static func shouldOpen(cancelled: Bool, stillWanted: Bool) -> Bool {
         !cancelled && stillWanted
     }

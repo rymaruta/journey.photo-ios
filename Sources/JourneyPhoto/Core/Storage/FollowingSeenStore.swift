@@ -6,11 +6,7 @@ import Foundation
 /// 値は1つだけなので増え続けない。退会で消す（`AccountLocalData`）
 struct FollowingSeenStore {
 
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+    var defaults: UserDefaults = .standard
 
     private static let key = "journey-photo-following-seen"
 

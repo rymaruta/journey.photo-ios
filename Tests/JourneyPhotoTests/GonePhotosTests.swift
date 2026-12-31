@@ -6,36 +6,22 @@ import FoundationNetworking
 
 /// 🔴 **自分で消した・非公開にした写真が、公開一覧に出続けていた。**
 ///
-/// 公開一覧は静的な `photos.json` で、サイトの建て直し（数分）まで古い。端末にも
-/// 控え（60秒の記憶と `PhotoSnapshotStore`）が残る。絞り込み（`visible`）は
-/// ブロックと通報しか落とさなかったので、消した写真がホーム・探す・地図・保存・
-/// 近くの写真に残り、押すと もう無い写真が開いて いいね・保存・コメントが 404 になった。
+/// 公開一覧は静的な `photos.json` で、サイトの建て直し（数分）まで古い。端末にも控え（60秒の記憶と
+/// `PhotoSnapshotStore`）が残る。絞り込み（`visible`）はブロックと通報しか落とさなかったので、消した写真が
+/// ホーム・探す・地図・保存・近くの写真に残り、押すと もう無い写真が開いて いいね・保存・コメントが 404 になった。
 ///
 /// 直し方は通報と同じ道（`ModerationStore` → `revision` → `setHidden`）。
 /// ここでは**公開一覧の出口**と**控えの持ち方（人ごと・期限つき）**を見る
-final class GonePhotosTests: XCTestCase {
+final class GonePhotosTests: StubbedTestCase {
 
-    private var session: URLSession!
     private let url = URL(string: "https://site.example.test/app/data/photos.json")!
 
     override func setUp() {
         super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     override func tearDown() {
-        StubProtocol.reset()
         AppConfig.testOverrides = nil
         super.tearDown()
     }
@@ -145,9 +131,8 @@ final class GonePhotosTests: XCTestCase {
         XCTAssertTrue(later.gonePhotoIds.isEmpty, "先の時刻の印が期限を過ぎても残る")
     }
 
-    /// **サーバーが「公開中」と答えたら印を外す**（Web で公開に戻した写真が、この端末で
-    /// だけ最大7日出なかった）。付けたばかりの印は外さない（自分の一覧は索引の写しで、
-    /// 非公開にした直後は古い「公開中」を返しうる）
+    /// **サーバーが「公開中」と答えたら印を外す**（Web で公開に戻した写真が、この端末でだけ最大7日出なかった）。
+    /// 付けたばかりの印は外さない（自分の一覧は索引の写しで、非公開にした直後は古い「公開中」を返しうる）
     @MainActor
     func testConfirmedPublishedClearsOnlySettledMarks() async {
         var clock = Date(timeIntervalSince1970: 1_800_000_000)
@@ -175,8 +160,7 @@ final class GonePhotosTests: XCTestCase {
         XCTAssertTrue(store.gonePhotoIds.contains("c"), "取りに行った後に非公開にした写真の印を、古い答えで外した")
     }
 
-    /// **人ごと。** 前の人が消した写真の印を、次の人に持ち越さない。
-    /// 待っている間に人が替わった回は書かない
+    /// **人ごと。** 前の人が消した写真の印を、次の人に持ち越さない。待っている間に人が替わった回は書かない
     @MainActor
     func testGoneMarksArePerUser() async throws {
         StubProtocol.respond(status: 200, body: twoPhotos)

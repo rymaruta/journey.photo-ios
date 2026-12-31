@@ -1,10 +1,9 @@
 import Foundation
 
-// 旅のトランクの**描き方の数**（モック Trunk.dc.html・Aging・MaterialAging・2026-10-17）。
+// 旅のトランクの**描き方の数**（モック Trunk.dc.html・Aging・MaterialAging）。
 //
-// SwiftUI を読まない層。色の混ぜ方・古び方・ラベルの置き場・型ごとの部品と色を、
-// モックの JavaScript の計算と同じ式で持つ（Linux でテストできるように）。
-// 画面（`Features/Trunk/TrunkBoxView.swift`）はここの値を読んで描くだけ。
+// SwiftUI を読まない層。色の混ぜ方・古び方・ラベルの置き場・型ごとの部品と色を、モックの JavaScript の計算と同じ式で
+// 持つ（Linux でテストできるように）。画面（`Features/Trunk/TrunkBoxView.swift`）はここの値を読んで描くだけ。
 
 // MARK: - 色
 
@@ -13,29 +12,7 @@ struct TrunkRGBA: Equatable, Hashable {
     let r: Double
     let g: Double
     let b: Double
-    let a: Double
-
-    init(r: Double, g: Double, b: Double, a: Double = 1) {
-        self.r = r
-        self.g = g
-        self.b = b
-        self.a = a
-    }
-
-    /// `0xRRGGBB`
-    init(_ hex: UInt32, alpha: Double = 1) {
-        r = Double((hex >> 16) & 0xFF)
-        g = Double((hex >> 8) & 0xFF)
-        b = Double(hex & 0xFF)
-        a = alpha
-    }
-
-    /// `#RRGGBB`（読めなければ nil）
-    init?(css: String) {
-        let raw = css.hasPrefix("#") ? String(css.dropFirst()) : css
-        guard raw.count == 6, let value = UInt32(raw, radix: 16) else { return nil }
-        self.init(value)
-    }
+    var a: Double = 1
 
     /// 同じ色で不透明度だけ替える
     func alpha(_ a: Double) -> TrunkRGBA { TrunkRGBA(r: r, g: g, b: b, a: a) }
@@ -76,6 +53,23 @@ struct TrunkRGBA: Equatable, Hashable {
         (x, y, z) = (x * k, y * k, z * k)
         func clamp(_ v: Double) -> Double { min(255, max(0, v)) }
         return TrunkRGBA(r: clamp(x), g: clamp(y), b: clamp(z), a: a)
+    }
+}
+
+extension TrunkRGBA {
+    /// `0xRRGGBB`
+    init(_ hex: UInt32, alpha: Double = 1) {
+        r = Double((hex >> 16) & 0xFF)
+        g = Double((hex >> 8) & 0xFF)
+        b = Double(hex & 0xFF)
+        a = alpha
+    }
+
+    /// `#RRGGBB`（読めなければ nil）
+    init?(css: String) {
+        let raw = css.hasPrefix("#") ? String(css.dropFirst()) : css
+        guard raw.count == 6, let value = UInt32(raw, radix: 16) else { return nil }
+        self.init(value)
     }
 }
 
@@ -585,8 +579,8 @@ enum TrunkLooks {
         look.lock.tab ? railY - 4 : railY - look.lock.height / 2 + look.rail.height / 2
     }
 
-    /// 手荷物タグ（投稿の数で増える・`TrunkAging.tagCount`）。**行き先と日付は、その人自身のラベルから作る**
-    /// （2026-10-18 owner「hnd hel がデフォルトでついてるのなんで？」——モックの3枚の固定の行き先と日付を、誰にでも貼っていた）
+    /// 手荷物タグ（投稿の数で増える・`TrunkAging.tagCount`）。**行き先と日付は、その人自身のラベルから作る**（owner
+    /// 「hnd hel がデフォルトでついてるのなんで？」——モックの3枚の固定の行き先と日付を、誰にでも貼っていた）
     struct Tag: Equatable {
         let code: String
         /// タグに刷った日（ラベルの日・「2026.04.03」）。日の分からないラベルは空（日の行を出さない）
@@ -623,7 +617,7 @@ enum TrunkLooks {
     /// 紐の色
     static let tagStringColor = TrunkRGBA(0x2A2A2A)
 
-    /// 吊るした札と紐の外接の四角（360×300 の絵の座標）。吊るす部品と重ならないかの見張りに使う（#305）
+    /// 吊るした札と紐の外接の四角（360×300 の絵の座標）。吊るす部品と重ならないかの見張りに使う
     static func tagFrame(x: Double, rot: Double) -> TrunkRect {
         let px = x + tagWidth / 2, py = tagStringTop
         let card = TrunkRect(x: x, y: tagTop, w: tagWidth, h: tagHeight).rotated(rot, aroundX: px, y: py)
@@ -693,7 +687,7 @@ enum TrunkLooks {
     /// タグに載せられるラベルか（選ぶ画面が行を押せるかを決める）
     static func canHangTag(_ label: TrunkLabel) -> Bool { tagContent(label) != nil }
 
-    /// 3つの枠それぞれの中身（吊るせない枠・おまかせ・選んだ・外した）。2026-11-08 owner 承認（札 #501）
+    /// 3つの枠それぞれの中身（吊るせない枠・おまかせ・選んだ・外した）。2026-11-08 owner 承認
     ///
     /// - おまかせの枠 i は、貼ったラベルの**新しい順の「違う地名の列」の i 番目**（選びが無ければ今までと同じ）。
     ///   それが選んだ枠に取られている・別の枠で使われているときだけ、列の先頭から未使用の最初を取る。

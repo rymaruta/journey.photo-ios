@@ -2,20 +2,19 @@ import Foundation
 
 /// 曲を選んだら写真に置く「♪ 曲名 · アーティスト」の札（`TextOverlay` の `.song`）。
 ///
-/// 以前は写真の上に**動かせない**チップを出していた。札にすれば、ほかの
-/// 文字と同じく動かす・大きさを変える・回す・消すができ、投稿すると画像に
-/// 焼き込まれる（`TextOverlayRenderer`）。
+/// 札にすれば、ほかの文字と同じく動かす・大きさを変える・回す・消すができ、投稿すると画像に焼き込まれる
+/// （`TextOverlayRenderer`）。
 ///
 /// **閲覧画面の「♪」の行は残す。** Web から投稿したストーリーには札が無く、
 /// 曲名を出せるのはあの行だけ。札は投稿者が置く飾りの扱い。
 ///
-/// 2026-10-28: 札は**6つの形**（`SongStickerStyle`）を持ち、押すたびに替わる（`cycled`）。
-/// 曲を変えた・外したとき（`retext`・`shouldDetach`・`isOnPhoto`）は**形を問わず同じに動く**
-/// ——どれも文字（「曲名 · 歌手」）で札を見分け、形は見ない。
+/// 札は**6つの形**（`SongStickerStyle`）を持ち、押すたびに替わる（`cycled`）。曲を変えた・外したとき
+/// （`retext`・`shouldDetach`・`isOnPhoto`）は**形を問わず同じに動く**——どれも文字（「曲名 · 歌手」）で札を見分け、形は
+/// 見ない。
 enum SongSticker {
 
     /// ジャケットの URL。**https だけ**（サーバーも https の決まった配信元しか保存しない）。空・壊れた値・http は nil。
-    /// 2026-12-02（札 #794）: マイページの BGM の行がジャケットを外したので、使う側（ステッカー）へ移した
+    /// 2026-12-02: マイページの BGM の行がジャケットを外したので、使う側（ステッカー）へ移した
     static func artworkURL(_ song: Photo.Song) -> URL? {
         guard let raw = song.artwork?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty,
               let url = URL(string: raw), url.scheme?.lowercased() == "https", url.host?.isEmpty == false
@@ -33,10 +32,9 @@ enum SongSticker {
         return artist.isEmpty ? title : L("\(title)、\(artist)", "\(title), \(artist)")
     }
 
-    /// この写真に**いまの曲の札**が焼き込まれるか（見る画面の ♪ の行を出さない印・`songOnPhoto`）。
-    /// 作る画面の `currentHasSongSticker` と同じ判定——種類だけで見ると、文字を消した札
-    /// （焼き込まれない）・前の曲の札・自分で打った「曲」の札でも立ち、**曲名がどこにも
-    /// 出ない**投稿ができた（686566d のレビュー）
+    /// この写真に**いまの曲の札**が焼き込まれるか（見る画面の ♪ の行を出さない印・`songOnPhoto`）。作る画面の
+    /// `currentHasSongSticker` と同じ判定——種類だけで見ると、文字を消した札（焼き込まれない）・前の曲の札・自分で打った
+    /// 「曲」の札でも立ち、**曲名がどこにも出ない**投稿ができた（686566d のレビュー）
     static func isOnPhoto(_ overlays: [TextOverlay], song: Photo.Song?) -> Bool {
         guard let song, let text = text(for: song) else { return false }
         let placed = String(text.prefix(TextOverlay.maxLength))
@@ -50,9 +48,8 @@ enum SongSticker {
         return overlay.kind == .song && overlay.text == String(text.prefix(TextOverlay.maxLength))
     }
 
-    /// 札を消したあとに**曲も外すか**。付けた曲の札を消して、どの写真にも（打ち直していない）
-    /// その曲の札が残っていなければ外す（Instagram と同じ）。別の写真に残っていれば、曲はそこで
-    /// 見えているので外さない
+    /// 札を消したあとに**曲も外すか**。付けた曲の札を消して、どの写真にも（打ち直していない）その曲の札が
+    /// 残っていなければ外す（Instagram と同じ）。別の写真に残っていれば、曲はそこで見えているので外さない
     static func shouldDetach(removedSticker: Bool, remaining: [[TextOverlay]], song: Photo.Song?) -> Bool {
         guard removedSticker, song != nil else { return false }
         return !remaining.contains { $0.contains { isSticker($0, of: song) } }
@@ -66,14 +63,13 @@ enum SongSticker {
         return (title, artist.isEmpty ? nil : artist)
     }
 
-    /// 新しく置く札。場所は撮影地の札と同じ少し下（文字の札と重なりにくい）。
-    /// **長い曲名は小さくして置く**（焼き込みは1行で折り返さないので、既定の
-    /// 大きさだと「Bohemian Rhapsody · Queen」で写真の幅を超えて両端が切れる）。
-    /// `style` は札の形（作る画面は端末に覚えた形 `SongStickerStyle.remembered()`）。
-    /// nil は文字だけの札（前の版の札）。`image` は置く写真の大きさ（形のある札の高さを写真の割合に直す・
-    /// 無ければ 3:4 の縦とみなす）。**形のある札は「ひとことを書く」の欄に重ならない所へ置く**（`placedY`）。
-    /// `band` は欄の上下の端（写真の高さに対する割合・`captionBand(height:canvas:image:)` で測った値）。
-    /// **nil は欄が出ていない**（何も書いていない・打っていない・2026-10-29 判断 #404）——避けずに写真の真ん中へ置く
+    /// 新しく置く札。場所は撮影地の札と同じ少し下（文字の札と重なりにくい）。**長い曲名は小さくして置く**（焼き込みは
+    /// 1行で折り返さないので、既定の大きさだと「Bohemian Rhapsody · Queen」で写真の幅を超えて両端が切れる）。`style` は
+    /// 札の形（作る画面は端末に覚えた形 `SongStickerStyle.remembered()`）。nil は文字だけの札（前の版の札）。`image` は
+    /// 置く写真の大きさ（形のある札の高さを写真の割合に直す・無ければ 3:4 の縦とみなす）。**形のある札は「ひとことを
+    /// 書く」の欄に重ならない所へ置く**（`placedY`）。`band` は欄の上下の端（写真の高さに対する
+    /// 割合・`captionBand(height:canvas:image:)` で測った値）。**nil は欄が出ていない**（何も
+    /// 書いていない・打っていない）——避けずに写真の真ん中へ置く
     static func make(for song: Photo.Song, style: SongStickerStyle?, image: CGSize? = nil,
                      band: ClosedRange<Double>? = defaultCaptionBand) -> TextOverlay? {
         guard let text = text(for: song) else { return nil }
@@ -93,11 +89,10 @@ enum SongSticker {
     /// 測った欄の高さに足す余白（pt・案内の帯の上下 4pt と字の影）
     static let captionPad = 6.0
 
-    /// 欄の上下の端を写真の割合に直す（2026-10-28 のレビュー）。欄は明朝 30・大きな字で伸び、4行まで
-    /// 折り返し、下に撮影地の札やスポットの候補が付くので、**決め打ちにせず実際の高さ（pt）で決める**——
-    /// 決め打ち 0.45〜0.55 では SE・大きな字・2行以上で札が欄に掛かった。`canvas` は写真の枠、
-    /// `image` は写真の大きさ（札の位置は枠に敷いた写真に対する割合・`TextOverlay.filledRect`）。
-    /// 測れていなければ `defaultCaptionBand`
+    /// 欄の上下の端を写真の割合に直す。欄は明朝 30・大きな字で伸び、4行まで折り返し、下に撮影地の札やスポットの候補が
+    /// 付くので、**決め打ちにせず実際の高さ（pt）で決める**——決め打ち 0.45〜0.55 では SE・大きな字・2行以上で札が欄に
+    /// 掛かった。`canvas` は写真の枠、`image` は写真の大きさ（札の位置は枠に敷いた写真に対する
+    /// 割合・`TextOverlay.filledRect`）。測れていなければ `defaultCaptionBand`
     static func captionBand(height: Double, canvas: CGSize, image: CGSize?) -> ClosedRange<Double> {
         guard height > 0, canvas.width > 0, canvas.height > 0 else { return defaultCaptionBand }
         let photo = TextOverlay.filledRect(image: image ?? canvas, in: canvas)
@@ -113,15 +108,13 @@ enum SongSticker {
     /// 札を置いてよい上下の端（上は ✕ と「…」、下は写真の並びの帯を避ける）
     static let placeRange = 0.08...0.87
 
-    /// 形のある札を最初に置く縦の位置（中心）。**欄の下に入ればその下、入らなければ欄の上**、どちらにも
-    /// 入らないほど高い札（横長の写真のジャケット大など）は上の端に寄せる（欄には少し掛かる・見送った）。
-    /// 文字だけの札は前と同じ 0.6（文字の札・撮影地の札と同じ高さ）。
-    /// 以前は形を問わず 0.6 に置き、ジャケット大・レコード・題字が欄の字に重なった
+    /// 形のある札を最初に置く縦の位置（中心）。**欄の下に入ればその下、入らなければ欄の上**、どちらにも入らないほど高い
+    /// 札（横長の写真のジャケット大など）は上の端に寄せる（欄には少し掛かる・見送った）。文字だけの札は前と同じ 0.6
+    /// （文字の札・撮影地の札と同じ高さ）。以前は形を問わず 0.6 に置き、ジャケット大・レコード・題字が欄の字に重なった
     ///
-    /// 2026-10-29 判断（#404・owner「ひとことを書くに何も入力しなかった場合も残っちゃうの嫌だな」）:
-    /// 空の欄は打っていない間は描かない。**欄が出ていない（`band` が nil）ときは欄を避けず、写真の縦の
-    /// 真ん中**（Instagram と同じ）に置く。上下の道具には掛けない（`placeRange`）。あとで欄が出たら
-    /// 置いたままの札だけ欄の外へ置き直す（`clearedOfCaption`）
+    /// 空の欄は打っていない間は描かない。**欄が出ていない（`band` が nil）ときは欄を避けず、写真の縦の真ん中**
+    /// （Instagram と同じ）に置く。上下の道具には掛けない（`placeRange`）。あとで欄が出たら置いたままの札だけ欄の外へ
+    /// 置き直す（`clearedOfCaption`）
     static func placedY(for overlay: TextOverlay, song: Photo.Song, image: CGSize?,
                         band: ClosedRange<Double>? = defaultCaptionBand) -> Double {
         guard let half = halfHeight(of: overlay, song: song, image: image) else { return 0.6 }
@@ -137,7 +130,7 @@ enum SongSticker {
         return TextOverlay.clampPosition(placeRange.lowerBound + half)
     }
 
-    /// 欄が出ていないときに札を置く縦の位置（写真の真ん中・2026-10-29 判断）
+    /// 欄が出ていないときに札を置く縦の位置（写真の真ん中）
     static let centerY = 0.5
 
     /// 形のある札の高さの半分（写真の高さに対する割合）。文字だけの札は nil
@@ -149,9 +142,9 @@ enum SongSticker {
         return units * overlay.size * shortSide / Double(image.height) / 2
     }
 
-    /// 欄が出た（打ち始めた・書いてある）ときに、**置いたままの曲の札で欄に掛かるものだけ**欄の外へ
-    /// 置き直す（2026-10-29 判断 #404）。欄が出ていない間は真ん中に置く（`placedY`）ので、そのまま欄を
-    /// 出すと札が欄の字に重なる。動かした札（`songMoved`）・文字だけの札・別の札・掛かっていない札は動かさない
+    /// 欄が出た（打ち始めた・書いてある）ときに、**置いたままの曲の札で欄に掛かるものだけ**欄の外へ置き直す。欄が
+    /// 出ていない間は真ん中に置く（`placedY`）ので、そのまま欄を出すと札が欄の字に重なる。動かした札
+    /// （`songMoved`）・文字だけの札・別の札・掛かっていない札は動かさない
     static func clearedOfCaption(_ overlays: [TextOverlay], song: Photo.Song?, image: CGSize?,
                                  band: ClosedRange<Double>) -> [TextOverlay] {
         guard let song else { return overlays }
@@ -173,17 +166,15 @@ enum SongSticker {
         return style
     }
 
-    /// 札を押した（2026-10-28・Instagram と同じく押すたびに形が替わる）。A→B→…→F→A。
-    /// 文字だけの札（前の版）は A から。**大きさは置いたときの大きさの比で替える**——形ごとに
-    /// 幅が違うので、そのままだとジャケット大で写真からはみ出す。自分で大きく・小さくした分は倍率で残る。
-    /// 比で替えた後は**替えた先の形の上限で切る**（`clampedSize`・2026-10-28 のレビュー。長い曲名は
-    /// どの形でも置いたときの大きさが下限・既定に張り付いて比が 1 近くになり、大きくした札を
-    /// 小さな帯に替えると写真からはみ出していた）
-    /// **置いたままの札（動かしていない）は、替えた先の形でも欄に重ならない所へ置き直す**（`placedY`・
-    /// 2026-10-28）。動かした札（`songMoved`）はその場で替える。前の版の文字だけの札は置き直さない。
+    /// 札を押した（Instagram と同じく押すたびに形が替わる）。A→B→…→F→A。文字だけの札（前の版）は A から。**大きさは
+    /// 置いたときの大きさの比で替える**——形ごとに幅が違うので、そのままだとジャケット大で写真からはみ出す。自分で
+    /// 大きく・小さくした分は倍率で残る。比で替えた後は**替えた先の形の上限で切る**（`clampedSize`・2026-10-28 の
+    /// レビュー。長い曲名はどの形でも置いたときの大きさが下限・既定に張り付いて比が 1 近くになり、大きくした札を小さな
+    /// 帯に替えると写真からはみ出していた）。**置いたままの札（動かしていない）は、替えた先の形でも欄に重ならない所へ置き
+    /// 直す**（`placedY`）。動かした札（`songMoved`）はその場で替える。前の版の文字だけの札は置き直さない。
     ///
-    /// 比は**切る前の望んだ大きさ**（`songWantedSize`）に掛ける（2026-10-28 のレビュー）。切った後の大きさに
-    /// 掛けると、上限近くまで大きくした札は小さな形で切られたまま、一周しても元の大きさに戻らなかった
+    /// 比は**切る前の望んだ大きさ**（`songWantedSize`）に掛ける。切った後の大きさに掛けると、上限近くまで大きくした札は
+    /// 小さな形で切られたまま、一周しても元の大きさに戻らなかった
     static func cycled(_ overlay: TextOverlay, song: Photo.Song, image: CGSize? = nil,
                        band: ClosedRange<Double>? = defaultCaptionBand) -> TextOverlay {
         var next = overlay
@@ -206,9 +197,8 @@ enum SongSticker {
         return max(SongStickerStyle.minSize, min(SongStickerStyle.defaultSize, SongStickerStyle.fitWidth / width))
     }
 
-    /// 1行で収まる幅（短い辺に対する割合）。**写真の幅ではなく見えている幅に合わせる**
-    /// ——作成画面も閲覧画面も写真を画面いっぱいに敷いて端を切るので、3:4 の縦写真
-    /// だと見えるのは幅の約6割
+    /// 1行で収まる幅（短い辺に対する割合）。**写真の幅ではなく見えている幅に合わせる**——作成画面も閲覧画面も写真を
+    /// 画面いっぱいに敷いて端を切るので、3:4 の縦写真だと見えるのは幅の約6割
     static let fitWidth = 0.55
 
     /// 1行で `fitWidth` に収まる大きさ（大きさ＝短い辺に対する字のポイント数の割合）。
@@ -224,9 +214,8 @@ enum SongSticker {
         text.reduce(1.0) { width, char in width + (char.isASCII ? 0.6 : 1.0) }
     }
 
-    /// 曲を変えた・外したときに、**前の曲の札だけ**を直す（変えたら文字を
-    /// 差し替え、外したら消す）。自分で打ち直した札・「曲」の道具で置いた
-    /// 別の文字の札には触らない。戻り値の `found` は前の曲の札があったか
+    /// 曲を変えた・外したときに、**前の曲の札だけ**を直す（変えたら文字を差し替え、外したら消す）。自分で打ち直した札・
+    /// 「曲」の道具で置いた別の文字の札には触らない。戻り値の `found` は前の曲の札があったか
     static func retext(_ overlays: [TextOverlay], from old: Photo.Song?,
                        to new: Photo.Song?) -> (overlays: [TextOverlay], found: Bool) {
         // 置くときに上限で切っているので、比べる側も切ってそろえる
@@ -241,16 +230,15 @@ enum SongSticker {
             guard isOld(overlay) else { return overlay }
             var changed = overlay
             changed.text = String(newText.prefix(TextOverlay.maxLength))
-            // 形のある札は**形の幅の比**で変える（形はそのまま・2026-10-28）
+            // 形のある札は**形の幅の比**で変える（形はそのまま）
             if overlay.songStyle != nil {
                 changed.resizeSongSticker(
                     wanted: overlay.wantedSize * fittedSize(for: changed, song: new) / fittedSize(for: overlay, song: old))
                 return changed
             }
-            // **置いたときの大きさの比で変える。** 手を付けていない札は新しい曲名で
-            // 置いたときと同じ大きさになり、自分で大きく・小さくした分は倍率として残る。
-            // 曲を行き来しても元に戻る。**例外は下限・上限で切られたとき**——最小まで
-            // 小さくした札を長い曲名に変えて戻すと、ほぼ既定の大きさに戻る（見た目だけ。
+            // **置いたときの大きさの比で変える。** 手を付けていない札は新しい曲名で置いたときと同じ大きさになり、自分で
+            // 大きく・小さくした分は倍率として残る。曲を行き来しても元に戻る。**例外は下限・上限で
+            // 切られたとき**——最小まで小さくした札を長い曲名に変えて戻すと、ほぼ既定の大きさに戻る（見た目だけ。
             // 直すには札ごとに切る前の倍率を覚える必要があり、見送った）
             let before = fittedSize(for: TextOverlay.display(text: overlay.text, kind: .song))
             let after = fittedSize(for: TextOverlay.display(text: changed.text, kind: .song))

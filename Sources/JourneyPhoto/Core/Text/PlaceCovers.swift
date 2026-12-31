@@ -1,6 +1,6 @@
 import Foundation
 
-/// 探すの「場所から探す」の札と「47都道府県」の札、「季節で探す」の札に置く写真（札 #797・2026-12-02）。
+/// 探すの「場所から探す」の札と「47都道府県」の札、「季節で探す」の札に置く写真。
 ///
 /// **アプリに持つ作例**（Wikimedia Commons・案の頁と同じ写真。利用者の写真は使わない——他人の写真はその人のもの）。
 /// 通信しないので、圏外でも初めての人でも札がすぐ並ぶ。写真の画像は `Assets.xcassets/PlaceCovers` に置く（480×360 の JPEG）。
@@ -255,14 +255,9 @@ struct PhotoCredit: Equatable, Identifiable {
     /// 「写真: 作者 / ライセンス」
     let line: String
     let links: [CreditLink]
+}
 
-    init(id: String, spot: String, line: String, links: [CreditLink]) {
-        self.id = id
-        self.spot = spot
-        self.line = line
-        self.links = links
-    }
-
+extension PhotoCredit {
     init(spot: OfficialSpot, image: SpotImage) {
         self.init(id: spot.spotId, spot: spot.name, line: image.credit, links: image.creditLinks)
     }

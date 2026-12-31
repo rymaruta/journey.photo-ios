@@ -1,6 +1,6 @@
 import Foundation
 
-/// 写真の「一緒に行った人」（2026-12-21・最高の案 21h・`api-user/src/companions.ts`）。
+/// 写真の「一緒に行った人」（最高の案 21h・`api-user/src/companions.ts`）。
 ///
 /// 付けられるのは写真の持ち主だけで、相手はおたがいにフォローしている人だけ（5人まで・サーバーが門を持つ）。
 /// 相手が認めるまで、名前は持ち主と相手の2人にだけ見える（`PhotoCompanions`）
@@ -8,8 +8,6 @@ struct CompanionService {
     private let api: APIClient
 
     init(api: APIClient) { self.api = api }
-
-    private func encoded(_ value: String) throws -> String { try PathID.segment(value) }
 
     struct Companion: Decodable, Equatable, Identifiable {
         let uid: String
@@ -49,18 +47,18 @@ struct CompanionService {
     struct Answer: Decodable { let status: String }
 
     func list(photoId: String) async throws -> Listing {
-        try await api.authorized(.get, "/user/photos/\(encoded(photoId))/companions", as: Listing.self)
+        try await api.authorized(.get, "/user/photos/\(PathID.segment(photoId))/companions", as: Listing.self)
     }
 
     func set(photoId: String, uids: [String]) async throws -> Listing {
         struct Body: Encodable { let uids: [String] }
-        return try await api.authorized(.put, "/user/photos/\(encoded(photoId))/companions",
+        return try await api.authorized(.put, "/user/photos/\(PathID.segment(photoId))/companions",
                                         body: Body(uids: uids.filter(PathID.isSafe)), as: Listing.self)
     }
 
     func answer(photoId: String, accept: Bool) async throws -> Answer {
         struct Body: Encodable { let accept: Bool }
-        return try await api.authorized(.post, "/user/photos/\(encoded(photoId))/companions/answer",
+        return try await api.authorized(.post, "/user/photos/\(PathID.segment(photoId))/companions/answer",
                                         body: Body(accept: accept), as: Answer.self)
     }
 

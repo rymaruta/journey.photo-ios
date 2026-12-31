@@ -4,35 +4,18 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// DM の作り直し（2026-11-11・札 #541・owner 承認の案C「黒塗りに真鍮の縁」）と、承認後の URL のリンク・写真を送る口の試験。
+/// DM の作り直し（owner 承認の案C「黒塗りに真鍮の縁」）と、承認後の URL のリンク・写真を送る口の試験。
 ///
 /// 画面を持たない層（`DMLinks`・`DMMessage`・`DMPhotoQuote`・`DMText`・`DMService`・`DMPhotoSend`）は値で、
 /// 画面の色・寸法は UI テストと画面写真が見る（Linux では SwiftUI を描けない）
-final class DirectMessageRedesignTests: XCTestCase {
+final class DirectMessageRedesignTests: StubbedTestCase {
 
     private static let me = "11111111-1111-4111-8111-111111111111"
     private static let peer = "22222222-2222-4222-8222-222222222222"
     private static let conv = "\(me)_\(peer)"
 
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
-
     private func service() -> DMService {
-        DMService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                 tokenProvider: StubTokenProvider(token: "t"), session: session,
-                                 retryPause: { _ in }))
+        DMService(api: APIClient.stub(session, retryPause: { _ in }))
     }
 
     private func decode<T: Decodable>(_ json: String, as type: T.Type) throws -> T {
@@ -242,7 +225,7 @@ final class DirectMessageRedesignTests: XCTestCase {
         XCTAssertEqual(DMText.photoSpoken(title: "桜", location: "弘前", mine: true), "あなたが送った写真、桜、撮影地 弘前")
         XCTAssertEqual(DMText.photoSpoken(title: nil, location: nil, mine: false), "届いた写真")
         XCTAssertEqual(DMText.storyCardSpoken(owner: "A", mine: true, state: .ended), "Aさんのストーリーへの返信、ストーリーは終了しました")
-        // ほかの読み上げと同じ「押すと」（2026-11-30・「タップで」から）
+        // ほかの読み上げと同じ「押すと」（「タップで」から）
         XCTAssertEqual(DMText.storyCardSpoken(owner: "A", mine: false, state: .live(storyId: "s", image: nil, isVideo: false)),
                        L("あなたのストーリーへの返信、押すとストーリーを見られます", "Reply to your story, tap to view the story"))
         XCTAssertEqual(DMText.storyEnded, L("ストーリーは終了しました", "This story has ended"))
@@ -268,7 +251,7 @@ final class DirectMessageRedesignTests: XCTestCase {
         XCTAssertEqual(DMLook.storyThumbHeight, 138)
         XCTAssertEqual(DMLook.photoWidth, 220)
         XCTAssertEqual(DMLook.photoHeight / DMLook.photoWidth, 1.25, accuracy: 0.001, "写真の枠が 4:5 でない")
-        // 観光スポットの札の写真の場所は、いちばん多い 3 対 2 の写真が切れずにちょうど収まる（前は 130 で上下を切った）
+        // 観光スポットの札の写真の場所は、いちばん多い 3 対 2 の写真が切れずにちょうど収まる
         XCTAssertEqual(DMSpotCard.photoHeight, DMSpotCard.width * 2 / 3, accuracy: 0.001)
         XCTAssertEqual(DMLook.bubbleBorder, 1)
         // 最大幅は会話の幅の 78%（固定の 304 をやめた）

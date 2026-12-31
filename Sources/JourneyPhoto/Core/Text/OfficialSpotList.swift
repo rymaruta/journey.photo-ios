@@ -4,10 +4,9 @@ import Foundation
 ///
 /// - **公開済みの行だけ**（`isDraft` でない）。下書きは地図のピンと同じく一覧にも出さない
 /// - **座標の無い行は出さない**（距離が測れない・地図にも置けない）
-/// - 近さは**現在地から**。取れていなければ**地図の中心から**測る
-///   （どちらも無ければ名前の順・距離は出さない）
-/// - 写真の数は、その撮影スポットの写真（本人が選んだ `Photo.spotId`、無ければ自動の結び・
-///   `SpotPhotoLinks`・2026-10-31 #425）。スポットの画面（`OfficialSpotView`）が並べるものと同じ数え方
+/// - 近さは**現在地から**。取れていなければ**地図の中心から**測る（どちらも無ければ名前の順・距離は出さない）
+/// - 写真の数は、その撮影スポットの写真（本人が選んだ `Photo.spotId`、無ければ自動の結び・`SpotPhotoLinks`）。
+///   スポットの画面（`OfficialSpotView`）が並べるものと同じ数え方
 ///
 /// 画面を持たない層に置いてあるので、Linux の `swift test` で確かめられる。
 enum OfficialSpotList {
@@ -21,8 +20,8 @@ enum OfficialSpotList {
         var id: String { spot.spotId }
     }
 
-    /// 撮影スポット id → 写真の枚数（本人が選んだ `spotId`、無ければ自動の結び）。
-    /// 探すの撮影スポットの一覧は、これを写真か結びが変わったときだけ数えて持つ（札 #524）
+    /// 撮影スポット id → 写真の枚数（本人が選んだ `spotId`、無ければ自動の結び）。探すの撮影スポットの一覧は、これを
+    /// 写真か結びが変わったときだけ数えて持つ
     static func photoCounts(_ photos: [Photo], links: SpotPhotoLinks = .empty) -> [String: Int] {
         var counts: [String: Int] = [:]
         for photo in photos {

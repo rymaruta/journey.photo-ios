@@ -1,15 +1,12 @@
 import SwiftUI
 
-// DM の会話から旅行プランを作る（2026-11-12 判断・資料「SNS をもっと SNS に」2a の段①と段②・1.1.83）。
 //
-// 押す回数: 今 約14回（写真ごとに開く→行きたい ×3、マイページ→旅行プラン→作る→3つ選ぶ→日付→作る）→ 4 回
-// （帯 → 日付を選ぶ → 休みの組 → 旅行プランを作る）。
+// DM の会話から旅行プランを作る（帯 → 日付を選ぶ → 休みの組 → 旅行プランを作る）。
 //
-// - 帯は**場所が1つでも出た会話にだけ**出す（設定なし）。地は案内の帯（真鍮 8%・`WebTheme.accentSoft`）に真鍮の縁と字
-// - 下書きは送られた写真・送った写真の撮影地と、吹き出しから入れた撮影スポット。押すと外れる・押し直すと戻る。
-//   閉じれば消える（確かめのダイアログは出さない）
-// - 日付から先は旅行プランを作る流れの日付の段（`TripCreateDatesStep`）をそのまま使い、この段で保存する
-// - **相手と共有する口は出さない**（2b の「プランの仲間」は DB の変更が要る・owner の承認待ち）。AI でまとめる段③も作らない
+// - 帯は**場所が1つでも出た会話にだけ**出す（設定なし）
+// - 下書きは送った・送られた写真の撮影地と、吹き出しから入れた撮影スポット。押すと外れる・押し直すと戻る。閉じれば消える
+// - 日付から先は旅行プランを作る流れの日付の段（`TripCreateDatesStep`）をそのまま使う
+// - **相手と共有する口は出さない**（DB の変更が要る・owner の承認待ち）
 
 /// 会話の旅行プランの状態（索引・別名・公開の写真と、吹き出しから入れた場所）。会話の画面の外に持つ
 @MainActor
@@ -49,7 +46,7 @@ final class DMTripModel: ObservableObject {
         apply(index: fetchedIndex, aliases: fetchedAliases, photos: fetchedPhotos)
     }
 
-    /// 読んだ結果を映す。**読めなかった分は前の表を残す**（空の表で上書きしない・2026-11-12 確かめ役の指摘）
+    /// 読んだ結果を映す。**読めなかった分は前の表を残す**（空の表で上書きしない）
     func apply(index fetchedIndex: [OfficialSpot]?, aliases fetchedAliases: [String: [String]], photos fetchedPhotos: [Photo]?) {
         if let fetchedIndex {
             lookup = TripPlanText.SpotLookup(fetchedIndex)
@@ -231,7 +228,7 @@ struct DMTripDraftStep: View {
         .navigationTitle(L("旅行プランの下書き", "Trip draft"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // 閉じるは左上（2026-11-13 owner 承認・#187・旅行プランを作る流れと同じ位置・画面ごとに割らない）
+            // 閉じるは左上（旅行プランを作る流れと同じ位置・画面ごとに割らない）
             ToolbarItem(placement: .cancellationAction) {
                 SheetCloseButton().disabled(model.saving)
             }
@@ -265,7 +262,7 @@ struct DMTripCandidatesSheet: View {
     @EnvironmentObject private var environment: AppEnvironment
     @State private var query = ""
     @State private var retrying = false
-    /// 文からの候補。**開いたとき（索引が読めたとき）に1回だけ作る**（索引の全部と文を比べるので重い・2026-11-12）
+    /// 文からの候補。**開いたとき（索引が読めたとき）に1回だけ作る**（索引の全部と文を比べるので重い）
     @State private var suggested: [OfficialSpot] = []
 
     private func rows(_ typed: String) -> [OfficialSpot] {

@@ -1,17 +1,12 @@
 import SwiftUI
 
-// 乗車券の特別な券面（Pro・**2026-10-17 owner が確定**）。
 //
-// 見本は Artifact「特別な乗車券 10案」（https://claude.ai/artifact/4LjfJ456ruQtL4S66QDtCG の `project/Main.dc.html`）の
-// 「· 確定」の5つ: 01 真鍮の金属板・06 大圏航路・10 箔押しの硬券・21 漆と蒔絵・26 型押しの革。寸法はモックの
-// 300×430 の座標のまま置く。
+// 乗車券の特別な券面（Pro）。寸法は見本の 300×430 の座標のまま置く。
 //
-// 🔴 **設定した写真は一切加工しない**（owner の決まり）。写真は `PassFacePhoto` だけが描き、枠に収めて角を丸める
-// だけ。光・映り込み・金粉などの層は**すべて写真より下**に重ね、写真の上には何も重ねない（モックは光が写真の上も
-// 通るが、ここでは写真の窓の外だけを走る）。`PassFaceWiringTests` が書き方を見張る。
+// 🔴 **設定した写真は一切加工しない**（owner の決まり）。写真は `PassFacePhoto` だけが描き、枠に収めて角を丸めるだけ。
+// 光・映り込み・金粉などの層は**すべて写真より下**に重ね、写真の上には何も重ねない。`PassFaceWiringTests` が書き方を見張る。
 //
-// 真鍮・箔は黒（暗い地）の上だけ。01 は真鍮の面に墨の字（accent-fill ＋ 墨の組み合わせ）。
-// 文字と地の比は `PassFacePalette.pairs` を `PassFaceContrastTests` で測る。
+// 真鍮・箔は黒（暗い地）の上だけ。文字と地の比は `PassFacePalette.pairs` を `PassFaceContrastTests` で測る。
 
 /// 券面の色（`PassFacePalette` の 16 進の値から）
 @MainActor
@@ -56,7 +51,7 @@ struct PassSpecialFace: View {
 }
 
 /// 光の位置を渡して描く。**見えている面だけ**傾き（`PassTiltMotion`）を見て描き直し、見えていない面（裏返して透明度
-/// 0 の面）は正面の光で止めて、傾きの知らせ（30 回/秒）で描き直さない（2026-10-18 の見直し）
+/// 0 の面）は正面の光で止めて、傾きの知らせ（30 回/秒）で描き直さない
 struct PassTiltLight<Content: View>: View {
     let visible: Bool
     let shine: Double?
@@ -93,7 +88,7 @@ private struct PassTiltReader<Content: View>: View {
 /// 傾きを読むかを決め、読む間だけ `PassTiltMotion` を握る（表の `PassSpecialFace`・裏の `PassSpecialBack` が使う）。
 /// 表と裏が同時に握っても、数えて持つ（`PassTiltMotion.hold`）ので、両方が離すまで止めない。
 ///
-/// **離すのは少し遅らせる**（`releaseDelay`・2026-10-18 の見直し）。裏返すと、表が離すのと裏が握るのが同じ描き直しで
+/// **離すのは少し遅らせる**（`releaseDelay`）。裏返すと、表が離すのと裏が握るのが同じ描き直しで
 /// 起き、離すのが先だと数が 0 になって止まり（`stop` で光が正面へ戻る）、すぐ握り直して光が正面から跳ねる。
 /// 握るのはすぐ・離すのは後なので、裏返す間も数は 0 にならない
 struct PassTiltHold: ViewModifier {

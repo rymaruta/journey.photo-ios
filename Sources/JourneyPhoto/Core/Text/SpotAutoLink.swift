@@ -1,23 +1,16 @@
 import Foundation
 
-/// **写真を撮影スポットに自動で結ぶ**（2026-10-31 判断・owner 承認・journey.photo-ios#425）。
-///
-/// 決まりの本体は Web の `lib/utils/spotAutoLink.ts`。Web は静的な生成で結び、結果を小さな表
-/// （写真 id → 撮影スポット id・`/app/data/spot-photo-links.json`）にして配る。iOS は**その表を読む**
-/// （`SpotPhotoLinks`）——表示のときに写真を結ぶ決まりは Swift に写さない。
+/// **写真を撮影スポットに自動で結ぶ。** 決まりの本体は Web の `lib/utils/spotAutoLink.ts`。Web が結果を小さな表
+/// （`/app/data/spot-photo-links.json`）にして配り、iOS は**その表を読む**（`SpotPhotoLinks`）。
 ///
 /// 写真から撮影スポットを引く順（Web と同じ）:
 ///   1. 写真の `spotId`（本人が選んだ紐づけ）
 ///   2. 無ければ表
 ///   3. ただし写真の `spotAuto` が `"off"`（本人が外した）なら、表にあっても結ばない
 ///
-/// 投稿画面の候補（まだサーバーに無い写真）だけは表に載らないので、Web が配る索引
-/// （`/app/data/spot-match.json`）と同じ突き合わせ（`SpotMatcher`）で選ぶ。写すのは**突き合わせだけ**
-/// （約100行）で、索引を作る決まり（地名だけの別名・同名異所・公開済みだけ）は Web の索引に任せる。
-/// 2026-10-31 判断: 写さずに済む作り（端末で JavaScript を動かす・サーバーに口を足す）は、
-/// JavaScript の同梱と実行の口が要る・サーバーは触らない約束、のどちらかで取れなかった。
-/// 写しが Web と同じ答えを出すことは、Web の決まりで作った答えの表（`Tests/Fixtures/spot-auto-link.json`・
-/// 本番48枚と結ばない例の全部）で縛る（`SpotAutoLinkTests`）
+/// 投稿画面の候補（まだサーバーに無い写真）だけは表に載らないので、Web が配る索引（`/app/data/spot-match.json`）と突き合わせる
+/// （`SpotMatcher`）。🔴 写すのは**突き合わせだけ**で、索引を作る決まりは Web に任せる。Web と同じ答えを出すことは、Web の決まりで作った
+/// 答えの表（`Tests/Fixtures/spot-auto-link.json`）で縛る（`SpotAutoLinkTests`）
 enum SpotAutoLink {
     /// 本人が「違う場所なので外す」を押した印（写真の行の `spotAuto`）。Web の `SPOT_AUTO_OFF`
     static let off = "off"
@@ -103,9 +96,8 @@ struct SpotPhotoLinks: Equatable, Sendable {
         return links[photo.id]
     }
 
-    /// 本人に「外す」「元に戻す」を出す先（外していても）。`rule` は表に無いとき（外した写真は
-    /// 表に載らない）に決まりで求めた先（`SpotMatcher`）。`spotId` を持つ写真・非公開の写真は nil
-    /// （Web の `page.tsx` の `rule` と同じ守り）
+    /// 本人に「外す」「元に戻す」を出す先（外していても）。`rule` は表に無いとき（外した写真は表に載らない）に決まりで
+    /// 求めた先（`SpotMatcher`）。`spotId` を持つ写真・非公開の写真は nil（Web の `page.tsx` の `rule` と同じ守り）
     func candidate(for photo: Photo, rule: String? = nil) -> String? {
         guard SpotAutoLink.explicitSpotId(photo) == nil, !photo.isDaily, photo.published != false else { return nil }
         return overrides[photo.id]?.spotId ?? links[photo.id] ?? rule
@@ -123,9 +115,9 @@ struct SpotPhotoLinks: Equatable, Sendable {
         photos.filter { links.spotId(for: $0) == spotId }
     }
 
-    /// 表を待つ間に、並びそうな写真を見込む（2026-12-27 判断・札 #1099）。本人が選んだ `spotId` と、投稿の候補と同じ
-    /// 突き合わせ（`SpotMatcher`・この1件だけの索引）に当たる写真。**場所を先に取るためだけに使い、枚数としては出さない**
-    /// （別名では当てないので表より少ないことがあり、ほかの観光スポットと競って外れる写真の分だけ多いこともある）
+    /// 表を待つ間に、並びそうな写真を見込む。本人が選んだ `spotId` と、投稿の候補と同じ突き合わせ（`SpotMatcher`・この
+    /// 1件だけの索引）に当たる写真。**場所を先に取るためだけに使い、枚数としては出さない**（別名では当てないので表より
+    /// 少ないことがあり、ほかの観光スポットと競って外れる写真の分だけ多いこともある）
     static func expected(_ photos: [Photo], for spot: OfficialSpot) -> [Photo] {
         let name = SpotMatcher.normalize(spot.name)
         let row = SpotMatchIndex.Row(id: spot.spotId, name: spot.name, key: name.utf16.count >= 3 ? name : "",
@@ -202,9 +194,8 @@ struct SpotMatchIndex: Equatable, Sendable {
 
 /// 撮影地・題・説明・位置から撮影スポットを1つ選ぶ。**Web の `spotMatcher(index).match` と同じ答えを出す。**
 ///
-/// 文字は JavaScript と同じく **UTF-16 の単位**で扱う（`normalize("NFKC").toLowerCase()`・`indexOf`・
-/// 前後の1字・`[\s]` の範囲まで）。`Character`（書記素）で数えると、絵文字や結合文字の前後で
-/// 「語の切れ目」の判定が Web と割れる
+/// 文字は JavaScript と同じく **UTF-16 の単位**で扱う（`normalize("NFKC").toLowerCase()`・`indexOf`・前後の1字・`[\s]`
+/// の範囲まで）。`Character`（書記素）で数えると、絵文字や結合文字の前後で「語の切れ目」の判定が Web と割れる
 struct SpotMatcher: Sendable {
 
     private struct Key: Sendable {
@@ -401,13 +392,12 @@ struct SpotMatcher: Sendable {
 
     /// 題・説明の文字（Web の `texts`）。言語ごとの値は ja・en・ほかの順に並べる。
     ///
-    /// ⚠️ **既知の差（2026-10-31 確かめの指摘）**: Web は JSON に書かれた順（`Object.values`）につなぐが、
-    /// `JSONDecoder` の辞書は並びを持たないので、ここでは ja・en・ほかの順に決めて並べる。答えが割れるのは、
-    /// 名前が**2つの言語の値の境目をまたいで**当たるとき（題 `{ja: "東京", en: "タワー"}` のように、
-    /// つないで初めて名前になる・正規化で改行が落ちる）だけで、JSON が ja より先に en を書いた写真に限る。
-    /// api-user は ja → en の順で書く（`sanitize.ts` の `sanitizeTitle`・`sanitizeDescription`）。ただし DynamoDB と
-    /// 静的な生成を通ったあとの並びは確かめていない。ja → en の境目をまたぐ例は
-    /// 答えの表に入れてある（`SpotAutoLinkTests.testSwiftAnswersMatchWebFromPhotoRows`）
+    /// ⚠️ **既知の差（2026-10-31 確かめの指摘）**: Web は JSON に書かれた順（`Object.values`）につなぐが、`JSONDecoder`
+    /// の辞書は並びを持たないので、ここでは ja・en・ほかの順に決めて並べる。答えが割れるのは、名前が**2つの言語の値の
+    /// 境目をまたいで**当たるとき（題 `{ja: "東京", en: "タワー"}` のように、つないで初めて名前になる・正規化で改行が
+    /// 落ちる）だけで、JSON が ja より先に en を書いた写真に限る。api-user は ja → en の順で書く（`sanitize.ts` の
+    /// `sanitizeTitle`・`sanitizeDescription`）。ただし DynamoDB と静的な生成を通ったあとの並びは確かめていない。ja →
+    /// en の境目をまたぐ例は答えの表に入れてある（`SpotAutoLinkTests.testSwiftAnswersMatchWebFromPhotoRows`）
     static func texts(_ photo: Photo) -> [String] {
         func ordered<V>(_ map: [String: V]) -> [V] {
             let keys = map.keys.sorted { a, b in
@@ -502,7 +492,7 @@ enum SpotAutoNotice {
 
 // MARK: - 投稿画面の切り替え（Web の `spotUploadAuto.ts`）
 
-/// 投稿画面で撮影スポットを自動で選ぶ（2026-10-31 判断・journey.photo-ios#425）。
+/// 投稿画面で撮影スポットを自動で選ぶ。
 ///
 /// 🔴 **自動の候補は投稿で `spotId` にしない。** 結ぶのは Web の静的な生成に任せ、決まりを1か所に保つ。
 /// 書くのは本人が切り替えを切ったときの `spotAuto: "off"` だけ。**本人が触っていない写真には何も書かない**

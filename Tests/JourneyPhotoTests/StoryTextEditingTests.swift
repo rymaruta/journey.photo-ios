@@ -67,10 +67,7 @@ final class StoryTextEditingTests: XCTestCase {
     // MARK: - 置いた直後の案内（端末に1回だけ）
 
     private func freshDefaults() -> UserDefaults {
-        let name = "StoryTextEditingTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defaults.removePersistentDomain(forName: name)
-        return defaults
+        UserDefaults(suiteName: UUID().uuidString)!
     }
 
     /// 置いたときだけ・この端末で1回だけ出す

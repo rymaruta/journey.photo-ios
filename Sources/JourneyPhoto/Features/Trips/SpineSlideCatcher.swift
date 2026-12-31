@@ -5,7 +5,7 @@ import UIKit.UIGestureRecognizerSubclass
 #endif
 
 /// 浮いている背（`SpineSlideCatcher` が書き、背の枠 `BookSpineSlot` だけが見張る）。
-/// **棚の `@State` に置かない**——ずらすたびに棚ぜんぶを作り直さない（`BookSpineHider` と同じ考え・2026-11-24 の軽くした開閉）
+/// **棚の `@State` に置かない**——ずらすたびに棚ぜんぶを作り直さない（`BookSpineHider` と同じ考え）
 @MainActor
 final class SpineLifter: ObservableObject {
     @Published private(set) var liftedId: String?
@@ -34,17 +34,17 @@ final class SpineSlideProbe: ObservableObject {
     /// 押さえの部品が指を受けた回数・始まらずに終わった回数・すぐ押しの部品が受けた回数・ほかに同じ指を見た身振りの型（Mac の回 1814 の事実取り）
     var received = 0, failed = 0, tapped = 0
     var others: [String] = []
-    /// 押さえた背・ずらした先（段の中の番号）・開こうとした本・止めた理由・開く先に入った本・受けなかった指（Mac run 2226）
+    /// 押さえた背・ずらした先（段の中の番号）・開こうとした本・止めた理由・開く先に入った本・受けなかった指
     var lifted: Int?, target: Int?
     var opening: String?, blocked: String?, presented: String?
     var skipped = 0, liftBlocked = 0
-    /// 押していた秒（指の時刻の差）と、本を開く段階（背 → 表紙 → 見開き → 頁・`BookStageModel`）（Mac run 2228）
+    /// 押していた秒（指の時刻の差）と、本を開く段階（背 → 表紙 → 見開き → 頁・`BookStageModel`）
     var pressed: Double?, stage: String?
-    /// 押さえの始まり方（timer: 時計が鳴った・move: 指が動いた所で）と、長押しのメニューが出た時刻（指が触れてからの秒）（Mac run 2239）
+    /// 押さえの始まり方（timer: 時計が鳴った・move: 指が動いた所で）と、長押しのメニューが出た時刻（指が触れてからの秒）
     var beganBy: String?, menuAt: Double?
     /// 前と次の一冊が何を待っているか（`TripBookReading.NeighborHandoff.waiting`・2026-12-10 実機の「前の一冊が反応しない」）
     var handoff: String?
-    /// 終わりの所の押しが届いた回数（「棚に戻る」・前と次の一冊・閉じ始めたあとで捨てた押し。Mac run 2273）
+    /// 終わりの所の押しが届いた回数（「棚に戻る」・前と次の一冊・閉じ始めたあとで捨てた押し）
     var backTaps = 0, openTaps = 0, droppedTaps = 0
 
     func touchDown(_ time: Double) {
@@ -73,10 +73,7 @@ final class SpineSlideProbe: ObservableObject {
 }
 
 /// 本棚の事実取りの見えない要素（`-JPPreviewPullProbe YES` のときだけ・**1つの要素**）。
-///
-/// 2026-12-09 判断（Mac run 2230・2231）: 前は棚の `.background` に2つ置いていた。棚の中なので、一冊の頁へ移ると棚と一緒に画面の木から
-/// 消え、開いたあとに値を読む試験が止まった（run 2231）。写真の詳細の `detail.pull.probe` と同じく**画面の根**（`RootView` の `.overlay`）に
-/// 置き、押す道の値（`SpineSlideProbe`）と組んだ背の数（`ShelfBuildProbe`）を1行に並べる。重ねない、大きさ 0 にしない、lazy な入れ物の外
+/// **画面の根**（`RootView` の `.overlay`）に置く（棚の中に置くと、一冊の頁へ移ると消える）。重ねない、大きさ 0 にしない
 struct ShelfProbeView: View {
     @ObservedObject var slide = SpineSlideProbe.shared
     @ObservedObject var build = ShelfBuildProbe.shared
@@ -94,7 +91,7 @@ struct ShelfProbeView: View {
     }
 }
 
-/// ずらして替わった時の軽い振動（2026-11-25 判断・案 3）。見張るのはこの小さな子だけ
+/// ずらして替わった時の軽い振動（案 3）。見張るのはこの小さな子だけ
 struct SpineSlideFeedback: View {
     @ObservedObject var lifter: SpineLifter
 
@@ -105,7 +102,7 @@ struct SpineSlideFeedback: View {
     }
 }
 
-/// 1段の背の上の指を受ける見えない部品（2026-11-25 判断・人間工学の案 3・決まりは `TripBookshelf` の「押して・ずらして・離して」）。
+/// 1段の背の上の指を受ける見えない部品（人間工学の案 3・決まりは `TripBookshelf` の「押して・ずらして・離して」）。
 ///
 /// 縦の送り（`UIScrollView`）に UIKit の指を2本足す（`DetailPullCatcher`・`ProfileSwipeCatcher` と同じ形。枠の中で始まった指だけ）:
 /// - **押さえる**（`UILongPressGestureRecognizer`・`holdSeconds`・動いてよいのは `holdSlop`）: 背が浮き、ずらすと替わり、離すと開く。
@@ -135,7 +132,7 @@ struct SpineSlideCatcher: View {
 }
 
 #if os(iOS)
-/// 押さえの身振り（2026-11-25 判断・Mac の回 1814）。`UILongPressGestureRecognizer` は、背の上の 1.2 秒の押しでも一度も始まらなかった
+/// 押さえの身振り。`UILongPressGestureRecognizer` は、背の上の 1.2 秒の押しでも一度も始まらなかった
 /// （probe: began=-・長押しのメニューも出ない）。同じ指を見るほかの身振り（SwiftUI の長押しのメニューなど）に止められていた。
 /// **自分で時計を持ち、ほかの身振りに止められない**（`canBePrevented(by:)` が偽）形にした。決まりは `TripBookshelf.holdBegins`
 final class SpineHoldRecognizer: UIGestureRecognizer {
@@ -184,7 +181,7 @@ final class SpineHoldRecognizer: UIGestureRecognizer {
         travelled = max(travelled, Double(hypot(here.x - start.x, here.y - start.y)))
         switch state {
         case .possible:
-            // 始まりも指の時刻で決める（時計が遅れても、触れてから 0.28 秒たっていれば始める・Mac run 2233）
+            // 始まりも指の時刻で決める（時計が遅れても、触れてから 0.28 秒たっていれば始める）
             switch TripBookshelf.holdStep(elapsed: touch.timestamp - downStamp, travelled: travelled) {
             case .begin:
                 timer?.invalidate()
@@ -350,7 +347,7 @@ struct SpineSlideHost: UIViewRepresentable {
                 slide = TripBookshelf.Slide(start: target(atWindow: recognizer.startPoint))
                 handlers.onLift(slide.lifted)
                 // 指が動いた所で始まったときは、いまの指の下の背へすぐ替える（主の糸が塞がると指の動きがまとめて1回で届き、
-                // `.changed` を通らずに離れることがある。そのとき触れた背のまま開いていた・Mac run 2239）
+                // `.changed` を通らずに離れることがある。そのとき触れた背のまま開いていた）
                 if slide.move(to: target(recognizer)) { handlers.onSwitch() }
                 handlers.onLift(slide.lifted)
                 note { probe in
@@ -375,13 +372,13 @@ struct SpineSlideHost: UIViewRepresentable {
                 handlers.onLift(slide.lifted)
                 note { $0.target = self.slide.lifted }
             case .ended:
-                // 離した所の背へ替えてから決める（離す直前の動きが `.changed` を通らずに届くことがある・Mac run 2239）
+                // 離した所の背へ替えてから決める（離す直前の動きが `.changed` を通らずに届くことがある）
                 let here = recognizer.location(in: nil)
                 travelled = max(travelled, Double(hypot(here.x - holdStart.x, here.y - holdStart.y)))
                 if slide.move(to: target(recognizer)) { handlers.onSwitch() }
                 note { $0.target = self.slide.lifted }
-                // 開くかは離した時に決める: ずらしたか、メニューの時間より前に離したか（時計で取り消さない・Mac の回 1798）。
-                // 押していた秒は指の時刻の差（処理が遅れても長押しと数えない・Mac run 2228）
+                // 開くかは離した時に決める: ずらしたか、メニューの時間より前に離したか（時計で取り消さない）。
+                // 押していた秒は指の時刻の差（処理が遅れても長押しと数えない）
                 let held = recognizer.pressedSeconds
                 let decided = TripBookshelf.pressOpens(pressedSeconds: held, travelled: travelled, holdBegan: true)
                 let opens = decided ? slide.opens : nil
@@ -430,7 +427,7 @@ struct SpineSlideHost: UIViewRepresentable {
 
         @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
             guard recognizer.state == .ended else { return }
-            // 押していた秒は指の時刻の差（処理が遅れても、すぐ押した指を長い押しと数えない・Mac run 2228）。
+            // 押していた秒は指の時刻の差（処理が遅れても、すぐ押した指を長い押しと数えない）。
             // 押さえの時計が遅れて始まらなかった指でも、0.28 秒以上押していれば押さえて離した決まりで決める（時計の遅れで結果を変えない）
             let pressed = hold.pressedSeconds
             let opens = TripBookshelf.pressOpens(pressedSeconds: pressed, travelled: hold.travelled, holdBegan: false)
@@ -464,7 +461,7 @@ struct SpineSlideHost: UIViewRepresentable {
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
             guard gestureRecognizer === hold || gestureRecognizer === tap else { return false }
-            // 事実取り: 同じ指を見たほかの身振りの型（Mac の回 1814）
+            // 事実取り: 同じ指を見たほかの身振りの型
             if gestureRecognizer === hold {
                 let name = String(describing: type(of: other))
                 note { probe in if !probe.others.contains(name), probe.others.count < 6 { probe.others.append(name) } }
@@ -475,8 +472,7 @@ struct SpineSlideHost: UIViewRepresentable {
             return !(other is UIPanGestureRecognizer && other.view === host)
         }
 
-        /// 札の横の払いは、押さえるが「始まらない」と決まってから（ずらしている指で札が替わらない。押してすぐ払った指は 10pt 動いた所で渡す）。
-        /// 縦の送りは待たせない（2026-11-25 確かめ役の指摘: 背の上に指を置いてから縦に送れなかった）
+        /// 札の横の払いは、押さえるが「始まらない」と決まってから（ずらしている指で札が替わらない。押してすぐ払った指は 10pt 動いた所で渡す）。縦の送りは待たせない
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
             gestureRecognizer === hold && other is UIPanGestureRecognizer && other.view === host

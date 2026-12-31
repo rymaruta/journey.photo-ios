@@ -1,20 +1,13 @@
 import SwiftUI
 import UIKit
 
-/// **画面の角に置く「閉じる」「×」「戻る」の当たり**（2026-11-14 判断・人間工学の点検「追加の点検 5」）。
+/// **画面の角に置く「閉じる」「×」「戻る」の当たり。** 押す正確さは画面の角ほど落ちる（真ん中で約 7mm、角で約 12mm）ので、
+/// 見た目はそのまま、当たりの形（`contentShape`）だけを角の側へ広げて 60pt 四方以上にする。
 ///
-/// 押す正確さは画面の真ん中で約 7mm、角で約 12mm（約 72pt）と角ほど落ちる（Hoober、UXmatters 2017）。
-/// 44pt（約 7.3mm）は真ん中向けの大きさで、とくに左上は右手の親指から最も遠い。そこで角の物は
-/// **見た目はそのまま、当たりの形（`contentShape`）だけを角の側へ広げて 60pt 四方以上**にする。
-///
-/// - 広げるのは角の側（上と、左右の外側）だけ。内側（隣の物がある側）へは広げないので、隣の物と重ならない
-/// - 板の「押せる範囲は形だけ広げる（contentShape）。負の余白で張り出さない」の作り方。並び（レイアウト）は変えない
-/// - **読み上げの枠（UI テストの `frame`）は当たりの形の大きさになる**（Mac run 1278 で測った: 写真を大きく見るの ×
-///   は見た目 44 のところ (-4, 52, 60, 60)）。見た目の枠と比べる試験は、見た目を別に出して比べる
-/// - **上へは安全な範囲の上端（状態バーの下）までしか広げない**（2026-11-14）。run 1278 では、60pt 四方の左上の隅
-///   （状態バーの帯の中・画面の端）を押しても閉じなかった。上の幅は窓の安全な範囲の上（`UIWindow.safeAreaInsets.top`）と
-///   物の画面の上での位置から決める（`CornerTapAreaView`）。測るまでは上へ広げない
-/// - 上のバーの中（`SheetCloseButton` の既定・標準の戻る）は UIKit が当たりを決めるので、ここでは広げない
+/// - 広げるのは角の側（上と、左右の外側）だけ。内側へは広げない（隣の物と重ならない）。負の余白で張り出さない
+/// - **上へは安全な範囲の上端までしか広げない**（状態バーの帯は押しても届かない）。測るまでは上へ広げない（`CornerTapAreaView`）
+/// - 読み上げの枠（UI テストの `frame`）は当たりの大きさになる。見た目の枠と比べる試験は、見た目を別に出して比べる
+/// - 上のバーの中（`SheetCloseButton`、標準の戻る）は UIKit が当たりを決めるので、ここでは広げない
 enum CornerTapArea {
 
     /// 角の物の当たりの一辺（pt）。見た目が小さくてもこの四方は押せる（上は安全な範囲の中まで）
@@ -103,13 +96,7 @@ struct CornerTapAreaView<Content: View>: View {
 
     /// UI テストの事実取りだけ: 上へ止めずに 60pt 四方まで広げる（状態バーの帯で触れが取れるかを測る・
     /// `-JPPreviewCornerNoClamp YES`・`ScreenshotTests.testCornerTapAreaStatusBand`）。Release では必ず false
-    private static var noClamp: Bool {
-        #if DEBUG
-        return UserDefaults.standard.bool(forKey: "JPPreviewCornerNoClamp")
-        #else
-        return false
-        #endif
-    }
+    private static var noClamp: Bool { PreviewSession.flag("JPPreviewCornerNoClamp") }
 }
 
 extension View {

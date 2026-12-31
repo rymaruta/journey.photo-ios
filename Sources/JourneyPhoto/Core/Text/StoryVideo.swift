@@ -1,7 +1,7 @@
 import Foundation
 
-/// ストーリーの動画（札 #500・owner 2026-11-08）の決まり。**画面と AVFoundation から出しておく**
-/// （`Shims/` では動画を扱えないので、ここに置いたぶんが Linux の `swift test` で確かめられる）。
+/// ストーリーの動画の決まり。**画面と AVFoundation から出しておく**（`Shims/` では動画を扱えないので、ここに
+/// 置いたぶんが Linux の `swift test` で確かめられる）。
 ///
 /// 上限は Web と同じ（`StoriesBar.tsx` の `MAX_VIDEO_SECONDS`・`api-user/src/upload.ts` の `MAX_UPLOAD_BYTES`）:
 /// 60 秒・50MB、許可は mp4 / webm / mov（`ALLOWED_VIDEO_TYPES`）。
@@ -23,10 +23,10 @@ enum StoryVideoRules {
 
     /// この端末で書き出す形。**mp4（H.264 + AAC）** にする
     ///
-    /// 2026-11-08 判断（札 #500）: 書き出しは HEVC にしない。iPhone の既定は HEVC だが、Web の
-    /// `isHevcVideo` が警告するとおり HEVC は Android・PC で映らないことがある。ストーリーは Web でも見られるので、
-    /// 全部の端末で映る H.264 の mp4 にそろえる（`AVAssetExportPreset…x…` は H.264）。
-    /// 同じ長さなら HEVC のほうが小さいが、50MB に収まらないときは下の段（`presetLadder`）で解像度を落として収める
+    /// 書き出しは HEVC にしない。iPhone の既定は HEVC だが、Web の`isHevcVideo` が警告するとおり HEVC は Android・PC で
+    /// 映らないことがある。ストーリーは Web でも見られるので、全部の端末で映る H.264 の mp4 にそろえる
+    /// （`AVAssetExportPreset…x…` は H.264）。同じ長さなら HEVC のほうが小さいが、50MB に収まらないときは下の段
+    /// （`presetLadder`）で解像度を落として収める
     static let exportFileType = "video/mp4"
     static let exportExtension = "mp4"
 
@@ -175,9 +175,8 @@ enum StoryVideoRules {
 
     static let audioBitsPerSecond = 128_000.0
 
-    /// この長さで試す段の並び（先頭がいちばん画質が良い、収まりそうな段）。**空にはしない**
-    /// （どれも収まりそうになければ最後の段だけ）。
-    /// 例: 10 秒は 1080p から、60 秒は 720p でも 34MB 見込みなので 720p から
+    /// この長さで試す段の並び（先頭がいちばん画質が良い、収まりそうな段）。**空にはしない**（どれも収まりそうになければ
+    /// 最後の段だけ）。例: 10 秒は 1080p から、60 秒は 720p でも 34MB 見込みなので 720p から
     static func ladder(durationSec: Double) -> [Step] {
         let seconds = max(durationSec, 1)
         let fits = allSteps.filter { step in
@@ -214,7 +213,7 @@ struct StoryVideoClip: Equatable {
     let size: CGSize
     /// 元のファイルの大きさ
     let bytes: Int
-    /// 残す範囲（2026-11-09）。取り込んだ直後は全部（60 秒を超える動画は先頭の 60 秒）
+    /// 残す範囲。取り込んだ直後は全部（60 秒を超える動画は先頭の 60 秒）
     var trim: StoryVideoTrim
 
     init(url: URL, durationSec: Double, size: CGSize, bytes: Int, trim: StoryVideoTrim? = nil) {

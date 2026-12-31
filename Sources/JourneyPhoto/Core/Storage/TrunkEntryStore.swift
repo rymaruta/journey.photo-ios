@@ -1,25 +1,13 @@
 import Foundation
 import Combine
 
-/// 旅のトランクの入口（メニューの行・見出しの ≡ の点・設定の行）に出す数（2026-10-18 owner「入口がわかりずらい」。2026-12-11 札 #875 の3 にマイページの荷札からメニューへ移した）。
+/// 旅のトランクの入口（メニューの行、見出しの ≡ の点、設定の行）に出す、**硬貨の枚数**と**手持ちに貼っていないラベルがあるか**。
 ///
-/// - 出すのは **硬貨の枚数**（`TrunkState.coins`）と、**手持ちに貼っていないラベルがあるか**（`pocket`）だけ
-/// - 中身は `TrunkService.state()`（`GET /user/trunk`）の応答から作る。トランクの画面の状態（`TrunkViewModel`）は
-///   画面ごとに持つので、入口はその写しを持たず、2つの数だけを覚える
-/// - 見本（画面写真・`PreviewSession.trunkSample`）では読まずに、トランクの画面と同じ見本（`TrunkSample.state`）から作る
-///
-/// 2026-10-18 判断: **入口が出るたびに読まない。** 読むのは、
-/// まだ読んでいない・前に読んでから 6 時間（`TrunkAvailabilityRule.recheckInterval` と同じ）・
-/// トランクの画面から戻った／公開の写真を投稿した／硬貨が変わった知らせ（`trunkCoinsChanged`）が来た（`markStale`）ときだけ。読めなかった回は 10 分あけてから読み直す。
-///
-/// **`GET /user/trunk` は1本にまとめる**（2026-10-18 見直し）: 口の有無（`TrunkAvailability`）も `read` を通して読み、
-/// 読めた中身をこちらにも入れる。同じ人の読み込みが走っている間に呼ばれたら、新しく読まずにその結果を待つ
-/// （起動直後・前面に戻ったときに、口の有無と札の数で2回読んでいた）。
-/// アプリが前面に戻ったときは `TrunkAvailability.refresh(force:)` の1回で両方が埋まる。
-///
-/// 端末には書かない（人が替わったら捨てる・退会で消す物を増やさない）。
-/// 残る重なり: トランクの画面は自分で読む（`TrunkViewModel`・触らない所）ので、トランクを1回見ると、
-/// 画面の読み込みと戻ったときの札の読み直しで2回になる
+/// - **入口が出るたびに読まない。** 読むのは、まだ読んでいない、前に読んでから 6 時間、`markStale`（トランクから戻った、公開の写真を投稿した、
+///   硬貨が変わった）のときだけ。読めなかった回は 10 分あける
+/// - **`GET /user/trunk` は1本にまとめる。** 口の有無（`TrunkAvailability`）も `read` を通して読む。同じ人の読み込みが走っている間は、その結果を待つ
+/// - 見本（`PreviewSession.trunkSample`）では読まずに、`TrunkSample.state` から作る
+/// - 端末には書かない（人が替わったら捨てる）
 @MainActor
 final class TrunkEntryStore: ObservableObject {
 
@@ -48,8 +36,7 @@ final class TrunkEntryStore: ObservableObject {
     /// 硬貨が変わった知らせ（`trunkCoinsChanged`）を、いまの人のものとして受けた回数。
     /// （マイページの札 `TrunkProfileChip` は撤去済み・2026-11-22 に部品も消した。試験が知らせを受けたかをこれで見る）
     @Published private(set) var coinsChanged = 0
-    /// 硬貨が変わった知らせの見張り
-    /// deinit（アクタに属さない）からも外すので、ロックの箱に置く（2026-11-25 Swift 6）
+    /// 硬貨が変わった知らせの見張りdeinit（アクタに属さない）からも外すので、ロックの箱に置く（2026-11-25 Swift 6）
     private let coinsObserverBox = Locked<NSObjectProtocol?>(nil)
     private var coinsObserver: NSObjectProtocol? {
         get { coinsObserverBox.value }
@@ -57,9 +44,9 @@ final class TrunkEntryStore: ObservableObject {
     }
     private let center: NotificationCenter
 
-    /// 2026-10-18 判断: 硬貨が変わった知らせ（はじめての硬貨・`TrunkWelcome` が流す）は**ここで受ける**。
-    /// 印（`markStale`）も相乗りの読み込みもここにあるので、札の側は「出ていれば読み直す」だけにする
-    /// （札が出ていない間に届いても印は残り、次に札が出たときに読む）
+    /// 硬貨が変わった知らせ（はじめての硬貨・`TrunkWelcome` が流す）は**ここで受ける**。印（`markStale`）も相乗りの読み
+    /// 込みもここにあるので、札の側は「出ていれば読み直す」だけにする（札が出ていない間に届いても印は残り、次に札が
+    /// 出たときに読む）
     init(center: NotificationCenter = .default) {
         self.center = center
         coinsObserver = center.addObserver(forName: .trunkCoinsChanged, object: nil, queue: .main) { [weak self] note in
@@ -140,7 +127,7 @@ final class TrunkEntryStore: ObservableObject {
     }
 
     /// 読めている、その人の中身（人が替わっていれば nil）。自分のページの「トランクを見せる」を読み足さずに見る
-    /// （`TheirTrunkModel`・人のトランク 2026-10-18）
+    /// （`TheirTrunkModel`・人のトランク）
     func state(for userId: String) -> TrunkState? {
         self.userId == userId ? state : nil
     }
@@ -209,8 +196,8 @@ final class TrunkEntryStore: ObservableObject {
     }
 }
 
-/// アプリが**裏から**前面に戻ったか（2026-10-18 見直し）。通知センター・Face ID・コントロールセンターから
-/// 戻ったとき（`inactive` → `active`）は読まない。裏に回った（`background`）あとの `active` だけ
+/// アプリが**裏から**前面に戻ったか。通知センター・Face ID・コントロールセンターから戻ったとき（`inactive` → `active`）
+/// は読まない。裏に回った（`background`）あとの `active` だけ
 struct TrunkForegroundGate: Equatable {
     private(set) var wentToBackground = false
 
@@ -273,8 +260,8 @@ enum TrunkEntryRule {
     }
 }
 
-/// 入口の言葉（2026-10-18）。**`TrunkText` は旅のトランクの担当が書いている所なので、入口の言葉はここに置く**。
-/// 「旅のトランク」「投稿のお礼に届いた…」は今までの旅の記録の行、「硬貨 N」はトランクの画面の札と同じ言葉
+/// 入口の言葉。**`TrunkText` は旅のトランクの担当が書いている所なので、入口の言葉はここに置く**。「旅のトランク」
+/// 「投稿のお礼に届いた…」は今までの旅の記録の行、「硬貨 N」はトランクの画面の札と同じ言葉
 enum TrunkEntryText {
 
     static var title: String { L("旅のトランク", "Travel trunk") }
@@ -288,9 +275,9 @@ enum TrunkEntryText {
         L("硬貨 \(max(0, n))", max(0, n) == 1 ? "1 coin" : "\(max(0, n)) coins")
     }
 
-    /// メニューの「旅のトランク」の行の説明（2026-11-23・札 #709・案の頁「トランクを見やすく」版3）。
-    /// いま何があるかを言う: 貼っていないラベルがあれば「貼っていないラベルが2枚あります」、無くて硬貨があれば
-    /// 「硬貨が3枚あります。カプセルを回せます」、どちらも 0・数が読めていないときは今までの説明の文（`detail`）
+    /// メニューの「旅のトランク」の行の説明（案の頁「トランクを見やすく」版3）。いま何があるかを言う: 貼っていない
+    /// ラベルがあれば「貼っていないラベルが2枚あります」、無くて硬貨があれば「硬貨が3枚あります。カプセルを回せます」、
+    /// どちらも 0・数が読めていないときは今までの説明の文（`detail`）
     static func stock(_ summary: TrunkEntrySummary?) -> String {
         guard let summary else { return detail }
         if summary.unstuck > 0 {

@@ -4,15 +4,12 @@ import UniformTypeIdentifiers
 
 /// 上げてよい形に整える。整えられなければ**投げる**。
 ///
-/// **ここが GPS の関所。** このサービスは「EXIF を落とし、座標は約1kmに
-/// 丸めて公開する」という前提で作られている。ところが Web 版では、
-/// 再エンコードに失敗した経路が**原本をそのまま素通し**していて、
-/// GPS 入りの HEIC が公開URLで配信されていた（`lib/utils/image.ts` の
-/// `toUploadSafeFile` の経緯）。
+/// **ここが GPS の関所。** このサービスは「EXIF を落とし、座標は約1kmに丸めて公開する」という前提で作られている。
+/// ところが Web 版では、再エンコードに失敗した経路が**原本をそのまま素通し**していて、GPS 入りの HEIC が公開URLで
+/// 配信されていた（`lib/utils/image.ts` の`toUploadSafeFile` の経緯）。
 ///
-/// その反省をそのまま持ち込む: **「消せたことを確認できたものだけ上げる」。**
-/// 出力を読み直して EXIF / GPS が残っていないことを確かめ、
-/// 残っていたら投げる（素通ししない）。
+/// その反省をそのまま持ち込む: **「消せたことを確認できたものだけ上げる」。**出力を読み直して EXIF / GPS が
+/// 残っていないことを確かめ、残っていたら投げる（素通ししない）。
 enum ImagePreparer {
 
     /// Web 版と同じ既定（`toUploadSafeFile(file, 1920, 0.85)`）。
@@ -22,9 +19,8 @@ enum ImagePreparer {
     /// 一覧の格子に出す軽い版（`thumbSrc`）。**Web と同じ大きさと品質**
     /// （`lib/utils/image.ts` の `createThumbnail(file, 512, 0.75)`）。
     ///
-    /// アプリで上げた写真には `thumbSrc` が無く、一覧が元画像（〜1920px）を読んでいた
-    /// （2026-10-02 の調査）。形式だけは JPEG——Web は WebP だが、ImageIO は WebP を
-    /// 書けない。サーバーは `image/jpeg` を受ける（`uploadPolicy.ts` の許可リスト）
+    /// アプリで上げた写真には `thumbSrc` が無く、一覧が元画像（〜1920px）を読んでいた。形式だけは JPEG——Web は WebP
+    /// だが、ImageIO は WebP を書けない。サーバーは `image/jpeg` を受ける（`uploadPolicy.ts` の許可リスト）
     static let thumbnailMaxPixelSize = 512
     static let thumbnailQuality = 0.75
 
@@ -39,15 +35,13 @@ enum ImagePreparer {
         private(set) var coords: Photo.Coords?
         /// 撮影日（YYYY-MM-DD）
         let takenOn: String?
-        /// 代表色（`#rrggbb`）。**読み込み中の地の色**に使う。
-        /// 取れなければ nil——投稿は止めない
+        /// 代表色（`#rrggbb`）。**読み込み中の地の色**に使う。取れなければ nil——投稿は止めない
         ///
         /// 既定を持たせてあるのは、**組み立て直す側**（下書きの復元・テスト）
         /// が色を知らないため。色は原本からしか取れない
         var dominantColor: String? = nil
-        /// 一覧用の 512px JPEG（EXIF なし・本体と同じ関所を通したもの）。
-        /// **作れなければ nil——投稿は止めない**（Web もサムネ無しで続ける）。
-        /// 組み立て直す側（下書きの復元・テスト）は持たないので既定は nil
+        /// 一覧用の 512px JPEG（EXIF なし・本体と同じ関所を通したもの）。**作れなければ nil——投稿は止めない**（Web も
+        /// サムネ無しで続ける）。組み立て直す側（下書きの復元・テスト）は持たないので既定は nil
         var thumbnail: Data? = nil
         /// 撮影地の候補を探す手がかり（丸める前の位置・撮った時刻・`PhotoPlaceHints`）。**端末の中だけ**——
         /// 送る本体にも、下書きにも入れない。組み立て直す側（下書きの復元・テスト）は持たないので既定は nil
@@ -123,9 +117,8 @@ enum ImagePreparer {
 
         let jpeg = try reencodeAsJPEG(source: source)
         try assertStripped(jpeg)
-        // **縮めた本体から作る**（Web と同じ。原本の 24〜48MP をもう一度読まない）。
-        // 本体は向きを焼き込み済みで EXIF も無い。**同じ関所（`assertStripped`）を通す**
-        // ——通らなければサムネを上げない（素通ししない）
+        // **縮めた本体から作る**（Web と同じ。原本の 24〜48MP をもう一度読まない）。本体は向きを焼き込み済みで EXIF も
+        // 無い。**同じ関所（`assertStripped`）を通す**——通らなければサムネを上げない（素通ししない）
         let thumbnail = withThumbnail ? makeThumbnail(fromJPEG: jpeg) : nil
 
         return Prepared(
@@ -160,10 +153,9 @@ enum ImagePreparer {
     /// カメラの1枚は `UIImage` を経由して JPEG にするので、本体には EXIF が残らず、
     /// `prepare` が読む撮影日（`takenOn`）が**いつも空**だった（旅の記録・撮影日で並べる一覧から落ちる）。
     ///
-    /// **2026-10-02 判断: カメラが付ける撮影情報（`info[.mediaMetadata]`）を先に使い、
-    /// 撮影日時が無ければ撮った時刻（端末の時計・端末の時間帯）を撮影日にする。**
-    /// その場で撮った写真なので、端末の今の時刻が撮影日時そのもの。
-    /// EXIF の撮影日時は撮った土地の壁時計なので、端末の時間帯で書くのが同じ意味になる。
+    /// **カメラが付ける撮影情報（`info[.mediaMetadata]`）を先に使い、撮影日時が無ければ撮った時刻（端末の時計・端末の
+    /// 時間帯）を撮影日にする。**その場で撮った写真なので、端末の今の時刻が撮影日時そのもの。EXIF の撮影日時は撮った
+    /// 土地の壁時計なので、端末の時間帯で書くのが同じ意味になる。
     ///
     /// **位置は読まない。** `UIImagePickerController` は位置を付けない（付いていても今の扱いのまま、
     /// カメラの写真は座標なし）。座標は `prepared` のまま
@@ -195,12 +187,11 @@ enum ImagePreparer {
     /// 撮影日時（EXIF）の無い1枚に、分かっている撮った時刻で撮影日を付ける。
     /// **カメラの1枚（`applyingCaptureInfo`）と同じ形**——撮影日時は `timeZone` の壁時計で書く。
     ///
-    /// **2026-10-07 判断: 「旅の写真から」で選んだ写真は `PHAsset.creationDate` を使う。**
-    /// ほかのアプリで保存した画像（EXIF の撮影日時が無い）は撮影日が空のまま上がり、
-    /// 一冊（撮影日のある写真だけ・`TripBook.hasTakenDay`）から落ちていた。2枚選んだのに
-    /// 1枚しか数えられず一冊にならないこともあった。時間帯は選ぶ画面の日を切ったもの
-    /// （`LibraryTrip.timeZone`）——画面で見た日と同じ日に入る。
-    /// 撮影日が既にある写真はそのまま。ほかの撮影情報（機種など）は残す
+    /// **「旅の写真から」で選んだ写真は `PHAsset.creationDate` を使う。**ほかのアプリで保存した画像（EXIF の撮影日時が
+    /// 無い）は撮影日が空のまま上がり、一冊（撮影日のある写真だけ・`TripBook.hasTakenDay`）から落ちていた。
+    /// 2枚選んだのに1枚しか数えられず一冊にならないこともあった。時間帯は選ぶ画面の日を切ったもの
+    /// （`LibraryTrip.timeZone`）——画面で見た日と同じ日に入る。撮影日が既にある写真はそのまま。ほかの撮影情報
+    /// （機種など）は残す
     static func fillingTakenDate(_ prepared: Prepared, takenAt: Date, timeZone: TimeZone) -> Prepared {
         guard prepared.takenOn == nil else { return prepared }
         var exif = prepared.exif ?? ExifFields()
@@ -253,10 +244,9 @@ enum ImagePreparer {
 
     /// 1920px に収めて JPEG に焼き直す（サムネイルの 512px は `makeThumbnail`）。
     ///
-    /// サムネイル API を使うのは、**出力に元のメタデータが引き継がれない**
-    /// から。`CGImageDestination` に元の properties を渡さなければ EXIF は付かない。
-    /// 回転は画素に焼き込む（`WithTransform`）——落とした EXIF に
-    /// Orientation も含まれるので、焼かないと横倒しになる。
+    /// サムネイル API を使うのは、**出力に元のメタデータが引き継がれない**から。`CGImageDestination` に元の properties
+    /// を渡さなければ EXIF は付かない。回転は画素に焼き込む（`WithTransform`）——落とした EXIF にOrientation も
+    /// 含まれるので、焼かないと横倒しになる。
     private static func reencodeAsJPEG(source: CGImageSource) throws -> Data {
         guard let image = downsampledImage(source: source, maxPixelSize: maxPixelSize) else {
             throw PrepareError.encodeFailed
@@ -268,8 +258,8 @@ enum ImagePreparer {
     ///
     /// - `ThumbnailMaxPixelSize` は**長い辺**の画素数。元より大きくはしない
     /// - 向きは画素に焼く（`WithTransform`）
-    /// - **HDR（PQ / HLG）は SDR に直して読む**（`kCGImageSourceDecodeToSDR`・iOS 17+）。
-    ///   HDR のまま 8bit の JPEG に焼くと、明るい所が白く飛ぶ（2026-10-02 のレビュー）
+    /// - **HDR（PQ / HLG）は SDR に直して読む**（`kCGImageSourceDecodeToSDR`・iOS 17+）。HDR のまま 8bit の JPEG に
+    ///   焼くと、明るい所が白く飛ぶ
     static func downsampleOptions(maxPixelSize: Int) -> [CFString: Any] {
         [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -296,12 +286,10 @@ enum ImagePreparer {
         CGImageSourceCreateThumbnailAtIndex(source, 0, downsampleOptions(maxPixelSize: maxPixelSize) as CFDictionary)
     }
 
-    /// **自前で描いた画像**（写真の編集の書き出し・`PhotoRenderer`）を、原本と同じ関所に通す:
-    /// JPEG に焼いて、EXIF / GPS が残っていないことを読み直して確かめる。
-    /// 大きさはここでは変えない——呼ぶ側が `maxPixelSize` に収めてから渡す
+    /// **自前で描いた画像**（写真の編集の書き出し・`PhotoRenderer`）を、原本と同じ関所に通す: JPEG に焼いて、EXIF / GPS
+    /// が残っていないことを読み直して確かめる。大きさはここでは変えない——呼ぶ側が `maxPixelSize` に収めてから渡す
     ///
-    /// `encode` は試験のための差し口（撮影情報を書き込む焼き方を渡し、関所が投げるのを見る）。
-    /// アプリからは渡さない
+    /// `encode` は試験のための差し口（撮影情報を書き込む焼き方を渡し、関所が投げるのを見る）。アプリからは渡さない
     static func encodeStripped(_ image: CGImage,
                                encode: (CGImage) throws -> Data = ImagePreparer.encodeJPEG) throws -> Data {
         let jpeg = try encode(image)
@@ -334,8 +322,7 @@ enum ImagePreparer {
         return output as Data
     }
 
-    /// 出力を読み直して、EXIF / GPS / TIFF / XMP が残っていないことを確かめる。
-    /// 試験から呼ぶので `private` にしない
+    /// 出力を読み直して、EXIF / GPS / TIFF / XMP が残っていないことを確かめる。試験から呼ぶので `private` にしない
     static func assertStripped(_ data: Data) throws {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
@@ -399,9 +386,8 @@ enum ImagePreparer {
         if let fNumber = exif[kCGImagePropertyExifFNumber] as? Double, fNumber > 0 {
             fields.aperture = String(format: "f/%.1f", fNumber)
         }
-        // 🔴 **`Int(...)` に通す値は `Int(exactly:)` で受ける。** 無限大・桁あふれの値
-        // （壊れた EXIF・極端に小さい露出）で `Int(...)` はアプリごと落ちる。見ていたのは
-        // `> 0` だけだった。表せない値は出さない
+        // 🔴 **`Int(...)` に通す値は `Int(exactly:)` で受ける。** 無限大・桁あふれの値（壊れた EXIF・極端に小さい露出）
+        // で `Int(...)` はアプリごと落ちる。見ていたのは`> 0` だけだった。表せない値は出さない
         if let exposure = exif[kCGImagePropertyExifExposureTime] as? Double, exposure > 0, exposure.isFinite {
             if exposure >= 1 {
                 fields.exposure = String(format: "%.1fs", exposure)
@@ -421,9 +407,8 @@ enum ImagePreparer {
         return fields
     }
 
-    /// GPS を約1km（小数第2位）に丸める。**丸める前の値は外に出さない。**
-    /// サーバーも `sanitizeCoords` で同じ丸めをするが、丸める前の座標を
-    /// 電波に乗せる理由が無い。
+    /// GPS を約1km（小数第2位）に丸める。**丸める前の値は外に出さない。**サーバーも `sanitizeCoords` で同じ
+    /// 丸めをするが、丸める前の座標を電波に乗せる理由が無い。
     ///
     /// **`0,0` は「座標なし」。** GPS を掴めなかったカメラ・アプリが 0 を
     /// 書くことがあり、そのまま送るとギニア湾（ヌル島）にピンが立つ。
@@ -447,7 +432,7 @@ enum ImagePreparer {
         return Photo.Coords(lat: lat, lng: lng)
     }
 
-    /// 撮影地の候補を探す手がかり（丸める前の位置・撮った時刻・2026-12-14）。どちらも無ければ nil
+    /// 撮影地の候補を探す手がかり（丸める前の位置・撮った時刻）。どちらも無ければ nil
     static func readPlaceHint(from properties: [CFString: Any]) -> PhotoPlaceHint? {
         let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
         let offset = exif[kCGImagePropertyExifOffsetTimeOriginal] as? String
@@ -468,26 +453,12 @@ enum ImagePreparer {
         return readPlaceHint(from: CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] ?? [:])
     }
 
-    /// EXIF の撮影日時（`2026:09:13 08:21:05`）を、**保存する形**
-    /// `2026-09-13T08:21:05` にする。
-    ///
-    /// **EXIF の綴りのまま送っていた**ので、Web の写真ページ（`ExifSpecs` の
-    /// `formatStoredDateTime` は `YYYY-MM-DD[T ]HH:mm` しか読まない）に
-    /// アプリから上げた写真の撮影日時が出なかった。
+    /// EXIF の撮影日時（`2026:09:13 08:21:05`）を、保存する形 `2026-09-13T08:21:05` にする（Web の写真ページはこの形だけを読む）。
     /// 読めない値は送らない（nil）。既に `YYYY-MM-DD…` の形ならそのまま
     static func storedDateTime(_ raw: String?) -> String? {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
         if raw.range(of: #"^\d{4}-\d{2}-\d{2}"#, options: .regularExpression) != nil { return raw }
-        let parser = DateFormatter()
-        parser.locale = Locale(identifier: "en_US_POSIX")
-        parser.timeZone = TimeZone(identifier: "UTC")
-        parser.dateFormat = "yyyy:MM:dd HH:mm:ss"
-        guard let date = parser.date(from: raw) else { return nil }
-        let out = DateFormatter()
-        out.locale = Locale(identifier: "en_US_POSIX")
-        out.timeZone = TimeZone(identifier: "UTC")
-        out.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-        return out.string(from: date)
+        return reformat(raw, to: "yyyy-MM-dd'T'HH:mm:ss")
     }
 
     /// 撮影日を YYYY-MM-DD にする。EXIF の日付は "2026:09:13 08:21:05"。
@@ -499,23 +470,20 @@ enum ImagePreparer {
         return takenOn(exif[kCGImagePropertyExifDateTimeOriginal] as? String)
     }
 
-    /// EXIF の日時（撮った土地の壁時計）から日付だけを取る。
-    ///
-    /// **UTC で読んで UTC で書く**（`storedDateTime` と同じ）。端末の時間帯で読むと、
-    /// 端末の土地で夏時間に切り替わる時刻（ニューヨークの `2026:03:08 02:30:00` など）は
-    /// 存在しない時刻として nil になり、日本で撮った写真の撮影日が落ちていた
-    static func takenOn(_ raw: String?) -> String? {
-        guard let raw else { return nil }
-        let parser = DateFormatter()
-        parser.locale = Locale(identifier: "en_US_POSIX")
-        parser.timeZone = TimeZone(identifier: "UTC")
-        parser.dateFormat = "yyyy:MM:dd HH:mm:ss"
-        guard let date = parser.date(from: raw) else { return nil }
-        let out = DateFormatter()
-        out.locale = Locale(identifier: "en_US_POSIX")
-        out.timeZone = TimeZone(identifier: "UTC")
-        out.dateFormat = "yyyy-MM-dd"
-        return out.string(from: date)
+    /// EXIF の日時（撮った土地の壁時計）から日付だけを取る
+    static func takenOn(_ raw: String?) -> String? { raw.flatMap { reformat($0, to: "yyyy-MM-dd") } }
+
+    /// EXIF の日時を別の書き方にする。**UTC で読んで UTC で書く**。端末の時間帯で読むと、夏時間に切り替わる時刻
+    /// （ニューヨークの `2026:03:08 02:30:00` など）が存在しない時刻として nil になる
+    private static func reformat(_ raw: String, to format: String) -> String? {
+        func formatter(_ format: String) -> DateFormatter {
+            let made = DateFormatter()
+            made.locale = Locale(identifier: "en_US_POSIX")
+            made.timeZone = TimeZone(identifier: "UTC")
+            made.dateFormat = format
+            return made
+        }
+        return formatter("yyyy:MM:dd HH:mm:ss").date(from: raw).map(formatter(format).string)
     }
 
     private static func jpegFileName(from original: String) -> String {

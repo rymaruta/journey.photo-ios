@@ -1,6 +1,6 @@
 import Foundation
 
-/// **写真から、次の旅へ**（2026-10-14 owner「写真から、次の旅が始まるSNS」）。
+/// **写真から、次の旅へ**（owner「写真から、次の旅が始まるSNS」）。
 ///
 /// 人の写真を見た人が、そこから 行き先（撮影スポット）→ 行きたい → いつ・どう行く → 同じ場所で撮る、
 /// へ進めるようにする。写真の詳細（`PhotoDetailView`）の「行き先」の段が使う決まりをここに集める
@@ -47,7 +47,7 @@ enum PhotoTrip {
     }
 
     /// 撮影スポットの id で台帳の行を引く。写真の詳細は**本人が選んだ `spotId`、無ければ自動の結び**
-    /// （`SpotPhotoLinks`・2026-10-31 #425）の id を渡す。空・索引が読めない・見つからないときは nil
+    /// （`SpotPhotoLinks`）の id を渡す。空・索引が読めない・見つからないときは nil
     static func spot(id raw: String?, in index: [OfficialSpot]?) -> OfficialSpot? {
         guard let id = normalizedSpotId(raw), let index else { return nil }
         return index.first { $0.spotId == id }
@@ -58,9 +58,9 @@ enum PhotoTrip {
     /// 🔴 **スラッグの空な撮影地（「---」など）には出さない**——押しても `WishlistStore` は
     /// 何も残さない（`SpotDetailView` の「行きたい」と同じ理由）。台帳の行のスラッグが空でも同じ
     ///
-    /// 🔴 **撮影地の「行きたい」は公開の写真だけ**（`isPublic`・2026-10-14 のレビュー）。下書き・
-    /// フォロワーのみ・親しい友達の写真の撮影地は、その人が広く見せていない場所——行きたいの一覧
-    /// （ログイン中は Web にも出る）へ広げない。台帳のスポットは公開の台帳なのでこの限りではない
+    /// 🔴 **撮影地の「行きたい」は公開の写真だけ**（`isPublic`）。下書き・フォロワーのみ・親しい友達の写真の撮影地は、
+    /// その人が広く見せていない場所——行きたいの一覧（ログイン中は Web にも出る）へ広げない。台帳のスポットは公開の
+    /// 台帳なのでこの限りではない
     static func destination(photo: Photo, spot: OfficialSpot?) -> Destination? {
         if let spot, !spot.slug.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return .spot(spot)
@@ -106,14 +106,14 @@ enum PhotoTrip {
         return usable[i]
     }
 
-    /// **撮影地と観光スポットが同じ名前か**（写真の詳細の裾で行を1つにまとめる・2026-11-23 判断）。
+    /// **撮影地と観光スポットが同じ名前か**（写真の詳細の裾で行を1つにまとめる）。
     ///
     /// 金閣寺で撮った写真に「📍金閣寺」と「📖 観光スポット 金閣寺 ›」が2行並び、同じ名前が重なって見えた。
     /// 撮影地の先頭の欠片（「金閣寺, 京都」の「金閣寺」）と台帳の名前を、空白と大小を無視して比べる。
     /// 違う名前（撮影地「嵐山」・スポット「渡月橋」）は2行のまま——どこの写真か・どの頁へ行くかが別だから
     static func placeSharesSpotName(location: String?, spotName: String) -> Bool {
-        // 区切りの字: 読点・カンマ・かっこ・中黒・斜線（全角も半角も。「金閣寺・京都」「金閣寺/京都」）。
-        // 誤って別の場所と合わないことを優先（外れても2行に戻るだけ・2026-11-23 判断）
+        // 区切りの字: 読点・カンマ・かっこ・中黒・斜線（全角も半角も。「金閣寺・京都」「金閣寺/京都」）。誤って別の
+        // 場所と合わないことを優先（外れても2行に戻るだけ）
         let head = (location ?? "").components(separatedBy: CharacterSet(charactersIn: ",，、（(・･/／"))
             .first ?? ""
         let a = spotNameKey(head)
@@ -127,8 +127,8 @@ enum PhotoTrip {
         LocationMatch.normalized(value.precomposedStringWithCompatibilityMapping)
     }
 
-    /// 撮影地と観光スポットを1行にまとめるか。**大きな字（AX）では2行のまま**——右の「観光スポット ›」が
-    /// 幅を取り、撮影地の名前が「…」だけになるため（2026-11-23 判断）
+    /// 撮影地と観光スポットを1行にまとめるか。**大きな字（AX）では2行のまま**——右の「観光スポット ›」が幅を取り、
+    /// 撮影地の名前が「…」だけになるため
     static func joinsPlaceAndSpot(location: String?, spotName: String, accessibilitySize: Bool) -> Bool {
         !accessibilitySize && placeSharesSpotName(location: location, spotName: spotName)
     }
@@ -149,7 +149,7 @@ enum PhotoTrip {
     }
 
     /// - Parameter linkedSpotId: 写真の撮影スポット（本人が選んだ `spotId`、無ければ自動の結び・`SpotPhotoLinks`）。
-    ///   結ばれた写真は「撮影スポット」の行が受け持つので、「この近くの撮影スポット」は出さない（2026-10-31 #425）
+    ///   結ばれた写真は「撮影スポット」の行が受け持つので、「この近くの撮影スポット」は出さない
     static func nearbySpotKey(photo: Photo, linkedSpotId: String?) -> String? {
         guard normalizedSpotId(linkedSpotId) == nil, let c = photo.coords else { return nil }
         return "near|\(photo.id)|\(c.lat),\(c.lng)"
@@ -158,7 +158,7 @@ enum PhotoTrip {
     // MARK: - 読み込み（写真ごと）
 
     /// 読み終えた台帳の行。**どの `spotId` で読んだか**を持つ（写真を送った直後に前の写真の
-    /// スポット・行きたい・経路・時刻を出さないため・2026-10-14 のレビュー）
+    /// スポット・行きたい・経路・時刻を出さないため）
     struct Loaded {
         /// 読んだときの写真の `spotId`（前後の空白を落としたもの）
         let spotId: String
@@ -234,8 +234,8 @@ enum PhotoTrip {
         return .ready(loaded)
     }
 
-    /// 段に出す行き先。**読み込み中は出さない**——読み終わると鍵が撮影地のスラッグから `SPOT-…` に
-    /// 変わるので、その前に押した「行きたい」が別の鍵に入る（2026-10-14 のレビュー）
+    /// 段に出す行き先。**読み込み中は出さない**——読み終わると鍵が撮影地のスラッグから `SPOT-…` に変わるので、その前に
+    /// 押した「行きたい」が別の鍵に入る
     static func sectionDestination(photo: Photo, stage: Stage) -> Destination? {
         switch stage {
         case .loading: return nil
@@ -279,10 +279,10 @@ enum PhotoTrip {
 
     /// 次のゴールデンアワー（例「次のゴールデンアワー 今日 16:48–17:20」）。極夜・白夜で無い日は飛ばす。
     ///
-    /// 🔴 **「今日・明日」は、始まる時刻をその土地の暦で見て決める**（2026-10-14・日付変更線のテスト）。
-    /// `SunTimes.compute` の日付は経度で決まる太陽の日なので、トンガ（西経175°・UTC+13）のように経度と
-    /// 時刻帯が日付変更線をまたぐ土地では、その土地の「今日」の日付で計算した朝が翌朝になる。
-    /// 前後の日も計算して、まだ終わっていないうち最も早いものを選び、その土地の暦で日を言う
+    /// 🔴 **「今日・明日」は、始まる時刻をその土地の暦で見て決める**（日付変更線のテスト）。`SunTimes.compute` の日付は
+    /// 経度で決まる太陽の日なので、トンガ（西経175°・UTC+13）のように経度と時刻帯が日付変更線をまたぐ土地では、その
+    /// 土地の「今日」の日付で計算した朝が翌朝になる。前後の日も計算して、まだ終わっていないうち最も早いものを選び、その
+    /// 土地の暦で日を言う
     static func nextGolden(spot: OfficialSpot, now: Date, deviceZone: TimeZone = .current) -> String? {
         guard let coords = spot.coords,
               let zone = SunTimes.timeZone(named: spot.timeZone, country: spot.region?.country),

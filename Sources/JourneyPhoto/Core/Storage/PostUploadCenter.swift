@@ -1,7 +1,7 @@
 import Foundation
 import Combine
 
-/// **投稿（写真）を裏で送る係**（2026-11-18 owner 採用・案 B2「投稿を送る」）。
+/// **投稿（写真）を裏で送る係**（案 B2「投稿を送る」）。
 ///
 /// 前は「投稿する」を押すと、送り終えるまで投稿の画面で待ち、送ったあと共有カードが毎回画面いっぱいに出た
 /// （1.1.83 の owner の決め）。いまはストーリー（`StoryUploadCenter`・板 27）と同じ形:
@@ -62,9 +62,9 @@ final class PostUploadCenter: ObservableObject {
     enum Notice: Equatable {
         /// 全部上がった。カードを作れる投稿（全体に公開）なら `card` が true
         case posted(card: Bool)
-        /// 日常の写真が全部上がった（「見る」でマイページの日常を開く・2026-12-31）
+        /// 日常の写真が全部上がった（「見る」でマイページの日常を開く）
         case dailyPosted
-        /// 旅の一冊ができた（「見る」で開く・`TripPostCenter`・2026-12-28）
+        /// 旅の一冊ができた（「見る」で開く・`TripPostCenter`）
         case tripPosted
         /// 上がったが一言ある（曲が付かなかった・前に投稿済みだった など）
         case postedWithNote(String)
@@ -91,10 +91,10 @@ final class PostUploadCenter: ObservableObject {
     var onNotice: ((Notice, UUID) -> Void)?
     /// 🔴 **いまログインしている人**（アプリが起動時に渡す・試験は差し替える）。送る前・1枚ごと・「もう一度」で持ち主と比べる
     var currentUserId: (() -> String?)?
-    /// 投稿の知らせの言い方を場所で変える口（札 #710 の案1「行きたい場所に行けました」・案7「最初の1枚になりました」）。
-    /// 起動のときに渡す（行きたい場所の控えと観光スポットの索引を読む）。nil なら通常の「投稿しました」
-    /// `known` は投稿の画面が送るときに読んでいた観光スポットの索引（空なら読んでいない）。
-    /// 🔴 **すぐ返す**（2026-11-23 確かめ役の指摘）: 待っている間「投稿しました」が出ない。要らない回は読まず、読むときも短い上限まで
+    /// 投稿の知らせの言い方を場所で変える口（札 #710 の案1「行きたい場所に行けました」・案7「最初の
+    /// 1枚になりました」）。起動のときに渡す（行きたい場所の控えと観光スポットの索引を読む）。nil なら通常の
+    /// 「投稿しました」`known` は投稿の画面が送るときに読んでいた観光スポットの索引（空なら読んでいない）。🔴 **すぐ
+    /// 返す**: 待っている間「投稿しました」が出ない。要らない回は読まず、読むときも短い上限まで
     /// （`PostedPlaceNotice.resolve`）
     var placeNotice: (@MainActor (_ posted: [Photo], _ spot: UploadSpotTarget?, _ postedToSpot: Int, _ ownerId: String?,
                                   _ known: [OfficialSpot]) async -> PostedPlaceNotice?)?
@@ -117,19 +117,20 @@ final class PostUploadCenter: ObservableObject {
     /// 裏で送っている最中・送れずに持っている投稿を「続きから」で戻すと、同じ写真が2つの画面で二重に送られる
     var heldJournalIds: Set<String> { Set(jobs.compactMap { $0.model.journalId }) }
 
-    /// 🔴 **この係が持っている投稿の、元の下書き**（2026-12-25）。送っている最中・送れずに持っている間は、下書きの一覧に
-    /// 出さず開かせない（`DraftLibrary`・`UploadViewModel.openEntry`）——前は控えだけを隠していたので、一覧から同じ下書きを
+    /// 🔴 **この係が持っている投稿の、元の下書き**。送っている最中・送れずに持っている間は、下書きの一覧に出さず
+    /// 開かせない（`DraftLibrary`・`UploadViewModel.openEntry`）——前は控えだけを隠していたので、一覧から同じ下書きを
     /// 開いて投稿すると、係の「もう一度」と合わせて同じ写真が二重に上がった。
     ///
     /// 隠すだけで、記録には触らない。係が手放せば（「投稿の画面で直す」で画面に渡した・人が替わった・アプリを開き直した）
     /// 一覧に戻る。上がった写真は今までどおり1枚ずつ下書きから外れる
     var heldDraftIds: Set<String> { Set(jobs.compactMap { $0.model.linkedDraftId }) }
 
-    /// 🔴 **この係が持っている旅の写真**（端末の写真の id・2026-12-28）。持っている間は、これが入った一冊を旅の下書きに出さない
-    /// （送っている写真がまだ「載せていない写真」に見えて、二重に載せられる・`TripDraftShelf.heldShotIds`）。係が手放せば戻る
+    /// 🔴 **この係が持っている旅の写真**（端末の写真の id）。持っている間は、これが入った一冊を旅の下書きに出さない
+    /// （送っている写真がまだ「載せていない写真」に見えて、二重に載せられる・`TripDraftShelf.heldShotIds`）。係が
+    /// 手放せば戻る
     var heldShotIds: Set<String> { Set(jobs.flatMap { $0.model.tripPlan?.shotIds ?? [] }) }
-    /// 旅でない投稿（グループに足した写真、写真の一覧から選んだ写真など）で持っている端末の写真（2026-12-30）。
-    /// 旅の札には残りの写真だけを出す（`TripDraftShelf.looseShotIds`）
+    /// 旅でない投稿（グループに足した写真、写真の一覧から選んだ写真など）で持っている端末の写真。旅の札には残りの
+    /// 写真だけを出す（`TripDraftShelf.looseShotIds`）
     var looseShotIds: Set<String> {
         Set(jobs.filter { $0.model.tripPlan == nil }.flatMap { $0.model.items.compactMap(\.libraryId) + $0.model.unreadableLibraryIds })
     }
@@ -198,7 +199,7 @@ final class PostUploadCenter: ObservableObject {
     func retry(_ jobId: UUID? = nil) {
         guard let job = jobs.first(where: { jobId == nil ? ($0.failure != nil && !$0.sending) : $0.id == jobId }),
               job.failure != nil, !job.sending, job.model.canSubmit,
-              // 直さないと通らない失敗（アルバムが消えた・言葉の判定の断り）は送り直さない（2026-11-26）
+              // 直さないと通らない失敗（アルバムが消えた・言葉の判定の断り）は送り直さない
               canRetry(job),
               // 🔴 持ち主でない人の「もう一度」では送らない（持ち主の分からない投稿も）
               ownedByCurrentUser(job.ownerId) else { return }
@@ -223,10 +224,9 @@ final class PostUploadCenter: ObservableObject {
         return job.model
     }
 
-    /// ログインしている人が変わった。**投稿した本人でなくなったら、持っている投稿を手放す**
-    /// （送信の控えは本人の端末の枠に残る——同じ人が入り直せば「送れなかった投稿があります」から戻せる）。
-    /// 🔴 **送っている最中の投稿も止める**（いま送っている1枚のあと、残りを上げ始めない・2026-11-18 確かめ役の指摘）。
-    /// 止まったら黙って手放す（`run`）
+    /// ログインしている人が変わった。**投稿した本人でなくなったら、持っている投稿を手放す**（送信の控えは本人の端末の
+    /// 枠に残る——同じ人が入り直せば「送れなかった投稿があります」から戻せる）。🔴 **送っている最中の投稿も止める**
+    /// （いま送っている1枚のあと、残りを上げ始めない）。止まったら黙って手放す（`run`）
     func userChanged(to userId: String?) {
         let before = jobs.count
         for job in jobs where job.sending && job.ownerId != userId {
@@ -288,9 +288,9 @@ final class PostUploadCenter: ObservableObject {
         }
         // 観光スポットの頁へ「並んだ枚数」（一部だけ上がった回も知らせる・前の画面の `postedToSpot` と同じ）
         if model.postedToSpot > 0 { job.onPosted?(model.postedToSpot) }
-        // 🔴 本人が「送信をやめる」でやめた（2026-11-18 確かめ役の指摘）: 失敗の知らせと触覚を出さない（`failures` を増やさない）。
-        // 知らせは「送信をやめました」。輪は送れなかった投稿として残す（写真と文は持ったまま。「もう一度送る」「投稿の画面で直す」）。
-        // やめる前に全部上がっていた回は、ふつうに「投稿しました」
+        // 🔴 本人が「送信をやめる」でやめた: 失敗の知らせと触覚を出さない（`failures` を増やさない）。知らせは
+        // 「送信をやめました」。輪は送れなかった投稿として残す（写真と文は持ったまま。「もう一度送る」「投稿の画面で
+        // 直す」）。やめる前に全部上がっていた回は、ふつうに「投稿しました」
         let cancelledByUser = job.cancelledByUser
         job.cancelledByUser = false
         if cancelledByUser, !model.items.isEmpty {
@@ -314,8 +314,8 @@ final class PostUploadCenter: ObservableObject {
             if let card = model.quietPostedCard { PostedCardOffer.shared.offer(card, ownerId: job.ownerId) }
             let finishedAt = Date()
             let place = await placeNotice?(model.savedPhotos, model.spot, model.postedToSpot, job.ownerId, model.spotIndexForSubmit)
-            // 🔴 言い方を決めている間に「投稿しました」の1枚（初めての投稿・札 #628）が出たら、知らせは出さない
-            // （1枚が先に出て、その後ろから知らせが出る順にしない・2026-11-23 確かめ役の指摘）
+            // 🔴 言い方を決めている間に「投稿しました」の1枚（初めての投稿）が出たら、知らせは出さない（1枚が先に出て、
+            // その後ろから知らせが出る順にしない）
             if summaries.presented(for: job.ownerId, since: finishedAt) { return }
             notice(.posted(card: model.quietPostedCard != nil), job: job, card: model.quietPostedCard, place: place)
             addShelf(posted: model.savedPhotos, known: model.spotIndexForSubmit, ownerId: job.ownerId)
@@ -385,10 +385,10 @@ final class PostUploadCenter: ObservableObject {
         guard let toasts else { return }
         switch notice {
         case .posted:
-            // 場所の知らせ（札 #710）は1行目と2行目を替えるだけ。「カードにする」はそのまま
+            // 場所の知らせは1行目と2行目を替えるだけ。「カードにする」はそのまま
             let title = place?.title ?? PostedCardHabit.quietText
             if let card = shareCard {
-                // その知らせのカードを、持ち主がいまの人のときだけ開く（札 #688）
+                // その知らせのカードを、持ち主がいまの人のときだけ開く
                 toasts.show(title, detail: place?.detail, kind: .success, tag: .posted,
                             actionTitle: PostedCardHabit.quietAction) { [weak self] in
                     PostedCardOffer.shared.present(card, currentUserId: self?.currentUserId?())
@@ -531,7 +531,7 @@ enum UploadRing {
     }
 }
 
-/// 投稿の知らせの、場所で変える言い方（札 #710）。1行目（太い字）と2行目（小さな字）
+/// 投稿の知らせの、場所で変える言い方。1行目（太い字）と2行目（小さな字）
 struct PostedPlaceNotice: Equatable {
     let title: String
     let detail: String?
@@ -571,7 +571,7 @@ struct PostedPlaceNotice: Equatable {
 
     /// 知らせの言い方を決め、知らせた行きたい場所を覚える（アプリが `PostUploadCenter.placeNotice` に渡す）。
     ///
-    /// 2026-11-23 判断（札 #710 の確かめ役の指摘）: 前は毎回 `fetchIndex` を待ち（控えは60秒で切れる）、「投稿しました」が遅れていた。
+    /// 前は毎回 `fetchIndex` を待ち（控えは60秒で切れる）、「投稿しました」が遅れていた。
     /// - 起こりえない回（`mayApply`）はすぐ nil
     /// - 索引は要る回（`needsIndex`）だけ。投稿の画面が読んでいた索引（`known`）を先に使い、無ければ `wait` まで待つ
     ///   （`PlaceCoordsRule.lookup`。取れなければ索引なしで決める——観光スポットの行きたい場所は当たらず、通常の知らせ）

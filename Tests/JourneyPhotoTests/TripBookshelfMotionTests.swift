@@ -2,8 +2,7 @@ import XCTest
 import SwiftUI
 @testable import JourneyPhoto
 
-/// 写真集の棚の押さえる・開く・閉じる（2026-12-08 owner 承認）と、開閉を軽くする控え（2026-11-24）。
-/// 2026-12-08 に `TripBookshelfTests` から分けた
+/// 写真集の棚の押さえる・開く・閉じると、開閉を軽くする控え。2026-12-08 に `TripBookshelfTests` から分けた
 final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
 
     /// 動きは「押さえると 8pt 浮く」と「離すと表紙が手前に大きくなり（0.2 秒）、最初の見開きに替わる（0.2 秒）」の2つだけ
@@ -14,7 +13,7 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertEqual(TripBookMotion.spreadDuration, 0.2)
         XCTAssertEqual(TripBookMotion.openTotal, TripBookMotion.spreadAt + TripBookMotion.spreadDuration, accuracy: 0.0001,
                        "見開きに替わり切る前に一冊の頁へ移る")
-        XCTAssertEqual(TripBookMotion.closeTotal, 0.36, accuracy: 0.0001)
+        XCTAssertEqual(TripBookMotion.spreadBackDuration + TripBookMotion.coverShrinkDuration, 0.36, accuracy: 0.0001)
         XCTAssertEqual(TripBookMotion.coverWidth, 150)
         XCTAssertEqual(TripBookMotion.coverHeight, 200)
         XCTAssertEqual(TripBookMotion.spreadWidth, 300)
@@ -187,7 +186,6 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
                                                     "Post two or more photos from the same trip to make a travel book"))
     }
 
-
     /// 🔴 背の県は旅が変わったときだけ引く。同じ旅なら前の一冊を返し、変わった旅だけ作り直し、棚から消えた旅は落とす
     func testBookMemoResolvesPrefectureOnlyWhenTripChanges() throws {
         let memo = TripBookshelf.BookMemo()
@@ -221,8 +219,8 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         func add(onMain: Bool) { lock.withLock { calls.append(onMain) } }
     }
 
-    /// 🔴 本棚の一冊は主の糸の外で1回だけ作る（札 #857）。前は棚の `body` で作り、本棚が出る直前に主の糸が
-    /// 126〜168ms 塞がっていた（Mac run 2242・2243 の `books`）。画面（主の糸）から呼んでも、作るのは外
+    /// 🔴 本棚の一冊は主の糸の外で1回だけ作る。前は棚の `body` で作り、本棚が出る直前に主の糸が126〜168ms 塞がっていた
+    /// （2243 の `books`）。画面（主の糸）から呼んでも、作るのは外
     @MainActor
     func testShelfBooksAreMadeOnceOffTheMainThread() async throws {
         let input = TripShelfList.ShelfInput(posted: [try trip("a", year: 2026, month: 9)], device: [], names: [:])
@@ -276,7 +274,7 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertNil(memo.cachedBooks(posted: [a], device: [], names: [:]), "ログアウトのあとも前の人の一冊が控えにある")
     }
 
-    /// 🔴 ログアウト（`clear`）の前に写して外で作っていた一冊は、空にした控えへ書き戻さない（確かめ役の指摘 2026-12-11）
+    /// 🔴 ログアウト（`clear`）の前に写して外で作っていた一冊は、空にした控えへ書き戻さない
     func testBookMemoDropsWriteBackFromBeforeClear() throws {
         let memo = TripBookshelf.BookMemo()
         let a = try trip("a", year: 2026, month: 9)
@@ -292,8 +290,8 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertNotNil(memo.cachedBooks(posted: [a], device: [], names: [:]))
     }
 
-    /// 🔴 先に始めた回が遅れて終わっても、あとから始めた回の新しい一冊を控えから落とさない（札 #857）。
-    /// 落とすと、棚を開き直したときに控えに無く、骨組みに戻って県を引き直す
+    /// 🔴 先に始めた回が遅れて終わっても、あとから始めた回の新しい一冊を控えから落とさない。落とすと、棚を開き
+    /// 直したときに控えに無く、骨組みに戻って県を引き直す
     func testBookMemoKeepsNewerBooksWhenAnOlderBuildEndsLate() throws {
         let memo = TripBookshelf.BookMemo()
         let old = try trip("a", year: 2026, month: 9), new = try trip("a", year: 2026, month: 9, photos: 3)
@@ -314,9 +312,9 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertNotNil(memo.cachedBooks(posted: [new, added], device: [], names: [:]))
     }
 
-    /// 🔴 一冊を開いたまま旅が変わっても（写真の URL を取り直した、いいねの数が変わった）、棚の出し方は同じ「棚」のまま
-    /// （確かめ役の指摘 2026-12-10）。控えにある時も、作り直している間の前の棚も、同じ1つの枝（`.shelf`）で出す。
-    /// 枝が替わると本棚（`TripBookshelfView`）が組み直され、開いていた一冊（`presented`）が閉じる
+    /// 🔴 一冊を開いたまま旅が変わっても（写真の URL を取り直した、いいねの数が変わった）、棚の出し方は同じ「棚」
+    /// のまま。控えにある時も、作り直している間の前の棚も、同じ1つの枝（`.shelf`）で出す。枝が替わると本棚
+    /// （`TripBookshelfView`）が組み直され、開いていた一冊（`presented`）が閉じる
     func testShelfStaysOneBranchWhileTripsChange() throws {
         let before = [TripBookshelf.book(try trip("a", year: 2026, month: 9))]
         let changed = TripShelfList.ShelfInput(posted: [try trip("a", year: 2026, month: 9, photos: 3)], device: [], names: [:])
@@ -350,8 +348,8 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertEqual(memo.computeCount, 3, "幅か一冊が変わったのに並べ直していない")
     }
 
-    /// 🔴 背の絵の現れ方は描き置きの外で重ねる（札 #857）。止まっているときはいつも1冊1枚の描き置き。
-    /// 絵が現れている間だけ、無地の背の上に絵の背を重ねる（描き置きの中の透明度を動かさない）
+    /// 🔴 背の絵の現れ方は描き置きの外で重ねる。止まっているときはいつも1冊1枚の描き置き。絵が現れている間だけ、無地の
+    /// 背の上に絵の背を重ねる（描き置きの中の透明度を動かさない）
     func testSpineLayersStayOneDrawingWhenSettled() {
         XCTAssertTrue(TripBookshelf.spineLayers(hasArt: false, arriving: false) == (plain: true, art: false), "絵の無い背")
         XCTAssertTrue(TripBookshelf.spineLayers(hasArt: true, arriving: true) == (plain: true, art: true), "現れている間は無地の上に重ねる")
@@ -360,7 +358,7 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertTrue(TripBookshelf.spineLayers(hasArt: false, arriving: true) == (plain: true, art: false))
     }
 
-    /// 🔴 先に作っておいた控え（`BookMemo.mine`・マイページが写真を読み終えたとき）があれば、棚はそこから出すだけ（札 #857）。
+    /// 🔴 先に作っておいた控え（`BookMemo.mine`・マイページが写真を読み終えたとき）があれば、棚はそこから出すだけ。
     /// 控えを見るだけでは作らない。1冊でも変わっていれば nil（棚は主の糸の外で作り直す）
     func testCachedBooksServeTheWarmMemoWithoutBuilding() throws {
         let memo = TripBookshelf.BookMemo()
@@ -376,7 +374,7 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertEqual(memo.builtCount, 2, "控えを見ただけで作った")
     }
 
-    /// 🔴 木目の絵は主の糸の外で先に作れる（札 #857）。本棚を初めて描く1コマで、約1万8千の升を塗らない
+    /// 🔴 木目の絵は主の糸の外で先に作れる。本棚を初めて描く1コマで、約1万8千の升を塗らない
     @MainActor
     func testWoodGrainIsPreparedOffTheMainThread() async {
         // `static let`（アプリで1回だけ）に頼らず、作る関数を直に呼ぶ。外の糸で呼べば外で作り、主の糸で呼べば主で作る（値の意味の確かめ）
@@ -502,7 +500,7 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertLessThan(outer.lowerBound, destination.lowerBound)
     }
 
-    /// 🔴 年の見出しと段を1つの並びにする（年ごとに分けると、1年が1段の棚で後回しにできる段が無い・Mac run 2222）
+    /// 🔴 年の見出しと段を1つの並びにする（年ごとに分けると、1年が1段の棚で後回しにできる段が無い）
     func testShelfLinesAreOneFlatList() throws {
         let trips = try (0..<12).map { try trip("t\($0)", year: 2026 - $0 / 2, month: 10 - $0 % 2, photos: 30) }
         let shelves = TripBookshelf.shelves(trips.map(TripBookshelf.book))
@@ -526,8 +524,8 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertEqual(lasts.last, true)
     }
 
-    /// 押さえてずらして開く道の事実取り（Mac run 2226・2回目の外れ）: 押さえた背・ずらした先・開こうとした本・止めた理由・開く先に入った本を
-    /// 1行に出す。棚は開く前後で値を書く
+    /// 押さえてずらして開く道の事実取り（2回目の外れ）: 押さえた背・ずらした先・開こうとした本・止めた理由・開く先に
+    /// 入った本を1行に出す。棚は開く前後で値を書く
     func testSlideProbeLineCarriesTheOpenPath() throws {
         let line = TripBookshelf.probeLine(began: 0.3, moved: 0.4, ended: 0.9, travelled: 52, cancels: 0, opened: 1, decided: true,
                                            received: 1, lifted: 0, target: 1, opening: "posted-a", blocked: nil,
@@ -539,7 +537,7 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         let shelf = try source("Features/Trips/TripShelf.swift")
         XCTAssertTrue(shelf.contains("SpineSlideProbe.note { $0.opening = book.id }"), "開こうとした本を書いていない")
         XCTAssertTrue(shelf.contains("if let new {\n                SpineSlideProbe.note { $0.presented = new.id }"), "開く先に入った本を書いていない")
-        // 見えない要素は画面の根に1つだけ（棚の中に置くと、一冊の頁へ移ったときに消える・Mac run 2231）
+        // 見えない要素は画面の根に1つだけ（棚の中に置くと、一冊の頁へ移ったときに消える）
         XCTAssertFalse(shelf.contains("ProbeView()"), "事実取りを棚の中に置いている")
         let root = try source("App/RootView.swift")
         XCTAssertTrue(root.contains("if PreviewSession.pullProbe { ShelfProbeView() }"), "事実取りが画面の根に無い")
@@ -567,7 +565,7 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertTrue(catcher.contains("downStamp = touch.timestamp"))
     }
 
-    /// 🔴 取り消された開く・閉じる仕事は、先へ進まず（一冊の頁へ移らない）、新しい仕事の印（`task`）を消さない（Mac run 2228）
+    /// 🔴 取り消された開く・閉じる仕事は、先へ進まず（一冊の頁へ移らない）、新しい仕事の印（`task`）を消さない
     func testCancelledStageWorkStops() throws {
         let stage = try source("Features/Trips/TripBookStage.swift")
         let run = try declaration("private func run(_ work:", in: stage)
@@ -602,7 +600,7 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
                       "動いた所で始まったときに、触れた背ではなく指の今の所の背を浮かせる")
     }
 
-    /// 🔴 どの押し方でも、押さえの時計が鳴ったかどうかで、開く・開かないが変わらない（2026-12-09・時計は主の糸の重さで遅れる）。
+    /// 🔴 どの押し方でも、押さえの時計が鳴ったかどうかで、開く・開かないが変わらない（時計は主の糸の重さで遅れる）。
     /// 0.1・0.3・0.45 秒は開き、0.6 秒（長押しのメニューの時間を過ぎた）は開かない
     func testReleaseDoesNotDependOnTheClock() throws {
         let expected: [(seconds: Double, opens: Bool)] = [(0.1, true), (0.3, true), (0.45, true), (0.6, false)]

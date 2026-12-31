@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 旅行プランのお金のメモ（2026-12-13・次のおすすめ6案の案4・札 #896・板「PlanMoney」の模型）。
+/// 旅行プランのお金のメモ（次のおすすめ6案の案4・板「PlanMoney」の模型）。
 ///
 /// 仲間と共有したプランの「日程 | 会話 | お金のメモ」の3つめ。上に合計と1人あたりと、精算するならの送り方、その下に使ったお金の一覧。
 /// **お金は動かさない**（メモだけ。決まりは `TripMoney`）。行を押すと直す・消す。仲間の誰でも書ける（サーバーが確かめる）
@@ -47,8 +47,7 @@ struct TripMoneyPane: View {
         }
     }
 
-    /// 2026-12-23 判断（札 #1055 の行5・板 TripMoney）: 1人あたりと精算をいちばん上へ。前は行の一覧の下で、
-    /// 行が増えると、知りたい答えが画面の外へ出ていた。足すボタンは画面の下（`addBar`）
+    /// 1人あたりと精算をいちばん上へ。足すボタンは画面の下（`addBar`）
     private var content: some View {
         ForEach(Self.parts(book), id: \.self) { part in
             switch part {
@@ -272,8 +271,7 @@ struct TripMoneyEditSheet: View {
     }
 
     /// 金額の欄の下の一言。**打った金額が受け付けられないときだけ**出す（空の間は出さない）。
-    /// 2026-12-21 判断（細かい直し 23）: 0円や1,000万円を超える額で「足す」が黙って薄くなり、理由が分からなかった。
-    /// 上限はサーバーと同じ `TripMoney.amountMax`（1,000万円）
+    /// 0円や1,000万円を超える額で「足す」が黙って薄くなり、理由が分からなかった。上限はサーバーと同じ `TripMoney.amountMax`（1,000万円）
     nonisolated static func amountHint(_ text: String) -> String? {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, TripMoney.parseAmount(text) == nil else { return nil }
         return L("1円から1000万円まで", "From ¥1 up to ¥10,000,000")
@@ -310,7 +308,7 @@ struct TripMoneyEditSheet: View {
                     JPField(L("何に", "For")) {
                         JPTextField(L("例: 宿（2泊）", "e.g. Hotel (2 nights)"), text: $title)
                     }
-                    // 40字の手前で残りを出す（黙って打てなくならない・2026-12-21 細かい直し 23）
+                    // 40字の手前で残りを出す（黙って打てなくならない）
                     RemainingCount(text: title, limit: TripMoney.titleMax)
                     JPField(L("いくら（円）", "Amount (yen)")) {
                         JPTextField(L("例: 12800", "e.g. 12800"), text: $amountText)
@@ -401,9 +399,7 @@ struct TripMoneyEditSheet: View {
                            message: L("保存せずに閉じると、書いた内容は残りません。", "If you close without saving, what you wrote will be lost."),
                            onSave: { Task { await save() } },
                            onDiscard: { dismiss() })
-        // 40字で止める。2026-12-21 判断: サーバー（`t.length`）と同じ UTF-16 で数え、入れようとした字のほうを削る
-        // （`PostLimits.limited`）。前は字の数で数えて末尾を切っていたので、貼った文の終わりが黙って消え、
-        // 絵文字を入れるとサーバーに断られることがあった
+        // 40字で止める。サーバー（`t.length`）と同じ UTF-16 で数え、入れようとした字のほうを削る（`PostLimits.limited`）。
         .onChange(of: title) { old, new in
             let kept = PostLimits.limited(old: old, new: new, limit: TripMoney.titleMax)
             if kept != new { title = kept }

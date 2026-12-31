@@ -8,7 +8,7 @@ import SwiftUI
 struct TagField: View {
 
     @Binding var tagsText: String
-    /// タグの候補（投稿の画面だけ・札 #622・2026-11-15 判断）。**先頭に並べ、真鍮の印を付ける**（`PostTagIdeas.symbol`）。
+    /// タグの候補（投稿の画面だけ）。**先頭に並べ、真鍮の印を付ける**（`PostTagIdeas.symbol`）。
     /// 札は増やさない（決まった選択肢の並べ替えだけ）。押すと今までどおり足す／外す。空なら今の並びのまま
     var suggested: [String] = []
     /// 候補が端末の AI のものか。違えば（`PostTagIdeas`）読み上げで「AI」と言わない
@@ -68,7 +68,7 @@ struct TagField: View {
     }
 }
 
-/// 候補のタグを1回で付ける（2026-12-30）。付けたあとにもう一度押すと、全部外れる
+/// 候補のタグを1回で付ける。付けたあとにもう一度押すと、全部外れる
 private struct TagAllButton: View {
 
     @Binding var tagsText: String
@@ -91,9 +91,7 @@ private struct TagAllButton: View {
 
 /// 投稿・編集のタグとカテゴリの札の形（`TagField`・`CategoryField`）。
 ///
-/// **2026-10-17 判断: 見た目 32・当たり 44**（板 DesignSystem 03「チップは見た目 32〜36 のまま、
-/// 上下のパディングで当たりを 44 に」・板 EditPhoto の札 32）。それまでは字の高さ＋上下 5（約 26）で、
-/// 当たりを札の間の半分（3pt）しか広げられず 44 に届かなかった。
+/// **見た目 32・当たり 44**（板 DesignSystem 03「チップは見た目 32〜36 のまま、上下のパディングで当たりを 44 に」・板 EditPhoto の札 32）。
 ///
 /// 札の上下に 6 ずつ押せる余白を足し、**その 44 の箱を行の間 0 で積む**（`FlowLayout.lineSpacing`）。
 /// 箱が重ならないので、隣の行の札の押し下げを奪わない。見える札の行の間は 6 → 12 に開く
@@ -108,7 +106,7 @@ enum FormChip {
     static let lineSpacing: CGFloat = 0
     /// 当たりを左右へ広げる幅（札の間の半分。外へ広げて同じだけ詰め、並びは変えない）
     static let sideSlack: CGFloat = spacing / 2
-    /// 見える札の最小の幅（2026-10-17）。左右の余り（3＋3）を足して当たりの幅も 44 にする。
+    /// 見える札の最小の幅。左右の余り（3＋3）を足して当たりの幅も 44 にする。
     /// 1文字の札（「春」「海」）は字＋左右 10 で約 32 しかなく、当たりが約 38 だった
     static let minWidth: CGFloat = WebTheme.minTapTarget - sideSlack * 2
 }

@@ -4,9 +4,8 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 🔴 **投稿の二度押しで二重に出さない**（`submit()` の頭の `canSubmit`）。
-/// ボタンの `.disabled` は次の描画まで効かず、素早い2回押しで `submit()` が2本走ると、
-/// 同じ写真に鍵を2つ取り（presign が2回）、同じ写真が2枚上がる
+/// 🔴 **投稿の二度押しで二重に出さない**（`submit()` の頭の `canSubmit`）。ボタンの `.disabled` は次の描画まで効かず、
+/// 素早い2回押しで `submit()` が2本走ると、同じ写真に鍵を2つ取り（presign が2回）、同じ写真が2枚上がる
 final class UploadDoubleSubmitTests: XCTestCase {
 
     override func setUp() {
@@ -21,9 +20,7 @@ final class UploadDoubleSubmitTests: XCTestCase {
 
     @MainActor
     func testRapidDoubleSubmitPresignsOnce() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = ScriptedProtocol.session()
         ScriptedProtocol.script = [
             .init(match: "/upload/presigned-url", status: 200, body: """
             {"presignedUrl":"https://s3.example.test/put?sig=1","key":"uploads/u1/abc.jpg",
@@ -32,10 +29,7 @@ final class UploadDoubleSubmitTests: XCTestCase {
             .init(match: "/put", status: 200, body: ""),
             .init(match: "/upload/save", status: 200, body: #"{"success":true,"photo":{"id":"p1","src":"https://x/p1.jpg"}}"#),
         ]
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
-        let model = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                    photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let model = UploadViewModel(stub: session)
         model.items = [PendingPhoto(prepared: ImagePreparer.Prepared(
             data: Data(repeating: 0xFF, count: 16), fileName: "photo.jpg", contentType: "image/jpeg",
             exif: nil, coords: nil, takenOn: nil))]

@@ -2,10 +2,9 @@ import Foundation
 
 /// 撮影スポットの本文（`SpotBody`）の言い方。
 ///
-/// **日本語の呼び名・見出し・印の文は Web の `SpotGuideClient` と同じ。** 英語は
-/// アプリで付けた訳（Web は英語でも日本語の呼び名を出す）。
-/// **並びは Web と違う**——Web は台帳の並びのまま、アプリは板 13 に従い
-/// 季節は今の季節から巡る順、時間帯は夜明け→夜の順に並べる。
+/// **日本語の呼び名・見出し・印の文は Web の `SpotGuideClient` と同じ。** 英語はアプリで付けた訳（Web は英語でも
+/// 日本語の呼び名を出す）。**並びは Web と違う**——Web は台帳の並びのまま、アプリは板 13 に従い季節は今の季節から巡る
+/// 順、時間帯は夜明け→夜の順に並べる。
 enum SpotBodyText {
 
     /// 圏外・電波が弱い時に、前に読めた本文を出している断り（`SpotBodyFetch.showsPreviousNote`）
@@ -90,8 +89,7 @@ enum SpotBodyText {
         }.map(\.element)
     }
 
-    /// 確かめた印の1行を、**出典の題を押せる形**で（Web は題ごとにリンク）。
-    /// 文字は `checkLine` と同じ
+    /// 確かめた印の1行を、**出典の題を押せる形**で（Web は題ごとにリンク）。文字は `checkLine` と同じ
     static func linkedCheckLine(_ check: SpotBody.Check) -> AttributedString {
         guard case .ai(let day, let sources) = check else { return AttributedString(checkLine(check)) }
         var line = AttributedString(L("出典: ", "Source: "))

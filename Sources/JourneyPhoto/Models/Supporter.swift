@@ -1,6 +1,6 @@
 import Foundation
 
-/// サポーター（Pro を申し込んだ人）の印（第2段階・2026-10-09）。プロフィールの `supporter`。
+/// サポーター（Pro を申し込んだ人）の印（第2段階）。プロフィールの `supporter`。
 ///
 ///     supporter: { number: 1, since: "2026-10-09T…", months: 12 }   公開
 ///
@@ -14,14 +14,10 @@ struct SupporterInfo: Decodable, Equatable {
     let since: String?
     let months: Int
 
-    init(number: Int, since: String?, months: Int) {
-        self.number = number
-        self.since = since
-        self.months = months
-    }
-
     private enum CodingKeys: String, CodingKey { case number, since, months }
+}
 
+extension SupporterInfo {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         guard let number = LenientInt.read(c, .number), number >= 1 else {
@@ -62,10 +58,9 @@ enum SupporterText {
         return String(day.prefix(7))
     }
 
-    /// サポーター証の下の注記（2026-12-10 判断・設定の案 A。前は3行の1文で値段まで入っていた。
-    /// 値段は Pro の案内と設定の行に出ている）。
-    /// 同じ日の確かめ役の指摘: Web の使い方にサポーター証の頁が無いので「くわしく」は置かず、
-    /// 同じ番号は二度と出ないことと、再開すると続きから数えることも、ここで言う
+    /// サポーター証の下の注記（設定の案 A。前は3行の1文で値段まで入っていた。値段は Pro の案内と設定の行に出ている）。
+    /// 同じ日の確かめ役の指摘: Web の使い方にサポーター証の頁が無いので「くわしく」は置かず、同じ番号は二度と
+    /// 出ないことと、再開すると続きから数えることも、ここで言う
     static var noteSummary: String {
         L("番号は申し込んだ順で、同じ番号は二度と出ません。\nやめても番号とメダルは残り、再開すると続きから数えます。",
           "Numbers go in the order people joined and are never reused.\nIf you stop, your number and medals stay, and counting picks up where you left off.")

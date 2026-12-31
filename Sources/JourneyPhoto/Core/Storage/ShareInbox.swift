@@ -1,6 +1,6 @@
 import Foundation
 
-/// 共有の拡張が置いた写真を、本体が受け取る係（決まりは `ShareHandoff`・2026-12-21・デザインの板の頁12 案9）。
+/// 共有の拡張が置いた写真を、本体が受け取る係（決まりは `ShareHandoff`・デザインの板の頁12 案9）。
 ///
 /// 前面に来るたびに `takeNewest` を1回呼ぶ。一番新しい1回分だけを開き、ほかの回（古い、書きかけ、読めない）は消す。
 /// 開いた回のフォルダも、写真を読み終えたら `finish` で消す（写真を置き場に残さない）
@@ -15,7 +15,7 @@ enum ShareInbox {
         var plan: ShareHandoff.Plan
     }
 
-    /// 置き場。App Group の権限が無いあいだ（今・札 #868）は nil で、受け取りは何もしない
+    /// 置き場。App Group の権限が無いあいだ（今）は nil で、受け取りは何もしない
     static var root: URL? {
         #if os(iOS)
         FileManager.default

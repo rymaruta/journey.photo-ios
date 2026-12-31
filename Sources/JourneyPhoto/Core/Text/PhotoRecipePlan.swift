@@ -1,39 +1,23 @@
 import Foundation
 
-/// レシピ →「Core Image のフィルター名と引数の並び」。**純関数**（Core Image に触らない）。
-/// 実際にフィルターを組むのは `PhotoRenderer`。ここを分けてあるのは、並びと数値の対応を
-/// Linux のテストで確かめるため（本物の Core Image の見た目は Mac でしか見られない）。
+/// レシピ →「Core Image のフィルター名と引数の並び」。**純関数**（Core Image に触らない）。フィルターを組むのは `PhotoRenderer`。
+/// 並びと数値の対応を Linux のテストで確かめるために分けてある。
 ///
-/// **並び（2026-10-02 判断）**
-/// 1. `CITemperatureAndTint` — 白の基準（ホワイトバランス）。カメラの現像と同じく最初に置く。
-///    あとの露出・コントラストは「正しい白」を前提にした方が破綻しにくい
-/// 2. `CIExposureAdjust` — 露出。Core Image の作業色空間（リニア）で掛け算するので、
-///    カメラの露出と同じ効き方になる。明るさの土台なので、階調をいじる前に決める
-/// 3. `CIHighlightShadowAdjust` — 明るい所を抑える・暗い所を起こす。露出を決めたあとの
-///    明るさを見て効くものなので露出の後
-/// 4. `CIColorControls` — コントラストと彩度。階調を整えたあとに全体の強さを決める
-/// 5. `CIToneCurve` — プリセットの「見た目」（色あせた黒・S 字）。**最後に置く**——
-///    コントラストのあとに置かないと、持ち上げた黒がコントラストで沈み、色あせが消える
+/// **並び**（切り抜きと回転は、この前に描く側が当てる・`PhotoGeometryPlan`）:
+/// 0. 色のノイズ（`colorNoiseFilter`）— ほかの直しで目立つ前に落とす
+/// 1. `CITemperatureAndTint` — 白の基準。あとの露出とコントラストは「正しい白」を前提にする
+/// 2. `CIExposureAdjust` — 明るさの土台。後ろに `CINoiseReduction`
+/// 3. `CIHighlightShadowAdjust` — 露出を決めたあとの明るさを見て効く
+/// 4. `CIColorControls` — コントラストと彩度。後ろに `CIVibrance`
+/// 5. `CIToneCurve` — プリセットの色あせた黒と S 字、白レベル、黒レベル、かすみの除去、明るさの曲線。
+///    🔴 コントラストの後に置く（前だと、持ち上げた黒が沈んで色あせが消える）
+/// 6. 色の表 `CIColorCubeWithColorSpace`（`PhotoColorLUT`）— 赤、緑、青の曲線、カラーミキサー、影と光の色
+/// 7. 範囲（`regionFilter`）— 範囲ごとに、写真全体と同じ並びをもう一度使う
+/// 8. 仕上がりの枠で効くもの: 明瞭度 `CIUnsharpMask` → シャープ `CISharpenLuminance`（ざらつき防止は `maskedSharpenFilter`）
+///    → 周辺光量 `CIVignetteEffect` → 粒子（`grainFilter`）
 ///
-/// **2026-12-14 に足した段**（Lightroom に近い細かさ・ひゃんさんの依頼）。上の並びに次を差し込む:
-/// - 色かぶり（tint）は 1 の `CITemperatureAndTint` に一緒に渡す
-/// - ノイズ軽減 `CINoiseReduction` は露出の後（ほかの調整でノイズが目立つ前にならす）
-/// - 自然な彩度 `CIVibrance` は 4 の後
-/// - 白レベル・黒レベル・かすみの除去（の黒の締め）・明るさのトーンカーブは 5 の曲線に重ねる
-/// - 赤・緑・青のトーンカーブとカラーミキサーは色の表 `CIColorCubeWithColorSpace`（`PhotoColorLUT`）
-/// - 明瞭度 `CIUnsharpMask`（大きい半径）→ シャープ `CISharpenLuminance` → 周辺光量 `CIVignetteEffect`
-///   → 粒子（`grainFilter`・描く側で組む）。どれも仕上がりの枠で効くもの（切り抜きの後）
-///
-/// **2026-12-29 に足した段**（くわしくの2段目）:
-/// - 色のノイズ（`colorNoiseFilter`）はいちばん前。カメラの現像と同じく、ほかの直しで目立つ前に落とす
-/// - 影と光の色は、赤・緑・青の曲線とミキサーの後に、同じ色の表で当てる
-/// - 「ざらつき防止」を使うシャープは `maskedSharpenFilter`（細かい段と平らな所を見分けて、平らな所を避ける）
-/// - 範囲（`regionFilter`）は、写真全体の色が決まった後、明瞭度の前。範囲ごとの直しは、写真全体と同じ並びをもう一度使う
-/// どれも描く側が組む。半径は長い辺に対する割合で決め、見本と書き出しで同じ効き方にする
-/// 切り抜きと回転は並びの**前**に描く側が当てる（`PhotoGeometryPlan`）
-///
-/// **無変更の項目はフィルターを足さない。** 無編集のレシピなら空の並び（描く側は元の画像の
-/// まま返す）。0 の調整でも Core Image は1段ぶんの計算と丸めをするため
+/// 半径は長い辺に対する割合で決め、見本と書き出しで同じ効き方にする。
+/// **無変更の項目はフィルターを足さない**（0 の調整でも Core Image は1段ぶんの計算と丸めをする）
 enum PhotoRecipePlan {
 
     /// フィルターの引数の値。`CIVector` は `.vector` で表す（2つか4つの値）
@@ -73,15 +57,13 @@ enum PhotoRecipePlan {
 
     /// 白の基準（K）。Core Image の `CITemperatureAndTint` の既定と同じ
     static let neutralKelvin = 6500.0
-    /// 色温度の振れ幅（ミレッド）。±1 で 6500K から ±40 ミレッド
-    /// （約 8800K / 約 5200K）。ケルビンは見た目に対して非線形なので、ミレッド（1e6/K）で
-    /// 等しく振ると、暖・寒の効き方がそろう
+    /// 色温度の振れ幅（ミレッド）。±1 で 6500K から ±40 ミレッド（約 8800K / 約 5200K）。ケルビンは見た目に対して
+    /// 非線形なので、ミレッド（1e6/K）で等しく振ると、暖・寒の効き方がそろう
     static let temperatureMireds = 40.0
 
-    /// `CITemperatureAndTint` の inputNeutral（K）。**＋（暖かく）は高い K を申告する**——
-    /// このフィルターは「写真は inputNeutral の光で撮られた」として inputTargetNeutral へ
-    /// 直すので、青い光（高い K）で撮ったと言えば黄の側へ補正される。
-    /// 向きは Apple の説明と一般の使われ方からの判断で、**実機の見た目では確かめていない**
+    /// `CITemperatureAndTint` の inputNeutral（K）。**＋（暖かく）は高い K を申告する**——このフィルターは「写真は
+    /// inputNeutral の光で撮られた」として inputTargetNeutral へ直すので、青い光（高い K）で撮ったと言えば黄の側へ
+    /// 補正される。向きは Apple の説明と一般の使われ方からの判断で、**実機の見た目では確かめていない**
     static func neutralKelvin(temperature t: Double) -> Double {
         let mired = 1e6 / neutralKelvin - t * temperatureMireds
         return 1e6 / mired
@@ -110,9 +92,8 @@ enum PhotoRecipePlan {
         return PhotoToneCurve(ys: [0, 0.25, 0.5 + 0.02 * h, 0.75 + 0.06 * h, 1])
     }
 
-    /// `CITemperatureAndTint` の inputNeutral の色かぶり。＋1 でマゼンタへ 50。
-    /// 色温度と同じ考え（「写真は緑の光で撮った」と申告するとマゼンタの側へ直る）。
-    /// 向きは Mac の試験（`PhotoRendererExportTests`）で確かめる
+    /// `CITemperatureAndTint` の inputNeutral の色かぶり。＋1 でマゼンタへ 50。色温度と同じ考え（「写真は緑の光で
+    /// 撮った」と申告するとマゼンタの側へ直る）。向きは Mac の試験（`PhotoRendererExportTests`）で確かめる
     static func tintAmount(_ t: Double) -> Double { 50 * t }
 
     /// 白レベル・黒レベルの曲線のずれ。白は明るい所（0.75 の点と白の点）、黒は暗い所（黒の点と 0.25 の点）を動かす
@@ -244,9 +225,8 @@ enum PhotoRecipePlan {
             .adding(dehazeCurve(a.dehaze))
             .adding(a.curves.master)
         if zip(curve.ys, PhotoToneCurve.xs).contains(where: { changed($0 - $1) }) {
-            // **0…1 の外を切り詰めない**（iOS 17 の `extrapolate`。既定は false）。
-            // 作業色空間は拡張リニア sRGB で、P3 の鮮やかな色は 0…1 の外にある。
-            // 切り詰めると、曲線を通しただけで P3 の赤や緑が sRGB の域に潰れる（2026-10-02 のレビュー）
+            // **0…1 の外を切り詰めない**（iOS 17 の `extrapolate`。既定は false）。作業色空間は拡張リニア sRGB で、P3
+            // の鮮やかな色は 0…1 の外にある。切り詰めると、曲線を通しただけで P3 の赤や緑が sRGB の域に潰れる
             var parameters: [String: Value] = ["inputExtrapolate": .flag(true)]
             for (i, (x, y)) in zip(PhotoToneCurve.xs, curve.ys).enumerated() {
                 parameters["inputPoint\(i)"] = .vector([x, y])

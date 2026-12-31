@@ -5,7 +5,7 @@ import FoundationModels
 
 /// 端末の AI（Apple Foundation Models・`SystemLanguageModel`）が使えるかの判定。**AI の機能はみなここを通す。**
 ///
-/// 2026-11-15 判断（札 #622・#621）: 投稿の候補（#622）と旅行プランの AI（#621）で同じ判定を使う。写しを作らない。
+/// 投稿の候補と旅行プランの AIで同じ判定を使う。写しを作らない。
 /// #621 の枝（`claude/621-ai-trip`）はまだ push されていなかったので、#622 が先にこの共通の小さな部品として置いた。
 ///
 /// 使えるのは次のすべてが揃ったとき（公式の文書 `SystemLanguageModel.availability`・`supportsLocale(_:)`）:

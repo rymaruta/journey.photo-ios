@@ -1,19 +1,12 @@
 import Foundation
 
-/// 自分で編集して保存した写真の、新しい行（写真 id → 編集後の行）。**画面をまたいで共有する。**
+/// 自分で編集して保存した写真の、新しい行（写真 id → 編集後の行）。**画面をまたいで共有する。** 公開一覧は建て直しまで古いので、
+/// 重ねないと、ホームや地図から開き直したときに編集前に戻って見える。
 ///
-/// 🔴 **編集の結果は詳細画面の `@State` にしか残っていなかった。** 公開一覧は
-/// 建て直しまで古い静的 JSON（`PublicGalleryService`）で、ホーム・探す・地図から
-/// 同じ写真を開き直すと、題も説明も撮影地も編集前に戻って見えた（保存はできているので、
-/// 「保存されていない」と思って直し直す）。
+/// - 一覧に重ねるのは `PublicGalleryService.merged`、詳細の1枚は `PhotoDetailView.shown`
+/// - 捨てるのは、一覧の行が編集に追いついたとき（`PhotoEditOverlay.caughtUp`）と、ログアウト、退会、人の切り替え（`clear`）
 ///
-/// - **一覧に重ねる**のは `PublicGalleryService.merged`（ホーム・探す・地図・近くの写真に一度に効く）。
-/// - **詳細の1枚**は `PhotoDetailView.shown` がここを引く（古い一覧から開いても新しい姿）。
-/// - **捨てる**のは、一覧の行が編集に追いついたとき（`PhotoEditOverlay.caughtUp`）と、
-///   ログアウト・退会・人の切り替えのとき（`clear`）。
-///
-/// 主スレッド（詳細の画面）と公開一覧の actor の両方から読むので、鍵で守る。
-/// 端末には書かない（建て直しは通常数分で、起動し直せば一覧が追いついている）
+/// 主スレッドと公開一覧の actor の両方から読むので、鍵で守る。端末には書かない（起動し直せば一覧が追いついている）
 final class PhotoEditLedger: @unchecked Sendable {
 
     private let lock = NSLock()
@@ -111,9 +104,8 @@ struct PhotoEditOverlay: Equatable {
 
     /// 一覧の行が編集に追いついたか。
     ///
-    /// - **両方に更新日時（`updatedAt`）があれば、それで決める。** 編集の保存で
-    ///   サーバーが進める（`photoUpdate.ts`）ので、一覧の行がそれ以降なら反映済み
-    ///   ——Web で後から直した行（もっと新しい）にも負ける
+    /// - **両方に更新日時（`updatedAt`）があれば、それで決める。** 編集の保存でサーバーが進める（`photoUpdate.ts`）
+    ///   ので、一覧の行がそれ以降なら反映済み——Web で後から直した行（もっと新しい）にも負ける
     /// - 片方でも無ければ**中身の一致**で決める（いいねの数は比べない——別の口で替わる）
     static func caughtUp(listed: Photo, edited: Photo) -> Bool {
         if let listedAt = timestamp(listed.updatedAt), let editedAt = timestamp(edited.updatedAt) {
@@ -124,9 +116,8 @@ struct PhotoEditOverlay: Equatable {
 
     /// 編集後の行に、**一覧の行の表示用の項目を残す**:
     /// - いいねの数（一覧の数はいまの数に差し替え済み・`LiveLikes`）
-    /// - 表示名（`displayName`）。静的 JSON は建て直しのたびに投稿者の今の名前で
-    ///   焼き直す（`sync-photos-from-ddb.js` の `freshDisplayNames`）が、自分の写真の行
-    ///   （`/user/photos`）は投稿したときの名前のまま——重ねると名前が古く戻った
+    /// - 表示名（`displayName`）。静的 JSON は建て直しのたびに投稿者の今の名前で焼き直す（`sync-photos-from-ddb.js` の
+    ///   `freshDisplayNames`）が、自分の写真の行（`/user/photos`）は投稿したときの名前のまま——重ねると名前が古く戻った
     static func overlaid(listed: Photo, edited: Photo) -> Photo {
         var out = edited
         if listed.likes != nil {

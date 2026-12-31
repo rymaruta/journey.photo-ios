@@ -1,19 +1,11 @@
 import Foundation
 
-/// 旅行プランの**当日モード**: 今日か明日に予定した撮影スポットの光の時刻と季節の案内
-/// （owner・2026-09-30「旅行プランで当日と前後の日になったらでいい」）。
+/// 旅行プランの**当日モード**: 今日か明日に予定した撮影スポットの光の時刻と季節の案内。ホームの旅の札の小さい行に出す（**札は増やさない**）。
 ///
-/// ホームの旅の札（出発が近い・旅の最中）の小さい行に出す。**札は増やさない**
-/// （札の並びは owner が決めた「旅 → 季節 → テーマ → 1年前」のまま）。
-///
-/// ## 決まりごと
-///
-///  - 出すのは**前日から最終日まで**。今日の日に撮影スポットがあれば今日、無ければ明日の最初のスポット。
-///    前日は「明日（1日目）」になる。それ以外の日は nil
-///  - 日付は `TripPlanText.dayDate`（その日の日付 → 無ければ出発日から数える）。推測はしない
-///  - スポットは**公開済みで座標があり、時刻帯が引ける**ものだけ（`SunTimes.timeZone(named:country:)`・行の `timeZone` が先・2026-10-07）
-///  - 時刻は**その土地の時計**（旅先の時刻）。季節の案内はその日の月の季節の文（台帳の文のまま・短く切る）
-///  - 天気は含まない（言わない。計算値だけ）
+/// - 出すのは**前日から最終日まで**。今日の日に撮影スポットがあれば今日、無ければ明日の最初のスポット
+/// - 日付は `TripPlanText.dayDate`（その日の日付 → 無ければ出発日から数える）
+/// - スポットは**公開済みで座標があり、時刻帯が引ける**ものだけ
+/// - 時刻は**その土地の時計**。季節の案内はその日の月の台帳の文のまま（短く切る）。天気は言わない
 enum TripLight {
 
     struct Entry: Equatable {
@@ -117,14 +109,7 @@ enum TripLight {
         return parts.joined(separator: "\u{2002}")
     }
 
-    static func seasonLabel(_ season: String) -> String {
-        switch season {
-        case "spring": return L("春", "Spring")
-        case "summer": return L("夏", "Summer")
-        case "autumn": return L("秋", "Autumn")
-        default: return L("冬", "Winter")
-        }
-    }
+    static func seasonLabel(_ season: String) -> String { SpotBodyText.seasonLabel(season) ?? L("冬", "Winter") }
 
     private static func shorten(_ text: String) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

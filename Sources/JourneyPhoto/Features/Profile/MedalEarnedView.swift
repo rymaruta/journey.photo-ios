@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 新しい段になったときの全画面（板 Md3New・2026-12-22）。メダルが回って正面で止まり、下に「夕方の光が、金になりました」。
+/// 新しい段になったときの全画面（板 Md3New）。メダルが回って正面で止まり、下に「夕方の光が、金になりました」。
 ///
 /// どの写真で届いたかはサーバーの答えから分からないので、板の「100枚めは、この写真です」と写真は出さない
 struct MedalEarnedView: View {
@@ -45,8 +45,10 @@ struct MedalEarnedView: View {
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             .overlay(alignment: .topLeading) {
-                MedalCornerButton(symbol: "xmark", corner: .topLeading, label: Labels.Common.close,
-                                  identifier: "medalEarned.close") { dismiss() }
+                GlassCornerButton(corner: .topLeading) { dismiss() }
+                    .padding(.leading, JPSpace.gutter)
+                    .padding(.top, 8)
+                    .accessibilityIdentifier("medalEarned.close")
             }
         }
         .background { MedalStage.background }

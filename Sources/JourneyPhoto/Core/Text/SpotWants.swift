@@ -1,6 +1,6 @@
 import Foundation
 
-/// **みんなの「行きたい」**（2026-11-11・撮影スポットを払うの②・サーバーは Web の `api-user/src/spotWants.ts`）。
+/// **みんなの「行きたい」**（撮影スポットを払うの②・サーバーは Web の `api-user/src/spotWants.ts`）。
 ///
 /// - 送る: 右へ払った「行きたい」と、撮影スポットの頁の「行きたい」を、**端末ごとのでたらめな ID** と一緒に
 ///   `POST /spots/wants`。名前・メール・利用者の ID は送らない（ログイン中も端末の ID だけ・`SpotWantQueue`）
@@ -15,7 +15,7 @@ enum SpotWants {
         let name: String
         let nameEn: String?
         let n: Int
-        /// 日本の撮影スポットだけ（海外は数だけ・2026-11-11 判断）
+        /// 日本の撮影スポットだけ（海外は数だけ）
         let rank: Int?
     }
 
@@ -61,8 +61,8 @@ enum SpotWants {
         return L("今月の行きたい \(count(e.n))\u{2002}全国\(rank)位", "Want to go this month \(count(e.n))\u{2002}#\(rank) in Japan")
     }
 
-    /// 観光スポットの頁の題の下に出す数。**遅れて届いた1行は足さない**（2026-12-27 判断: 題が写真の下に移り、行が増えると
-    /// 読み始めた頁のボタンが下がる。読めた中身はその日のあいだ覚えるので、次に開くと出る）。もう出ている同じ場所の行は残す
+    /// 観光スポットの頁の題の下に出す数。**遅れて届いた1行は足さない**（題が写真の下に移り、行が増えると読み始めた頁の
+    /// ボタンが下がる。読めた中身はその日のあいだ覚えるので、次に開くと出る）。もう出ている同じ場所の行は残す
     static func pageEntry(current: Entry?, answer: Entry?, slug: String, waited: Duration) -> Entry? {
         if waited <= .seconds(SpotPhotosStage.settleSeconds) { return answer }
         return current?.slug == slug ? current : nil

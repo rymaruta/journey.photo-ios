@@ -1,7 +1,7 @@
 import Foundation
 
-// 人のトランクの決まり（板 TheirTrunk・TheirInside・ProfileTrunk・TrunkPrivacy・2026-10-18）。
-// **SwiftUI を読まない層**（Linux でテストする）。画面は `Features/Trunk/TheirTrunkView.swift`。
+// 人のトランクの決まり（板 TheirTrunk・TheirInside・ProfileTrunk・TrunkPrivacy）。**SwiftUI を読まない層**（Linux で
+// テストする）。画面は `Features/Trunk/TheirTrunkView.swift`。
 //
 // - ラベルを選ぶと、その土地で撮ったその人の写真（`where.location` で公開写真の一覧から引く）
 // - 地名の空のラベルは地名なしの形で描く（伏せたか・もともと無いかは区別しない。「非公開」の類の言葉は出さない）
@@ -22,7 +22,7 @@ enum TheirTrunkText {
         return trimmed.isEmpty ? L("乗車券", "Ticket") : L("\(trimmed)さんの乗車券", "\(trimmed)\u{2019}s ticket")
     }
 
-    /// ふたを開けた画面の題（「[表示名]さんのトランクの中」・2026-12-23 札 #1055）
+    /// ふたを開けた画面の題（「[表示名]さんのトランクの中」）
     static func insideTitle(_ name: String?) -> String {
         guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
             return L("トランクの中", "Inside the trunk")
@@ -68,9 +68,9 @@ enum TheirTrunkText {
     /// 選んだラベルの見出し（「京都 · 桜」・地名の無いラベルは「旅の記録」）
     static func sheetTitle(_ label: TrunkLabel) -> String { TrunkLabelDesign.caption(label) }
 
-    /// 見出しの下の一行。写真を引けるラベルは「[表示名]さんが京都で撮った写真 · 3 枚」（数は読めてから）、
-    /// 地名の無いラベルは「[表示名]さんの旅のラベル」（地名が無い訳は言わない）
-    /// 0 枚は数を出さない（2026-10-21・run 609 の 101a で「· 0 枚」と出ていた）
+    /// 見出しの下の一行。写真を引けるラベルは「[表示名]さんが京都で撮った写真 · 3 枚」（数は読めてから）、地名の無い
+    /// ラベルは「[表示名]さんの旅のラベル」（地名が無い訳は言わない）。0 枚は数を出さない（run 609 の 101a で「· 0 枚」と
+    /// 出ていた）
     static func sheetSubtitle(place: String?, owner name: String?, count: Int?) -> String {
         let who = owner(name)
         guard let place else { return L("\(who)さんの旅のラベル", "A travel label from \(who)") }
@@ -83,7 +83,7 @@ enum TheirTrunkText {
         L("この土地の写真は、いまは一覧にありません。", "No photos from this place in the list right now.")
     }
 
-    /// 0枚のラベルの一手: 地図でその土地を開く（2026-10-21・run 609 の 101a: 押しても行き止まりだった）
+    /// 0枚のラベルの一手: 地図でその土地を開く（run 609 の 101a: 押しても行き止まりだった）
     static func mapAction(place: String) -> String {
         L("\(place)を地図で見る", "See \(place) on the map")
     }
@@ -150,7 +150,7 @@ enum TheirTrunkText {
         let posts: Int
         let stuck: [TrunkLabel]
         let parts: TrunkEquipped
-        /// 手荷物タグの枠ごとの選び（人と同じ口で読めたときの、本当の見え方・2026-11-08）。読めなければ全部おまかせ
+        /// 手荷物タグの枠ごとの選び（人と同じ口で読めたときの、本当の見え方）。読めなければ全部おまかせ
         var tagPicks: [TrunkTagPick] = []
     }
 

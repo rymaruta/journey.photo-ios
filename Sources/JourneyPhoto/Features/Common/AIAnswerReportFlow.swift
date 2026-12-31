@@ -11,7 +11,7 @@ struct AIAnswerReportTarget: Identifiable, Equatable {
     let answer: String
 }
 
-/// 「この答えを報告」を押したあとの流れ（2026-11-26 判断・審査 1.2 と 4.7）。
+/// 「この答えを報告」を押したあとの流れ（審査 1.2 と 4.7）。
 ///
 /// 理由を1つ選ぶ（系統の確かめのダイアログ。取り消せる）→ その場で答えを隠す → 「意見を送る」の口で送る
 /// （`FeedbackOutbox`: 圏外なら残して、つながったら送る）。送るのは頼んだ文と AI の答えだけ（`AIAnswerReport.text`）

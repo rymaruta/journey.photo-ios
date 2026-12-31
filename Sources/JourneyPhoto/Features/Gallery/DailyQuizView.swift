@@ -2,19 +2,10 @@ import SwiftUI
 
 /// 今日の一問「この写真はどこ？」（Web の `/q` と同じ問題・`DailyQuiz`）。
 ///
-/// 並び: 眉（今日の一問 · 日付）→ 写真 → 出典 → 問い → 4つの選択肢 → （答えたら）結果。
-///
-///  - **答える前から出典を出す**（CC の表示条件）。出典のファイル名に答えが出ることは
-///    Web と同じく割り切った（`lib/utils/dailyQuiz.ts` の冒頭）
-///  - **白地は「自分が選んだもの」**（板: 白＝位置と選択）。外したら自分の選択に赤の縁、
-///    正解は真鍮の「✓ 正解」の字（真鍮＝合図）。真鍮の輪はフォーカスの印と紛れるので付けない
-///  - 「行きたい」は結果に置かず、**ガイド（`OfficialSpotView`）で押す**——「行きたい」は
-///    サーバーとの同期（未送信の控え・送信中）を持つ部品で、同じものを二度作らない
-///  - 前面に戻ったときに日付が変わっていたら読み直す（夜に開いて朝に戻った）
-///
-/// **1.1.83 の案（2026-11-12 判断）**: 写真のある画面なので、答えの後の主ボタン「撮影スポットを見る」は白（板 05）、
-/// 共有は線の副ボタン。答えた後は正解を白の塗り＋✓、外した自分の選択は danger の縁＋「あなた」（形でも示す）。
-/// 選択肢は 52（押しやすさ・行の高さの段）。読み込み中は写真 4:3 と選択肢 4 本の骨格、失敗・まだ無いは状態の部品
+/// - **答える前から出典を出す**（CC の表示条件）。出典のファイル名に答えが出ることは割り切った（Web と同じ）
+/// - 白地は自分が選んだもの。外したら赤の縁＋「あなた」、正解は白の塗り＋「✓」（形でも示す）
+/// - 「行きたい」は結果に置かず、ガイド（`OfficialSpotView`）で押す（同期を持つ部品を二度作らない）
+/// - 前面に戻ったときに日付が変わっていたら読み直す
 struct DailyQuizView: View {
 
     /// ガイドの「この場所の写真」を引く公開写真（ホームから渡す）
@@ -33,8 +24,7 @@ struct DailyQuizView: View {
         case ready(DailyQuiz, chosen: String?)
     }
 
-    /// 読めなかったときの2行目。2026-12-21 判断: 前はどんな失敗でも「通信が途切れたようです」と言っていた。
-    /// 通信が届かなかった回だけそう言い、ほか（サーバーの失敗、応答が読めない）は時間をおく話をする
+    /// 読めなかったときの2行目。通信が届かなかった回だけそう言い、ほか（サーバーの失敗、応答が読めない）は時間をおく話をする
     nonisolated static func failureMessage(offline: Bool) -> String {
         offline ? L("通信が途切れたようです。電波の届く所で、もう一度お試しください",
                     "The connection dropped. Try again where you have a signal.")
@@ -157,10 +147,8 @@ struct DailyQuizView: View {
         let answered = chosen != nil
         let correct = chosen == quiz.answer
         VStack(alignment: .leading, spacing: 0) {
-            // 🔴 **4:3 の透明な枠に写真を重ねる**（`StoryPoster` と同じ形）。`RemoteImage` は
-            // `.fill` で、枠より大きい寸法を申告する。そのまま `.aspectRatio(.fit)` を掛けると
-            // 写真の寸法で並び全体が画面より広がり、問い・選択肢・出典が左右で見切れた
-            // （2026-09-30・owner の実機の絵）
+            // 🔴 **4:3 の透明な枠に写真を重ねる**（`StoryPoster` と同じ形）。`RemoteImage` は枠より大きい寸法を申告するので、
+            // そのまま `.aspectRatio(.fit)` を掛けると並び全体が画面より広がり、左右が見切れる
             Color.clear
                 .aspectRatio(4.0 / 3.0, contentMode: .fit)
                 .frame(maxWidth: .infinity)
@@ -263,8 +251,7 @@ struct DailyQuizView: View {
                     NavigationLink {
                         OfficialSpotView(spot: guideSpot, spots: spots, photos: photos, photosKnown: photosKnown)
                     } label: {
-                        // 写真のある画面の主ボタンは白（板 05・2026-11-12 判断。前は真鍮の塗り）。
-                        // 「共有」と横に並ぶので1行に収めて縮める（0.8 まで＝12pt。板の本文の最小）
+                        // 写真のある画面の主ボタンは白（板 05）。「共有」と横に並ぶので1行に収めて縮める（0.8 まで＝12pt。板の本文の最小）
                         Text(L("観光スポットを見る", "See the photo spot"))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -320,7 +307,7 @@ struct DailyQuizView: View {
 }
 
 /// 選択肢の見え方（答える前・答えた後の正解・外した自分の選択・ほか）。**色だけで分けない**——正解は白の塗り＋✓、
-/// 外した選択は danger の縁＋「あなた」の字（2026-11-12 判断・案「今日の一問」）
+/// 外した選択は danger の縁＋「あなた」の字（案「今日の一問」）
 enum DailyQuizChoiceLook: Equatable {
     /// 答える前
     case plain
@@ -336,7 +323,7 @@ enum DailyQuizChoiceLook: Equatable {
     }
 }
 
-/// 今日の一問の読み込み中（写真 4:3 と選択肢 4 本の骨格・2026-11-12 判断。前は灰の枠と字だけ）。
+/// 今日の一問の読み込み中（写真 4:3 と選択肢 4 本の骨格）。
 /// 0.3 秒より早く読めたら出さない・光は流さない・読み上げは「読み込み中」1つ（`JPLoadingState` と同じ決まり）
 struct DailyQuizSkeleton: View {
     @State private var revealed = false

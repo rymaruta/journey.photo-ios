@@ -1,49 +1,22 @@
 import Foundation
 
-/// 撮影スポットの**作例**（Wikimedia Commons の自由に使える写真・2026-10-03）。
+/// 撮影スポットの**作例**（自由に使える写真）。本文 JSON（`SpotBody.samples`）の1枚。形は Web の `lib/data/spotSamples.ts`、決まりは
+/// photo-gallery の `docs/spot-samples-commons.md`。
 ///
-/// 本文 JSON（`/app/data/spots/<slug>.json`・`SpotBody.samples`）の `samples` の1枚。
-/// 形は Web の `lib/data/spotSamples.ts` の `SpotSample`、決まりは photo-gallery の
-/// `docs/spot-samples-commons.md`。
+/// 🔴 **題、作者、ライセンス、出典を必ず一緒に出す**（CC BY・CC BY-SA の表示条件）。どれかが欠けた1枚は、ここで落とす。Web も配る前に
+/// 落としているが、古い版や手で直した JSON でも守れるように、**同じ規則でもう一度落とす**:
+/// - ライセンスが CC0、パブリックドメイン、CC BY、CC BY-SA でない → 落とす（`sampleLicenseKind`）。NC、ND はどの出どころでも落とす
+/// - アメリカだけのパブリックドメイン（PD-US 系）→ 落とす（`isUsOnlyPublicDomain`）
+/// - 作者が空、決まり文句、お願い文 → CC BY 系は落とす（`isPlaceholderAuthor`）。CC BY 系なのに文面の URL が無い → 落とす
+/// - 画像が Commons の**縮小版**でない、出典が Commons のファイルのページでない → 落とす（元画像は EXIF の位置情報が残る）
+/// - 題が空、縦横が無い → 落とす
 ///
-/// 🔴 **題・作者・ライセンス・出典を必ず一緒に出す**（CC BY・CC BY-SA の表示条件）。
-/// どれかが欠けた1枚は、ここで落とす——画面が表示を忘れる余地を作らない。
+/// Commons 以外の出どころ（`source: {"name", "url"}` がある1枚）:
+/// - Flickr: CC BY、CC BY-SA、CC0 だけ。出典と画像の URL の形を確かめ、2つの写真ID が同じこと。元画像（大きさ `_o`）は落とす
+/// - その他（環境省、県の観光連盟など。画像は journey-photo.com/samples/… に置く）: 名前とライセンスはサーバーの文字のまま出す。https だけ。
+///   `credit`（規約が求める出典の文）と `modified`（加工の表記）があれば出典の行に出す
 ///
-/// 2026-10-03 判断: Web は配る前に `toSpotSample` で落としているが、**アプリでも同じ規則で
-/// もう一度落とす**（本文 JSON が手で直された・古い版が残った、でも守れるように）。
-/// 移したのは `toSpotSample` の規則のうち、本文 JSON に載る項目で見られるもの:
-///   - ライセンスが CC0・パブリックドメイン・CC BY・CC BY-SA でない（NC・ND・その他）→ 落とす
-///     （`sampleLicenseKind` ＝ Web の `sampleLicenseKind`＋`coverLicenseOf`）
-///   - アメリカだけのパブリックドメイン（PD-US 系）→ 落とす（`isUsOnlyPublicDomain`）
-///   - 作者が空・決まり文句・お願い文 → CC BY 系は落とす。パブリックドメイン・CC0 は
-///     Web が「作者不明」に替えて配るので、そのまま出す（`isPlaceholderAuthor`）
-///   - 画像が Commons の**縮小版**でない・出典が Commons のファイルのページでない → 落とす
-///     （元画像は EXIF の位置情報が残るので表示に使わない。Web は縮小版に替えて配る）
-///   - CC BY 系なのにライセンスの文面の URL が無い → 落とす
-///   - 題が空・縦横が無い → 落とす
-/// 移していないもの: 人物の権利の印（`personality`）・人や催しの語（`EVENT_OR_PERSON`）は
-/// 本文 JSON に載らない項目で決まるので、Web の側だけで落とす。
-///
-/// 2026-10-04 判断: **Commons 以外の出どころ（まず Flickr）にも対応**（photo-gallery #286 の
-/// `toFlickrSample` と同じ規則）。サーバーは Commons 以外のときだけ1枚に
-/// `source: {"name": "Flickr", "url": <写真のページ>}` を足す。
-///   - `source` が無い・形が壊れている（オブジェクトでない）→ 今まで通り Commons
-///   - `name` が空 → 落とす
-///   - Flickr: ライセンスは CC BY・CC BY-SA・CC0 だけ（パブリックドメインは出さない）、出典は
-///     `source.url`（`https://www.flickr.com/photos/<人>/<写真ID>/`）、画像は
-///     `https://live.staticflickr.com/<server>/<写真ID>_<secret>[_<大きさ>].jpg|png` で、2つの写真ID が同じ。
-///     Web より1つ厳しく、元画像（大きさ `_o`）は落とす（EXIF の位置情報が残りうる）
-///   - 2026-10-04 判断（方針変更）: **その他の出どころ**（環境省・県の観光連盟など。画像は
-///     journey-photo.com/samples/… に自前で置く）も受け入れる。名前はサーバーの文字のまま出典の行と
-///     メニュー（「<名前> のページを開く」）に出す。画像・出典のページは https なら可（作り替えない）、
-///     ライセンスは文字のまま出す（"PDL1.0" など。Commons の種類の判定は使わない）。ただし
-///     NC・ND と読める書き方・作者が空や決まり文句の1枚は、どの出どころでも落とす
-///   - 2026-10-04（photo-gallery #290）: その他の出どころは `credit`（規約が求める出典の文・例
-///     「写真提供：福岡県観光連盟」）と `modified`（加工の表記）を持つことがある。出典の行は
-///     「題 / credit（無ければ 写真: 作者）/ ライセンス（文面へ）/ 提供元（写真のページへ）/ modified」。
-///     `termsUrl`（規約のページ）は Web の構造化データ用で、アプリの画面には出さない（読まない）
-/// "Flickr"・"Wikimedia Commons" は大文字・小文字を問わずそろえ、その出どころの検査を必ず通す
-/// （綴りを変えて Flickr の検査を抜けられないように）。
+/// "Flickr" と "Wikimedia Commons" は大文字小文字を問わずそろえ、その出どころの検査を必ず通す（綴りを変えて抜けられないように）
 struct SpotSample: Equatable, Identifiable {
     /// 表示に使う Commons の縮小版（upload.wikimedia.org/…/thumb/…）
     let src: URL
@@ -58,14 +31,14 @@ struct SpotSample: Equatable, Identifiable {
     let licenseUrl: URL?
     /// その写真のページ（出典。Commons ならファイルのページ、Flickr なら写真のページ）
     let sourceUrl: URL
-    /// 出どころ（無ければ Commons・2026-10-04）
+    /// 出どころ（無ければ Commons）
     var origin: Origin = .commons
     /// 規約が求める出典の文（その他の出どころだけ）。あれば「写真: 作者」の代わりにそのまま出す
     var creditText: String? = nil
     /// 加工の表記（その他の出どころで縮小したとき）。あれば出典の行の最後に添える
     var modified: String? = nil
-    /// 撮った年と月（本文の `takenAt`＝撮影日の文字。書き方が混在するので、読めなければ nil・2026-10-07）。
-    /// ホームの「いまの季節のスポット」が、季節の合う作例を選ぶのに使う（`HomeSpotShelf.picture`）
+    /// 撮った年と月（本文の `takenAt`＝撮影日の文字。書き方が混在するので、読めなければ nil）。ホームの「いまの季節の
+    /// スポット」が、季節の合う作例を選ぶのに使う（`HomeSpotShelf.picture`）
     var takenAt: TakenAt? = nil
     /// 端末に保存した作例（`saved`）の出典の1行。保存したときの文をそのまま出す（部品に分けて残していない）
     var savedCredit: String? = nil
@@ -95,8 +68,8 @@ struct SpotSample: Equatable, Identifiable {
         ///   - `2013-08-03`・`2009-10-21 16:24:00`・`2016-02`・`2009/09/21…`（年-月 が先頭）
         ///   - `2009年8月16日`・`2011年4月15日, 14:12:03`
         ///   - `Taken on 12 August 2011`・`10 February 2024 (according to Exif data)`
-        /// 2026-10-07 判断: 「〜より前」「before」は**その日より前のどこか**で月が決まらないので nil。
-        /// 年だけ（`2017`）・和暦（`H20-4`）も nil（季節を当てない）
+        /// 「〜より前」「before」は**その日より前のどこか**で月が決まらないので nil。年だけ（`2017`）・和暦（`H20-4`）
+        /// も nil（季節を当てない）
         static func parse(_ raw: String?) -> TakenAt? {
             let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !text.isEmpty, !text.contains("より前"),
@@ -167,15 +140,14 @@ struct SpotSample: Equatable, Identifiable {
     /// Commons が作り置きする縮小版の幅（Web の `STANDARD_THUMB_WIDTHS`。任意の幅は作り置きが無い）
     static let standardThumbWidths = [1280, 960, 500, 330, 250]
 
-    /// **小さく出す場所向けの、同じ写真の小さい縮小版**（2026-10-03・ホームの「いまの季節のスポット」）。
+    /// **小さく出す場所向けの、同じ写真の小さい縮小版**（ホームの「いまの季節のスポット」）。
     ///
-    /// 2026-10-04: **Commons の縮小版の名前を前提にした作り替え**なので、Commons 以外（Flickr）は
-    /// `src` のまま（Flickr の URL の綴りは違い、作り替えると別の画像・存在しない URL になりうる）。
+    /// **Commons の縮小版の名前を前提にした作り替え**なので、Commons 以外（Flickr）は`src` のまま（Flickr の URL の
+    /// 綴りは違い、作り替えると別の画像・存在しない URL になりうる）。
     ///
-    /// 本文の `src` はたいてい 1280px の縮小版で、幅 240pt の札には重い（1枚 数百KB）。
-    /// URL の末尾 `<幅>px-<名前>` の幅だけを、`maxWidth` 以下でいちばん大きい標準の幅に替える。
-    /// **同じ Commons の縮小版**なので改変ではなく、元画像（EXIF が残る）にも戻らない。
-    /// いまの幅が `maxWidth` 以下・形が違う（縮小版の名前でない）ときは `src` のまま
+    /// 本文の `src` はたいてい 1280px の縮小版で、幅 240pt の札には重い（1枚 数百KB）。URL の末尾 `<幅>px-<名前>` の
+    /// 幅だけを、`maxWidth` 以下でいちばん大きい標準の幅に替える。**同じ Commons の縮小版**なので改変ではなく、元画像
+    /// （EXIF が残る）にも戻らない。いまの幅が `maxWidth` 以下・形が違う（縮小版の名前でない）ときは `src` のまま
     func thumbnail(maxWidth: Int) -> URL {
         guard origin == .commons, width > Double(maxWidth),
               let target = Self.standardThumbWidths.first(where: { $0 <= maxWidth && Double($0) < width }) else { return src }
@@ -215,10 +187,10 @@ struct SpotSample: Equatable, Identifiable {
             + AttributedString(modified.map { " / \($0)" } ?? "")
     }
 
-    /// 出典の1行から開ける先（並びは文字の並びと同じ: ライセンス → 出どころのページ）。
-    /// 文面の URL の無いライセンス（パブリックドメイン・CC0）は出どころのページだけ（`CreditLink` の注記）
-    /// 規約の文面が写真のページに載っている提供元（Web は licenseUrl＝写真のページで配る）は、同じ行き先が
-    /// 2つ並ぶ（メニューの id も重なる）ので、写真のページの1つだけにする（2026-10-04）
+    /// 出典の1行から開ける先（並びは文字の並びと同じ: ライセンス → 出どころのページ）。文面の URL の無いライセンス
+    /// （パブリックドメイン・CC0）は出どころのページだけ（`CreditLink` の注記）規約の文面が写真のページに載っている
+    /// 提供元（Web は licenseUrl＝写真のページで配る）は、同じ行き先が2つ並ぶ（メニューの id も重なる）ので、写真の
+    /// ページの1つだけにする
     var creditLinks: [CreditLink] {
         // 端末に保存した作例は文字だけ（圏外ではリンクを開けない・`OfflineSampleViewer` と同じ）
         guard savedCredit == nil else { return [] }
@@ -243,12 +215,12 @@ struct SpotSample: Equatable, Identifiable {
         let license: String?
         let licenseUrl: String?
         let sourceUrl: String?
-        /// 出どころ（任意・2026-10-04）。壊れた形でも1枚ごとは落とさない
+        /// 出どころ（任意）。壊れた形でも1枚ごとは落とさない
         let source: Source?
         /// 規約が求める出典の文・加工の表記（その他の出どころだけ・任意。壊れた形は無いものとみなす）
         let credit: String?
         let modified: String?
-        /// 撮影日（任意・書き方が混在・2026-10-07）。壊れた形は無いものとみなす
+        /// 撮影日（任意・書き方が混在）。壊れた形は無いものとみなす
         let takenAt: String?
 
         struct Source: Decodable {
@@ -338,9 +310,8 @@ struct SpotSample: Equatable, Identifiable {
         return out
     }
 
-    /// ライセンスの種類（Web の `sampleLicenseKind` → `coverLicenseOf`）。
-    /// "CC BY-SA 4.0" と "CC-BY-SA-3.0" の両方の書き方をそろえてから判定する。
-    /// **NC（商用不可）・ND（改変不可）は、どの書き方でも先に落とす**。その他は nil
+    /// ライセンスの種類（Web の `sampleLicenseKind` → `coverLicenseOf`）。"CC BY-SA 4.0" と "CC-BY-SA-3.0" の両方の書き
+    /// 方をそろえてから判定する。**NC（商用不可）・ND（改変不可）は、どの書き方でも先に落とす**。その他は nil
     static func sampleLicenseKind(_ label: String) -> LicenseKind? {
         var s = label.trimmingCharacters(in: .whitespacesAndNewlines)
         s = replacing(s, #"^cc[-\s]by[-\s]sa(?=[-\s]|$)"#, with: "CC BY-SA")
@@ -429,8 +400,8 @@ struct SpotSample: Equatable, Identifiable {
 
 /// 作例の節の言葉と大きさ（画面 `OfficialSpotView.samplesSection` が使う・Web の `Samples` と同じ言葉）
 enum SpotSampleText {
-    /// 見出しと注記で名乗る出どころ（2026-10-04・Web の `Samples` と同じ）。**出ている写真の分だけ**、
-    /// Commons が先、日本語は「・」・英語は " and " でつなぐ。1枚も無ければ Commons
+    /// 見出しと注記で名乗る出どころ（Web の `Samples` と同じ）。**出ている写真の分だけ**、Commons が先、日本語は
+    /// 「・」・英語は " and " でつなぐ。1枚も無ければ Commons
     static func sourceNames(_ samples: [SpotSample]) -> String {
         var origins: [SpotSample.Origin] = []
         for sample in samples where !origins.contains(sample.origin) { origins.append(sample.origin) }
@@ -445,9 +416,9 @@ enum SpotSampleText {
         return L("写真（\(from) より）", "Photos (from \(from))")
     }
 
-    /// 見出しの下の注記。撮影者はこのアプリの利用者ではないと添える（決まり）。
-    /// 自由なライセンスの出どころ（Commons・Flickr）と、規約に従って載せる提供元（その他）を分けて書く
-    /// （後者は「自由なライセンス」ではない・Web の `Samples` と同じ・2026-10-04）
+    /// 見出しの下の注記。撮影者はこのアプリの利用者ではないと添える（決まり）。自由なライセンスの出どころ
+    /// （Commons・Flickr）と、規約に従って載せる提供元（その他）を分けて書く（後者は「自由なライセンス」ではない・Web
+    /// の `Samples` と同じ）
     static func note(_ samples: [SpotSample]) -> String {
         var free: [SpotSample] = [], hosted: [SpotSample] = []
         for s in samples {

@@ -37,7 +37,7 @@ struct TripPlanUnsentStore {
     }
 }
 
-/// 圏外で直した旅行プランを端末に残し、つながったら送る（2026-12-22）。
+/// 圏外で直した旅行プランを端末に残し、つながったら送る。
 ///
 /// - 日程の画面は、変えるたびにここへ残し（`keep`）、送れたら消す（`sent`）。開き直したら続きから出す
 /// - 画面を開いていない間は、電波が戻った、アプリを開いた、前面に戻ったときに `sendWaiting` が送る
@@ -214,9 +214,9 @@ final class TripPlanUnsentCenter: ObservableObject {
         return notices
     }
 
-    /// 別の画面から同じプランに足す前に、残した直しを先に送る（追い越すと、自分の書き込みどうしがぶつかる・2026-12-30）。
-    /// 送れずに残ったら、そのわけを返す（足さずに出す）。残した直しが無ければ何もしない。
-    /// 日程の画面が送っている間（先に戻ったあとも送り終わるまで続く）は、終わるのを `patience` 秒まで待つ
+    /// 別の画面から同じプランに足す前に、残した直しを先に送る（追い越すと、自分の書き込みどうしがぶつかる）。送れずに
+    /// 残ったら、そのわけを返す（足さずに出す）。残した直しが無ければ何もしない。日程の画面が送っている間（先に
+    /// 戻ったあとも送り終わるまで続く）は、終わるのを `patience` 秒まで待つ
     func sendBeforeAdding(to planId: String, remote: Remote, patience: TimeInterval = 20) async -> String? {
         let me = owner
         let limit = Date(timeIntervalSinceNow: patience)

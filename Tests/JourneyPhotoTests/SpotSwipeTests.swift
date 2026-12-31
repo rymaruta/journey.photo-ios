@@ -20,10 +20,7 @@ final class SpotSwipeTests: XCTestCase {
     }
 
     private func freshDefaults() -> UserDefaults {
-        let name = "SpotSwipeTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defaults.removePersistentDomain(forName: name)
-        return defaults
+        UserDefaults(suiteName: UUID().uuidString)!
     }
 
     // MARK: - 1. 挟む札

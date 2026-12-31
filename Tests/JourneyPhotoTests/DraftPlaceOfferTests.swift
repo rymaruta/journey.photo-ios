@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 下書きの写真を AI に見せてよいかを、押さなくてもこちらから1回だけ聞く（2026-12-27 owner）。固定したいのは:
+/// 下書きの写真を AI に見せてよいかを、押さなくてもこちらから1回だけ聞く。固定したいのは:
 ///  1. 聞くのは1人1回。払って閉じた人にも、「使わない」と答えた人にも、こちらからは二度と出さない
 ///  2. 許したら、前からある下書きも、これから保存する下書きも、何も押さずに探す
 ///  3. 要らない人と、出せない間（圏外、送信中、ほかの画面や知らせ）は出さず、1回にも数えない
@@ -103,10 +103,7 @@ final class DraftPlaceOfferTests: XCTestCase {
     @discardableResult
     private func save(_ byte: UInt8, in kit: Kit, coords: Photo.Coords? = nil, location: String = "") -> String {
         let id = UUID().uuidString
-        let session = URLSession(configuration: .ephemeral)
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!, tokenProvider: StubTokenProvider(token: "t"), session: session)
-        let model = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                    photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let model = UploadViewModel(stub: URLSession(configuration: .ephemeral))
         model.locationPreference = UploadLocationPreference(defaults: defaults)
         model.drafts = store(id)
         model.draftOwner = "a"

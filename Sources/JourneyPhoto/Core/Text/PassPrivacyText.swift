@@ -56,7 +56,7 @@ enum PassPrivacyText {
         en: "While it\u{2019}s on, tickets are swapped even when the app is closed. You can limit it to \u{201C}While open\u{201D} under \u{201C}When\u{201D}."
     )
 
-    /// 説明の主ボタン（2026-11-26・審査 5.1.1(iv)）。「許可」「オンにする」とは呼ばない（押すと iOS の確認が出る）
+    /// 説明の主ボタン（審査 5.1.1(iv)）。「許可」「オンにする」とは呼ばない（押すと iOS の確認が出る）
     static var introProceed: String { L("続ける", "Continue") }
 
     /// 説明の下の注記（押すと何が起きるか、やめたい人の戻り方）
@@ -65,9 +65,9 @@ enum PassPrivacyText {
           "After you tap Continue, iPhone will ask to use Bluetooth. You can turn it off anytime.")
     }
 
-    /// 設定の「夕方にまとめて受け取る」の説明（2026-11-10）。2026-12-10 判断（設定の案 A）: 入切の説明はオンにしたときの動きだけ。
-    /// すぐ届くこと、知らせが15分に1回まで（`PassExchange.noticeInterval`）のことは、使い方の「すれちがい乗車券の使い方」（`/help/pass`）にある
-    /// （同じ日の長い説明の移し先で、オンにする前の説明からも使い方へ移した）
+    /// 設定の「夕方にまとめて受け取る」の説明。2026-12-10 判断（設定の案 A）: 入切の説明はオンにしたときの動きだけ。
+    /// すぐ届くこと、知らせが15分に1回まで（`PassExchange.noticeInterval`）のことは、使い方の「すれちがい乗車券の使い
+    /// 方」（`/help/pass`）にある（同じ日の長い説明の移し先で、オンにする前の説明からも使い方へ移した）
     static var eveningDetail: String {
         L("その日の分を、18時にまとめて受け取ります", "Get the day\u{2019}s tickets together at 6 PM")
     }

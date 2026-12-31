@@ -4,11 +4,10 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 退会済み（410）は、どの口でも「退会の途中」に回す（`APIClient.attempt`・2026-10-21）。
+/// 退会済み（410）は、どの口でも「退会の途中」に回す（`APIClient.attempt`）。
 ///
-/// 🔴 サーバーは 10/18 から退会した人の書く口を 410 で塞ぐ（`liveCaller.ts`）。アプリが 410 を
-/// 「退会の途中」として受けるのは自分のプロフィールの読み込みだけで、投稿・コメント・いいねでは
-/// 日本語の断り文が出るだけだった。
+/// 🔴 サーバーは 10/18 から退会した人の書く口を 410 で塞ぐ（`liveCaller.ts`）。アプリが 410 を「退会の途中」として
+/// 受けるのは自分のプロフィールの読み込みだけで、投稿・コメント・いいねでは日本語の断り文が出るだけだった。
 @MainActor
 final class AccountGoneTests: XCTestCase {
 
@@ -34,10 +33,8 @@ final class AccountGoneTests: XCTestCase {
     }
 
     private func api(sub: String) -> APIClient {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         return APIClient(baseURL: URL(string: "https://api.example.test")!,
-                         tokenProvider: Provider(sub: sub), session: URLSession(configuration: config))
+                         tokenProvider: Provider(sub: sub), session: StubProtocol.session())
     }
 
     private func signedIn(as id: String) async -> AuthStore {
@@ -137,9 +134,8 @@ final class AccountGoneTests: XCTestCase {
 
     // MARK: - 退会の画面が動いている間
 
-    /// 退会の画面が退会を走らせている間（Cognito だけ落ちて押し直しを待つ間も）は、410 で
-    /// 「退会の手続きが途中です」を立てない——画面とアラートの両方に「完了する」が出る。
-    /// 画面を閉じたあとの 410 は今までどおり受ける
+    /// 退会の画面が退会を走らせている間（Cognito だけ落ちて押し直しを待つ間も）は、410 で「退会の手続きが途中です」を
+    /// 立てない——画面とアラートの両方に「完了する」が出る。画面を閉じたあとの 410 は今までどおり受ける
     func testGoneWhileDeleteScreenIsActiveIsIgnored() async {
         let auth = await signedIn(as: me)
         auth.setDeletingFromScreen(true)

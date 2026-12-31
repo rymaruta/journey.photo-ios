@@ -4,9 +4,9 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 管理画面の「AI の使用量」（2026-12-18）。サーバーの `GET /user/admin/ai-usage`
-/// （photo-gallery `api-user/src/adminAiUsage.ts`）の形の読み取りと、画面の文、権限が無いときの扱いを確かめる。
-/// 数は見本。上限の数（サーバーの設定）は、試験でも仮の値を使い、アプリが決め打ちしていないことを見る
+/// 管理画面の「AI の使用量」。サーバーの `GET /user/admin/ai-usage`（photo-gallery `api-user/src/adminAiUsage.ts`）の
+/// 形の読み取りと、画面の文、権限が無いときの扱いを確かめる。数は見本。上限の数（サーバーの設定）は、試験でも仮の値を
+/// 使い、アプリが決め打ちしていないことを見る
 @MainActor
 final class AdminAiUsageTests: XCTestCase {
 
@@ -25,11 +25,9 @@ final class AdminAiUsageTests: XCTestCase {
     }
 
     private func service(token: String? = "ID-TOKEN") -> AdminAiUsageService {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         return AdminAiUsageService(api: APIClient(baseURL: URL(string: "https://user-api.example.test")!,
                                                   tokenProvider: StubTokenProvider(token: token),
-                                                  session: URLSession(configuration: config)))
+                                                  session: StubProtocol.session()))
     }
 
     /// 仮の上限（サーバーの本物の設定とは別の値。アプリが決め打ちしていないことを見る）

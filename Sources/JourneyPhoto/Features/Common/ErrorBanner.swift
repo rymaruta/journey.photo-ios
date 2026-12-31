@@ -1,38 +1,20 @@
 import SwiftUI
 
-/// エラーを出す共通の見た目。**技術的な文言をそのまま出さない**。
+/// エラーを出す共通の見た目。**技術的な文言をそのまま出さない**。どの画面でも同じ並び:
+/// 何が起きたか（見出し）→ どうなっているか → 押せる一手（「もう一度」）。
 ///
-/// **v2（2026-10-14・Components 06「4つの状態」）**: どの画面でも同じ並び——
-/// 何が起きたか（明朝 20 の見出し）→ どうなっているか（15 の text-2）→ 押せる一手（「もう一度」）。
-///
-/// **2026-11-12 判断（デザインの案 第2章「画面の状態とそろえ」・1.1.83）**: 印は三角をやめ、
-/// **丸に「!」の線画 44・#6E6E6E**（`JPStateIcon.failed`）。見出しは**必ず出す**——呼ぶ所40のうち10しか
-/// 見出しを渡しておらず、画面ごとに形が違った。見出しを渡さない呼び手は、説明の**最初の一文を見出し**にし、
-/// 残りを説明にする（`resolvedText`）。一文だけなら、その一文が見出しで、説明は決まった一文。
-/// 一律の「読み込めませんでした」は使わない（「プランが見つかりません」の上に「読み込めませんでした」と
-/// 出て意味が合わず、「◯◯を読み込めませんでした」の上では同じ言葉が2度並んだ・確かめ役の指摘）。
-/// 印は赤（`danger`）にしない。読めないのは人の誤りではない。
-/// 2026-12-28: マイページだけに残していた三角の印の形（`.classic`）は消した。どの画面もこの1つの形
+/// 見出しは**必ず出す**。渡さない呼び手は、説明の**最初の一文を見出し**にし、残りを説明にする（`resolvedText`）。
+/// 一律の「読み込めませんでした」を足さない（同じ言葉が2度並ぶ）。印は赤（`danger`）にしない（読めないのは人の誤りではない）
 struct ErrorBanner: View {
     var title: String?
     let message: String
-    var retry: (() -> Void)?
     /// 読み直している最中（「もう一度試す」を止める。続けて押すと古い答えが新しい答えを上書きする）
     var isBusy = false
     /// 「もう一度」をガラスの札にする（ストーリーの閲覧画面）
     var glassRetry = false
     /// 「もう一度試す」の道しるべ（UI テスト）。渡さなければ付けない
     var retryIdentifier: String?
-
-    init(title: String? = nil, message: String, isBusy: Bool = false, glassRetry: Bool = false,
-         retryIdentifier: String? = nil, retry: (() -> Void)? = nil) {
-        self.title = title
-        self.message = message
-        self.isBusy = isBusy
-        self.glassRetry = glassRetry
-        self.retryIdentifier = retryIdentifier
-        self.retry = retry
-    }
+    var retry: (() -> Void)?
 
     /// 説明が一文だけのときの、どうなっているかの決まった一文
     static var defaultMessage: String {
@@ -43,8 +25,7 @@ struct ErrorBanner: View {
     /// 文の切れ目（日本語の「。」・英語の「. 」・ダッシュ）
     nonisolated static let sentenceBreaks = ["。", ". ", " — ", "—"]
 
-    /// 出す見出しと説明。**見出しは必ずある**（2026-11-12 判断）。
-    /// 見出しを渡されたらそのまま。渡されなければ説明の最初の一文を見出しにして、残りを説明にする
+    /// 出す見出しと説明。**見出しは必ずある**。見出しを渡されたらそのまま。渡されなければ説明の最初の一文を見出しにして、残りを説明にする
     nonisolated static func resolvedText(title: String?, message: String,
                                          fallbackMessage: String) -> (title: String, message: String) {
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -93,7 +74,7 @@ struct ErrorBanner: View {
     }
 }
 
-/// 状態の印（線画・44・#6E6E6E）。**形だけで伝える**——色で失敗・空を分けない（2026-11-12 判断・第2章）。
+/// 状態の印（線画・44・#6E6E6E）。**形だけで伝える**——色で失敗・空を分けない（第2章）。
 /// 失敗は丸に「!」、空は線画の写真（画面ごとに人・ベル・ピン・アルバム・ハートに替えてよい）、電波なしは消えた電波
 struct JPStateIcon: View {
     let symbol: String
@@ -124,25 +105,17 @@ struct JPStateIcon: View {
     }
 }
 
-/// **空の状態**（「まだありません」）の見た目。`ErrorBanner` と同じ置き方・同じ文字色で、
-/// **警告の三角を出さない**——0件は失敗ではない（2026-10-02 の調査: 「まだありません」にも
-/// 三角が出ていて、何か壊れたように読めた）。読めなかった回は `ErrorBanner` を使う。
+/// **空の状態**（「まだありません」）の見た目。`ErrorBanner` と同じ置き方で、**警告の印を出さない**（0件は失敗ではない）。
+/// 読めなかった回は `ErrorBanner` を使う。
 ///
-/// **v2（2026-10-14）**: 何が無いか（明朝 20 の見出し・任意）→ どうすれば埋まるか（15 の text-2）→
-/// 押せる一手（任意）。一手は**写真の無い画面の主ボタン＝真鍮の塗り＋墨**（`JPPillStyle.main(onPhoto: false)`・
-/// CLAUDE.md の owner の好み。v2 の板は白の案）
-///
-/// **2026-11-12 判断（第2章）**: 先頭に線画の印（`JPStateIcon`・既定は写真）を置く。今は印が無く、
-/// 字だけの空が失敗や途中の画面に見えた。画面に合う印は `icon` で渡す（人・ベル・ピンなど）。
-/// 狭い段の中で印を置かない所だけ `icon: nil`
+/// 並びは、画面に合う印（`icon`。狭い段の中だけ nil）→ 何が無いか（任意）→ どうすれば埋まるか → 押せる一手（任意）
 struct EmptyState: View {
     var icon: String?
     var title: String?
     let message: String
     var actionTitle: String?
     var action: (() -> Void)?
-    /// 一手のボタンの道しるべ（UI テストが名指しで探す。ホームの `home.emptyAction`）。
-    /// 2026-10-14 判断: 画面ごとに空の状態を書き直さず、この部品に名前だけ渡せるようにした
+    /// 一手のボタンの道しるべ（UI テストが名指しで探す。ホームの `home.emptyAction`）。画面ごとに空の状態を書き直さず、この部品に名前だけ渡せるようにした
     var actionIdentifier: String?
     /// 一手のボタンの読み上げの補足（別のタブへ移るときなど）
     var actionHint: String?
@@ -228,11 +201,11 @@ struct StateMessage: View {
 
 /// 「もう一度試す」。**押せる所は 44pt**。
 ///
-/// **v2（2026-10-14・Components 01 の副ボタン）**: 見た目も 44・透明の地に白 14% の線・15pt semibold。
+/// **v2（Components 01 の副ボタン）**: 見た目も 44・透明の地に白 14% の線・15pt semibold。
 /// `compact`（行の中・地図の札の中）は見た目 30 の白 12% の札のまま、当たりだけ 44。
 ///
 /// `.buttonStyle(.bordered)` の外に `frame(minHeight: 44)` を付けても当たりは広がらない
-/// （ボタンの外の余白は押せない・2026-10-02 のレビュー）。ラベルの中で広げる
+/// （ボタンの外の余白は押せない）。ラベルの中で広げる
 /// （`webTappable` と同じ考え）。**読み直している間は押せない**（`isBusy`）
 struct RetryButton: View {
     var isBusy = false
@@ -244,7 +217,7 @@ struct RetryButton: View {
     var body: some View {
         Button(action: action) {
             label
-                // 見た目の札の外まで当たりを広げる（見た目は変えない。下の高さのシートの中は 46・札 #768）
+                // 見た目の札の外まで当たりを広げる（見た目は変えない。下の高さのシートの中は 46）
                 .webTappable(width: false)
         }
         .buttonStyle(.plain)
@@ -284,7 +257,7 @@ struct RetryButton: View {
     }
 }
 
-/// **状態の帯**（2026-11-12 判断・デザインの案 第2章「画面の状態とそろえ」の5つ目の部品）。
+/// **状態の帯**（デザインの案 第2章「画面の状態とそろえ」の5つ目の部品）。
 ///
 /// 画面全体が読めないときは中央の状態（`ErrorBanner`・`EmptyState`）、**一部だけ読めない・電波が無いときは
 /// 上に帯を出して画面は閉じない**（板 v2 Main の「電波なし」）。並びは どの画面も同じ——
@@ -451,10 +424,9 @@ struct JPStateBand: View {
 /// - 読み上げは「読み込み中」1つ（骨格の一つずつを読ませない）
 ///
 /// `kind`——`grid`: 写真の格子（3 列・すき間 2）＋2 行の字。`rows`: 字の行だけ（一覧・札）。
-/// `people`: 丸い顔（48）＋2 行の字の行を6つ（メッセージの受信箱・2026-11-10 札 #505 の画面案「読み込み中」）。
-/// `bubbles`: 左右に振った吹き出しの形（会話・同じ画面案）。
+/// `people`: 丸い顔（48）＋2 行の字の行を6つ（メッセージの受信箱）。`bubbles`: 左右に振った吹き出しの形（会話・同じ画面案）。
 ///
-/// **2026-11-12 判断（第2章）**: 2本の線だけの骨格と回る輪をやめ、**中身と同じ形の灰**にする。足した形:
+/// 2本の線だけの骨格と回る輪をやめ、**中身と同じ形の灰**にする。足した形:
 /// `photoGrid`（格子だけ・枚数）・`personRows`（人の行 44・右に札か小さな写真）・`places`（場所の行 56）・
 /// `cards`（横に並ぶ写真の札）・`comments`（コメント）・`albums`（アルバムの札）・`profile`（人のページの頭）
 struct JPLoadingState: View {
@@ -532,7 +504,7 @@ struct JPLoadingState: View {
     /// コメントの骨格の字の幅
     nonisolated static let commentBars: [(name: CGFloat, line: CGFloat)] = [(90, 240), (70, 180)]
 
-    /// 形ごとの骨格。形の数だけ型の枝が増えるので、1つずつ型の境目で切る（札 #1074）
+    /// 形ごとの骨格。形の数だけ型の枝が増えるので、1つずつ型の境目で切る
     @ViewBuilder
     private var skeleton: some View {
         switch kind {
@@ -576,9 +548,7 @@ struct JPLoadingState: View {
                     Spacer(minLength: 0)
                 }
                 .frame(minHeight: 72)
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-                }
+                .hairline(.bottom)
             }
         }
     }

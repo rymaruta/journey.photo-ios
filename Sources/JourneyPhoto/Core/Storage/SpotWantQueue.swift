@@ -1,6 +1,6 @@
 import Foundation
 
-/// みんなの「行きたい」の**送る前の控え**と、**端末ごとのでたらめな ID**（2026-11-11・`SpotWants`）。
+/// みんなの「行きたい」の**送る前の控え**と、**端末ごとのでたらめな ID**（`SpotWants`）。
 ///
 /// - 端末の ID は初めて送るときに作る（名前・メール・利用者の ID とつながらない）。ログインしても変えない
 ///   ——未ログインで払ってからログインした人を2回数えない（サーバーは端末ごと・撮影スポットごとに月1回）
@@ -8,11 +8,7 @@ import Foundation
 ///   ひとつ戻した札は、まだ送っていなければ外す
 struct SpotWantQueue {
 
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+    var defaults: UserDefaults = .standard
 
     private static let deviceKey = "journey-photo-want-device"
     private static let queueKey = "journey-photo-want-queue"

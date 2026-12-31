@@ -190,9 +190,7 @@ private struct TripViaRow: View {
             }
             .padding(.vertical, JPSpace.xs)
             .frame(minHeight: Self.minHeight)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-            }
+            .hairline(.bottom)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

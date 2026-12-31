@@ -16,20 +16,20 @@ struct TripPlansView: View {
     @EnvironmentObject private var connectivity: Connectivity
     @EnvironmentObject private var wishlist: WishlistStore
     @StateObject private var model = TripPlansModel()
-    /// ホームの札から消した（元に戻すを待っている・圏外で送るのを待っている）プランは一覧にも出さない（2026-11-12）
+    /// ホームの札から消した（元に戻すを待っている・圏外で送るのを待っている）プランは一覧にも出さない
     @ObservedObject private var removal = TripPlanRemovalQueue.shared
     /// 送れていない直しのあるプラン（札に1行添える）
     @ObservedObject private var unsent = TripPlanUnsentCenter.shared
     /// 作った直後に、そのプランを開く（Web の `onCreate` と同じ）
     @State private var openedPlanId: String?
     @State private var showOpened = false
-    /// 旅行プランを作る流れ（全画面の板・`TripCreateView`・2026-11-10 札 #521）
+    /// 旅行プランを作る流れ（全画面の板・`TripCreateView`）
     @State private var showCreate = false
     /// 作る流れで保存したプラン。**板が閉じ切ってから開く**（閉じている途中に積むと捨てられる）
     @State private var createdPlanId: String?
     /// 自分の旅の一冊（帰着済みの札の「旅の一冊を見る」・板 TripPlans F30）。読めなければ空（札に出さないだけ）
     @State private var myTrips: [TripBook.Trip] = []
-    // AI で作る（札 #621）。札は決まった手順で出す（AI は使わない）
+    // AI で作る。札は決まった手順で出す（AI は使わない）
     @ObservedObject private var aiJobs = TripAIJobs.shared
     @ObservedObject private var planChanges = TripPlanChanges.shared
     @State private var aiIndex: [OfficialSpot] = [] { didSet { aiIndexRevision &+= 1 } }
@@ -37,7 +37,7 @@ struct TripPlansView: View {
     @State private var aiIndexRevision = 0
     /// 台帳を読めなかった（札が出ないので、空の画面の文を替える）
     @State private var aiIndexFailed = false
-    /// 「自分で頼む」の行き先の札。台帳か行きたい場所が変わったときだけ、メインの外で作る（`makePlaceChoices`・札 #840）
+    /// 「自分で頼む」の行き先の札。台帳か行きたい場所が変わったときだけ、メインの外で作る（`makePlaceChoices`）
     @State private var placeChoices: [TripAIPlaceChoice] = []
     /// 今の `placeChoices` を作った鍵。今の鍵と違う間は「作っている」（行き先の列に読み込み中の印を出す）
     @State private var placeChoicesKey: PlaceChoicesKey?
@@ -80,9 +80,7 @@ struct TripPlansView: View {
         .navigationBarTitleDisplayMode(.inline)
         // 題は画面の中の明朝の大見出しに出す（v2 の板 TripPlans）。上のバーには出さない
         // （同じ語を2度並べない）。戻るの「‹ 旅行プラン」には `navigationTitle` が要るので残す
-        .toolbar {
-            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-        }
+        .emptyBarTitle()
         .onChange(of: auth.userId) { _, _ in
             model.forget()
             aiSuggestions = nil
@@ -103,8 +101,7 @@ struct TripPlansView: View {
         }
         // 残りの回数はカードを待たずに聞く（一覧が出る前に届けば、行を足しても押し下げない）
         .task(id: auth.userId) { await reloadUsage(.opened) }
-        // 2026-12-10 判断（札 #840）: 行き先の札は台帳を全部読むので重い（6,043 件で 0.9〜1.3 秒・Mac の回 2179）。
-        // 前は `body` の計算で作り、一覧を描き直すたびにメインの流れが止まっていた。鍵が変わったときだけメインの外で作る
+        // 行き先の札は台帳を全部読むので重い（6,043 件で 0.9〜1.3 秒）。鍵が変わったときだけメインの外で作る
         .task(id: currentPlaceChoicesKey) {
             let key = currentPlaceChoicesKey
             let made = await Self.makePlaceChoices(wishlist: wishlist.spotIds, spots: aiIndex)
@@ -212,7 +209,7 @@ struct TripPlansView: View {
         .onDisappear { isOnScreen = false }
     }
 
-    // MARK: - AI で作る（札 #621）
+    // MARK: - AI で作る
 
     /// 台帳を読み、カードを作る（AI は使わない）
     private func loadAI() async {
@@ -249,7 +246,7 @@ struct TripPlansView: View {
     private func makeSuggestions() async {
         // 台帳を読めなかった回は決めない（骨組みの場所のまま、読めなかったことを出す）
         guard !aiIndex.isEmpty else { return }
-        // 台帳を全部読むので、メインの外で作る（札 #840 と同じ重さ・2026-12-10 判断）
+        // 台帳を全部読むので、メインの外で作る（札 #840 と同じ重さ）
         let owner = auth.userId
         let spots = aiIndex, wished = wishlist.spotIds
         let made = await OffMain.run { TripAISuggestion.make(spots: spots, wishlist: wished) }
@@ -311,7 +308,7 @@ struct TripPlansView: View {
         }
     }
 
-    /// 押したらすぐ日程の画面を開き、1日目から埋める（待つ画面は出さない・owner 2026-11-15）
+    /// 押したらすぐ日程の画面を開き、1日目から埋める（待つ画面は出さない）
     private func startAI(_ ask: TripAIAsk) {
         guard let owner = auth.userId else { return }
         let backend = TripAIJobs.Backend.live(environment: environment, auth: auth, owner: owner, index: aiIndex,
@@ -332,7 +329,7 @@ struct TripPlansView: View {
     }
 
     /// 「自分で頼む」の行き先の札（行きたい場所の多い県のあとに、よく行かれる行き先・`TripAIPlaceChoices`）。
-    /// 台帳を全部読むので重い。**メインの外で作る**（呼び手がメインでも・札 #840。「AI に頼む」の `AskPlanFlow.placeChoices` と同じ）
+    /// 台帳を全部読むので重い。**メインの外で作る**（呼び手がメインでも。「AI に頼む」の `AskPlanFlow.placeChoices` と同じ）
     /// - Parameter make: 作り方（試験が、メインの外で走ったかを見るために差し替える）
     nonisolated static func makePlaceChoices(
         wishlist: Set<String>, spots: [OfficialSpot],
@@ -400,15 +397,13 @@ struct TripPlansView: View {
 
     enum Part: Hashable { case saved, ai, list }
 
-    /// 大見出しの下に並べる順。
-    /// 2026-12-23 判断（札 #1055 の行6・板 TripPlansOffline）: 圏外・読めなかったときは、端末に保存した旅を
+    /// 大見出しの下に並べる順。圏外・読めなかったときは、端末に保存した旅を
     /// AI で作る所より上に出す（電波が無いとき、いちばん使うのは保存した旅。AI は圏外では作れない）
     nonisolated static func parts(savedFirst: Bool) -> [Part] {
         savedFirst ? [.saved, .ai, .list] : [.ai, .list]
     }
 
-    /// 作る口は、一覧が取れていなくても出す——新しく作るのに一覧は要らない。
-    /// 2026-11-15（札 #621・owner が採った磨き直しの案）: 「AI で作る」の札（押すと1回で日程）と
+    /// 作る口は、一覧が取れていなくても出す——新しく作るのに一覧は要らない。「AI で作る」の札（押すと1回で日程）と
     /// 「自分で頼む」。今の作る流れは「＋ 自分で選んで作る」の1行に下げる（入口の数は増やさない）
     private var aiEntry: some View {
         TripAIEntrySection(cards: entryCards,
@@ -488,10 +483,7 @@ struct TripPlansView: View {
     }
 
     private var chevron: some View {
-        Image(systemName: "chevron.right")
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(WebTheme.text3)
-            .accessibilityHidden(true)
+        RowChevron()
     }
 
     /// 端末に保存した旅の札（一覧の札と同じ面）
@@ -554,9 +546,7 @@ struct TripPlansView: View {
                     }
                     .foregroundStyle(WebTheme.accent)
                     .frame(minHeight: WebTheme.minTapTarget)
-                    .overlay(alignment: .top) {
-                        Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-                    }
+                    .hairline(.top)
                     .viewTypeBoundary()
                     .padding(.horizontal, 14)
                     .contentShape(Rectangle())
@@ -680,12 +670,8 @@ final class TripPlansModel: ObservableObject {
     /// プランAの失敗をプランBを開いたときに出さない）
     func clearError() { errorMessage = nil }
 
-    /// 書き込みが成功した回数。**書き込みより前に始めた読み込みの答えは捨てる**
-    /// ——作る・直す・消すの間に始めた引き下げ更新が後から返ると、書き込みの応答で
-    /// 映した一覧を古い姿で上書きし、作ったプランが消えていた（直した日程も戻った）。
+    /// 書き込みが成功した回数。**書き込みより前に始めた読み込みの答えは捨てる**（応答で映した一覧を古い姿で上書きする）。
     /// 読み込み同士は、**自分より後に始めた読み込みが既に成功していたときだけ**捨てる
-    /// （後から始めて先に失敗した方のせいで、先に始めた方の成功を捨てない。
-    ///  後から始めて先に成功した方の後で、古い方の失敗の赤い行を出さない）
     private var writes = 0
     private var loadRuns = 0
     /// 成功を書いた読み込みのうち、いちばん後に始めたもの
@@ -741,12 +727,8 @@ final class TripPlansModel: ObservableObject {
         return list.first { $0.planId == planId }
     }
 
-    /// 作ったプランを応答から選ぶ。
-    ///
-    /// 🔴 **増えた ID だけでは決めない。** 最初の読み込みに失敗していると
-    /// 手元の一覧は空で、既にある別のプランまで「増えた」に入り、それが
-    /// 開いていた（別の端末で作った分が手元に無いときも同じ）。
-    /// 増えた中から**題が同じもの**を、その中で**いちばん新しいもの**を採る
+    /// 作ったプランを応答から選ぶ。🔴 **増えた ID だけでは決めない**（最初の読み込みに失敗していると、既にある別のプランまで
+    /// 「増えた」に入る）。増えた中から**題が同じもの**を、その中で**いちばん新しいもの**を採る
     nonisolated static func created(in list: [TripPlan], before: Set<String>, title: String) -> TripPlan? {
         let fresh = list.filter { !before.contains($0.planId) }
         let sameTitle = fresh.filter { $0.title == title }
@@ -795,7 +777,7 @@ final class TripPlansModel: ObservableObject {
     /// 直近の書き込みが、ほかの仲間の変更とぶつかった（409・`TripPlanService.Conflict`）。日程の画面が読み直して重ね直す
     @Published private(set) var lastConflict = false
     /// 直近の書き込みが、あとでそのまま送り直してよい失敗だった（届かなかった・混み合っている・サーバーの不調）。
-    /// 日程の画面は端末に残して、つながったら送る。画面の外の口と同じ決め方（`TripPlanUnsentCenter.sendsAgain`・2026-12-30）
+    /// 日程の画面は端末に残して、つながったら送る。画面の外の口と同じ決め方（`TripPlanUnsentCenter.sendsAgain`）
     private(set) var lastUnreachable = false
 
     /// 通信そのものが届かなかった失敗か（サーバーに断られたのではない）
@@ -844,11 +826,8 @@ final class TripPlansModel: ObservableObject {
     }
 }
 
-/// プランを**日程の画面の外**で書き換えた知らせ（「旅行プランに入れる」のシート・2026-11-10 確かめ役の指摘・札 #521）。
-///
-/// シートは自分の一覧（`TripPlansModel`）で送るので、開いている日程の画面の一覧は古いまま残り、
-/// 次の自動保存の読み直しで「別の端末で変わりました」（`.conflict`）になっていた。日程の画面はこれを見て、
-/// 送っていない直しが無ければ読み直す
+/// プランを**日程の画面の外**で書き換えた知らせ（「旅行プランに入れる」のシート）。日程の画面はこれを見て、
+/// 送っていない直しが無ければ読み直す（読み直さないと、次の自動保存が「別の端末で変わりました」になる）
 @MainActor
 final class TripPlanChanges: ObservableObject {
     static let shared = TripPlanChanges()

@@ -6,7 +6,7 @@ import UIKit
 /// **表紙 → 数字 → たどった場所 → 日ごとのページ → 終わりの所**の順に、下へ流れる1本の読み物にする。
 /// 写真を「並べる」のではなく「読ませる」——ここが一覧との違い。
 ///
-/// 札 #859（2026-12-09 owner 承認・案の頁「今の一冊を、細部まで磨く」）: 上のバーは表紙の間は「戻る」だけ、数字はいつも3つ、
+/// 札 #859（案の頁「今の一冊を、細部まで磨く」）: 上のバーは表紙の間は「戻る」だけ、数字はいつも3つ、
 /// たどった場所の下に1か所1行、日の区切りに枚数といまの日の表示、題の無い縦長の2枚並び、終わりの所（前と次の一冊）。
 /// 部品は端末の一冊と同じ（`TripBookParts`）、決まりと数は `TripBookReading`
 struct TripBookView: View {
@@ -23,14 +23,11 @@ struct TripBookView: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
-    @EnvironmentObject private var hidden: ModerationStore
     /// 一冊から落とす「見せない」の写し。**戻ってきたとき（`onAppear`）に取る**
     /// （`CollectionPhotosScreen` と同じ）。旅は開いた時点の値なので、ここから開いた
     /// 詳細で消した写真が、戻っても表紙・数字・ページに残っていた
     @State private var dropped = ModerationSnapshot()
     /// 戻るスワイプ途中の `onAppear` でページを消さない印（`FrontConfirm`）
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
 
     /// 消した・非公開にした写真を落とした一冊
     private var book: TripBook.Trip { Self.visible(trip, dropped: dropped) }
@@ -79,10 +76,10 @@ struct TripBookView: View {
             // 横の払いは UIKit のパンで受ける（`TripDayFlipCatcher`）
             .tripDayFlipCatcher()
         }
-        // 日のページを左右でめくる（札 #714・`TripDayFlip`）。行の id は `TripBook.pageRows` の見出しの id（`TripBookReading.summary`）
+        // 日のページを左右でめくる（`TripDayFlip`）。行の id は `TripBook.pageRows` の見出しの id（`TripBookReading.summary`）
         .modifier(TripDayFlip(dayIDs: summary?.dayIDs ?? []))
         .webScreen()
-        // **共有は下端の白い全幅「この一冊を送る」に一本化**（v2 の板 TripBookShare の C-1・2026-10-14）。
+        // **共有は下端の白い全幅「この一冊を送る」に一本化**（v2 の板 TripBookShare の C-1）。
         // 右上の印は探しにくく、何を配るのか分からなかった。写真のある画面なので主ボタンは白
         // （`JPPillStyle.main(onPhoto: true)`）。自分だけの一冊は出さない（`TripBook.canShare`）
         .safeAreaInset(edge: .bottom) {
@@ -91,14 +88,14 @@ struct TripBookView: View {
                     shareButton
                     storyButton
                 }
-                // 一冊を数え終えるまでは薄くして押せない（札 #859・案の頁「読み込み中」）
+                // 一冊を数え終えるまでは薄くして押せない（案の頁「読み込み中」）
                 .opacity(summary == nil ? 0.35 : 1)
                 .allowsHitTesting(summary != nil)
                 .jpBottomBar()
             }
         }
-        // 旅をストーリーに（第9章・2026-11-12 判断）。一冊はもう帰ってきた旅なので、搭乗券は「ただいま」から
-        // 旅を縦の動画にする（次のおすすめ6案の案2・2026-12-13 判断）
+        // 旅をストーリーに（第9章）。一冊はもう帰ってきた旅なので、搭乗券は「ただいま」から
+        // 旅を縦の動画にする（次のおすすめ6案の案2）
         .sheet(isPresented: $showReel) {
             if let reelPlan {
                 TripReelView(plan: reelPlan, name: book.id)
@@ -117,24 +114,7 @@ struct TripBookView: View {
                 TravelStorySheet(leadURL: story.lead, filmURLs: story.film, facts: story.facts, phase: .home)
             }
         }
-        .onAppear {
-            switch front.appear() {
-            case .first:
-                dropped = hidden.snapshot
-            case .returning:
-                frontSettle?.cancel()
-                frontSettle = Task {
-                    try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                    guard !Task.isCancelled, front.confirm() else { return }
-                    dropped = hidden.snapshot
-                }
-            }
-        }
-        .onDisappear {
-            frontSettle?.cancel()
-            frontSettle = nil
-            front.disappear()
-        }
+        .frontModeration($dropped)
         // 題は戻る文字と読み上げのために持つ。上のバーに出すのは、表紙の題が上に届いてから（`TripBookChrome`）
         .navigationTitle(TripBook.title(of: book))
         .navigationBarTitleDisplayMode(.inline)
@@ -154,18 +134,17 @@ struct TripBookView: View {
         .task(id: "\(book.id)|\(book.cover?.id ?? "")|\(book.photos.count)|\(auth.userId ?? "")") {
             if cardOwner != auth.userId { cardURL = nil }
             cardOwner = auth.userId
-            // **本を開く動きの間は作らない**（大きな表紙を読んでカードを描くのは、開き切ってから・2026-11-24 判断）
+            // **本を開く動きの間は作らない**（大きな表紙を読んでカードを描くのは、開き切ってから）
             try? await Task.sleep(nanoseconds: UInt64(TripBookMotion.openTotal * 1_000_000_000))
             guard !Task.isCancelled else { return }
-            // **作れなかったら前の画像を捨てる**（表紙・枚数が替わったのに前の1枚を配っていた・
-            // eaf0c48 のレビュー）。取り消されただけ（すぐ次の作り直しが来る）なら触らない
+            // **作れなかったら前の画像を捨てる**（表紙・枚数が替わったのに前の1枚を配っていた）。取り消されただけ（すぐ次の作り直しが来る）なら触らない
             let made = await makeCard()
             if !Task.isCancelled { cardURL = made }
         }
 
     }
 
-    /// 「15秒の動画にする」（次のおすすめ6案の案2・2026-12-13 判断）。数字の下に置く——下の帯は「送る」と
+    /// 「15秒の動画にする」（次のおすすめ6案の案2）。数字の下に置く——下の帯は「送る」と
     /// 「ストーリーに」で埋まっているので、帯を詰めずに一冊の流れの中に置いた。公開した写真が2枚以上のときだけ
     @ViewBuilder
     private var reelButton: some View {
@@ -182,7 +161,7 @@ struct TripBookView: View {
         }
     }
 
-    /// 下端の「この一冊を送る」。**配るのは表紙と題・期間・数字を載せた1枚**（2026-09-30）。
+    /// 下端の「この一冊を送る」。**配るのは表紙と題・期間・数字を載せた1枚**。
     /// 作れるまでは題と期間の文（URL を持たない理由は `TripBook.shareText`）
     @ViewBuilder
     private var shareButton: some View {
@@ -199,7 +178,7 @@ struct TripBookView: View {
     }
 
     /// 旅をストーリーに（第9章「旅の一冊 →『ストーリーに』→ 払う → 共有」）。「この一冊を送る」の横に置く
-    /// （章は「この一冊を送る」の中に足す案。押す回数を増やさないよう、同じ帯に並べた・2026-11-12 判断）。
+    /// （章は「この一冊を送る」の中に足す案。押す回数を増やさないよう、同じ帯に並べた）。
     /// 載せるのは**全体に公開した写真だけ**（`CollectionScreen.isShareable`）。1枚も無ければ出さない
     @ViewBuilder
     private var storyButton: some View {
@@ -245,7 +224,7 @@ struct TripBookView: View {
             TripBookCardRenderer.render(lines, cover: cover, focal: focal)
         }.value
         // 🔴 **作っている間に人が替わっていたら書かない**。サインアウトの片付け（`TripBookCard.removeAll`）の
-        // 後に書くと、前の人の表紙の写真が次の人の端末に残った（6ff1954 のレビュー）
+        // 後に書くと、前の人の表紙の写真が次の人の端末に残った
         guard !Task.isCancelled, !data.isEmpty, auth.userId == owner, owner != nil else { return nil }
         return TripBookCard.write(data, for: book)
     }
@@ -259,10 +238,10 @@ struct TripBookView: View {
         return TripBookCover(title: TripBook.title(of: book), dateLine: TripStyle.coverDateLine(book),
                              shape: book.cover.map { Self.coverShape($0, quick: quick) }) {
             if let cover = book.cover {
-                // 縮めて読む部品には替えない（2026-10-31 判断・札 #429）。縦長の表紙（390×520）は
+                // 縮めて読む部品には替えない。縦長の表紙（390×520）は
                 // 元の画像とほぼ同じ画素が要り縮まない。同じ大きさの写真の詳細で替えた回は、メモリが減らず
                 // 閉じた後に増えた（`PhotoDetailView.heroImage` の注記）
-                // 頁が広がっている間は棚で読んでおいた表紙を描き、大きな写真は開き切ってから（2026-11-24・`TripBookCoverPhoto`）
+                // 頁が広がっている間は棚で読んでおいた表紙を描き、大きな写真は開き切ってから（`TripBookCoverPhoto`）
                 TripBookCoverPhoto(cover: cover, quick: quick)
             }
         } badge: {
@@ -282,9 +261,9 @@ struct TripBookView: View {
 
     /// **日ごとの段に、写真を1枚ずつ大きく。** 一覧の格子と同じ見せ方にすると、
     /// 「一冊」にならない（板 03 は小さく3枚並べるが、ここは意図して変えない）。
-    /// 題も文も無い縦長の写真が続く所だけ2枚を横に並べる（続けて1段まで・`TripBookReading.slots`・札 #859）
+    /// 題も文も無い縦長の写真が続く所だけ2枚を横に並べる（続けて1段まで・`TripBookReading.slots`）
     ///
-    /// **`LazyVStack` に平らに並べる（2026-10-02）。** 入れ子の `VStack` だと開いた瞬間に全ページの
+    /// **`LazyVStack` に平らに並べる。** 入れ子の `VStack` だと開いた瞬間に全ページの
     /// 元画像（`detailImageURL`）を読んでいた。間は行ごとの上の余白（`TripBook.pageRows`）
     private var pages: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
@@ -337,10 +316,10 @@ struct TripBookView: View {
 
     private var dayWordsBackend: DayWordsModel.Backend { .live(environment.dayWords) }
 
-    /// ページの写真。**寸法が分かれば、読み込む前に縦横比で枠を取る**（2026-10-02）——
+    /// ページの写真。**寸法が分かれば、読み込む前に縦横比で枠を取る**——
     /// ページは `LazyVStack` で遅れて読むので、枠が無いと絵が出た瞬間に下のページが跳ねる
     ///
-    /// **表示する幅に縮めて読む**（`DownsampledRemoteImage`・2026-10-03）。元の画像（1920px）を
+    /// **表示する幅に縮めて読む**（`DownsampledRemoteImage`）。元の画像（1920px）を
     /// そのまま展開すると、通り過ぎたページの絵を抱えたまま長い旅でメモリが膨らみうる
     @ViewBuilder
     private func pageImage(_ photo: Photo) -> some View {
@@ -364,7 +343,7 @@ struct TripBookView: View {
         TripBookPhotoLink(photo: photo, isPublic: isPublic, context: { book.photos }, label: label())
     }
 
-    /// 1枚を大きく。写真のすぐ下に、題・本文1行・時刻・撮影地・曲の行（札 #859）
+    /// 1枚を大きく。写真のすぐ下に、題・本文1行・時刻・撮影地・曲の行
     private func page(_ photo: Photo, dayPlace: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             photoLink(photo) {
@@ -419,7 +398,7 @@ struct TripBookView: View {
     /// 一冊から消した・非公開にした写真を落とす（`ModerationSnapshot.visible`・他の一覧と同じ）。
     /// 題・期間は開いたときのまま（`id` も変えない——共有の画像を同じファイルに書く）。
     ///
-    /// **束の一冊（`groupId`）は、非公開にした写真を落とさない**（2026-10-07 判断）。束は公開・非公開に
+    /// **束の一冊（`groupId`）は、非公開にした写真を落とさない**。束は公開・非公開に
     /// 関係なく一冊（`TripBook.groupTrips`）で、棚もそう数える。落とすと一冊の中だけ消えて、
     /// 棚の枚数とずれた。落とすのはブロック・通報と、**消した**写真（`ModerationSnapshot.deleted`）だけ
     nonisolated static func visible(_ trip: TripBook.Trip, dropped: ModerationSnapshot) -> TripBook.Trip {

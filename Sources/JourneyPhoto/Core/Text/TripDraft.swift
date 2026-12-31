@@ -1,6 +1,6 @@
 import Foundation
 
-/// 旅行プランを**まとめて作る**流れの決まり（2026-11-10 判断・札 #521・案 A の第 1 段）。
+/// 旅行プランを**まとめて作る**流れの決まり（案 A の第 1 段）。
 ///
 /// 「作る」を押したら、行きたい場所をまとめて選び、日付（決めないなら日数）を入れるだけ。
 /// 日ごとの割り振りと日の中の並びは下書きで出す。画面（`TripCreateView`）から切り離して試験する。
@@ -119,7 +119,7 @@ enum TripDraft {
         return nil
     }
 
-    /// 時間帯の札1枚（2026-11-23 判断: 時間帯ごとに分ける。前は2つの言葉を1枚につなぎ「朝 夕方の斜光」が食い違って見えた）
+    /// 時間帯の札1枚（時間帯ごとに分ける。前は2つの言葉を1枚につなぎ「朝 夕方の斜光」が食い違って見えた）
     struct TimeChip: Equatable, Identifiable {
         enum Emphasis: Equatable {
             /// 着く時刻が分からない（作る流れの下書き・時刻を出さない日）。どれも同じ見た目
@@ -165,13 +165,13 @@ enum TripDraft {
         guard let label = SpotBodyText.seasonLabel(season),
               let full = spot.seasons.first(where: { $0.season == season })?.text
                 .trimmingCharacters(in: .whitespacesAndNewlines), !full.isEmpty else { return nil }
-        // 2026-11-23 判断: 最初の1文だけ（2行で切ると「…ですが」のように途中で切れて意味がずれた）
+        // 最初の1文だけ（2行で切ると「…ですが」のように途中で切れて意味がずれた）
         let text = firstSentence(full)
         return L("\(label)（\(month)月）\u{2002}\(text)", "\(label) (\(monthName(month)))\u{2002}\(text)")
     }
 
-    /// 最初の1文（「。」「！」「？」まで。区切りが無ければ全文）。終わりの「。」は残す。
-    /// 括弧（「」『』（））の中の「。」では切らない（2026-11-23 判断・確かめ役の指摘）
+    /// 最初の1文（「。」「！」「？」まで。区切りが無ければ全文）。終わりの「。」は残す。括弧（「」『』（））の中の
+    /// 「。」では切らない（確かめ役の指摘）
     static func firstSentence(_ text: String) -> String {
         var depth = 0
         for i in text.indices {
@@ -269,9 +269,9 @@ enum TripDraft {
         return ("\(first)〜 \(second)", stay)
     }
 
-    /// 日程の画面の「日付」の欄（2026-11-16 判断・使い勝手の見直し A5: 出発と帰着の2つの欄を1つにした）。
-    /// 上の小さい字（`label`）は「日付」と泊数、下の字（`value`）は期間。**日付の無いプランは nil**（欄は「日付を入れる」）。
-    /// Web で作った「片方だけ」「帰着が出発より前」のプランも、入っている日付をそのまま見せる（開いただけで書き換えない）
+    /// 日程の画面の「日付」の欄（使い勝手の見直し A5: 出発と帰着の2つの欄を1つにした）。上の小さい字（`label`）は
+    /// 「日付」と泊数、下の字（`value`）は期間。**日付の無いプランは nil**（欄は「日付を入れる」）。Web で作った
+    /// 「片方だけ」「帰着が出発より前」のプランも、入っている日付をそのまま見せる（開いただけで書き換えない）
     static func periodField(start: String?, end: String?) -> (label: String, value: String)? {
         let head = L("日付", "Dates")
         // 泊数を出すのは出発と帰着の両方があるときだけ（Web で作った「出発だけ」のプランを「日帰り」と言わない。

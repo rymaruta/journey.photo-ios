@@ -43,9 +43,9 @@ final class StoryKeepReminderScheduler: LocalReminderScheduler<StoryKeepReminder
                                           now: now, lastFireAt: lastFire, timeZone: timeZone)
         }
         await reschedule(choose(), allowed: allowed)
-        // 🔴 **入れ替えを待っている間に取り消された1本なら、残りの候補から選び直す**（2026-12-21 のレビュー）。
-        // その間は覚えた id がまだ書かれておらず、`forget` が空振りしていた。選び直しは1回だけ——その間にまた
-        // 取り消されたら予約を消す（繰り返さない。残りは次に一覧を読んだときに決め直す）
+        // 🔴 **入れ替えを待っている間に取り消された1本なら、残りの候補から選び直す**。その間は覚えた id がまだ
+        // 書かれておらず、`forget` が空振りしていた。選び直しは1回だけ——その間にまた取り消されたら予約を消す（繰り
+        // 返さない。残りは次に一覧を読んだときに決め直す）
         if let placed = scheduled, forgotten.contains(placed.storyId) {
             await reschedule(choose(), allowed: allowed)
             if let again = scheduled, forgotten.contains(again.storyId) {
@@ -76,12 +76,11 @@ final class StoryKeepReminderScheduler: LocalReminderScheduler<StoryKeepReminder
 
     /// 知らせの中身と鳴らす時刻。
     ///
-    /// 🔴 **鳴らす時刻は「今から何秒後」で予約する**（2026-12-21 のレビュー）。消える時刻は世界で1つの瞬間なので、
-    /// 暦の成分（壁時計の時刻）で予約すると、時刻帯をまたぐと遅れて（東京 → パリで8時間後、消えたあとに）鳴り、
-    /// 時刻帯を付けた成分を通知の窓口が読むかは文書に無く、夏時間の重なる1時間で早く鳴りうる。秒で数えれば
-    /// どちらも起きない。一覧を読むたびに決め直すので、端末の時計の小さなずれも溜まらない。
-    /// 「同じ中身なら入れ直さない」は `Plan`（鳴らす瞬間 `fireAt` を持つ）で比べるので、秒の予約でも正しく働く。
-    /// 見頃のお知らせ（その土地の朝9時でよい）は暦の成分のまま
+    /// 🔴 **鳴らす時刻は「今から何秒後」で予約する**。消える時刻は世界で1つの瞬間なので、暦の成分（壁時計の時刻）で
+    /// 予約すると、時刻帯をまたぐと遅れて（東京 → パリで8時間後、消えたあとに）鳴り、時刻帯を付けた成分を通知の窓口が
+    /// 読むかは文書に無く、夏時間の重なる1時間で早く鳴りうる。秒で数えればどちらも起きない。一覧を読むたびに決め
+    /// 直すので、端末の時計の小さなずれも溜まらない。「同じ中身なら入れ直さない」は `Plan`（鳴らす瞬間 `fireAt` を
+    /// 持つ）で比べるので、秒の予約でも正しく働く。見頃のお知らせ（その土地の朝9時でよい）は暦の成分のまま
     nonisolated static func content(_ wanted: StoryKeepReminder.Plan, now: Date = Date()) -> LocalReminderContent {
         // 通知の窓口は 0 以下の秒を受けない。決め方（`plan`）が1分以上先だけを選ぶので、ふつうはそのまま
         let seconds = max(1, wanted.fireAt.timeIntervalSince(now))

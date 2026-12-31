@@ -4,8 +4,8 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 送れなかったメッセージが、アプリが終了しても残ること（2026-12-22・`DMOutboxStore`）。
-/// 「アプリを終了して開き直した」は、同じ置き場で箱を作り直して表す
+/// 送れなかったメッセージが、アプリが終了しても残ること（`DMOutboxStore`）。「アプリを終了して開き直した」は、同じ置き
+/// 場で箱を作り直して表す
 @MainActor
 final class DMOutboxStoreTests: XCTestCase {
 
@@ -36,7 +36,7 @@ final class DMOutboxStoreTests: XCTestCase {
 
     // MARK: - 残る
 
-    /// 旅行プランの札（2026-12-25 札 #877）も、終了して開き直しても戻り、同じプランで送り直せる
+    /// 旅行プランの札も、終了して開き直しても戻り、同じプランで送り直せる
     func testTripPlanQuoteSurvivesRelaunch() {
         let quote = DMTripPlanQuote(id: "plan-1", state: "live", title: "冬の金沢", start: "2026-12-24", end: "2026-12-26", places: 3)
         let box = launch(as: "a")
@@ -215,10 +215,7 @@ final class DMOutboxStoreTests: XCTestCase {
     /// アプリの画面が無いまま、通知から書いた返信が送れなかった: 開き直したら会話に残っている
     func testUnsentNotificationReplySurvivesWithoutTheScreen() async throws {
         launch(as: "a").put(item("key-0001"), on: place)
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let api = APIClient(baseURL: try XCTUnwrap(URL(string: "https://api.example.test")),
-                            tokenProvider: StubTokenProvider(token: "t"), session: URLSession(configuration: config))
+        let api = APIClient.stub(StubProtocol.session())
         StubProtocol.reset()
         StubProtocol.respond(status: 500, body: "{}")
         let sent: Void? = try? await NotificationActionPerformer.perform(

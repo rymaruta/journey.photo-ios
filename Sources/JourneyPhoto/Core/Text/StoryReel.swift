@@ -1,10 +1,9 @@
 import Foundation
 
-/// ストーリーの**人から人への並び**（2026-09-29・owner「ストーリー機能最強にして欲しい」
-/// 「インスタ超えたい」）。閲覧画面（`StoryViewerView`）は1人の束だけを見る。
-/// その外側で、輪の並び（自分 → 未読 → 既読）の順に**次の人へ進む**。
+/// ストーリーの**人から人への並び**（owner「ストーリー機能最強にして欲しい」「インスタ超えたい」）。閲覧画面
+/// （`StoryViewerView`）は1人の束だけを見る。その外側で、輪の並び（自分 → 未読 → 既読）の順に**次の人へ進む**。
 ///
-/// 以前は1人の最後まで見ると閉じていた。Web 版（`StoryViewer.tsx`）は次の人へ進む。
+/// Web 版（`StoryViewer.tsx`）は次の人へ進む。
 ///
 /// 動きは立方体（隣の面へ回る）。決まりはここに置き、画面（`StoryReelView`）は描くだけ
 enum StoryReel {
@@ -28,9 +27,8 @@ enum StoryReel {
         }
     }
 
-    /// 束から、もう見せない1本（通報・削除）と**ブロックした人**を外す。
-    /// 残りが無ければ nil（その人は並びから飛ばす）。開く位置は元の1本が残っていれば
-    /// そこ、消えていれば先頭
+    /// 束から、もう見せない1本（通報・削除）と**ブロックした人**を外す。残りが無ければ nil（その人は並びから飛ばす）。
+    /// 開く位置は元の1本が残っていればそこ、消えていれば先頭
     static func live(_ group: Group, removed: Set<String>, blocked: Set<String>) -> Group? {
         let kept = group.stories.filter { story in
             !removed.contains(story.id) && !(story.userId.map { blocked.contains($0) } ?? false)
@@ -74,9 +72,8 @@ enum StoryReel {
         var opacity: Double
     }
 
-    /// 面の見せ方。**「動きを減らす」が入っていたら回さない**——立方体の3Dの回りと
-    /// 横に流れる動きをやめ、同じ場所で重ねて**濃さだけ入れ替える**（フェード）。
-    /// 指で払った分だけ隣の面が濃くなり、今の面が薄くなる（2026-10-02）
+    /// 面の見せ方。**「動きを減らす」が入っていたら回さない**——立方体の3Dの回りと横に流れる動きをやめ、同じ場所で重ねて
+    /// **濃さだけ入れ替える**（フェード）。指で払った分だけ隣の面が濃くなり、今の面が薄くなる
     static func faceLook(minX: Double, width: Double, reduceMotion: Bool) -> FaceLook {
         guard reduceMotion else {
             return FaceLook(angle: cubeAngle(minX: minX, width: width), offsetX: minX, opacity: 1)
@@ -86,8 +83,7 @@ enum StoryReel {
         return FaceLook(angle: 0, offsetX: 0, opacity: opacity)
     }
 
-    /// 面の回りの軸。**右へずれた面は左端、左へずれた面は右端**を軸にする
-    /// （2つの面が境目で接して回る＝立方体）
+    /// 面の回りの軸。**右へずれた面は左端、左へずれた面は右端**を軸にする（2つの面が境目で接して回る＝立方体）
     enum Hinge: Equatable { case leading, trailing }
 
     static func hinge(minX: Double) -> Hinge {
@@ -108,9 +104,8 @@ enum StoryReel {
     /// 回りきるのに要る移動（画面の幅に対する割合）
     static let turnFraction: Double = 0.25
 
-    /// 横に払って離したとき。**勢い（`predictedDX`）でも決める**——短く速く払えば回る。
-    /// 隣の人がいない向きは戻す（最初の人から右へ・最後の人から左へ）。
-    /// **勢いは引いている向きと同じときだけ使う**——左へ引いて（次の人が見えている）
+    /// 横に払って離したとき。**勢い（`predictedDX`）でも決める**——短く速く払えば回る。隣の人がいない向きは戻す（最初の
+    /// 人から右へ・最後の人から左へ）。**勢いは引いている向きと同じときだけ使う**——左へ引いて（次の人が見えている）
     /// 最後に右へ弾くと、見えていない前の人へ回っていた
     static func release(dx: Double, predictedDX: Double, width: Double,
                         hasNext: Bool, hasPrevious: Bool) -> Release {
@@ -157,9 +152,9 @@ enum StoryReel {
     /// 1回の払い（指が触れてから離すまで）の受け付け。向きは払い始めに決めて離すまで変えない。
     ///
     /// - **指が触れた位置（`start`）が変わったら新しい払い**——打ち切られて残った古い向きを使わない
-    /// - 🔴 **回っている間に始まった払いは、指を離すまで無視する**（バグ探し 2026-10-03）。
-    ///   以前は回っている間だけ向きを決めずにいたので、回りきった瞬間に同じ指の払いが
-    ///   生き返り、回った先の人をすぐまた回す・下へ縮めて閉じる、が起きた（続けて素早く払うと出る）
+    /// - 🔴 **回っている間に始まった払いは、指を離すまで無視する**（バグ探し）。以前は回っている間だけ向きを
+    ///   決めずにいたので、回りきった瞬間に同じ指の払いが生き返り、回った先の人をすぐまた回す・下へ縮めて閉じる、が
+    ///   起きた（続けて素早く払うと出る）
     struct SwipeGate: Equatable {
         private(set) var start: CGPoint?
         private(set) var axis: Axis?

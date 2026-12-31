@@ -7,8 +7,8 @@ import PhotosUI
 import FoundationNetworking
 #endif
 
-/// 投稿画面と写真の編集（Phase 2・2026-10-02）: 写真ごとのレシピ・送るときの書き出し・
-/// 再試行の鍵（staged）の扱い・編集の元の一時ファイルの片付け。
+/// 投稿画面と写真の編集（Phase 2）: 写真ごとのレシピ・送るときの書き出し・再試行の鍵（staged）の扱い・編集の元の
+/// 一時ファイルの片付け。
 ///
 /// 書き出しそのもの（Core Image）は模型では描けないので差し替え口（`exportEdited`）で見る。
 /// 本物の書き出しは `PhotoRendererExportTests`（Mac）
@@ -17,9 +17,7 @@ final class UploadPhotoEditTests: XCTestCase {
     private var session: URLSession!
 
     override func setUp() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        session = URLSession(configuration: config)
+        session = ScriptedProtocol.session()
         ScriptedProtocol.reset()
     }
 
@@ -28,14 +26,12 @@ final class UploadPhotoEditTests: XCTestCase {
     }
 
     private func api() -> APIClient {
-        APIClient(baseURL: URL(string: "https://api.example.test")!,
-                  tokenProvider: StubTokenProvider(token: "t"), session: session)
+        APIClient.stub(session)
     }
 
     @MainActor
     private func model() -> UploadViewModel {
-        let model = UploadViewModel(uploads: UploadService(api: api(), session: session), albums: AlbumService(api: api()),
-                                    photos: PhotoService(api: api()), discovery: DiscoveryService(api: api()))
+        let model = UploadViewModel(stub: session, api: api())
         model.renderStripPreview = { _, _ in nil }
         // 端末に覚えた「カードを閉じるだけが続いた」に左右されない（`PostedCardHabit`）
         model.showsCardSheet = { true }
@@ -205,7 +201,7 @@ final class UploadPhotoEditTests: XCTestCase {
         XCTAssertTrue(model.items[1].recipe.isIdentity)
     }
 
-    /// 編集画面から貼る（くわしくの「…」・2026-12-29）: 選んだ部分だけを、色を直してある写真にも。閉じた後も「元に戻す」が残る
+    /// 編集画面から貼る（くわしくの「…」）: 選んだ部分だけを、色を直してある写真にも。閉じた後も「元に戻す」が残る
     @MainActor
     func testPastingFromTheEditor() {
         let model = model()
@@ -617,7 +613,6 @@ final class UploadPhotoEditTests: XCTestCase {
     }
 
     /// 🔴 カードに使うのは先頭の1枚だけ。2枚目の編集した写真を作り直せなくても、先頭が無事なら閉じてカードを出す
-    /// （前は全部の写真を控えて書き出し直し、どれか1枚でも作れないと投稿画面が閉じなかった・確かめ役の指摘）
     @MainActor
     func testCardUsesOnlyTheLeadPhoto() async throws {
         let log = ExportLog()

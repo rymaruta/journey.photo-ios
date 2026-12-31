@@ -20,11 +20,9 @@ final class PhotoLikersTests: XCTestCase {
     }
 
     private func social() -> SocialService {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         return SocialService(api: APIClient(baseURL: URL(string: "https://user-api.example.test")!,
                                             tokenProvider: StubTokenProvider(token: "ID-TOKEN"),
-                                            session: URLSession(configuration: config)))
+                                            session: StubProtocol.session()))
     }
 
     /// 🔴 開けるのは自分の写真で、いいねが1つ以上あるときだけ（他人の写真の数は押せないまま）

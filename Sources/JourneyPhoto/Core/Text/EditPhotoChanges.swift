@@ -2,11 +2,10 @@ import Foundation
 
 /// 写真の編集（`EditPhotoView`）の欄から、保存で送る差分を作る。
 ///
-/// **送る差分と「未保存の変更があるか」を1つの判断にする。** 以前は差分を画面の
-/// `save()` の中で組んでいて、閉じるとき（「閉じる」・下へ払う）は何も見ずに閉じていた
-/// ——題や撮影地を直したあと払うと、確かめもなく消えた。閉じるときの判断を別に
-/// 書くと「送る差分は空なのに確認が出る」「差分があるのに黙って閉じる」が割れるので、
-/// 同じ関数の `isEmpty` で決める（`hasChanges`）。
+/// **送る差分と「未保存の変更があるか」を1つの判断にする。** 以前は差分を画面の`save()` の中で組んでいて、閉じるとき
+/// （「閉じる」・下へ払う）は何も見ずに閉じていた——題や撮影地を直したあと払うと、確かめもなく消えた。閉じるときの判断を
+/// 別に書くと「送る差分は空なのに確認が出る」「差分があるのに黙って閉じる」が割れるので、同じ関数の `isEmpty` で決める
+/// （`hasChanges`）。
 ///
 /// 判定を画面の外に置くのは、Linux の模型では画面を動かせず試験できないため。
 enum EditPhotoChanges {
@@ -22,48 +21,12 @@ enum EditPhotoChanges {
         var date: String
         var published: Bool
         var audience: Audience
-        /// 「この写真を見て撮影」の元の写真を外す（2026-10-14）。開いたときは false
-        var removeInspired: Bool
-        /// 付けた曲（2026-12-21）。無ければ nil
+        /// 「この写真を見て撮影」の元の写真を外す。開いたときは false
+        var removeInspired: Bool = false
+        /// 付けた曲。無ければ nil
         var song: Photo.Song?
-        /// 運営が非公開にした写真（2026-12-30）。公開と公開範囲は選べないので送らない
-        var hiddenByOperator: Bool
-
-        init(title: String, caption: String, location: String, pickedCoords: Photo.Coords?,
-             tagsText: String, category: String, date: String, published: Bool, audience: Audience,
-             removeInspired: Bool = false, song: Photo.Song? = nil, hiddenByOperator: Bool = false) {
-            self.title = title
-            self.caption = caption
-            self.location = location
-            self.pickedCoords = pickedCoords
-            self.tagsText = tagsText
-            self.category = category
-            self.date = date
-            self.published = published
-            self.audience = audience
-            self.removeInspired = removeInspired
-            self.song = song
-            self.hiddenByOperator = hiddenByOperator
-        }
-
-        /// 開いたときの欄（画面の初期値）。**知らない公開範囲は「全体」で置く**
-        /// ——その段は出さず、送りもしない（`openedAudience` が nil）。
-        ///
-        /// - Parameter posting: 「投稿として残す」から開いた（2026-12-21・最高の案 43b）。**公開を選んだ状態で開く**
-        ///   （ほかの欄は写真のまま）。写真は非公開なので、そのまま「投稿する」を押せば公開を送る。
-        ///   閉じるときは「変更あり」として確かめる（`closeWording` の投稿の言葉）
-        init(opening photo: Photo, posting: Bool = false) {
-            self.init(title: LocalizedEdit.titleField(photo.title),
-                      caption: LocalizedEdit.descriptionField(photo.description),
-                      location: photo.location ?? "",
-                      pickedCoords: nil,
-                      tagsText: (photo.tags ?? []).joined(separator: ", "),
-                      category: photo.category ?? "",
-                      date: EditDay.field(date: photo.date),
-                      published: (posting && !photo.isHiddenByAdmin) || photo.published != false,
-                      audience: EditPhotoChanges.openedAudience(photo) ?? .everyone,
-                      song: photo.song, hiddenByOperator: photo.isHiddenByAdmin)
-        }
+        /// 運営が非公開にした写真。公開と公開範囲は選べないので送らない
+        var hiddenByOperator: Bool = false
     }
 
     /// 開いたときの公開範囲。**知らない値なら nil**（触らせない・送らない）
@@ -90,20 +53,17 @@ enum EditPhotoChanges {
     static func patch(photo: Photo, openedAudience: Audience?, fields f: Fields,
                       spots: [OfficialSpot]? = []) -> PhotoPatch {
         var patch = PhotoPatch()
-        // **触った欄だけ、英語側を残して送る**（`LocalizedEdit`）。
-        // 表示用の1言語を平文で送っていたので、`{ja, en}` の写真を
-        // 保存するたびに英語の題と説明が消えていた
+        // **触った欄だけ、英語側を残して送る**（`LocalizedEdit`）。表示用の1言語を平文で送っていたので、`{ja, en}` の
+        // 写真を保存するたびに英語の題と説明が消えていた
         patch.title = LocalizedEdit.title(original: photo.title, field: f.title)
         patch.description = LocalizedEdit.description(original: photo.description, field: f.caption)
-        // **変えた項目だけ送る**（Web の `/user/edit` の `changedFields` と同じ）。
-        // 開いた時点の値を毎回全部送っていたので、古い写し（公開 JSON は
-        // 建て直しまで古い）から開いてタグだけ直すと、Web で直した説明や
+        // **変えた項目だけ送る**（Web の `/user/edit` の `changedFields` と同じ）。開いた時点の値を
+        // 毎回全部送っていたので、古い写し（公開 JSON は建て直しまで古い）から開いてタグだけ直すと、Web で直した説明や
         // 撮影地が黙って巻き戻っていた
         if f.location != (photo.location ?? "") || f.pickedCoords != nil {
             patch.location = f.location
         }
-        // **選んだ回だけ載せる。** nil は「触らない」なので、
-        // 地名を手で直しただけの回に既存の座標を壊さない
+        // **選んだ回だけ載せる。** nil は「触らない」なので、地名を手で直しただけの回に既存の座標を壊さない
         patch.coords = f.pickedCoords
         // **本人が撮影地を空にした・書き換えたら座標も消す。** nil だけでは「触らない」になり、
         // 地図とページにピンが残っていた。2026-10-07 判断で投稿・ストーリーと同じ決まり（`PlaceCoordsRule`）:
@@ -113,7 +73,7 @@ enum EditPhotoChanges {
                                                         currentLocation: f.location,
                                                         pickedCoords: f.pickedCoords != nil,
                                                         photoCoords: photo.coords, spots: spots)
-        // 撮影地を台帳のスポットの名前から離したら、スポットの紐付けも外す（2026-10-14）
+        // 撮影地を台帳のスポットの名前から離したら、スポットの紐付けも外す
         patch.clearSpotId = EditPlaceRules.clearsSpotId(spotId: photo.spotId, openedLocation: photo.location,
                                                         currentLocation: f.location, spots: spots)
         // タグは欄と同じ割り方で比べる（区切りの文字を含む古いタグは欄に出した
@@ -204,5 +164,26 @@ enum EditPhotoChanges {
                       isSaving: Bool, readingPick: Bool = false) -> UnsavedLeave {
         UnsavedLeave.decide(hasChanges: readingPick || hasChanges(photo: photo, openedAudience: openedAudience, fields: fields),
                             isSaving: isSaving)
+    }
+}
+
+extension EditPhotoChanges.Fields {
+    /// 開いたときの欄（画面の初期値）。**知らない公開範囲は「全体」で置く**
+    /// ——その段は出さず、送りもしない（`openedAudience` が nil）。
+    ///
+    /// - Parameter posting: 「投稿として残す」から開いた（最高の案 43b）。**公開を選んだ状態で開く**（ほかの欄は
+    ///   写真のまま）。写真は非公開なので、そのまま「投稿する」を押せば公開を送る。閉じるときは「変更あり」として
+    ///   確かめる（`closeWording` の投稿の言葉）
+    init(opening photo: Photo, posting: Bool = false) {
+        self.init(title: LocalizedEdit.titleField(photo.title),
+                  caption: LocalizedEdit.descriptionField(photo.description),
+                  location: photo.location ?? "",
+                  pickedCoords: nil,
+                  tagsText: (photo.tags ?? []).joined(separator: ", "),
+                  category: photo.category ?? "",
+                  date: EditDay.field(date: photo.date),
+                  published: (posting && !photo.isHiddenByAdmin) || photo.published != false,
+                  audience: EditPhotoChanges.openedAudience(photo) ?? .everyone,
+                  song: photo.song, hiddenByOperator: photo.isHiddenByAdmin)
     }
 }

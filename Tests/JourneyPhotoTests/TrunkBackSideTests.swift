@@ -4,28 +4,12 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// トランクの背面にもラベルを貼る（2026-12-11・板の頁17）: 置き場の面の読み書き・面ごとの並べ方・
-/// 背面を知らないサーバーの見分け・背面を描けることをサーバーに伝える問い合わせ
-final class TrunkBackSideTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
+/// トランクの背面にもラベルを貼る（板の頁17）: 置き場の面の読み書き・面ごとの並べ方・背面を知らないサーバーの
+/// 見分け・背面を描けることをサーバーに伝える問い合わせ
+final class TrunkBackSideTests: StubbedTestCase {
 
     private func service() -> TrunkService {
-        TrunkService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                    tokenProvider: StubTokenProvider(token: "t"), session: session))
+        TrunkService(api: .stub(session))
     }
 
     private func label(_ id: String, pos: TrunkPos? = nil) -> TrunkLabel {

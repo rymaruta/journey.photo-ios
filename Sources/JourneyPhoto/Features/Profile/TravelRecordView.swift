@@ -1,19 +1,12 @@
 import SwiftUI
 
-/// マイページの「旅の記録」（2026-10-14 owner「妥協なしでこだわりたい」・案 H1「星図」
-/// https://claude.ai/artifact/YR7SiY5op4gmCeQ8gxFhXZ）。
+/// マイページの「旅の記録」。
 ///
-/// 以前は「訪れた国・地域 3 · 写真をつないだ距離 74,499 km」の小さな1行で、名前が先・数字が小さく、
-/// 上の数の段（数字が主）と書き方が割れていた（owner「ちょっと微妙」）。いま:
+/// - **数字が主**: 距離は細い SF の等幅数字に小さな km、国・地域は右に
+/// - **写真をつないだ線**: 距離と同じ写真・同じ順に撮影地を結んだ形（`TravelRoute`）。古い区間ほど薄く、一番新しい点だけ明るい。
+///   画面に出たとき一度だけ引く（視差効果を減らす人は動かさない）
 ///
-/// - 真鍮の眉ラベル「旅の記録」と、右へ消えていく真鍮の細線。右端に一番古い写真の年
-/// - **数字が主**: 距離は細い SF の等幅数字（30pt）に小さな km、国・地域は右に（20pt）
-/// - **写真をつないだ線**: 距離と同じ写真・同じ順に撮影地を結んだ形（`TravelRoute`）を、
-///   ごく薄い経度・緯度の格子の上に。古い区間ほど薄く、一番新しい点だけ明るい真鍮。
-///   画面に出たとき一度だけ古い順に引き、最後の点の光が一度だけ広がる（視差効果を減らす人は動かさない）
-///
-/// 真鍮は黒い地の上だけ（マイページは黒地）。数字は白のまま（真鍮は合図と飾りの色）。
-/// 押すと、それぞれの数え方の説明（呼ぶ側の知らせ）
+/// 真鍮は黒い地の上だけ。数字は白のまま。押すと、それぞれの数え方の説明（呼ぶ側の知らせ）
 struct TravelRecordView: View {
 
     /// 写真をつないだ距離（km）。0 なら距離と線を出さない
@@ -68,8 +61,8 @@ struct TravelRecordView: View {
     // MARK: - 眉ラベル
 
     /// 眉ラベルは土台の `JPEyebrowLine`（v2 の板 02・字は SF 600・字間 0.14em・真鍮 55% から消える線）。
-    /// 2026-10-14 判断: 以前はここに同じ形（11pt regular・字間 2・線 60%）を書いていたので、土台の部品に寄せた
-    /// 2026-12-02（札 #794）: 節は旅の記録の画面に移り、画面の題が「旅の記録」なので、眉ラベルは「これまでの旅」にした（題と重ねない）
+    /// 以前はここに同じ形（11pt regular・字間 2・線 60%）を書いていたので、土台の部品に寄せた
+    /// 節は旅の記録の画面に移り、画面の題が「旅の記録」なので、眉ラベルは「これまでの旅」にした（題と重ねない）
     private var eyebrow: some View {
         JPEyebrowLine(L("これまでの旅", "SO FAR"),
                       spoken: L("これまでの旅", "So far"),
@@ -92,7 +85,7 @@ struct TravelRecordView: View {
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(WebTheme.minimumScale(forTextSize: CGFloat(JPTypeScale.figureLarge)))
-                // 2026-12-02（札 #794）: マイページの札と同じ「旅した距離」にそろえた。直線で結んだ数であることは、押すと出る説明に書く
+                // マイページの札と同じ「旅した距離」にそろえた。直線で結んだ数であることは、押すと出る説明に書く
                 Text(L("旅した距離", "Distance"))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
@@ -122,7 +115,7 @@ struct TravelRecordView: View {
                     .foregroundStyle(Color.white)
                     // 距離の数字（28pt）と下の線をそろえる
                     .padding(.top, 8)
-                // 札と同じ「国と地域」（前は数の後ろに続ける言い方だった・2026-12-02 確かめ役）
+                // 札と同じ「国と地域」
                 Text(TravelRecordScreenText.countriesLabel)
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
@@ -181,7 +174,7 @@ private struct TravelRouteCanvas: View, Animatable {
     let haloScale: Double
     let haloOpacity: Double
 
-    // 動きの値は描く糸の外からも読み書きされる（`Animatable` はアクタに属さない約束・2026-11-25 Swift 6）
+    // 動きの値は描く糸の外からも読み書きされる（`Animatable` はアクタに属さない約束）
     nonisolated var animatableData: Double {
         get { progress }
         set { progress = newValue }

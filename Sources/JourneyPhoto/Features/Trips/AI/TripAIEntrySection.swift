@@ -51,7 +51,7 @@ struct TripAIEntrySection: View {
         }
     }
 
-    /// カードの場所。作っている間と読めなかったときも、出るはずの枚数と同じ高さ（下の一覧を動かさない・2026-12-27）
+    /// カードの場所。作っている間と読めなかったときも、出るはずの枚数と同じ高さ（下の一覧を動かさない）
     @ViewBuilder
     private var cardArea: some View {
         switch cards {

@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 投稿の細かい欄の始まり（公開範囲は前に選んだ物、カテゴリは写真から、タグはまとめて・2026-12-30）
+/// 投稿の細かい欄の始まり（公開範囲は前に選んだ物、カテゴリは写真から、タグはまとめて）
 @MainActor
 final class UploadStartTests: XCTestCase {
 
@@ -20,11 +20,7 @@ final class UploadStartTests: XCTestCase {
         // ふだんは通信が必ず失敗する（送り始めた所までを見る）
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [stub]
-        let session = URLSession(configuration: config)
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
-        let model = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                    photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let model = UploadViewModel(stub: URLSession(configuration: config))
         model.audiencePreference = UploadAudiencePreference(defaults: defaults)
         model.locationPreference = UploadLocationPreference(defaults: defaults)
         model.draftOwner = owner

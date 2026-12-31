@@ -1,30 +1,22 @@
 import Foundation
 import Combine
 
-/// 下書きの一覧（投稿とストーリー・2026-10-29・#400「下書きを複数持つ」）。
+/// 下書きの一覧（投稿とストーリー）。下書きそのものは今までの置き場（`UploadDraftStore`、`StoryDraftStore`）の `Slot.entry(ID)` に
+/// 1件ずつ置き、ここは**その人の下書きを並べ、数え、まとめて扱う**だけ。
 ///
-/// 下書きそのものは前からの置き場（投稿 `UploadDraftStore`・ストーリー `StoryDraftStore`）の
-/// `Slot.entry(ID)` に1件ずつ置く。ここは**その人の下書きを並べ・数え・まとめて扱う**だけ
-/// （新しい置き場を作らない）。owner が決めたこと（Issue #400・モック 9JzQWmYxF14BmUiZ9yWbe8）:
-///
-/// 1. **投稿＋ストーリー合わせて `limit`（20）件。** 投稿の下書きは期限なし、ストーリーは保存から
-///    `storyLifetime`（7日）で消える（2日前から一覧で「あと n 日」・通知は送らない）。いっぱいのときは
-///    保存を出さず「下書きを整理する」へ——**黙って古いものを消して保存しない**
-/// 2. 「下書き」は端末の書きかけだけを呼ぶ（マイページの非公開の写真は鍵の印）
+/// 1. **投稿＋ストーリー合わせて `limit` 件。** 投稿は期限なし、ストーリーは保存から `storyLifetime` で消える（2日前から「あと n 日」）。
+///    🔴 いっぱいのときは「下書きを整理する」へ。黙って古いものを消して保存しない
+/// 2. 自動の書きかけ（`Slot.auto`）も先頭に出すが、件数の上限には数えない（本人が保存したものではない）
 /// 3. ログアウトでは消さない（人ごとの鍵で残る）。退会では消す（`AccountLocalData`）
 ///
-/// 自動の書きかけ（`Slot.auto`・アプリが途中で終了した回）も一覧の先頭に出すが、**件数の上限には
-/// 数えない**（本人が保存したものではない・モックの注記「別の枠なので件数の上限に数えない」）。
-///
-/// 削除は「元に戻す」が効くよう、**押した時点では記録も画像も消さない**——一覧から隠すだけ
-/// （`hide`）。約6秒たつか一覧を閉じたら本当に消す（`finalize`）。途中でアプリが終了したら
-/// 下書きは残る（消えるより安全な側に倒す）
+/// 削除は「元に戻す」が効くよう、押した時点では一覧から隠すだけ（`hide`）。約6秒たつか一覧を閉じたら本当に消す（`finalize`）。
+/// 途中でアプリが終了したら下書きは残る（安全な側）
 @MainActor
 final class DraftLibrary: ObservableObject {
 
     static let shared = DraftLibrary()
 
-    /// 投稿＋ストーリー合わせて持てる件数（2026-10-29 owner 決定・#400）
+    /// 投稿＋ストーリー合わせて持てる件数
     nonisolated static let limit = 20
     /// ストーリーの下書きが残る長さ（保存から7日・インスタのストーリーの下書きと同じ）
     nonisolated static let storyLifetime: TimeInterval = 7 * 24 * 60 * 60
@@ -64,7 +56,7 @@ final class DraftLibrary: ObservableObject {
         let cover: URL?
         /// 画像の大きさの合計（バイト）
         let bytes: Int64
-        /// 下書きの間に見つけた撮影地の候補の数（`DraftPlaceFinder`・2026-12-26）
+        /// 下書きの間に見つけた撮影地の候補の数（`DraftPlaceFinder`）
         var placeCount = 0
 
         /// 読める写真の枚数（「残りの n 枚で続ける」）
@@ -81,8 +73,8 @@ final class DraftLibrary: ObservableObject {
     private let directory: URL?
     /// 削除を押して「元に戻す」を待っている下書き（一覧と件数から隠す）
     private(set) var hidden: Set<String> = []
-    /// 裏の係が持っている投稿の元の下書き（`PostUploadCenter.heldDraftIds`・2026-12-25）。一覧と画面の件数から隠す——
-    /// 開いて投稿すると二重に上がる。上限の件数（`count(for:)`）には、記録が残っているので数える。試験で差し替える
+    /// 裏の係が持っている投稿の元の下書き（`PostUploadCenter.heldDraftIds`）。一覧と画面の件数から隠す——開いて
+    /// 投稿すると二重に上がる。上限の件数（`count(for:)`）には、記録が残っているので数える。試験で差し替える
     var heldDraftIds: @MainActor () -> Set<String> = { PostUploadCenter.shared.heldDraftIds }
     /// 今の時刻（試験で差し替える）
     var now: () -> Date = { Date() }
@@ -127,8 +119,8 @@ final class DraftLibrary: ObservableObject {
         purgeExpiredStories(for: userId)
     }
 
-    /// 保存から `storyLifetime` を過ぎたストーリーの下書き（自動の書きかけも）を消す。**知らせない**
-    /// （owner 決定: 2日前から一覧で知らせるだけ・通知は送らない）。
+    /// 保存から `storyLifetime` を過ぎたストーリーの下書き（自動の書きかけも）を消す。**知らせない**（2日前から一覧で
+    /// 知らせるだけ・通知は送らない）。
     ///
     /// 2026-10-29 判断（見直し）: 端末の時計を先へ進めると、何件かが一度に消えうる。それでも今の仕様で足りるとした——
     /// ストーリーの下書きは一過性のもので、消える2日前から一覧の帯とマスで知らせており、時計を進めるのは本人の操作。
@@ -145,15 +137,15 @@ final class DraftLibrary: ObservableObject {
         if let draft = auto.draft, Self.isExpired(stamp: draft.savedAt, now: current) { auto.clear() }
     }
 
-    /// ストーリーの下書きの保存の時刻の書き方（**ミリ秒まで**・2026-10-29 の見直し）。時刻は送り終えた下書きを
-    /// 片づける印（`clearStory(stamp:)`・`StoryUploadCenter.pendingDraftStamp`）にもなるので、秒までだと
-    /// 同じ秒に保存した別の下書き（複製・別の下書きとして保存）を巻き込んで消した。読む側は両方読める（`storyDate`）
+    /// ストーリーの下書きの保存の時刻の書き方（**ミリ秒まで**）。時刻は送り終えた下書きを片づける印
+    /// （`clearStory(stamp:)`・`StoryUploadCenter.pendingDraftStamp`）にもなるので、秒までだと同じ秒に保存した別の
+    /// 下書き（複製・別の下書きとして保存）を巻き込んで消した。読む側は両方読める（`storyDate`）
     nonisolated static func storyStamp(_ date: Date) -> String {
         ServerDate.string(date, fractionalSeconds: true)
     }
 
-    /// 前の版の1件を移すときの ID（**利用者 ID から決まる**・2026-10-29 の見直し）。移す処理が二つ同時に
-    /// 走っても（起動と画面）同じ鍵に書くので、1件が2件にならない
+    /// 前の版の1件を移すときの ID（**利用者 ID から決まる**）。移す処理が二つ同時に走っても（起動と画面）同じ鍵に
+    /// 書くので、1件が2件にならない
     nonisolated static func legacyEntryId(userId: String, kind: Kind) -> String {
         // FNV-1a（64bit）を種を替えて2回 → 16バイト → UUID の形
         func fnv(_ seed: UInt64) -> UInt64 {
@@ -179,9 +171,8 @@ final class DraftLibrary: ObservableObject {
         ServerDate.parse(stamp)
     }
 
-    /// 期限を過ぎたか。読めない時刻は過ぎていないことにする（黙って消さない）
-    /// `since` は前の版から移した下書きの数え始め（`StoryDraftStore.lifetimeStart`）。あれば、保存の時刻と
-    /// 遅い方から数える（移した直後に消さない・2026-11-07）
+    /// 期限を過ぎたか。読めない時刻は過ぎていないことにする（黙って消さない）。`since` は前の版から移した下書きの数え始め
+    /// （`StoryDraftStore.lifetimeStart`）。あれば、保存の時刻と遅い方から数える（移した直後に消さない）
     nonisolated static func isExpired(stamp: String, now: Date, since: Date? = nil) -> Bool {
         guard let saved = storyDate(stamp) else { return false }
         return now.timeIntervalSince(max(saved, since ?? saved)) >= storyLifetime
@@ -212,7 +203,7 @@ final class DraftLibrary: ObservableObject {
     }
 
     /// 一覧と同じ並びで、**先頭から `limit` 件だけ**作る（`prepare` は呼び手が済ませる）。画像の大きさ・有無を
-    /// 調べるのは選んだ分だけ（2026-10-30 判断 #408: マイページの枠は最新の5件しか使わない）
+    /// 調べるのは選んだ分だけ（マイページの枠は最新の5件しか使わない）
     private func build(for userId: String, sendingStoryStamp: String?, limit: Int?) -> [Entry] {
         var candidates: [(isAuto: Bool, savedAt: Date, id: String, make: () -> Entry)] = []
         let uploads = uploadStore(.saved)
@@ -265,8 +256,8 @@ final class DraftLibrary: ObservableObject {
 
     /// 上限に数える件数（自動の書きかけは数えない）。
     ///
-    /// 🔴 **削除の「元に戻す」を待っている下書きも数える**（2026-10-29 の見直し）。数えないと、待っている間に
-    /// 新しく保存してから「元に戻す」を押して 21 件になった。空くのは本当に消したとき（約6秒後か一覧を閉じたとき）
+    /// 🔴 **削除の「元に戻す」を待っている下書きも数える**。数えないと、待っている間に新しく保存してから「元に戻す」を
+    /// 押して 21 件になった。空くのは本当に消したとき（約6秒後か一覧を閉じたとき）
     func count(for userId: String) -> Int {
         guard !userId.isEmpty else { return 0 }
         prepare(for: userId)
@@ -287,7 +278,7 @@ final class DraftLibrary: ObservableObject {
     }
 
     /// 画面に出す件数（マイページの「下書き」の枠のバッジ・枠を出すか）。自動の書きかけと、裏の係が持っている投稿の元
-    /// （`heldDraftIds`）、削除の「元に戻す」を待っているものは数えない（2026-10-30 判断 #408: 枠の長押しで消したら、バッジと枠をすぐ減らす。
+    /// （`heldDraftIds`）、削除の「元に戻す」を待っているものは数えない（枠の長押しで消したら、バッジと枠をすぐ減らす。
     /// 上限の数え方 `count(for:)` は待っているものも数えたまま）
     func shownCount(for userId: String) -> Int {
         guard !userId.isEmpty else { return 0 }
@@ -295,7 +286,7 @@ final class DraftLibrary: ObservableObject {
         return shownSavedCount(for: userId)
     }
 
-    /// マイページの枠に要るもの（件数と、一覧と同じ並びの先頭 `limit` 件）を**1回の `prepare` で**読む（#408）
+    /// マイページの枠に要るもの（件数と、一覧と同じ並びの先頭 `limit` 件）を**1回の `prepare` で**読む
     func shown(for userId: String, sendingStoryStamp: String? = nil, limit: Int) -> Shown {
         guard !userId.isEmpty else { return Shown(count: 0, recent: []) }
         prepare(for: userId)
@@ -465,7 +456,7 @@ final class DraftLibrary: ObservableObject {
                 return StoryDraftStore.ShotInput(imageData: data, fileName: shot.fileName, contentType: shot.contentType,
                                                  coords: shot.coords, overlays: shot.overlays,
                                                  framing: shot.framing, vote: shot.vote,
-                                                 // 複製でフィルターを落とさない（2026-11-09）
+                                                 // 複製でフィルターを落とさない
                                                  filter: shot.filter ?? StoryFilterChoice.off,
                                                  drawing: shot.drawing ?? StoryDrawing.empty,
                                                  // 紹介した写真も写す（2026-12-30。落とすと「写真を見る」が出ない）
@@ -491,14 +482,12 @@ final class DraftLibrary: ObservableObject {
     }
 }
 
-/// 下書きの一覧の表示（格子／行）を覚える（2026-10-29・#400 の「選んだほうを覚える」）。
-/// 人ごと・端末だけ。退会で消す（`AccountLocalData`）
+/// 下書きの一覧の表示（格子／行）を覚える（#400 の「選んだほうを覚える」）。人ごと・端末だけ。退会で消す
+/// （`AccountLocalData`）
 struct DraftViewPreference {
     enum Layout: String, Equatable { case grid, rows }
 
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    var defaults: UserDefaults = .standard
 
     static let keyPrefix = "journey-photo-drafts-layout"
 

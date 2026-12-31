@@ -2,7 +2,7 @@ import Foundation
 import CoreImage
 import ImageIO
 
-/// 光の分布の印と、白い所を選ぶ計算（2026-12-29）。どれも画面の処理の外で呼ぶ
+/// 光の分布の印と、白い所を選ぶ計算。どれも画面の処理の外で呼ぶ
 extension PhotoRenderer {
 
     /// 見本の絵と光の分布。`marks` なら白く飛んだ所と黒くつぶれた所を塗り、`counts` なら分布を数える。

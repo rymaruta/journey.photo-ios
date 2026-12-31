@@ -7,9 +7,8 @@ import FoundationNetworking
 /// 公開範囲を絞った写真（`audience` あり）のコメントといいね数を、**ログイン中は認証つきの口で読む**
 /// （photo-gallery #269）。
 ///
-/// 絞った写真は未認証の `GET /photos/{id}/comments`・`GET /photos/{id}/like` が 404 になる。
-/// 未認証で読んだままだと、本人・フォロワーにもコメント欄が「読み込めませんでした」になり、
-/// いいね数が更新されない。
+/// 絞った写真は未認証の `GET /photos/{id}/comments`・`GET /photos/{id}/like` が 404 になる。未認証で読んだままだと、
+/// 本人・フォロワーにもコメント欄が「読み込めませんでした」になり、いいね数が更新されない。
 @MainActor
 final class RestrictedAuthedReadsTests: XCTestCase {
 
@@ -18,14 +17,11 @@ final class RestrictedAuthedReadsTests: XCTestCase {
         TypingDrafts.session.value = TypingDrafts()
     }
 
-
     private var session: URLSession!
 
     /// `setUp` はメインアクタではないので、用意は各テストの頭で行う（`ViewModelTests` と同じ）
     private func prepare() {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
+        session = StubProtocol.session()
         StubProtocol.reset()
     }
 
@@ -58,9 +54,7 @@ final class RestrictedAuthedReadsTests: XCTestCase {
         prepare()
         StubProtocol.respond(status: 404, body: missingRoute)
         do {
-            _ = try await APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                    tokenProvider: StubTokenProvider(token: "t"),
-                                    session: session)
+            _ = try await APIClient.stub(session)
                 .authorized(.get, "/user/comments/p1", as: SocialService.CommentPage.self)
             XCTFail("404 なのに成功している")
         } catch {
@@ -126,9 +120,9 @@ final class RestrictedAuthedReadsTests: XCTestCase {
         StubProtocol.respond(path: "/photos/p1/comments", status: 200, body: page)
         let result = try await social(token: nil).comments(photoId: "p1", signedIn: false)
         XCTAssertEqual(result.items.map(\.id), ["c1"])
-        // コメントの口だけを見る。🔴 前の試験（`testSignedInTakesTheCountFromMyLike` ほか）が捨てた
-        // 未認証のいいね数の要求（`async let` の取り消し）が、試験の終わった後に `StubProtocol` へ届き、
-        // この試験の記録に混ざることがある（Mac の run 352 で `GET /photos/p1/like` が混ざって落ちた・2026-10-07）
+        // コメントの口だけを見る。🔴 前の試験（`testSignedInTakesTheCountFromMyLike` ほか）が捨てた未認証のいいね数の
+        // 要求（`async let` の取り消し）が、試験の終わった後に `StubProtocol` へ届き、この試験の記録に混ざることがある
+        // （Mac の run 352 で `GET /photos/p1/like` が混ざって落ちた）
         XCTAssertEqual(StubProtocol.requests.filter { $0.contains("comments") }, ["GET /photos/p1/comments"])
         XCTAssertNil(StubProtocol.lastRequest?.value(forHTTPHeaderField: "Authorization"))
     }
@@ -201,10 +195,9 @@ final class RestrictedAuthedReadsTests: XCTestCase {
         XCTAssertEqual(snapshot, SocialService.LikeSnapshot(liked: true, count: 3))
     }
 
-    /// 🔴 **未認証の答えを捨てる（`async let` の取り消し）と応答が重なっても固まらない。**
-    /// Linux の URLSession の `data(for:)` は、取り消しと応答が重なると互いに待って止まり、
-    /// 全試験が3回に1回返ってこなかった（`URLSession.cancellableData` の注記）。
-    /// 重なりは1回では起きにくいので、何度も回す
+    /// 🔴 **未認証の答えを捨てる（`async let` の取り消し）と応答が重なっても固まらない。** Linux の URLSession の
+    /// `data(for:)` は、取り消しと応答が重なると互いに待って止まり、全試験が3回に1回返ってこなかった
+    /// （`URLSession.cancellableData` の注記）。重なりは1回では起きにくいので、何度も回す
     func testDiscardingThePublicAnswerNeverHangs() async {
         prepare()
         StubProtocol.respond(path: "/user/likes/p1", status: 200, body: #"{"liked":true,"count":3}"#)

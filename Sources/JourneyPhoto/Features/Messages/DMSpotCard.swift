@@ -1,21 +1,13 @@
 import SwiftUI
 
-/// **DM に届いた撮影スポットの札**（資料「SNS をもっと SNS に」⑤「一緒に行こう」の受けた人の画面・1.1.83・2026-11-12）。
+/// **DM に届いた撮影スポットの札**。文の中の撮影スポットの頁のリンク（`DMSpotShare.slug`）から、端末の索引を引いて描く。
+/// 写真は切らずに全体を収め、出典を1行出す（CC の表示条件）。札を押すと撮影スポットの頁。
 ///
-/// 文の中の撮影スポットの頁のリンク（`DMSpotShare.slug`）から、端末の撮影スポットの索引を引いて描く。
-/// 並び（板 DMConversationCards）: 写真 160（切らずに全体を収める・枠の余りがあれば伸びる）→ 真鍮の眉「一緒に行こう」→ 明朝 18 の名前 →
-/// 12 の「観光スポット」と地域 → 真鍮の塗りに墨の「行きたい場所に入れる」（見た目 36・当たり 44）→ 出典を1行（CC の表示条件）。
-/// 札（写真と名前）を押すと撮影スポットの頁。札の幅は 240（資料「画面デザインの案」第1章の模型 `.spot{width:240}`）。
-///
-/// 🔴 **札の枠の高さは、読み込み中・読めた・読めないで同じ**（`DMSpotCardBox`・2026-11-12 DM の会話が固まる件・1.1.85）。
-/// 会話の行は `LazyVStack` に並ぶ。札の高さが読み込み中（250）から読み終えた札の高さに替わると、
-/// 会話を払った直後から配置のやり直しが終わらなくなった（Mac run 1186・1190 の `DMHANG` の行:
-/// 直す前は払い1回 60.8〜61.2 秒で固まる。札の高さを固定した版 `SpotCardFixed` は 3.1 秒。
-/// 読み終えた中身を覚えるだけの直しでは、1回目に開いた会話（作り直しなし・読み込み1回）が 61.2 秒で固まった。
-/// この枠にした run 1191 では 3.0〜3.2 秒で固まらず、枠と覚える直しを戻すと 61.1・61.2 秒で固まった）。
+/// 🔴 **札の枠の高さは、読み込み中・読めた・読めないで同じ**（`DMSpotCardBox`）。会話の行は `LazyVStack` に並ぶので、
+/// 読み終えて札の高さが替わると、会話を払った直後から配置のやり直しが終わらず、約60秒固まる。
 /// 枠の高さは、いちばん大きい札（名前2行・出典あり）の見本を同じ字で組んで決める（大きな文字の設定でも切れない）。
 ///
-/// 索引に無い・読めないときも同じ枠の中に、届いたリンクをそのまま出す（`fallback`）——黙って消さない。
+/// 索引に無い・読めないときも同じ枠の中に、届いたリンクをそのまま出す（`fallback`）
 struct DMSpotCard: View {
     let slug: String
     let mine: Bool
@@ -43,8 +35,7 @@ struct DMSpotCard: View {
     }
 
     nonisolated static let width: CGFloat = 240
-    /// 写真の場所の高さ。幅 240 で 3 対 2 の写真がちょうど収まる（2026-12-28・前は 130 で上下を切っていた）。
-    /// 縦横比は届くまで分からないので、枠の高さを写真ごとに変えず（下の「枠」の注記）、中に全体を収める
+    /// 写真の場所の高さ。幅 240 で 3 対 2 の写真がちょうど収まる。縦横比は届くまで分からないので、枠の高さを写真ごとに変えず（下の「枠」の注記）、中に全体を収める
     nonisolated static let photoHeight: CGFloat = 160
 
     var body: some View {
@@ -89,7 +80,7 @@ struct DMSpotCard: View {
                             .clipped()
                             .accessibilityHidden(true)
                     } else {
-                        // 写真の無い観光スポットも写真の場所を取る（枠の上が空かないように・2026-11-12 判断）
+                        // 写真の無い観光スポットも写真の場所を取る（枠の上が空かないように）
                         DMSpotCardPhotoPlaceholder(grows: true)
                     }
                     DMSpotCardText(name: spot.name, region: spot.regionLabel)
@@ -134,8 +125,7 @@ struct DMSpotCard: View {
     }
 
     /// 札が作れなかったとき（索引に無い・読めない）。同じ枠に、写真の場所の印と眉と、届いたリンクをそのまま出す。
-    /// 2026-11-12 判断: 枠の高さをそろえる（読めないは読み込み中のあとに分かるので、最初からこの形では出せない。
-    /// 高さが替わると固まる件に戻る）
+    /// 枠の高さをそろえる（読めないは読み込み中のあとに分かるので、最初からこの形では出せない。高さが替わると固まる件に戻る）
     private var missingCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             DMSpotCardPhotoPlaceholder()
@@ -195,7 +185,7 @@ struct DMSpotCard: View {
 
 // MARK: - 枠（高さは中身によらない）
 
-/// **観光スポットの札の枠**（2026-11-12・DM の会話が固まる件・1.1.85）。
+/// **観光スポットの札の枠**（DM の会話が固まる件・1.1.85）。
 ///
 /// 大きさは、いちばん大きい札（`DMSpotCardSkeleton`: 写真 160・名前2行・種類と地域・ボタン・出典）を
 /// 同じ字で組んだ見本で決め、中身はその上に重ねて枠いっぱいに広げる。**中身が何でも枠の大きさは替わらない**
@@ -272,7 +262,7 @@ struct DMSpotCardText: View {
                 .foregroundStyle(WebTheme.text)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
-            // 種類と地域は中黒で区切らず、字の太さ・色と 6pt の間で分ける（2026-11-12 の決まり）
+            // 種類と地域は中黒で区切らず、字の太さ・色と 6pt の間で分ける
             HStack(spacing: 6) {
                 Text(DMSpotShare.kindLabel)
                     .font(JPFont.caption.weight(.semibold))
@@ -300,7 +290,7 @@ struct DMSpotCardWishLabel: View {
         Text(wanted ? DMSpotShare.addedToWishlist : DMSpotShare.addToWishlist)
             .font(JPFont.bodyEmphasis)
             .foregroundStyle(wanted ? Color.white : WebTheme.accentText)
-            // 2026-11-12（確かめ役の指摘・板 DM）: DM の画面の主ボタン（送る・承認）と同じ accent-fill に墨
+            // DM の画面の主ボタン（送る・承認）と同じ accent-fill に墨
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .frame(maxWidth: .infinity, minHeight: 36)
@@ -341,14 +331,10 @@ enum DMSpotCardPhase: Equatable {
     }
 }
 
-/// **読み終えた札の中身（スラッグごと・アプリを閉じるまで）**（2026-11-12・1.1.85）。
+/// **読み終えた札の中身（スラッグごと・アプリを閉じるまで）**。会話の行は `LazyVStack` が画面の外で作り直し、
+/// そのたびに札の `@State` は初めの値に戻るので、ここに覚えた中身から始める（固まるのを防ぐのは枠 `DMSpotCardBox` の方）。
 ///
-/// 会話の行は `LazyVStack` が画面の外で作り直し、そのたびに札の `@State` は初めの値に戻る。
-/// 作り直した札は、ここに覚えた中身から始める（読み込み中の灰色を一瞬挟まない・索引だけの行の詳細を取り直さない）。
-/// 固まる件の直しは枠（`DMSpotCardBox`）の方。これだけでは、1回目に開いた会話が固まった（Mac run 1190 の test01: 61.2 秒）。
-///
-/// 読めなかった（索引を取れない）ときの「読めない」は 60 秒だけ覚える（電波が戻ったら読み直せるように）。
-/// 索引に無いスラッグの「読めない」と、読めた札はアプリを閉じるまで覚える
+/// 索引を取れなかったときの「読めない」は 60 秒だけ覚える（電波が戻ったら読み直せるように）
 enum DMSpotCardMemory {
     static let failedLifetime: TimeInterval = 60
 

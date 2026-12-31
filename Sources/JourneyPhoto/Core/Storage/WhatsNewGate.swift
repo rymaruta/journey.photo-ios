@@ -3,12 +3,11 @@ import Combine
 
 /// 起動したときに「新しくなったこと」を出すか（決まりは `WhatsNew.pending`）。
 ///
-/// **作った時点（＝起動した時点）で決める。** 規約の画面で同意した後に決めると、
-/// 新しくインストールした人まで「前から使っていた」に見える。`RootView` の `@StateObject`
-/// なので、起動で1回だけ作られる。
+/// **作った時点（＝起動した時点）で決める。** 規約の画面で同意した後に決めると、新しくインストールした人まで「前から
+/// 使っていた」に見える。`RootView` の `@StateObject`なので、起動で1回だけ作られる。
 ///
-/// 2026-11-22 判断（札 #628）: ホームの印（`WhatsNewHomeBadge`）も同じ門を見るので、起動で1つだけ作る `shared` にした。
-/// 印は読むまで残り、次の版の分は「見た版より後」として足されていく（`WhatsNew.pending`）
+/// ホームの印（`WhatsNewHomeBadge`）も同じ門を見るので、起動で1つだけ作る `shared` にした。印は読むまで残り、次の版の
+/// 分は「見た版より後」として足されていく（`WhatsNew.pending`）
 @MainActor
 final class WhatsNewGate: ObservableObject {
 

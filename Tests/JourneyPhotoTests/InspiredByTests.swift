@@ -4,8 +4,8 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 「この写真を見て撮影」（`inspiredBy`・2026-10-14）: 投稿で付ける・写真の詳細で出す・編集で外す。
-/// サーバーの決まりは photo-gallery の `docs/inspired-by.md` の 6節
+/// 「この写真を見て撮影」（`inspiredBy`）: 投稿で付ける・写真の詳細で出す・編集で外す。サーバーの決まりは photo-gallery
+/// の `docs/inspired-by.md` の 6節
 @MainActor
 final class InspiredByTests: XCTestCase {
 
@@ -87,13 +87,7 @@ final class InspiredByTests: XCTestCase {
     // MARK: - 投稿の画面（送る流れ）
 
     private func model() -> UploadViewModel {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        let session = URLSession(configuration: config)
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
-        return UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                               photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        UploadViewModel(stub: ScriptedProtocol.session())
     }
 
     private func shot(_ byte: UInt8) -> ImagePreparer.Prepared {
@@ -105,12 +99,6 @@ final class InspiredByTests: XCTestCase {
     {"presignedUrl":"https://s3.example.test/put?sig=1","key":"uploads/u1/abc.jpg",
      "publicUrl":"https://cdn.example.test/uploads/u1/abc.jpg","photoId":"p1","contentType":"image/jpeg"}
     """
-
-    private func saveBodies() -> [[String: Any]] {
-        ScriptedProtocol.calls.filter { $0.path == "/upload/save" }.compactMap { call in
-            call.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-        }
-    }
 
     private func pick() -> InspiredBy.Pick {
         InspiredBy.Pick(id: sourceId, title: "夕焼け", thumbURL: "https://cdn.example.test/s.jpg",
@@ -131,7 +119,7 @@ final class InspiredByTests: XCTestCase {
         m.items = [PendingPhoto(prepared: shot(1)), PendingPhoto(prepared: shot(2))]
         m.inspired = pick()
         await m.submit()
-        let bodies = saveBodies()
+        let bodies = ScriptedProtocol.saveBodies()
         XCTAssertEqual(bodies.count, 2, "前提: 2枚とも保存した")
         XCTAssertEqual(bodies.first?["inspiredBy"] as? String, sourceId, "先頭の1枚に付いていない")
         XCTAssertNil(bodies.last?["inspiredBy"], "2枚目にも付けた（通知が2回届く）")
@@ -176,7 +164,7 @@ final class InspiredByTests: XCTestCase {
         await m.submit()
         XCTAssertEqual(m.items.count, 1, "前提: 2枚目が残った")
         await m.submit()
-        let bodies = saveBodies()
+        let bodies = ScriptedProtocol.saveBodies()
         XCTAssertEqual(bodies.count, 3)
         XCTAssertEqual(bodies[0]["inspiredBy"] as? String, sourceId)
         XCTAssertNil(bodies[1]["inspiredBy"])
@@ -204,7 +192,7 @@ final class InspiredByTests: XCTestCase {
         await m.submit()
         XCTAssertEqual(m.items.count, 1, "前提: 1枚目が届いたか分からないまま残った")
         await m.submit()
-        let bodies = saveBodies()
+        let bodies = ScriptedProtocol.saveBodies()
         XCTAssertEqual(bodies.count, 3)
         XCTAssertEqual(bodies[0]["inspiredBy"] as? String, sourceId, "1枚目に載せていない")
         XCTAssertNil(bodies[1]["inspiredBy"], "届いたか分からない1枚目のあと、2枚目にも載せた（通知が2回届きうる）")
@@ -226,7 +214,7 @@ final class InspiredByTests: XCTestCase {
         m.items = [PendingPhoto(prepared: shot(1)), PendingPhoto(prepared: shot(2))]
         m.inspired = pick()
         await m.submit()
-        let bodies = saveBodies()
+        let bodies = ScriptedProtocol.saveBodies()
         XCTAssertEqual(bodies.count, 1, "前提: 1枚目は保存まで行かない")
         XCTAssertEqual(bodies[0]["inspiredBy"] as? String, sourceId, "届いていない1枚目から引き継いでいない")
     }
@@ -291,7 +279,7 @@ final class InspiredByTests: XCTestCase {
         XCTAssertTrue(restored)
         XCTAssertNil(next.inspired, "付け終えた元の写真が下書きから戻った")
         await next.submit()
-        XCTAssertNil(saveBodies().last?["inspiredBy"], "下書きから続けた2枚目にも付けた（通知が2回届く）")
+        XCTAssertNil(ScriptedProtocol.saveBodies().last?["inspiredBy"], "下書きから続けた2枚目にも付けた（通知が2回届く）")
     }
 
     /// 🔴 **開き直した下書きで付ける1枚が上がったら、記録にある下書きの元の写真も消す**
@@ -467,11 +455,8 @@ final class InspiredByTests: XCTestCase {
     // MARK: - 口（GET /user/inspired/{id}）
 
     private func photoService() -> PhotoService {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        let session = URLSession(configuration: config)
-        return PhotoService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                           tokenProvider: StubTokenProvider(token: "t"), session: session))
+        let session = ScriptedProtocol.session()
+        return PhotoService(api: .stub(session))
     }
 
     func testInspiredSourceReadsTheAppEndpoint() async throws {
@@ -558,11 +543,16 @@ final class InspiredByTests: XCTestCase {
         XCTAssertEqual(PreviewSession.inspiredSampleKey, "JPPreviewInspired")
     }
 
-    /// 鍵は Debug の中だけで読む（綴りを1か所に持つ）
-    func testPreviewKeysAreDebugOnly() async throws {
-        let session = try AppSources.text("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift")
-        XCTAssertTrue(session.contains("static var opensUploadSample: Bool {\n        #if DEBUG"))
-        XCTAssertTrue(session.contains("static var showsInspiredSample: Bool {\n        #if DEBUG"))
+    /// 🔴 見本の指定は Release では読まない（`-JPPreview…` を渡しても何も変わらない）
+    func testPreviewKeysAreDebugOnly() {
+        PreviewDefaults.with(["JPPreviewSample": "YES", "JPPreviewSampleCount": "3"]) {
+            XCTAssertTrue(PreviewSession.flag("JPPreviewSample"))
+            XCTAssertEqual(PreviewSession.text("JPPreviewSample"), "YES")
+            XCTAssertEqual(PreviewSession.number("JPPreviewSampleCount"), 3)
+            XCTAssertFalse(PreviewSession.flag("JPPreviewSample", debug: false))
+            XCTAssertNil(PreviewSession.text("JPPreviewSample", debug: false))
+            XCTAssertEqual(PreviewSession.number("JPPreviewSampleCount", debug: false), 0)
+        }
     }
 
     /// 見本の元の写真は、付けられる写真で、いま開いている写真でない1枚。要約の形にして出す

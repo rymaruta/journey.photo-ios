@@ -4,16 +4,13 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// カプセルの機械は、トランクを読めるまで「0 枚」「写真を投稿する」を出さない（札 #1099）
+/// カプセルの機械は、トランクを読めるまで「0 枚」「写真を投稿する」を出さない
 @MainActor
 final class TrunkGachaReadingTests: XCTestCase {
 
     private func makeModel() -> TrunkViewModel {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
         ScriptedProtocol.reset()
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: URLSession(configuration: config))
+        let api = APIClient.stub(ScriptedProtocol.session())
         let model = TrunkViewModel(preview: nil)
         model.bind(TrunkService(api: api))
         return model

@@ -4,8 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 撮影スポットの本文（`SpotBody`・Web の `lib/data/spotBody.ts`）。
-/// 🔴 **印の無い本文は読まない**・Web と同じ言葉で出す
+/// 撮影スポットの本文（`SpotBody`・Web の `lib/data/spotBody.ts`）。🔴 **印の無い本文は読まない**・Web と同じ言葉で出す
 final class SpotBodyTests: XCTestCase {
 
     private func decode(_ json: String) throws -> SpotBody {
@@ -35,7 +34,7 @@ final class SpotBodyTests: XCTestCase {
         XCTAssertTrue(body.hasContent)
     }
 
-    /// 時刻帯（2026-10-07）。書いた行だけ載る。文字でなければ nil で、本文ごとは落とさない
+    /// 時刻帯。書いた行だけ載る。文字でなければ nil で、本文ごとは落とさない
     func testTimeZoneIsOptionalAndLenient() throws {
         let check = #""check":{"kind":"human","verifiedAt":"2026-09-25"}"#
         XCTAssertEqual(try decode(#"{"slug":"a","timeZone":" Australia/Sydney ",\#(check)}"#).timeZone, "Australia/Sydney")
@@ -151,21 +150,11 @@ final class SpotBodyTests: XCTestCase {
 }
 
 /// 本文を取りに行く口（`OfficialSpotService.fetchBody`）。**投げない**。無い（`.missing`）と読めなかった（`.failed`）を分けて返す
-final class SpotBodyServiceTests: XCTestCase {
+final class SpotBodyServiceTests: StubbedTestCase {
 
-    private var session: URLSession!
     private let url = URL(string: "https://site.example.test/app/data/spots.json")!
 
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
     override func tearDown() {
-        StubProtocol.reset()
         try? FileManager.default.removeItem(at: bodies)
         super.tearDown()
     }
@@ -202,7 +191,7 @@ final class SpotBodyServiceTests: XCTestCase {
         XCTAssertEqual(html, .failed, "読めなかった回を「無い」と言うと、画面が「もう一度」を出せない")
     }
 
-    /// 2026-12-21: 5xx は「読めなかった」。404 だけが「無い」
+    /// 5xx は「読めなかった」。404 だけが「無い」
     func testServerErrorIsFailedNotMissing() async {
         StubProtocol.respond(status: 503, body: "")
         let result = await service().fetchBody(slug: "kinkakuji")
@@ -210,7 +199,7 @@ final class SpotBodyServiceTests: XCTestCase {
         XCTAssertNil(result.body)
     }
 
-    /// 2026-12-21: 読めなかったあとに取れた本文は控えに残り、次に読めなかった回（圏外など）はそれを出す
+    /// 読めなかったあとに取れた本文は控えに残り、次に読めなかった回（圏外など）はそれを出す
     func testFailureAfterABodyServesThePreviousBody() async {
         let s = service(bodyLifetime: 0)
         StubProtocol.respond(status: 200, body: SpotBodyTests.aiBody)
@@ -222,7 +211,7 @@ final class SpotBodyServiceTests: XCTestCase {
         XCTAssertTrue(after.showsPreviousNote, "前の本文を、いま取れたものとして出している")
     }
 
-    /// 2026-12-21:「もう一度」（`refresh`）は、読めなかった回の控えを飛ばして取り直す
+    /// 「もう一度」（`refresh`）は、読めなかった回の控えを飛ばして取り直す
     func testRefreshSkipsTheFailedMemo() async {
         let s = service()
         StubProtocol.respond(status: 200, body: "<html>login</html>", contentType: "text/plain")

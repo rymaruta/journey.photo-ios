@@ -1607,6 +1607,8 @@ _ACCOUNT_KEY_EXEMPT = {
     "PerUserFlag",
     # 同じく（`PrefectureViewLog`・`RecentSpotsStore`・`SpotListSortStore` が消す）
     "SearchPlaceMemory",
+    # 同じく（子の型 `FavoritesStore`、`SavedPhotosStore` が消す。子の型は下の `_SHARED_KEY_BASE` で数える）
+    "OwnedPhotoIDs",
     # UI テストの見本の通信（Debug だけ・控えではない）
     "PreviewBackend",
 }
@@ -1618,9 +1620,14 @@ _TOP_TYPE = re.compile(r"^(?:@\w+(?:\([^)]*\))?\s+)*(?:public |final |private |f
                        r"(?:class|struct|enum|actor|extension)\s+(\w+)")
 
 
+# 鍵の形を継ぐ基。子の型は、自分のファイルに鍵を書かなくても人ごとの控えを持つ
+_SHARED_KEY_BASE = re.compile(r"^(?:final )?class (\w+): OwnedPhotoIDs\b", re.M)
+
+
 def _account_key_types(text):
     """人ごとの鍵を作る型の名前（最初の行つき）"""
-    found, owner, depth, inside = {}, None, 0, False
+    found = {m.group(1): text.count("\n", 0, m.start()) + 1 for m in _SHARED_KEY_BASE.finditer(text)}
+    owner, depth, inside = None, 0, False
     # 端末の置き場（`UserDefaults`・人ごとのファイル）に触らないファイル
     if "efaults" not in text and not _USER_FILE.search(text):
         return found
@@ -1655,6 +1662,9 @@ _sample = _account_key_types('''struct Box {
 }''')
 if list(_sample) != ["Box"]:
     fail(f"人ごとのファイルの見張りが、自分の例を読み違えています: {_sample}")
+
+if list(_account_key_types("final class Later: OwnedPhotoIDs {")) != ["Later"]:
+    fail("鍵の形を継いだ型を、人ごとの控えに数えていません")
 
 _account_local = _src("Core/Storage/AccountLocalData.swift")
 _account_seen = set()

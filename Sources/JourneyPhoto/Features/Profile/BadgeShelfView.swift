@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// バッジの棚（板 Bg1New・Bg2New・2026-12-22。前の版は板 Shelf・2026-10-09）。「投稿と旅」「光と季節」「行った場所」に分けて並べる。
+/// バッジの棚（板 Bg1New・Bg2New。前の版は板 Shelf）。「投稿と旅」「光と季節」「行った場所」に分けて並べる。
 ///
 /// - **自分の棚**（お知らせの「NEW MEDAL」・名前の横の画面から）: 持っているメダル（色つき）と
 ///   まだのメダル（色を抜いて暗く）、それぞれ「あと272枚で虹」。`GET /user/badges` を読む。
@@ -34,7 +34,7 @@ struct BadgeShelfView: View {
     /// 押した、まだのバッジ
     @State private var asking: BadgeCatalog.ShelfItem?
     @State private var showNameSide = false
-    /// バッジ「都道府県」の詳細から「行った県の地図を見る」を押した（札 #503・閉じたあとで地図の画面へ進む）
+    /// バッジ「都道府県」の詳細から「行った県の地図を見る」を押した（閉じたあとで地図の画面へ進む）
     @State private var wantsVisitedMap = false
     @State private var visitedMap: PageBox<TravelPage>?
     /// 「外す」を送っている間（二度押しで2本送らない）
@@ -75,12 +75,7 @@ struct BadgeShelfView: View {
         .navigationTitle(L("バッジ", "Badges"))
         .navigationBarTitleDisplayMode(.inline)
         // 題は上の明朝の見出しが受け持つ。中央は空けておく（戻る文字と読み上げには題を持つ）
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Color.clear.frame(width: 1, height: 1)
-                    .accessibilityHidden(true)
-            }
-        }
+        .emptyBarTitle()
         .task(id: auth.userId) { await load() }
         .refreshable { await load() }
         .fullScreenCover(item: $viewing, onDismiss: {
@@ -125,7 +120,7 @@ struct BadgeShelfView: View {
         let shown = profile.shownBadge.flatMap { BadgeCatalog.isKnown($0.key) ? $0 : nil }
         return HStack(spacing: JPSpace.s) {
             if let badge = shown {
-                // 大きい絵を表示の画素ちょうどに縮める（名前の横と同じ・2026-10-09 判断）
+                // 大きい絵を表示の画素ちょうどに縮める（名前の横と同じ）
                 RasterBadgeArt(image: BadgeCatalog.largeImage(badge.key, tier: badge.tier), side: 52)
                     .accessibilityHidden(true)
             } else {
@@ -284,7 +279,7 @@ struct BadgeShelfView: View {
             if let earned = item.earned { viewing = earned } else { asking = item }
         } label: {
             VStack(spacing: JPSpace.xxs) {
-                // 表示の画素ちょうどに縮めた絵（780px の絵を23枚、画面の処理で開かない・2026-12-22）
+                // 表示の画素ちょうどに縮めた絵（780px の絵を23枚、画面の処理で開かない）
                 RasterBadgeArt(image: BadgeCatalog.largeImage(item.key, tier: item.tier), side: Double(BadgeShelfRules.medalSide))
                     // 板: まだのものは色を抜いて 35%。持っているものは影で浮かせる
                     .grayscale(item.isEarned ? 0 : 1)
@@ -367,7 +362,7 @@ enum BadgeShelfRules {
         return false
     }
 
-    /// 棚の眉。2026-12-21 判断: 人の名前と「の」の間の空白をやめ（ほかの画面と同じ）、名前が無いときは
+    /// 棚の眉。人の名前と「の」の間の空白をやめ（ほかの画面と同じ）、名前が無いときは
     /// 「 のメダル」と出さず「メダル」とだけ言う
     static func title(isMine: Bool, name: String?) -> String {
         if isMine { return L("獲得したメダル", "Medals") }

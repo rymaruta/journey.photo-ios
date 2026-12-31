@@ -10,28 +10,11 @@ import FoundationNetworking
 /// （無いと Xcode で「曖昧」になり試験のビルドが落ちる・TestFlight run 160）。
 private typealias APIError = JourneyPhoto.APIError
 
-/// サーバーとの約束・通信の失敗の言い分け（バグ探し 2026-09-27 #2・#21・#22・#25）。
-final class ServerContractTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
+/// サーバーとの約束・通信の失敗の言い分け（バグ探し 2026-09-27 #2）。
+final class ServerContractTests: StubbedTestCase {
 
     private func api() -> APIClient {
-        APIClient(baseURL: URL(string: "https://api.example.test")!,
-                  tokenProvider: StubTokenProvider(token: "t"),
-                  session: session)
+        APIClient.stub(session)
     }
 
     /// 🔴 #2 **本文つきの 403 は本文を出す**（上限・返信不可など）。
@@ -55,8 +38,7 @@ final class ServerContractTests: XCTestCase {
         }
     }
 
-    /// 🔴 #21 **取り消しを「通信できません」にしない。** 画面が見分けられるよう
-    /// `CancellationError` で返す
+    /// 🔴 #21 **取り消しを「通信できません」にしない。** 画面が見分けられるよう`CancellationError` で返す
     func testCancelledRequestIsCancellationNotUnreachable() async {
         StubProtocol.fail(with: URLError(.cancelled))
         do {
@@ -104,12 +86,8 @@ final class ServerContractReviewTests: XCTestCase {
     }
 
     private func photos() -> PhotoService {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         StubProtocol.reset()
-        return PhotoService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                           tokenProvider: StubTokenProvider(token: "t"),
-                                           session: URLSession(configuration: config)))
+        return PhotoService(api: .stub(StubProtocol.session()))
     }
 
     /// 🔴 **1行も読めなければ失敗**（空の一覧で成功にしない——マイページが
@@ -144,8 +122,7 @@ final class ServerContractReviewTests: XCTestCase {
         XCTAssertEqual(results, [true, true])
     }
 
-    /// 呼び手が生きているのに Amplify の中で取り消された回は、失敗として出す
-    /// （黙ると空の画面になる）
+    /// 呼び手が生きているのに Amplify の中で取り消された回は、失敗として出す（黙ると空の画面になる）
     func testTokenCancellationWithoutCallerCancelIsUnreachable() {
         XCTAssertEqual(AuthGateway.tokenFailure(URLError(.cancelled)) as? APIError, .unreachable)
     }

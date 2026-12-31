@@ -1,6 +1,6 @@
 import Foundation
 
-/// AI で旅行プランを作る（札 #621・owner 承認 2026-11-15）の、画面を持たない決まり。
+/// AI で旅行プランを作るの、画面を持たない決まり。
 ///
 /// 流れ（案 https://claude.ai/artifact/2EH3WZ8v3s5dUokTvsNFoG の「AI に場所を作らせない」）:
 /// 1. 行き先と日数は**アプリが決まった手順で読む**（`TripAIDestination`・`TripAIDays`）。AI は使わない
@@ -9,11 +9,11 @@ import Foundation
 /// 4. 知らない番号・重なり・範囲の外の日は落とす（`TripAIPlan.sanitized`）。サーバーも同じことをする
 /// 5. 圏外・上限・AI が答えないときは、AI なしの組み方（`TripAIFallback`）にする
 ///
-/// 30件の試験（2026-11-15・scratchpad の ai-trip/trial）: 行き先は 30/30（別の10件でも 10/10）、
-/// 日数は決まった手順で 29/30（読めない1件は AI の値で 30/30）。
+/// 30件の試験（scratchpad の ai-trip/trial）: 行き先は 30/30（別の10件でも 10/10）、日数は決まった手順で 29/30
+/// （読めない1件は AI の値で 30/30）。
 enum TripAILimits {
-    /// 🔴 サーバーの `api-user/src/tripAiConfig.ts` の `TRIP_AI_LIMITS` と同じ値にする（owner 2026-11-15）。
-    /// 画面はサーバーが返す `limit` を先に使う。ここは返事が無いとき（圏外など）の表示だけ
+    /// 🔴 サーバーの `api-user/src/tripAiConfig.ts` の `TRIP_AI_LIMITS` と同じ値にする。画面はサーバーが返す `limit` を
+    /// 先に使う。ここは返事が無いとき（圏外など）の表示だけ
     static let free = 30
     static let pro = 300
     static let admin = 300
@@ -106,7 +106,7 @@ enum TripAIDestination {
     static func chunks(_ text: String) -> [String] {
         let separators = ["、", "。", "，", ",", "\u{30FB}", " ", "　", "に", "で", "を", "と", "へ", "の", "が", "は", "も", "や",
                           "から", "まで", "だけ", "かけて", "見える",
-                          // 2026-11-24: 「東京旅行」「京都観光」の後ろの語を切る（前は「東京旅行」が1語になり、市で読めなかった）
+                          // 「東京旅行」「京都観光」の後ろの語を切る
                           "旅行", "観光", "旅"]
         var parts = [text]
         for sep in separators.sorted(by: { $0.count > $1.count }) {
@@ -131,7 +131,7 @@ enum TripAIDestination {
         }
         var found: [String: Int] = [:]   // "県|市" または "県|" → 点
         let parts = chunks(text)
-        // 2026-11-24 判断: 長い県の名前の中の字（「東京都」の中の「京都」）では当てない（`has`）
+        // 長い県の名前の中の字（「東京都」の中の「京都」）では当てない（`has`）
         let shadows = prefectures.flatMap { [$0, prefectureShort($0)] }
         func has(_ k: String) -> Bool { contains(text, k, outside: shadows) }
         // 市の名前か観光スポットの名前がそのまま文にある市（強い当たり）。語の一部だけの当たり（「大阪」→ 名前に大阪を含む所の市）より先に使う
@@ -164,8 +164,7 @@ enum TripAIDestination {
         let best = byPref.values.max() ?? 0
         let kept = byPref.filter { $0.value * 3 >= best }.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.map(\.key)
         var cities: Set<String> = []
-        // 2026-11-24 判断: 強い当たりの市があれば、それだけにする（前は「大阪」で、名前に「大阪」を含む所のある能勢町や東大阪市も
-        // 行き先の市になり、候補の上に剣尾山などの遠い山が来た）
+        // 強い当たりの市があれば、それだけにする
         let useStrong = found.keys.contains { strong.contains($0) && kept.contains(String($0.split(separator: "|").first ?? "")) }
         for key in found.keys where !useStrong || strong.contains(key) {
             let parts = key.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
@@ -222,8 +221,7 @@ enum TripAICandidates {
             return (s.region?.country ?? "").isEmpty
         }
         var anchors = pool.filter { match.cities.contains($0.region?.city ?? "") }.compactMap(\.coords)
-        // 2026-11-24 判断: 市で読めなかった（県だけ）ときは、観光スポットがいちばん集まっている所の周りから選ぶ
-        // （前は近さを見ず、「東京旅行」で三宅島、「沖縄 3泊4日」で与那国島や新城島が上に来て、1日に回れない組になった）
+        // 市で読めなかった（県だけ）ときは、観光スポットがいちばん集まっている所の周りから選ぶ
         if anchors.isEmpty, let center = densest(pool.compactMap(\.coords)) { anchors = [center] }
         let season = TripAISeason.of(text)
         func score(_ s: OfficialSpot) -> Double {
@@ -295,7 +293,7 @@ struct TripAIPlan: Codable, Equatable {
     }
 
     /// 日ごとの観光スポット（AI の並びのまま。空の日は詰める）
-    /// - Parameter keepEmpty: 空の日を詰めない（直すとき。i 番目が元の i 日目と同じ日になるように・確かめ役の指摘 2026-11-15）
+    /// - Parameter keepEmpty: 空の日を詰めない（直すとき。i 番目が元の i 日目と同じ日になるように）
     func dayLists(_ candidates: [OfficialSpot], keepEmpty: Bool = false) -> [[OfficialSpot]] {
         var out: [[OfficialSpot]] = Array(repeating: [], count: max(days, 1))
         for s in stops where (1...max(candidates.count, 1)).contains(s.n) && s.n <= candidates.count {
@@ -306,9 +304,9 @@ struct TripAIPlan: Codable, Equatable {
         return filled.isEmpty ? [[]] : filled
     }
 
-    /// 最初に作る回の見張り（2026-11-23 判断・端末の AI でもサーバーでも同じ）。題と理由を `AskGuard.leaks` に通し、
-    /// 漏れの形が混じった方を空にする（題が空なら呼び手が決まった題を使う）。理由に候補の番号（「3と7は近いので」
-    /// 「候補5」）が混じっていたら理由を空にする——利用者には番号が見えないので、読めない文になる
+    /// 最初に作る回の見張り（端末の AI でもサーバーでも同じ）。題と理由を `AskGuard.leaks` に通し、漏れの形が混じった
+    /// 方を空にする（題が空なら呼び手が決まった題を使う）。理由に候補の番号（「3と7は近いので」「候補5」）が
+    /// 混じっていたら理由を空にする——利用者には番号が見えないので、読めない文になる
     func screenedTitleAndReason() -> TripAIPlan {
         var out = self
         if AskGuard.leaks(title) { out.title = "" }
@@ -316,7 +314,7 @@ struct TripAIPlan: Codable, Equatable {
         return out
     }
 
-    /// `screenedTitleAndReason` を裏の流れで（メインの流れで規則を当てない・2026-12-02 判断）
+    /// `screenedTitleAndReason` を裏の流れで（メインの流れで規則を当てない）
     func screenedTitleAndReasonOffMain() async -> TripAIPlan {
         let plan = self
         return await Task.detached(priority: .userInitiated) { plan.screenedTitleAndReason() }.value
@@ -397,7 +395,8 @@ enum TripAIText {
         "新潟", "富山", "石川", "福井", "山梨", "長野", "岐阜", "静岡", "愛知", "三重", "滋賀", "京都", "大阪", "兵庫", "奈良", "和歌山",
         "鳥取", "島根", "岡山", "広島", "山口", "徳島", "香川", "愛媛", "高知", "福岡", "佐賀", "長崎", "熊本", "大分", "宮崎", "鹿児島", "沖縄"]
 
-    /// 2026-11-24 判断: 行き先もここに打てると分かる例にする（前の「ひとこと足す（なくてよい）」では、札に無い行き先を打てると分からなかった）
+    /// 行き先もここに打てると分かる例にする（前の「ひとこと足す（なくてよい）」では、札に無い行き先を打てると
+    /// 分からなかった）
     static var placeholder: String { L("例: 京都2泊3日 紅葉（行き先も書けます）", "e.g. Kyoto, 3 days, autumn leaves") }
 
     /// 題が無いときの題（「金沢の旅」「石川の日帰り」）

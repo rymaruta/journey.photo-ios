@@ -1,6 +1,6 @@
 import XCTest
 
-/// **メダルを回す全画面（`MedalViewerView`）を × で閉じると、元の画面に戻る**（2026-10-09）。
+/// **メダルを回す全画面（`MedalViewerView`）を × で閉じると、元の画面に戻る**。
 ///
 /// owner の報告（TestFlight 1.0.75 でも）: メダルを回す画面から戻れない。どこで起きたかは
 /// 分かっていないので、開く経路 × 閉じ方3つを全部ここで流す。
@@ -12,10 +12,9 @@ import XCTest
 ///
 /// 閉じ方: 開いてすぐ × / 回した後（払って2秒待つ）に × / 回している最中（払った直後）に ×
 ///
-/// 🔴 **owner の実機の絵（2026-10-09）: 初期ユーザー（earlyUser）のメダルで、右上の × が画面に無く、
-/// 中身が右へずれ、説明の1行が右端で切れていた。** 初期ユーザーだけに敷く後光（硬貨の 1.3 倍）が
-/// 画面の幅を超え、組み全体が画面より広くなって × が画面の外へ押し出されていた。
-/// だから試すのは初期ユーザーのメダル。比べるために段のあるメダル（都道府県）も1つ流す。
+/// 🔴 **owner の実機の絵: 初期ユーザー（earlyUser）のメダルで、右上の × が画面に無く、中身が右へずれ、説明の1行が右端で
+/// 切れていた。** 初期ユーザーだけに敷く後光（硬貨の 1.3 倍）が画面の幅を超え、組み全体が画面より広くなって × が画面の
+/// 外へ押し出されていた。だから試すのは初期ユーザーのメダル。比べるために段のあるメダル（都道府県）も1つ流す。
 ///
 /// 見本の利用者は鍵を持たないので、持ち物は `-JPPreviewBadges`（Debug のみ・`PreviewSession.badges`）で渡す。
 /// **全画面まで行けなかった回は飛ばす（skip）**——通信の都合で開けないのを「直っていない」と取り違えない。
@@ -29,15 +28,14 @@ final class MedalViewerTests: JPUITestCase {
         continueAfterFailure = true
     }
 
-    private static let previewUserId = "67d49a68-80f1-7083-b0e0-c767886ef868"
     /// 後光の出るメダル（owner の絵のもの）と、出ないメダル（比べる用）
     private static let haloKey = "earlyUser"
     private static let plainKey = "prefectures"
     /// 戻ったと見なすまで待つ上限（秒）。閉じる動きは 0.5 秒ほど。
     ///
-    /// 2026-10-17（run 465）: アプリは閉じていたのに、全画面のメダルを描いている間の XCUITest の問い合わせが
-    /// 1回 7.3 秒かかり、8 秒の待ちを使い切って「閉じない」と落ちた。問い合わせの遅さで落ちないよう 20 秒にし、
-    /// 待ちは `waitForNonExistence`（消えたら即座に戻る）で。**本当に閉じないとき**は 20 秒たっても × が残るので落ちる
+    /// アプリは閉じていたのに、全画面のメダルを描いている間の XCUITest の問い合わせが1回 7.3 秒かかり、8 秒の待ちを使い
+    /// 切って「閉じない」と落ちた。問い合わせの遅さで落ちないよう 20 秒にし、待ちは `waitForNonExistence`（消えたら
+    /// 即座に戻る）で。**本当に閉じないとき**は 20 秒たっても × が残るので落ちる
     private static let closeDeadline: TimeInterval = 20
 
     func testShelfCloseImmediately() throws { try run(.shelf, .immediately) }
@@ -56,25 +54,25 @@ final class MedalViewerTests: JPUITestCase {
         let app = launch()
         let started = Date()
         guard open(route, key: key, in: app, tag: tag) else {
-            shoot(app, "\(tag)-0-開けなかった")
+            shoot(app, "medal-\(tag)-0-開けなかった")
             note("\(tag)-画面の木", app.debugDescription)
             throw XCTSkip("\(tag): メダルの全画面まで行けなかった（見本のデータ・通信）")
         }
         let closeButton = element(app, "medalViewer.close")
         guard closeButton.waitForExistence(timeout: 15) else {
-            shoot(app, "\(tag)-1-全画面が出ない")
+            shoot(app, "medal-\(tag)-1-全画面が出ない")
             note("\(tag)-画面の木", app.debugDescription)
             throw XCTSkip("\(tag): メダルを押したが全画面が出なかった")
         }
         note("\(tag)-開いた", String(format: "%.1fs hittable=%@ frame=%@", Date().timeIntervalSince(started),
                                    closeButton.isHittable.description, "\(closeButton.frame)"))
-        shoot(app, "\(tag)-1-開いた")
+        shoot(app, "medal-\(tag)-1-開いた")
 
         // × が画面（窓）の中にあり、押せること（owner の絵では画面の外へ押し出されていた）
         let window = app.windows.firstMatch.frame
-        // 2026-12-02 判断（Mac run 2069）: × は 2026-11-14 から角の当たり（`cornerTapArea`）を持ち、読み上げの枠は
-        // 当たりの形（角の側へ 60pt 四方）になる。run 2069 は枠 (384, 62, 60, 52) で、見た目の × は左下の 44 四方（右端 428）なのに、
-        // 当たりの右の張り出し 16pt で窓（幅 440）の外と言っていた。`CornerTapArea` の注記どおり、見た目の枠で比べる
+        // × は 2026-11-14 から角の当たり（`cornerTapArea`）を持ち、読み上げの枠は当たりの形（角の側へ 60pt 四方）
+        // になる。run 2069 は枠 (384, 62, 60, 52) で、見た目の × は左下の 44 四方（右端 428）なのに、当たりの右の張り
+        // 出し 16pt で窓（幅 440）の外と言っていた。`CornerTapArea` の注記どおり、見た目の枠で比べる
         let hit = closeButton.frame
         let visual = CGRect(x: hit.maxX - min(hit.width, 44), y: hit.maxY - min(hit.height, 44), width: min(hit.width, 44), height: min(hit.height, 44))
         let frame = visual
@@ -95,7 +93,7 @@ final class MedalViewerTests: JPUITestCase {
         case .afterSpin:
             if coin.exists { coin.swipeLeft() } else { app.swipeLeft() }
             Thread.sleep(forTimeInterval: 2)
-            shoot(app, "\(tag)-2-回した後")
+            shoot(app, "medal-\(tag)-2-回した後")
         case .whileSpinning:
             if coin.exists { coin.swipeLeft(velocity: .fast) } else { app.swipeLeft(velocity: .fast) }
         }
@@ -110,14 +108,14 @@ final class MedalViewerTests: JPUITestCase {
         let backVisible = back.waitForExistence(timeout: 3)
         note("\(tag)-閉じた結果", String(format: "tap=%.2fs closed=%@ back=%@", tapTook,
                                      closed.description, backVisible.description))
-        shoot(app, "\(tag)-3-閉じた後")
+        shoot(app, "medal-\(tag)-3-閉じた後")
         if !closed {
             // もう一度押して、押しても効かないのか・1回目が届かなかっただけかを書き残す
             let hittable = closeButton.isHittable
             if hittable { closeButton.tap() }
             Thread.sleep(forTimeInterval: 2)
             note("\(tag)-2回目", "hittable=\(hittable) stillOpen=\(closeButton.exists)")
-            shoot(app, "\(tag)-4-2回目の後")
+            shoot(app, "medal-\(tag)-4-2回目の後")
             note("\(tag)-画面の木", app.debugDescription)
         }
         XCTAssertTrue(closed, "\(tag): × を押してもメダルの全画面が閉じない")
@@ -125,33 +123,19 @@ final class MedalViewerTests: JPUITestCase {
     }
 
     private func launch() -> XCUIApplication {
-        let app = XCUIApplication.jp()
-        // 一巡（`ScreenshotTests`）と同じ立ち上げ方
-        app.launchArguments += ["-legal.consent.version", "0"]
-        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
-        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        // 初期ユーザー章の贈り物（`FoundingGiftGate`・全画面）は「受け取り済み」にして出さない。
-        // 見本の利用者は章を持っていて、まだ名前の横に飾っていないと、新しいシミュレータの
-        // 最初の3回の起動で全画面が上に被さり、タブも名前の行も押せなくなる（run 403）
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        let app = XCUIApplication.jpPreview()
         app.launchArguments += ["-JPPreviewBadges", "\(Self.plainKey):2,\(Self.haloKey):1"]
-        app.launch()
-        let agree = app.buttons["legal.agree"]
-        if agree.waitForExistence(timeout: 30) { agree.tap() }
+        launchAndAgree(app)
         return app
     }
 
     /// 経路をたどってメダルの全画面を開く。途中で行き止まれば false
     private func open(_ route: Route, key: String, in app: XCUIApplication, tag: String) -> Bool {
-        let tabBar = app.tabBars.firstMatch
-        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return false }
-        tabBar.buttons.element(boundBy: 4).tap()
+        guard openTab(app, 4) else { return false }
 
         // どちらの経路も、マイページの名前の行から名前の横（シート）を開く
         guard openNameSide(in: app, tag: tag) else { return false }
-        shoot(app, "\(tag)-0-名前の横")
+        shoot(app, "medal-\(tag)-0-名前の横")
 
         switch route {
         case .shelf:
@@ -162,7 +146,7 @@ final class MedalViewerTests: JPUITestCase {
             link.tap()
             let medal = element(app, "shelf.medal.\(key)")
             guard medal.waitForExistence(timeout: 15), medal.isHittable else { return false }
-            shoot(app, "\(tag)-0-棚")
+            shoot(app, "medal-\(tag)-0-棚")
             medal.tap()
         case .nameSide:
             let badge = element(app, "nameSide.badge.\(key)")
@@ -174,13 +158,12 @@ final class MedalViewerTests: JPUITestCase {
 
     /// マイページの名前の行を押して、名前の横（シート）を開く。**押しても開かなければ押し直す（最大 3 回）**。
     ///
-    /// 2026-12-17 判断（札 #805・Mac の run 2081 と 2091）: 小さい iPhone（SE 第3世代・375pt）の**最初の1件**
-    /// （`testNameSideCloseAfterSpin`。名前順で先頭）だけ、名前の行を押しても名前の横が開かず（押してから 10〜12 秒、
-    /// 画面の木にシートが無い）、`XCTSkip` で飛んでいた。同じ道の後ろの6件は同じ機種で通る。最初の1件だけの差は
-    /// 「作ったばかりのシミュレータの最初の起動」（立ち上がりに 36 秒）で、マイページの中身が読み込み途中
-    /// （画面の木で「行った県 0/47」のまま）に押していた、と見ている（**確かめていない**）。**行の位置が止まってから押し、開かなければ押し直し、
-    /// 何回目で開いたか・行の枠・押せる状態を `MEDALREPRO` に残す**（押し直しで開けば、最初の押しが読み込みで
-    /// 取りこぼされた証拠。3回押しても開かなければ本当に開かない）
+    /// 小さい iPhone（SE 第3世代・375pt）の**最初の1件**（`testNameSideCloseAfterSpin`。名前順で先頭）だけ、名前の行を
+    /// 押しても名前の横が開かず（押してから 10〜12 秒、画面の木にシートが無い）、`XCTSkip` で飛んでいた。同じ道の後ろの
+    /// 6件は同じ機種で通る。最初の1件だけの差は「作ったばかりのシミュレータの最初の起動」（立ち上がりに 36 秒）で、
+    /// マイページの中身が読み込み途中（画面の木で「行った県 0/47」のまま）に押していた、と見ている（**確かめていない
+    /// **）。**行の位置が止まってから押し、開かなければ押し直し、何回目で開いたか・行の枠・押せる状態を `MEDALREPRO` に
+    /// 残す**（押し直しで開けば、最初の押しが読み込みで取りこぼされた証拠。3回押しても開かなければ本当に開かない）
     private func openNameSide(in app: XCUIApplication, tag: String) -> Bool {
         let nameLine = element(app, "mypage.nameLine")
         guard nameLine.waitForExistence(timeout: 20) else { return false }
@@ -228,18 +211,8 @@ final class MedalViewerTests: JPUITestCase {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
-    private func shoot(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "medal-\(name)"
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
-
     private func note(_ name: String, _ text: String) {
         print("MEDALREPRO \(name): \(text)")
-        let a = XCTAttachment(string: text)
-        a.name = "medal-\(name)"
-        a.lifetime = .keepAlways
-        add(a)
+        attach(text, as: "medal-\(name)")
     }
 }

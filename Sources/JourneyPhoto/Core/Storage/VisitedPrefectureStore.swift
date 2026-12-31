@@ -1,6 +1,6 @@
 import Foundation
 
-/// 行った県マップの記録（`VisitedPrefectures`）を**この端末にだけ**置く（札 #503・2026-11-08 owner 決定）。
+/// 行った県マップの記録（`VisitedPrefectures`）を**この端末にだけ**置く。
 ///
 /// - 保存先は UserDefaults。サーバー・DB・API には送らない（機種変更で消える・Web には出ない、が弱点）
 /// - 鍵は人ごとに分ける（同じ端末で人が替わったとき、前の人の記録を見せない）。未ログインでは使わない
@@ -9,11 +9,7 @@ import Foundation
 ///   （`VisitedPrefectures.init`）。新しい欄を足しても古い値を捨てないよう、欄ごとに `decodeIfPresent`
 struct VisitedPrefectureStore {
 
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+    var defaults: UserDefaults = .standard
 
     private static let key = "journey-photo-visited-prefectures"
 
@@ -29,7 +25,7 @@ struct VisitedPrefectureStore {
         var v: Int
         var visits: [String: [String]]
         var seenRounds: Int?
-        // 2026-11-29 判断（札 #763）: 写真の候補をなくしたので、外した候補（`dismissed`）は読まず書かない（古い値は捨ててよい）
+        // 写真の候補をなくしたので、外した候補（`dismissed`）は読まず書かない（古い値は捨ててよい）
 
         init(v: Int, visits: [String: [String]], seenRounds: Int?) {
             self.v = v
@@ -45,8 +41,8 @@ struct VisitedPrefectureStore {
         }
     }
 
-    /// 🔴 **読めない値・新しい版の値は、上書きされる前に控えへ移す**（以前は、読めないと空として読み、
-    /// 次の保存で空が上書きしていた）。控えは最初の1回だけ（読めない値が続いても控えを入れ替えない）
+    /// 🔴 **読めない値・新しい版の値は、上書きされる前に控えへ移す**。控えは最初の1回だけ（読めない値が続いても控えを
+    /// 入れ替えない）
     func load(for userId: String?) -> VisitedPrefectures {
         guard let userId, !userId.isEmpty, let data = defaults.data(forKey: Self.key(for: userId)) else {
             return VisitedPrefectures()

@@ -1,6 +1,6 @@
 import Foundation
 
-/// 旅を縦の動画にする（2026-12-13 判断・次のおすすめ6案の案2・デザインの頁20 ReelMake）。
+/// 旅を縦の動画にする（次のおすすめ6案の案2・デザインの頁20 ReelMake）。
 ///
 /// 旅の一冊から、15秒・縦（1080×1920）の動画を作る。並びは**地図の線 → 写真 → 終わり**:
 ///
@@ -184,8 +184,6 @@ enum TripReel {
         /// 地図の点の地名（2か所以上のときだけ。無ければ地図の場面を出さない）
         let stops: [String]
         let shots: [Shot]
-        /// 終わりに並べる写真（最大3枚・`shots` の番号）
-        var endShots: [Int] { TravelStory.filmPicks(Array(shots.indices)) }
     }
 
     /// 旅の一冊から中身を作る。**全体に公開した写真が2枚未満なら作らない**（nil）

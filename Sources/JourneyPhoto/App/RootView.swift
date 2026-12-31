@@ -13,22 +13,22 @@ struct RootView: View {
     @ToastSender private var toasts
     /// ブロックした人（見出しの吹き出しの点に、ブロックした相手の未読を数えない）
     @EnvironmentObject private var hidden: ModerationStore
-    /// メッセージの受信箱の控え（見出しの吹き出しの点・2026-11-10 札 #505）
+    /// メッセージの受信箱の控え（見出しの吹き出しの点）
     @EnvironmentObject private var messages: DMInboxStore
     /// メッセージの受信箱（見出しの吹き出し・通知から）
     @State private var showMessages = false
-    /// 「サインインの方法」のシート（知らせから・札 #601）
+    /// 「サインインの方法」のシート（知らせから）
     @State private var showSigninMethods = false
     @State private var signinMethodsWait: Task<Void, Never>?
-    /// 「AI に頼む」の画面（札 #675）と、開くときに欄に入れる字
+    /// 「AI に頼む」の画面と、開くときに欄に入れる字
     @State private var showAsk = false
     /// メニューの中（Pro の頁）から AI に頼むを押した。メニューが閉じ切ってから開く（閉じる途中に出すと、出ないことがある）
     @State private var opensAskAfterMenu = false
     @State private var askPrefill: String?
-    /// AI に頼むの会話（札 #678・2026-11-21 判断）。画面を閉じても手放さない（開き直すと続きが出る）。人が替わったら空にする。
-    /// 2026-12-04 判断（札 #837）: `@StateObject` にしない（持つだけで、変わるたびの知らせを受けない）。`@StateObject` だと、
-    /// 会話が1つ変わるたびに（開いたときの `reset`・`resume`、答えの段の進み）アプリの根（この `body`）を丸ごと描き直し、
-    /// AI に頼むを開いた直後にメインの流れが 1.3〜3.1 秒止まっていた。描き直すのは会話を見ている `AskScreen` だけでよい
+    /// AI に頼むの会話。画面を閉じても手放さない（開き直すと続きが出る）。人が替わったら空にする。2026-12-04 判断:
+    /// `@StateObject` にしない（持つだけで、変わるたびの知らせを受けない）。`@StateObject` だと、会話が1つ変わるたびに
+    /// （開いたときの `reset`・`resume`、答えの段の進み）アプリの根（この `body`）を丸ごと描き直し、AI に頼むを開いた
+    /// 直後にメインの流れが 1.3〜3.1 秒止まっていた。描き直すのは会話を見ている `AskScreen` だけでよい
     @State private var askEngine = AskEngine()
     /// 通知から開く会話（受信箱が受け取って積む）
     @State private var messagesTarget: String?
@@ -38,16 +38,16 @@ struct RootView: View {
     @StateObject private var composeLauncher = ComposeGuideLauncher()
     /// 構図を重ねて撮った1枚（撮る画面の「投稿」）。撮る画面を閉じきってから投稿画面に入れる
     @State private var pendingCapture: CameraCapture?
-    /// 投稿のシートで「構図を重ねて撮る」を押した。**シートが閉じきってから**撮る画面（全画面）を開く
-    /// （閉じている途中に全画面を重ねると出ないことがある・2026-10-10 確かめ役の指摘）
+    /// 投稿のシートで「構図を重ねて撮る」を押した。**シートが閉じきってから**撮る画面（全画面）を開く（閉じている途中に
+    /// 全画面を重ねると出ないことがある）
     @State private var openCompositionAfterPostSheet = false
-    /// 投稿のシートの「カメラで撮る」（2026-10-16）。撮った1枚は `pendingCapture` に入れ、
-    /// **カメラが閉じきってから**投稿画面を開く（構図を重ねて撮ったあとと同じ道・`postCapturedPhotoIfAny`）
+    /// 投稿のシートの「カメラで撮る」。撮った1枚は `pendingCapture` に入れ、**カメラが閉じきってから**投稿画面を開く
+    /// （構図を重ねて撮ったあとと同じ道・`postCapturedPhotoIfAny`）
     @State private var showPostCamera = false
-    /// 投稿のシートの「下書き n ›」から開く下書きの一覧（2026-11-12 判断・案「投稿まわりのデザイン」01）。
-    /// 1件を選ぶと一覧を閉じ、閉じきってから続きを開く（`TabRouter.openDraft` → `openDraftWhenFree`）
+    /// 投稿のシートの「下書き n ›」から開く下書きの一覧（案「投稿まわりのデザイン」01）。1件を選ぶと一覧を閉じ、
+    /// 閉じきってから続きを開く（`TabRouter.openDraft` → `openDraftWhenFree`）
     @State private var showPostDrafts = false
-    /// 旅の写真からまとめての「1枚ずつ投稿する」（旅が見つからなかった回・2026-11-12）。流れが閉じきってから投稿の画面を開く
+    /// 旅の写真からまとめての「1枚ずつ投稿する」（旅が見つからなかった回）。流れが閉じきってから投稿の画面を開く
     @State private var postSinglyAfterTripImport = false
     @State private var selection: Tab = .home
     /// 地図の札の積み重ねの番号。上げると地図の札が根から作り直される（詳細を積んだ所から語を持って地図へ送るとき）
@@ -66,14 +66,14 @@ struct RootView: View {
     /// 留守の間に届いたもの（`AwayDigest`・頁32 下の案5）。ホームの上に1回だけ出す札
     @State private var awayDigest: AwayDigest?
     @Environment(\.scenePhase) private var scenePhase
-    /// 投稿の「＋」から開くもの（写真の一覧・案 B1・2026-11-18）
+    /// 投稿の「＋」から開くもの（写真の一覧・案 B1）
     @State private var showPostChoice = false
     /// 投稿の入口の状態（いまの切り替え・選んだ入口）。開くたびに作り直す
     @State private var createFlow = CreateFlow()
     /// 投稿の選択。入口が閉じきった後に次の画面を開く
     @State private var pendingPostChoice: PostEntry?
     @State private var showPhotoUpload = false
-    /// 「送れなかった投稿があります」（送っている途中でアプリが終了した・起動のあと一度だけ・2026-10-16）
+    /// 「送れなかった投稿があります」（送っている途中でアプリが終了した・起動のあと一度だけ）
     @State private var interruptedUpload: UploadDraftRules.InterruptedNotice?
     /// 送れなかった投稿を確かめた人（人ごとに起動のあと一度だけ）
     @State private var checkedInterruptedFor: String?
@@ -83,24 +83,24 @@ struct RootView: View {
     @State private var pendingThemeTag: String?
     @ObservedObject private var missions = MissionRouter.shared
     @ObservedObject private var tabRouter = TabRouter.shared
-    /// AI で作った旅行プランの知らせと、帯から開く日程（札 #621）
+    /// AI で作った旅行プランの知らせと、帯から開く日程
     @ObservedObject private var tripAIJobs = TripAIJobs.shared
-    /// App Store の評価をお願いする頃合い（`ReviewPromptStore`・2026-10-07）
+    /// App Store の評価をお願いする頃合い（`ReviewPromptStore`）
     @ObservedObject private var reviewPrompt = ReviewPromptStore.shared
-    /// 通知の説明を出す頃合い（`PushPrimerStore`・2026-10-11）
+    /// 通知の説明を出す頃合い（`PushPrimerStore`）
     @ObservedObject private var pushPrimer = PushPrimerStore.shared
     @EnvironmentObject private var push: PushCenter
     @State private var showPushPrimer = false
-    /// 通知の説明を出した場面（見出しと項目が変わる・2026-11-15 札 #618）
+    /// 通知の説明を出した場面（見出しと項目が変わる）
     @State private var pushPrimerMoment: PushPrimerMoment = .firstPost
     /// 初めてのフォロー・コメント・メッセージのあと、ほかの画面が閉じるのを待っている（1本だけ）
     @State private var reachOutPrimerWait: Task<Void, Never>?
-    /// 旅のトランク: 投稿のお礼に届いたラベル（`TrunkArrivals`・2026-10-17）。出している束
+    /// 旅のトランク: 投稿のお礼に届いたラベル（`TrunkArrivals`）。出している束
     @ObservedObject private var trunkArrivals = TrunkArrivals.shared
     @State private var trunkBatch: TrunkArrivals.Batch?
     /// 評価のお願いが決めている最中（届いた画面はこれが終わるまで待つ・`PostModalGate`）
     @State private var reviewDeciding = false
-    /// 旅のトランクの「はじめての硬貨」（`TrunkWelcome`・2026-10-18）。出している案内
+    /// 旅のトランクの「はじめての硬貨」（`TrunkWelcome`）。出している案内
     @ObservedObject private var trunkWelcome = TrunkWelcome.shared
     @ObservedObject private var trunkAvailability = TrunkAvailability.shared
     @State private var trunkWelcomeGrant: TrunkWelcome.Grant?
@@ -118,11 +118,11 @@ struct RootView: View {
     /// 投稿のあとの知らせの「カードにする」で開くカード（1.1.83・`PostedCardHabit`）
     @ObservedObject private var postedCardOffer = PostedCardOffer.shared
     /// 裏で送っている投稿（案 B2）。知らせの「直す」・輪の「投稿の画面で直す」を**どのタブにいても**ここで受けて開く
-    /// （2026-11-18 確かめ役の指摘: ホームの輪だけが受けていて、ほかのタブで「直す」を押しても開かなかった）
+    /// （確かめ役の指摘: ホームの輪だけが受けていて、ほかのタブで「直す」を押しても開かなかった）
     @ObservedObject private var postUploads = PostUploadCenter.shared
     /// 送れなかった投稿を開き直す画面
     @State private var editingPost: EditingPost?
-    /// 「直す」で投稿の画面を開くのを、ほかの画面が閉じるまで待つ（1本だけ・札 #692）
+    /// 「直す」で投稿の画面を開くのを、ほかの画面が閉じるまで待つ（1本だけ）
     @State private var editPostWait: Task<Void, Never>?
     @ObservedObject private var profileReward = ProfileReward.shared
     /// 出している差し出し（板 51・51b）
@@ -140,12 +140,12 @@ struct RootView: View {
     @Environment(\.requestReview) private var requestReview
     #endif
     @State private var showStoryComposer = false
-    /// ストーリーの作る画面をカメラから始めるか（アイコン長押し・札 #500）
+    /// ストーリーの作る画面をカメラから始めるか（アイコン長押し）
     @State private var storyStartsWithCamera = false
-    /// 下書きの一覧から開く下書き（投稿・ストーリー・2026-10-29・#400）。画面を閉じたら忘れる
+    /// 下書きの一覧から開く下書き（投稿・ストーリー）。画面を閉じたら忘れる
     @State private var openPostDraftId: String?
     @State private var openStoryDraftId: String?
-    /// ログインしていない人が通知を押したときの知らせの「新規登録」「ログイン」から開くログイン画面（札 #630）
+    /// ログインしていない人が通知を押したときの知らせの「新規登録」「ログイン」から開くログイン画面
     @State private var notificationsSignIn: SignInRequest?
     /// 下書きを開くのを待っている（待っている間は次の依頼を受けない・二重に開かない）
     @State private var openingDraft = false
@@ -157,7 +157,7 @@ struct RootView: View {
     @State private var pendingTripPhotos: [ImagePreparer.Prepared] = []
     /// `pendingTripPhotos` を「旅の写真から」で選んだ旅（ほかの道から来た写真では nil）
     @State private var pendingImportedTrip: LibraryTrip?
-    /// ①現像の表紙で公開を選んでから「題を変える」で来た（2026-11-12 札 #543）。**既定は非公開**のまま
+    /// ①現像の表紙で公開を選んでから「題を変える」で来た。**既定は非公開**のまま
     /// （`DevelopTrips.uploadStartsPrivate`）。投稿の画面を閉じたら下ろす
     @State private var pendingTripPublic = false
     /// 並べた写真の行き先の観光スポット（写真の無い観光スポットへの誘い・2026-11-29 `FirstPhotoInvite`）。閉じたら忘れる
@@ -184,15 +184,14 @@ struct RootView: View {
     /// ベルの数え直しの世代。**最後に始めた取得だけを画面に出す**
     /// （既読にする前の遅い応答が、あとから古い数で上書きしないように）
     @State private var unreadGeneration = 0
-    /// いまの `unread` が誰の数か。失敗の回に「いまの数を残す」のは、
-    /// それが**同じ人の数**のときだけ——人が替わった直後の取得が捨てられ、
-    /// 次の取得が失敗すると、前の人の数が残っていた
+    /// いまの `unread` が誰の数か。失敗の回に「いまの数を残す」のは、それが**同じ人の数**のときだけ——人が替わった直後の
+    /// 取得が捨てられ、次の取得が失敗すると、前の人の数が残っていた
     @State private var unreadOwner: String?
-    /// 「新しくなったこと」を出すか（起動した時点で決める・`WhatsNewGate`）。ホームの印も同じ門を見る（札 #628）
+    /// 「新しくなったこと」を出すか（起動した時点で決める・`WhatsNewGate`）。ホームの印も同じ門を見る
     @ObservedObject private var whatsNew = WhatsNewGate.shared
-    /// 起動で割り込む画面は1つまで（札 #628・`LaunchNoticeSlot`）
+    /// 起動で割り込む画面は1つまで（`LaunchNoticeSlot`）
     @State private var launchSlot = LaunchNoticeSlot()
-    /// 初めての投稿のあとの「投稿しました」1枚（札 #628・`PostedSummaryCenter`）
+    /// 初めての投稿のあとの「投稿しました」1枚（`PostedSummaryCenter`）
     @ObservedObject private var postedSummary = PostedSummaryCenter.shared
     /// 見本の「投稿しました」を出したか（起動のあと1回だけ）
     @State private var previewPostedSummaryDelivered = false
@@ -203,9 +202,8 @@ struct RootView: View {
     @State private var foundingGiftName: String?
 
     enum Tab: Hashable {
-        // **提案の並び**（owner の絵・2026-09-21）:
-        // ホーム / 探す / 投稿 / 旅 / マイページ。
-        // 通知はタブを1つ使わずヘッダーへ移した（絵と同じ）
+        // **提案の並び**（owner の絵）:ホーム / 探す / 投稿 / 旅 / マイページ。通知はタブを1つ使わずヘッダーへ移した
+        // （絵と同じ）
         case home, search, post, map, mypage
 
         /// もう一度押したときに合図を出す札（`TabRouter.tabTapped`）
@@ -213,7 +211,7 @@ struct RootView: View {
             switch self {
             case .home: return .home
             case .map: return .map
-            // もう一度押すと頭へ戻して探す口に字を打てるようにする（2026-11-14 判断・`TabRouter.searchFocusRequests`）
+            // もう一度押すと頭へ戻して探す口に字を打てるようにする（`TabRouter.searchFocusRequests`）
             case .search: return .search
             case .post, .mypage: return nil
             }
@@ -225,19 +223,20 @@ struct RootView: View {
         let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
         Group {
             if ShareCardGalleryPreview.isRequested {
-                // UI テストのときだけ: 共有カードの書き出し画像を全部の型 × 比で出す（`-JPPreviewShareCards YES`・2026-11-14）
+                // UI テストのときだけ: 共有カードの書き出し画像を全部の型 × 比で出す（`-JPPreviewShareCards YES`）
                 ShareCardGalleryPreview()
             } else if KoyomiGalleryPreview.isRequested {
-                // UI テストのときだけ: 暦（差し色）の書き出し画像を写真の形ごとに出す（`-JPPreviewKoyomi YES`・2026-11-18）
+                // UI テストのときだけ: 暦（差し色）の書き出し画像を写真の形ごとに出す（`-JPPreviewKoyomi YES`）
                 KoyomiGalleryPreview()
             } else if PhotoColorGalleryPreview.isRequested {
-                // UI テストのときだけ: 写真の色の書き出し画像を写真の形 × 置き場で出す（`-JPPreviewPhotoColor YES`・2026-11-18）
+                // UI テストのときだけ: 写真の色の書き出し画像を写真の形 × 置き場で出す（`-JPPreviewPhotoColor YES`）
                 PhotoColorGalleryPreview()
             } else if MagazineGalleryPreview.isRequested {
-                // UI テストのときだけ: 雑誌の書き出し画像を写真の形 × 置き場で出す（`-JPPreviewMagazine YES`・2026-11-18）
+                // UI テストのときだけ: 雑誌の書き出し画像を写真の形 × 置き場で出す（`-JPPreviewMagazine YES`）
                 MagazineGalleryPreview()
             } else if SpotRouteFixture.current != nil, let spot = SpotRouteFixture.spot {
-                // UI テストのときだけ: 観光スポットの地図の画面から、見本の値の経路の画面へ進む（`-JPSpotRouteFixture car`・2026-12-23）
+                // UI テストのときだけ: 観光スポットの地図の画面から、見本の値の経路の画面へ進む
+                // （`-JPSpotRouteFixture car`）
                 NavigationStack { OfficialSpotMapView(spot: spot) }
             } else if consent.needsConsent {
                 // **使う前に規約へ同意させる**（審査要件 1.2 / UGC）
@@ -248,26 +247,25 @@ struct RootView: View {
                     .perfMark("root.tabs.appear")
             }
         }
-        // **Web と同じ「固定ダーク」にする。** `app/globals.css` が
-        // `color-scheme: dark` で明暗の切り替えを持たない＝端末が
-        // ライトでも黒地。ここで端末に従うと、ライトの人だけ別アプリに見える
+        // **Web と同じ「固定ダーク」にする。** `app/globals.css` が`color-scheme: dark` で明暗の切り替えを持たない
+        // ＝端末がライトでも黒地。ここで端末に従うと、ライトの人だけ別アプリに見える
         .preferredColorScheme(.dark)
-        // サイトのリンク（写真・人・QR・観光スポット）でアプリが開いた → ホームに積んで開く（札 #545 の第2段・2026-12-16）。
-        // 規約の同意の画面が出ている間も受け取る（`TabRouter` が持ち越し、ホームが出たところで開く）ので、札の外の一番上に付ける
+        // サイトのリンク（写真・人・QR・観光スポット）でアプリが開いた → ホームに積んで開く。規約の同意の画面が出ている
+        // 間も受け取る（`TabRouter` が持ち越し、ホームが出たところで開く）ので、札の外の一番上に付ける
         .modifier(SiteLinkOpener())
-        // 押せるものは白（Web の `--accent-bg` は白92%）。既定の橙は
-        // Web のどこにも出てこない色だった
+        // 押せるものは白（Web の `--accent-bg` は白92%）。既定の橙はWeb のどこにも出てこない色だった
         .tint(WebTheme.foreground)
         .background(WebTheme.background)
         // UI テストのときだけ: 起動直後の動きの記録を見えない要素 `perf.probe` に出す（`-JPPreviewPerfProbe YES`）
         .overlay(alignment: .bottomLeading) {
             if PerfRecorder.shared.isEnabled { PerfProbeOverlay() }
         }
-        // UI テストのときだけ: 旅のトランクの重さの数を見えない要素 `trunk.perf` に出す（`-JPPreviewTrunkPerf YES`・2026-11-11）
+        // UI テストのときだけ: 旅のトランクの重さの数を見えない要素 `trunk.perf` に出す（`-JPPreviewTrunkPerf YES`）
         .overlay(alignment: .bottomTrailing) {
             if TrunkPerfMeter.shared.enabled { TrunkPerfProbe() }
         }
-        // UI テストのときだけ: 写真の詳細の「下に引いて戻る」の値（`-JPPreviewPullProbe YES`・札 #592）。閉じた後も読めるよう根に置く
+        // UI テストのときだけ: 写真の詳細の「下に引いて戻る」の値（`-JPPreviewPullProbe YES`）。閉じた後も読めるよう
+        // 根に置く
         .overlay(alignment: .topTrailing) {
             if PreviewSession.pullProbe { DetailPullProbeView() }
         }
@@ -276,11 +274,11 @@ struct RootView: View {
         .overlay(alignment: .topLeading) {
             if PreviewSession.pullProbe { ShelfProbeView() }
         }
-        // ホームの写真を手に取って運ぶ（2026-11-12 札 #543）。見出しと下の札の上に重ね、画面の座標で描く
+        // ホームの写真を手に取って運ぶ。見出しと下の札の上に重ね、画面の座標で描く
         .overlay { PhotoLiftOverlay(center: PhotoLiftCenter.shared).ignoresSafeArea() }
         .overlay(alignment: .top) {
             if configurationError != nil {
-                // 中身（英語の技術の文）は出さない（2026-12-23 判断・札 #1055）
+                // 中身（英語の技術の文）は出さない
                 Text(L("ログインの準備ができませんでした。", "Couldn't get sign-in ready."))
                     .font(.footnote)
                     .padding(8)
@@ -289,22 +287,13 @@ struct RootView: View {
         }
     }
 
-    /// 未読の数だけを取りに行く。
+    /// 未読の数だけを取りに行く。既読にするのは `NotificationsView` が一覧を読めたときだけ。
     ///
-    /// **開いたことにはしない。** 既読にするのは `NotificationsView` が
-    /// 一覧を読めたときだけ——ここで既読にすると、バッジを見ただけで消える。
+    /// 🔴 **最後に出た1本の答えだけを、出したときと同じ人のときだけ書く。** ログイン、前面に戻る、お知らせを閉じる、から同時に走る
     ///
-    /// 🔴 **最後に出た1本の答えだけを、出したときと同じ人のときだけ書く。** ログイン・
-    /// 前面に戻る・お知らせを閉じる、の3か所から同時に走るので、古い数が後から着いて
-    /// 上書きしていた。ログアウトした後に前の人の数が出ることもあった
-    ///
-    /// - Parameter keepOnFailure: 引けなかった回に**いまの数を残す**。
-    ///   圏外で戻っただけでベルの印が消えていた。人が替わった回（前の人の数を残さない）は
-    ///   `unreadOwner` で 0 に倒す。お知らせを閉じた回も残す——既読にできた回は
-    ///   `readMarks` で先に 0 になっており、既読化に失敗した回はアイコンの数も残るので、
-    ///   ここで 0 に倒すとベルだけ 0 に割れる
-    ///
-    /// - Parameter announce: 開いた・前面に戻った回だけ true。まだ出していない未読があれば「留守の間に」の札を出す（`AwayDigest`）
+    /// - Parameter keepOnFailure: 引けなかった回に**いまの数を残す**。人が替わった回は `unreadOwner` で 0 に倒す。お知らせを閉じた回も残す
+    ///   （既読にできた回は `readMarks` で先に 0 になっている）
+    /// - Parameter announce: 開いた、前面に戻った回だけ true。まだ出していない未読があれば「留守の間に」の札を出す（`AwayDigest`）
     private func refreshUnread(keepOnFailure: Bool = false, announce: Bool = false) async {
         guard auth.userId != nil else {
             unread = 0
@@ -333,27 +322,22 @@ struct RootView: View {
 
     /// 通知を押した分を受け取って、お知らせを出す。
     ///
-    /// 🔴 **ほかのシートが出ている間は、お知らせのシートは出ない**
-    /// （SwiftUI は1つずつ——黙って無視される）。閉じてよいのは投稿の2択
-    /// だけ（何も抱えていない）。メニューの奥には親しい友達・パスワード変更の
-    /// 書きかけがあり、投稿・ストーリー・写真の中のシートも同じなので、
-    /// **勝手に閉じずに**閉じられるのを待ってから出す。
+    /// 🔴 **ほかのシートが出ている間は、お知らせのシートは出ない**（SwiftUI は1つずつ——黙って無視される）。
+    /// 閉じてよいのは投稿の2択だけ（何も抱えていない）。メニューの奥には親しい友達・パスワード変更の書きかけがあり、
+    /// 投稿・ストーリー・写真の中のシートも同じなので、**勝手に閉じずに**閉じられるのを待ってから出す。
     ///
-    /// **開くのは `activityWaitLimit` までに閉じられた回だけ。** それより
-    /// 遅いと、何分も後に突然お知らせが出てタブが動き、壊れて見える。
-    /// その回は、閉じられたときに「ベルから見られる」と知らせる
-    /// （シートが出ている間に知らせても、シートの裏に出て見えない）
+    /// **開くのは `activityWaitLimit` までに閉じられた回だけ。** それより遅いと、何分も後に突然お知らせが出てタブが
+    /// 動き、壊れて見える。その回は、閉じられたときに「ベルから見られる」と知らせる（シートが出ている間に知らせても、
+    /// シートの裏に出て見えない）
     private func takeActivityRequest() {
         guard router.takePendingActivity() else { return }
         if showNotifications {
-            // 本当に出ている: お知らせの画面が数を見て読み直す。
-            // ただしログインしていない（中はログイン画面）なら、押した通知が誰宛てか
-            // 分からないので行き先は捨てる（ログインした直後に別の人の画面を積まない）
+            // 本当に出ている: お知らせの画面が数を見て読み直す。ただしログインしていない（中はログイン画面）なら、
+            // 押した通知が誰宛てか分からないので行き先は捨てる（ログインした直後に別の人の画面を積まない）
             if ModalProbe.isPresenting() {
-                // ログインの確認中（冷えた起動）は、確認が終わってから決める——確認中に捨てると
-                // 正しい押し方の行き先まで落ち、決めずに抜けると未ログインのときに残った
-                // 待ちは1本だけ（`activityWait`・押すたびに前の分を止める。裏へ回った・人が替わった
-                // ときの `cancelActivityWait` でも止まる）
+                // ログインの確認中（冷えた起動）は、確認が終わってから決める——確認中に捨てると正しい押し方の行き先まで
+                // 落ち、決めずに抜けると未ログインのときに残った。待ちは1本だけ（`activityWait`・押すたびに前の分を
+                // 止める。裏へ回った・人が替わったときの `cancelActivityWait` でも止まる）
                 activityWait?.cancel()
                 activityWait = Task { @MainActor in
                     while !Task.isCancelled && auth.isResolving {
@@ -371,21 +355,18 @@ struct RootView: View {
         activityWait?.cancel()
         activityWait = Task { @MainActor in
             let started = Date()
-            // **冷えた起動ではまずログインの確認を待つ。** 確認中は `userId` が
-            // nil なので、ここで持ち主を決めると確認が終わった瞬間に
-            // 「人が替わった」と見なして押した分を捨てていた
+            // **冷えた起動ではまずログインの確認を待つ。** 確認中は `userId` がnil なので、ここで持ち主を決めると確認が
+            // 終わった瞬間に「人が替わった」と見なして押した分を捨てていた
             while !Task.isCancelled && auth.isResolving {
                 try? await Task.sleep(nanoseconds: 300_000_000)
             }
             let owner = auth.userId
-            // 閉じる動きが終わるのを待ってから確かめる。
-            // 待っている間に（ベルなどから）お知らせが開いたら、そこで終える
+            // 閉じる動きが終わるのを待ってから確かめる。待っている間に（ベルなどから）お知らせが開いたら、そこで終える
             repeat {
                 try? await Task.sleep(nanoseconds: 300_000_000)
             } while !Task.isCancelled && !showNotifications && ModalProbe.isPresenting()
-            // **待っている間に人が替わっていたら開かない**（前の人の通知で
-            // 次の人のお知らせを開かない）。ログインしていない人には開かない
-            // （起動の確認で期限切れと分かった回など）
+            // **待っている間に人が替わっていたら開かない**（前の人の通知で次の人のお知らせを開かない）。
+            // ログインしていない人には開かない（起動の確認で期限切れと分かった回など）
             guard !Task.isCancelled else { return }
             // **ログインしていない回は黙らない。** 圏外で起動して「分からない」扱いの
             // 人にも通知は届き続けるので、押しても何も起きないと壊れて見える
@@ -397,8 +378,8 @@ struct RootView: View {
                 // 閉じた回に「ログインしてください」と出ていた。何分も後にも言わない
                 if auth.userId == nil {
                     if waited <= Self.activityHintLimit {
-                        // 2026-11-15（札 #630）: 知らせだけでは先へ進めなかった。「新規登録」（登録の側）と
-                        // 「ログイン」を添える（押す回数 1回）
+                        // 知らせだけでは先へ進めなかった。「新規登録」（登録の側）と「ログイン」を添える（押す回数
+                        // 1回）
                         toasts.show(SignInPrompt.notifications, kind: .info,
                                     actionTitle: SignInPrompt.signUpLabel,
                                     action: { notificationsSignIn = SignInRequest(reason: SignInPrompt.notificationsSignUp, entry: .signUp) },
@@ -406,9 +387,8 @@ struct RootView: View {
                                     secondaryAction: { notificationsSignIn = SignInRequest(reason: SignInPrompt.notifications) })
                     }
                 } else {
-                    // 待っている間にログインした: 押した通知が誰あてか分からないので
-                    // 開かないが、黙りもしない（押しても何も起きないと壊れて見える）
-                    // 待っている間にベルから開いていれば、それで済んでいる
+                    // 待っている間にログインした: 押した通知が誰あてか分からないので開かないが、黙りもしない（押しても
+                    // 何も起きないと壊れて見える）。待っている間にベルから開いていれば、それで済んでいる
                     if waited <= Self.activityHintLimit, !showNotifications {
                         toasts.show(L("新しいお知らせは、右上のベルから見られます",
                                       "New activity is waiting behind the bell"))
@@ -421,10 +401,9 @@ struct RootView: View {
                 router.dropPendingTarget()
                 return
             }
-            // 待っている間に（ベルなどから）開いた: それで済んでいる。
-            // **ここで「出せずに残った」と見なして戻さない**——開いた直後の
-            // 描画が済む前だと、押したばかりのベルを取り消してしまう
-            // （true のまま残った回は、次に押したときの入口で戻す）
+            // 待っている間に（ベルなどから）開いた: それで済んでいる。**ここで「出せずに残った」と見なして
+            // 戻さない**——開いた直後の描画が済む前だと、押したばかりのベルを取り消してしまう（true のまま残った回は、
+            // 次に押したときの入口で戻す）
             guard !showNotifications else { return }
             guard waited <= Self.activityWaitLimit else {
                 router.dropPendingTarget()
@@ -450,8 +429,8 @@ struct RootView: View {
         sheetGate.open(shown, stillWanted: { auth.userId == owner })
     }
 
-    /// 押した知らせ・リンクの行き先が、開いているお知らせやメッセージの下に隠れないように閉じる（2026-12-21）。
-    /// **その上に編集などの画面が出ている間は閉じない**（書きかけごと消える・`ModalProbe.isStacked`）
+    /// 押した知らせ・リンクの行き先が、開いているお知らせやメッセージの下に隠れないように閉じる。**その上に編集などの
+    /// 画面が出ている間は閉じない**（書きかけごと消える・`ModalProbe.isStacked`）
     private func closeHeaderSheetsIfAlone() {
         guard !ModalProbe.isStacked() else { return }
         showNotifications = false
@@ -477,8 +456,7 @@ struct RootView: View {
     /// それを過ぎて閉じられたときに「ベルから見られる」と知らせる長さ
     private static let activityHintLimit: TimeInterval = 60
 
-    /// 待ちをやめる（人が替わった・裏へ回った・画面が消えた）。
-    /// **前の人の通知で、次の人のお知らせを開かない**
+    /// 待ちをやめる（人が替わった・裏へ回った・画面が消えた）。**前の人の通知で、次の人のお知らせを開かない**
     private func cancelActivityWait() {
         activityWait?.cancel()
         activityWait = nil
@@ -487,8 +465,8 @@ struct RootView: View {
         router.dropPendingTarget()
     }
 
-    /// 評価のお願いに、初期ユーザー章を贈る全画面（板 65）を足したもの（2026-10-09）。
-    /// **修飾子の列を伸ばさない**ために分けてある（`tabsWithWhatsNew` と同じ理由・run 343）
+    /// 評価のお願いに、初期ユーザー章を贈る全画面（板 65）を足したもの。**修飾子の列を伸ばさない**ために分けてある
+    /// （`tabsWithWhatsNew` と同じ理由）
     private var tabsWithFoundingGift: some View {
         tabsWithProfileExtras
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
@@ -518,15 +496,15 @@ struct RootView: View {
         guard !Task.isCancelled, let profile = try? await environment.profiles.myProfile(),
               auth.userId == userId else { return }
         let gate = FoundingGiftGate()
-        // 起動で割り込む画面は1つまで（札 #628）。ほかが先に出た起動では出さず、数えない（次の起動で出る）
+        // 起動で割り込む画面は1つまで。ほかが先に出た起動では出さず、数えない（次の起動で出る）
         guard gate.shouldPresent(userId: userId, profile: profile), !ModalProbe.isPresenting(),
               !showWhatsNew, launchSlot.claim(.foundingGift) else { return }
         gate.noteShown(userId: userId)
         foundingGiftName = FoundingGiftGate.name(profile)
     }
 
-    /// 評価のお願いに、通知の説明（`PushPrimerView`）を足したもの（2026-10-11）。
-    /// **修飾子の列を伸ばさない**ために分けてある（`tabsWithWhatsNew` と同じ理由・run 343）
+    /// 評価のお願いに、通知の説明（`PushPrimerView`）を足したもの。**修飾子の列を伸ばさない**ために分けてある
+    /// （`tabsWithWhatsNew` と同じ理由）
     private var tabsWithPushPrimer: some View {
         tabsWithReviewPrompt
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
@@ -535,14 +513,14 @@ struct RootView: View {
             // 画面写真の試験だけ: 起動のときに1回出す（`PreviewSession.opensPushPrimer`・Debug のみ）
             .task { await offerPreviewPushPrimer() }
             .sheet(isPresented: $showPushPrimer) { PushPrimerView(moment: pushPrimerMoment) }
-            // 通知を押したがログインしていない回の知らせから開く、今のログイン画面（札 #630）
+            // 通知を押したがログインしていない回の知らせから開く、今のログイン画面
             .sheet(item: $notificationsSignIn) { request in
                 SignInSheet(reason: request.reason, entry: request.entry)
             }
     }
 
-    /// 届いた画面に、旅のトランクの「はじめての硬貨」の案内（2026-10-18 owner 承認）を足したもの。
-    /// **修飾子の列を伸ばさない**ために分けてある（`tabsWithWhatsNew` と同じ理由・run 343）
+    /// 届いた画面に、旅のトランクの「はじめての硬貨」の案内を足したもの。**修飾子の列を伸ばさない**ために分けてある
+    /// （`tabsWithWhatsNew` と同じ理由）
     private var tabsWithTrunkWelcome: some View {
         tabsWithTrunkArrival
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
@@ -579,8 +557,8 @@ struct RootView: View {
             }
     }
 
-    /// はじめての硬貨の案内に、「この1枚をカバーに」（板 51・51b）とアイコン・カバーのお礼（板 53）を足したもの（#304）。
-    /// **修飾子の列を伸ばさない**ために分けてある（`tabsWithWhatsNew` と同じ理由・run 343）
+    /// はじめての硬貨の案内に、「この1枚をカバーに」（板 51・51b）とアイコン・カバーのお礼（板 53）を足したもの。
+    /// **修飾子の列を伸ばさない**ために分けてある（`tabsWithWhatsNew` と同じ理由）
     private var tabsWithProfileExtras: some View {
         tabsWithTrunkWelcome
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
@@ -601,7 +579,7 @@ struct RootView: View {
             .sheet(item: $postedCardOffer.presented) { card in
                 PostedShareCardSheet(card: card)
             }
-            // 初めての投稿のあとの「投稿しました」1枚（札 #628）。行の「見る」「カードを共有」は閉じきってから開く
+            // 初めての投稿のあとの「投稿しました」1枚。行の「見る」「カードを共有」は閉じきってから開く
             .sheet(item: $postedSummary.presented, onDismiss: {
                 switch postedSummary.takeFollowUp() {
                 case .shareCard(let card)?: postedCardOffer.present(card, currentUserId: auth.userId)
@@ -619,9 +597,9 @@ struct RootView: View {
             .onChange(of: postUploads.editRequest) { _, id in
                 guard let id else { return }
                 postUploads.clearEditRequest()
-                // 2026-11-22 判断（札 #692）: ほかの画面が出ている間は、送る係から外さずに待ち、閉じてから外して開く。
-                // 前はすぐ外してからシートを出していた。ほかの画面が出ているとシートは出せず、投稿は係からも画面からも消えた
-                // （ホームの輪も消え、次に投稿の画面を開くと「送れなかった投稿があります」と聞かれた）。待つ間、投稿は輪に残る
+                // ほかの画面が出ている間は、送る係から外さずに待ち、閉じてから外して開く。ほかの画面が出ていると
+                // シートは出せず、投稿は係からも画面からも消えた（ホームの輪も消え、次に投稿の画面を開くと
+                // 「送れなかった投稿があります」と聞かれた）。待つ間、投稿は輪に残る
                 editPostWait?.cancel()
                 editPostWait = Task { @MainActor in
                     let started = Date()
@@ -748,8 +726,8 @@ struct RootView: View {
                 coverOffers.finishFirstPost(userId: userId, offer: nil, checked: true)
                 return
             }
-            // 2026-11-22 判断（札 #628）: 初めての投稿のあとは「投稿しました」の1枚にまとめる。カバーの差し出しは
-            // 別のシートにせず、その行「この写真をカバーに　する」に。通知の説明も行「オンにする」に（`PostedSummarySheet`）
+            // 初めての投稿のあとは「投稿しました」の1枚にまとめる。カバーの差し出しは別のシートにせず、その行「この
+            // 写真をカバーに　する」に。通知の説明も行「オンにする」に（`PostedSummarySheet`）
             let (cover, checked) = await firstPostCoverOffer(userId: userId, mine: mine, posted: posted)
             guard auth.userId == userId, !Task.isCancelled else {
                 coverOffers.finishFirstPost(userId: userId, offer: nil, checked: false)
@@ -761,15 +739,15 @@ struct RootView: View {
                 offersPush: PushPrimer.shouldOffer(signedIn: true, permission: push.permission,
                                                    alreadyOffered: pushPrimer.alreadyOffered),
                 labels: nil)
-            // 2026-11-22 確かめ役の指摘（札 #628）: ほかの画面が出ている間に出すと SwiftUI に黙って無視され、`presented` が
-            // 残って評価・届いた画面・硬貨の待ちが全部止まった。ほかの画面が閉じるまで待ち（最長約30秒）、出す直前に見直す。
+            // 2026-11-22 確かめ役の指摘: ほかの画面が出ている間に出すと SwiftUI に黙って無視され、`presented` が残って
+            // 評価・届いた画面・硬貨の待ちが全部止まった。ほかの画面が閉じるまで待ち（最長約30秒）、出す直前に見直す。
             // 出せなければ出さず、知らせ「投稿しました　カードにする」も残す（カードはそこから開ける）
             let ready = await PostModalGate.wait(tries: 30, snapshot: postModalSnapshot,
                                                  until: PostedSummaryCenter.mayPresent,
                                                  sleep: { try? await Task.sleep(nanoseconds: 1_000_000_000) })
             // 出したら、同じ投稿の知らせ（「投稿しました　カードにする」）だけ下ろす。別の投稿の失敗の知らせは残す
             if ready, auth.userId == userId, !Task.isCancelled, !ModalProbe.isPresenting(), postedSummary.present(summary) {
-                // 文ではなく印で下ろす（1行目が「行きたい場所に行けました」などに替わっても下りる・2026-11-23）
+                // 文ではなく印で下ろす（1行目が「行きたい場所に行けました」などに替わっても下りる）
                 toasts.dismiss(tagged: .posted)
             }
             // 「決めている途中」は出してから下ろす（下ろした瞬間に届いたラベルが、1枚に入らず知らせになるのを防ぐ）
@@ -814,7 +792,8 @@ struct RootView: View {
         guard coverOfferWait == nil else { return }
         coverOfferWait = Task { @MainActor in
             let first = coverOffers.pending?.kind == .firstPost
-            // いいねの集まった1枚は起動の1枠を使う（札 #628）。ほかが先に出た起動では出さない（聞いた写真に入れないので次の起動で出る）
+            // いいねの集まった1枚は起動の1枠を使う。ほかが先に出た起動では出さない（聞いた写真に入れないので次の起動で
+            // 出る）
             if !first, !launchSlot.mayShow(.likedCover) {
                 coverOfferWait = nil
                 _ = coverOffers.consume()
@@ -852,8 +831,8 @@ struct RootView: View {
                 rewardGrant = grant
                 return
             }
-            // 2026-11-22 判断（札 #628）: お礼は全画面で割り込まず、知らせ「硬貨 3 枚が届きました　見る」に。
-            // 硬貨はもう手持ちにある（サーバーが配った後）ので、知らせを出した時点で控えを消す。「見る」で今までの全画面を開く
+            // お礼は全画面で割り込まず、知らせ「硬貨 3 枚が届きました　見る」に。硬貨はもう手持ちにある（サーバーが
+            // 配った後）ので、知らせを出した時点で控えを消す。「見る」で今までの全画面を開く
             profileReward.noteShown(userId: auth.userId)
             let owner = auth.userId
             toasts.show(ProfileRewardText.notice(grant), kind: .success, actionTitle: ProfileRewardText.noticeAction) {
@@ -904,7 +883,7 @@ struct RootView: View {
     /// 閉じたあとに出せるように長く待つ）。待ちきれなければ案内は残し（端末にも控えてある）、シートを閉じた・前面に
     /// 戻った・次の起動のときに出し直す（硬貨はもう手持ちに在る）
     private func offerTrunkWelcomeWhenIdle() {
-        // 起動で割り込む画面は1つまで（札 #628）。ほかが先に出た起動では出さない——案内は端末の控えに残り、次の起動で出る
+        // 起動で割り込む画面は1つまで。ほかが先に出た起動では出さない——案内は端末の控えに残り、次の起動で出る
         guard welcomeOffer == nil, launchSlot.mayShow(.trunkWelcome) else { return }
         welcomeOffer = Task { @MainActor in
             let ready = await PostModalGate.wait(tries: 600, snapshot: postModalSnapshot,
@@ -939,8 +918,8 @@ struct RootView: View {
         }
     }
 
-    /// 通知の説明に、旅のトランクの「ラベルが届きました」（モック LabelArrived・2026-10-17）を足したもの。
-    /// **修飾子の列を伸ばさない**ために分けてある（`tabsWithWhatsNew` と同じ理由・run 343）
+    /// 通知の説明に、旅のトランクの「ラベルが届きました」（モック LabelArrived）を足したもの。**修飾子の列を
+    /// 伸ばさない**ために分けてある（`tabsWithWhatsNew` と同じ理由）
     private var tabsWithTrunkArrival: some View {
         tabsWithPushPrimer
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
@@ -952,8 +931,8 @@ struct RootView: View {
             // 画面写真の試験だけ: 起動のときに1回出す（`PreviewSession.opensTrunkArrived`・Debug のみ）
             .task { await offerPreviewTrunkArrival() }
             .fullScreenCover(item: $trunkBatch, onDismiss: {
-                // 届いた画面で貼った: 閉じ切ってから全体の知らせを1つだけ（届いた画面の上には出さない）
-                // 「取り消す」を添える（2026-11-12 判断: 押せばすぐ貼り、取り消しで手持ちへ戻す）
+                // 届いた画面で貼った: 閉じ切ってから全体の知らせを1つだけ（届いた画面の上には出さない）。「取り消す」を
+                // 添える（押せばすぐ貼り、取り消しで手持ちへ戻す）
                 let notice = trunkArrivals.stuckNotice
                 let undo = trunkArrivals.consumeArrivalUndo()
                 if trunkArrivals.consumeStuckFromArrival() {
@@ -978,8 +957,8 @@ struct RootView: View {
     /// 最長で約30秒。待ちきれなければ出さない——ラベルは手持ちに届いているので、トランクを開けば在る）。
     /// 手持ちがいっぱいで届かなかった回は、手持ちへ案内する一言（`TrunkText.fullNotice`）
     ///
-    /// 2026-11-22 判断（札 #628）: **届いた画面（全画面）を自分からは出さない。** 初めての投稿の「投稿しました」が開いていれば
-    /// その行「ラベルが届きました　見る」に、閉じていれば知らせ「ラベルが届きました　見る」に（`PostedSummaryCenter.labelArrival`）。
+    /// **届いた画面（全画面）を自分からは出さない。** 初めての投稿の「投稿しました」が開いていればその行「ラベルが
+    /// 届きました　見る」に、閉じていれば知らせ「ラベルが届きました　見る」に（`PostedSummaryCenter.labelArrival`）。
     /// 「見る」で今までの届いた画面を開く。ラベルは手持ちに届いているので、見なくてもトランクを開けば在る
     private func offerTrunkArrivalWhenIdle() {
         Task { @MainActor in
@@ -1033,9 +1012,9 @@ struct RootView: View {
                           sceneActive: scenePhase == .active,
                           coverOfferBusy: coverOffers.isDeciding || coverOffer?.kind == .firstPost
                               || coverOffers.pending?.kind == .firstPost,
-                          // 枠が取られて次の起動へ回した案内は、待たせない（お礼の知らせを止めない・札 #628）
+                          // 枠が取られて次の起動へ回した案内は、待たせない（お礼の知らせを止めない）
                           welcomePending: trunkWelcome.hasPending && launchSlot.mayShow(.trunkWelcome),
-                          // 「投稿しました」も出ている間は、評価・届いた画面・案内を待たせる（札 #628）
+                          // 「投稿しました」も出ている間は、評価・届いた画面・案内を待たせる
                           extrasShowing: rewardGrant != nil || coverOffer != nil || postedSummary.presented != nil
                               || MedalEarnedCenter.shared.presented != nil)
     }
@@ -1049,7 +1028,7 @@ struct RootView: View {
             if !ModalProbe.isPresenting() { break }
         }
         guard !ModalProbe.isPresenting(), trunkArrivals.claimPreviewOffer() else { return }
-        // `-JPPreviewTrunkArrived 3` なら手持ちの見本を足して3枚（「まとめて貼る」の画面写真・2026-11-12）
+        // `-JPPreviewTrunkArrived 3` なら手持ちの見本を足して3枚（「まとめて貼る」の画面写真）
         let more = TrunkSample.pocket.prefix(max(0, PreviewSession.trunkArrivedCount - 1))
             .map { TrunkArrivals.Arrival(label: $0, photoTitle: "") }
         trunkBatch = TrunkArrivals.Batch(arrivals: [.init(label: TrunkSample.arrived, photoTitle: "哲学の道の朝")] + more, coins: 1,
@@ -1064,23 +1043,23 @@ struct RootView: View {
         Task { @MainActor in
             // 出した・出さなかったのどちらでも、評価のお願いの待ちを解く（`PushPrimerStore.isDeciding`）
             defer { pushPrimer.finishDeciding() }
-            // 初めての投稿の「この1枚をカバーに」（#304）が決め終わり、閉じるまで待つ（差し出しが先・板 51）
+            // 初めての投稿の「この1枚をカバーに」が決め終わり、閉じるまで待つ（差し出しが先・板 51）
             for _ in 0..<30 {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 if PostModalGate.pushPrimerWaitIsOver(postModalSnapshot()) { break }
             }
-            // 2026-11-22 判断（札 #628）: **投稿のあとは通知の説明の画面を出さない。** 初めての投稿の「投稿しました」の行
-            // 「いいねや返事が来たら知らせる　オンにする」（`PostedSummarySheet`）に置いた。待つのは、評価のお願いを
-            // 「投稿しました」が決まるまで待たせるため（`isDeciding`・上の `defer`）
+            // **投稿のあとは通知の説明の画面を出さない。** 初めての投稿の「投稿しました」の行「いいねや返事が来たら
+            // 知らせる　オンにする」（`PostedSummarySheet`）に置いた。待つのは、評価のお願いを「投稿しました」が
+            // 決まるまで待たせるため（`isDeciding`・上の `defer`）
         }
     }
 
-    /// 初めてのフォロー・コメント・メッセージが送れた（`PushPrimerStore.noteReachedOut`・2026-11-15 札 #618）。
+    /// 初めてのフォロー・コメント・メッセージが送れた（`PushPrimerStore.noteReachedOut`）。
     ///
-    /// 2026-11-15 判断: **会話・コメントの画面（シート）の上には割り込まない。** 送った直後に続けて書く人の
-    /// 手を止めないよう、ほかの画面が閉じきり、投稿のあとの案内も出ていないときに出す。閉じるまで待つのは
-    /// 最長10分（`PostModalGate.reachOutWaitLimit`）。待ちきれなければ出さず、覚えもしない——次に送ったときに
-    /// もう一度確かめる。出すのは今と同じく端末で1回だけ（`consume`）、許可をまだ聞いていない人にだけ
+    /// **会話・コメントの画面（シート）の上には割り込まない。** 送った直後に続けて書く人の手を止めないよう、ほかの
+    /// 画面が閉じきり、投稿のあとの案内も出ていないときに出す。閉じるまで待つのは最長10分
+    /// （`PostModalGate.reachOutWaitLimit`）。待ちきれなければ出さず、覚えもしない——次に送ったときにもう一度確かめる。
+    /// 出すのは今と同じく端末で1回だけ（`consume`）、許可をまだ聞いていない人にだけ
     private func offerReachOutPrimerWhenIdle() {
         guard reachOutPrimerWait == nil, !pushPrimer.alreadyOffered else { return }
         reachOutPrimerWait = Task { @MainActor in
@@ -1114,18 +1093,19 @@ struct RootView: View {
         showPushPrimer = true
     }
 
-    /// 「新しくなったこと」に、評価のお願いを足したもの（2026-10-07）。
-    /// **修飾子の列を伸ばさない**ために分けてある（`tabsWithWhatsNew` と同じ理由・run 343）
+    /// 「新しくなったこと」に、評価のお願いを足したもの。**修飾子の列を伸ばさない**ために分けてある（`tabsWithWhatsNew`
+    /// と同じ理由）
     private var tabsWithReviewPrompt: some View {
         tabsWithAsk
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
             .onChange(of: reviewPrompt.requests) { _, _ in askForReviewWhenIdle() }
-            // 道の駅のスタンプ（札 #829）: 投稿した写真に写っていたら、ほかの画面が閉じてから1回だけ聞く。台帳をその人のものに替える
+            // 道の駅のスタンプ: 投稿した写真に写っていたら、ほかの画面が閉じてから1回だけ聞く。台帳をその人のものに
+            // 替える
             .modifier(MichiStampPromptHost(mayShow: { PostModalGate.trunkMayShow(postModalSnapshot()) }))
     }
 
-    /// 「AI に頼む」の画面（札 #675・2026-11-21 判断）。上の帯の「✦ AI に頼む」、探すの結果の上の1行から全画面で開く。
-    /// **修飾子の列を伸ばさない**ために分けてある（run 343 と同じ理由）
+    /// 「AI に頼む」の画面。上の帯の「✦ AI に頼む」、探すの結果の上の1行から全画面で開く。**修飾子の列を
+    /// 伸ばさない**ために分けてある（run 343 と同じ理由）
     private var tabsWithAsk: some View {
         tabsWithSigninMethods
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
@@ -1133,7 +1113,7 @@ struct RootView: View {
                 // 字は覗くだけ。受け取って消すのは AI の画面（回 1658: 全画面の中身が古い askPrefill（nil）で作られ、字が欄に入らなかった）
                 askPrefill = tabRouter.pendingAskText
                 #if DEBUG
-                // UI テストの事実取り（`-JPPreviewPullProbe`）: 開く頼みを受けた時刻を印にする（札 #837・2026-12-04）
+                // UI テストの事実取り（`-JPPreviewPullProbe`）: 開く頼みを受けた時刻を印にする
                 if PreviewSession.pullProbe { DetailPullProbe.shared.mark("askTap", reset: true) }
                 #endif
                 switch AskOpening.next(menuShown: showMenu, pending: opensAskAfterMenu, presenting: ModalProbe.isPresenting()) {
@@ -1153,15 +1133,15 @@ struct RootView: View {
             .fullScreenCover(isPresented: $showAsk) {
                 let _ = DetailPullProbe.stamp("cover")
                 AskScreen(engine: askEngine, prefill: askPrefill, onClose: { showAsk = false })
-                    // 下へ引いている間、引いた所から下の画面（探す・ホーム）が見える（2026-11-25 確かめ役の指摘: 後ろが黒かった）。
-                    // 地は AI の画面が自分で塗る（`AskScreen.body`）
+                    // 下へ引いている間、引いた所から下の画面（探す・ホーム）が見える（確かめ役の指摘: 後ろが
+                    // 黒かった）。地は AI の画面が自分で塗る（`AskScreen.body`）
                     .presentationBackground(Color.clear)
             }
             .onChange(of: auth.userId) { _, _ in askEngine.reset() }
     }
 
-    /// 「サインインの方法」（札 #601・2026-11-23 owner）。「Apple でサインインできます」などの知らせを押したら、
-    /// 設定の同じ画面をシートで開く。**修飾子の列を伸ばさない**ために分けてある（run 343 と同じ理由）
+    /// 「サインインの方法」。「Apple でサインインできます」などの知らせを押したら、設定の同じ画面をシートで開く。
+    /// **修飾子の列を伸ばさない**ために分けてある（run 343 と同じ理由）
     private var tabsWithSigninMethods: some View {
         tabsWithMessages
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
@@ -1201,7 +1181,7 @@ struct RootView: View {
         }
     }
 
-    /// メッセージの受信箱（2026-11-10 札 #505）。**修飾子の列を伸ばさない**ために分けてある（run 343 と同じ理由）
+    /// メッセージの受信箱。**修飾子の列を伸ばさない**ために分けてある（run 343 と同じ理由）
     private var tabsWithMessages: some View {
         tabsWithWhatsNew
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
@@ -1265,8 +1245,8 @@ struct RootView: View {
     }
 
     private func refreshMessages() async {
-        // グループ（未読の点・入口を出すか・2026-11-20 札 #582。口が無いサーバーでは何も変わらない）と、
-        // 旅行プランの会話の未読（2026-12-25）も点に出す
+        // グループ（未読の点・入口を出すか・2026-11-20 札 #582。口が無いサーバーでは何も変わらない）と、旅行プランの
+        // 会話の未読も点に出す
         await messages.refreshAll(dm: environment.dm, trips: environment.tripShare, groups: environment.groups,
                                   owner: auth.userId)
     }
@@ -1274,8 +1254,8 @@ struct RootView: View {
     /// メッセージの通知を受け取る。受信箱が出ていればそこへ積み、ほかの画面が出ていれば閉じられるのを待つ
     /// （お知らせと同じ待ち方・`activityWaitLimit`。勝手に閉じない——書きかけを抱えた画面がある）。
     ///
-    /// 2026-12-21 判断: **お知らせだけはこちらで閉じる**（書きかけを抱えない。前は待つだけで、お知らせを見ている間に
-    /// 押しても何も起きなかった）。待ちきれなかった回とログインが切れていた回は、いいねなどの知らせと同じ形の一言を出す
+    /// **お知らせだけはこちらで閉じる**（書きかけを抱えない。前は待つだけで、お知らせを見ている間に押しても何も
+    /// 起きなかった）。待ちきれなかった回とログインが切れていた回は、いいねなどの知らせと同じ形の一言を出す
     private func takeConversationRequest() {
         guard let id = router.takePendingConversation() else { return }
         messagesWait?.cancel()
@@ -1333,13 +1313,13 @@ struct RootView: View {
     /// （最長で約45秒。待ちきれなければ頼まず、次のうれしい瞬間に回す）
     private func askForReviewWhenIdle() {
         Task { @MainActor in
-            // 通知の説明と1つの判断にする（2026-10-11 判断・`PushPrimerStore.letsReviewAsk`）。
-            // 同じ投稿のあとに両方の合図が来る。説明が決め終わるまで待ち、説明を出した回は頼まない
+            // 通知の説明と1つの判断にする（`PushPrimerStore.letsReviewAsk`）。同じ投稿のあとに両方の合図が来る。説明が
+            // 決め終わるまで待ち、説明を出した回は頼まない
             let offeredAtStart = pushPrimer.alreadyOffered
             // 届いた画面はこの判断が終わるまで待つ（評価の窓と全画面を重ねない・`PostModalGate`）
             reviewDeciding = true
             defer { reviewDeciding = false }
-            // 「投稿しました」の見送りの印は、この待ちの間に出たときだけ効き、待ちが終われば下ろす（札 #628）
+            // 「投稿しました」の見送りの印は、この待ちの間に出たときだけ効き、待ちが終われば下ろす
             postedSummary.beginReviewWait()
             defer { postedSummary.endReviewWait() }
             _ = await PostModalGate.wait(tries: 30, snapshot: postModalSnapshot,
@@ -1348,7 +1328,7 @@ struct RootView: View {
             // 届いた画面が出ている・出すものが残っている間は頼まない（次のうれしい瞬間に回す）
             guard PostModalGate.reviewMayAsk(postModalSnapshot()),
                   pushPrimer.letsReviewAsk(offeredAtStart: offeredAtStart),
-                  // 「投稿しました」を出した投稿では頼まない（投稿のあとで割り込むのは1つまで・札 #628）。数えた分は残す
+                  // 「投稿しました」を出した投稿では頼まない（投稿のあとで割り込むのは1つまで）。数えた分は残す
                   !postedSummary.takeReviewSkip(),
                   reviewPrompt.consume() else { return }
             #if canImport(StoreKit)
@@ -1357,8 +1337,8 @@ struct RootView: View {
         }
     }
 
-    /// 下の札に「新しくなったこと」を足したもの（2026-10-04）。
-    /// **`tabs` の修飾子の列に足さない**——長すぎて Xcode の型検査が時間切れになった（run 343）
+    /// 下の札に「新しくなったこと」を足したもの。**`tabs` の修飾子の列に足さない**——長すぎて Xcode の型検査が
+    /// 時間切れになった
     private var tabsWithWhatsNew: some View {
         tabs
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
@@ -1372,13 +1352,12 @@ struct RootView: View {
                 homeStackId += 1
             }
             showMenu = false
-            // 見頃のお知らせやサイトのリンクは、お知らせを閉じてからホームに積む（下で開いて見えなかった・2026-12-21）
+            // 見頃のお知らせやサイトのリンクは、お知らせを閉じてからホームに積む（下で開いて見えなかった）
             closeHeaderSheetsIfAlone()
             select(.home, at: "homeRequests")
         }
-        // **札へ移るときはメニューのシートも下ろす**（2026-10-04 判断: メニュー → 設定 →
-        // 「新しくなったこと」から札へ移ると、メニューのシートが上に残って移った先が見えない。
-        // メニュー自身の行は先に閉じている）。札を切り替えるのは `tabs` の側
+        // **札へ移るときはメニューのシートも下ろす**（メニュー → 設定 →「新しくなったこと」から札へ移ると、メニューの
+        // シートが上に残って移った先が見えない。メニュー自身の行は先に閉じている）。札を切り替えるのは `tabs` の側
         .onChange(of: tabRouter.myPageRequests) { _, _ in
             showMenu = false
             closeHeaderSheetsIfAlone()
@@ -1387,21 +1366,20 @@ struct RootView: View {
             showMenu = false
             closeHeaderSheetsIfAlone()
         }
-        // お知らせのシートも下ろす（2026-10-21: お知らせ → 光と天気の知らせの空の「撮影スポットを探す」から
-        // 地図へ移ると、シートが上に残って地図が見えない）
-        // 受信箱も同じ（2026-12-25: 受信箱から進んだ人のトランクで「〇〇を地図で見る」を押しても、下で開いて見えなかった）
+        // お知らせのシートも下ろす（お知らせ → 光と天気の知らせの空の「撮影スポットを探す」から地図へ移ると、シートが
+        // 上に残って地図が見えない）。受信箱も同じ（受信箱から進んだ人のトランクで「〇〇を地図で見る」を押しても、下で
+        // 開いて見えなかった）
         .onChange(of: tabRouter.mapRequests) { _, _ in
             showMenu = false
             showNotifications = false
             closeHeaderSheetsIfAlone()
         }
-        // **更新して初めて開いたときに1回だけ**「新しくなったこと」を出す（`WhatsNewGate`）。
-        // 規約の画面の後（このタブが出てから）。描き終わるのを少し待つ——出てきた瞬間に
-        // シートを出すと黙って無視されることがある。通知を押して起動した回など、ほかのシートが
-        // 先に出ていたら出さない（覚えないので、次の起動で出る）
+        // **更新して初めて開いたときに1回だけ**「新しくなったこと」を出す（`WhatsNewGate`）。規約の画面の後（このタブが
+        // 出てから）。描き終わるのを少し待つ——出てきた瞬間にシートを出すと黙って無視されることがある。通知を押して
+        // 起動した回など、ほかのシートが先に出ていたら出さない（覚えないので、次の起動で出る）
         //
-        // 2026-11-22 判断（札 #628）: **シートは大きく変わる版（`WhatsNew.json` の `announce`）だけ。** ふつうの版は
-        // ホームの印（`WhatsNewHomeBadge`）だけにし、押した人だけ読む。シートも起動の1枠を取る（`LaunchNoticeSlot`）
+        // **シートは大きく変わる版（`WhatsNew.json` の `announce`）だけ。** ふつうの版はホームの印
+        // （`WhatsNewHomeBadge`）だけにし、押した人だけ読む。シートも起動の1枠を取る（`LaunchNoticeSlot`）
         .task {
             // 「新しくなったこと」をシートで出さない回は、そのまま初期ユーザー章の贈り物を確かめる
             guard whatsNew.presentation == .sheet else {
@@ -1475,11 +1453,9 @@ struct RootView: View {
     private var notificationsSheet: some View {
         NavigationStack {
             NotificationsView()
-                // **閉じる口を画面に置く。** タブからシートへ移したとき
-                // 閉じるボタンを足しておらず、下へ払う以外に閉じる手段が
-                // 無かった——owner は「✕が見えない、閉じられない」と
-                // 受け取った（2026-09-25）。置き場所はほかのシート
-                // （写真の編集・曲の選択）と同じ `cancellationAction`
+                // **閉じる口を画面に置く。** タブからシートへ移したとき閉じるボタンを足しておらず、下へ払う以外に閉じる
+                // 手段が無かった——owner は「✕が見えない、閉じられない」と受け取った。置き場所はほかのシート（写真の
+                // 編集・曲の選択）と同じ `cancellationAction`
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         SheetCloseButton(action: { showNotifications = false })
@@ -1501,7 +1477,7 @@ struct RootView: View {
                 if !pendingTripPhotos.isEmpty {
                     showPhotoUpload = true
                 } else if postSinglyAfterTripImport {
-                    // 旅が見つからなかった回の「1枚ずつ投稿する」（2026-11-12）。ふつうの投稿の画面（写真なし）
+                    // 旅が見つからなかった回の「1枚ずつ投稿する」。ふつうの投稿の画面（写真なし）
                     showPhotoUpload = true
                 }
                 postSinglyAfterTripImport = false
@@ -1515,7 +1491,7 @@ struct RootView: View {
                     pendingImportedTrip = trip
                 }
             }
-            // 端末の写真の一冊の「この旅の写真を投稿する」（2026-10-16）。ほかの投稿の画面が出ていたら開かない
+            // 端末の写真の一冊の「この旅の写真を投稿する」。ほかの投稿の画面が出ていたら開かない
             .onChange(of: tabRouter.tripImportRequests) { _, _ in
                 let trip = tabRouter.takePendingImportTrip()
                 guard PostRequestGate.opens(busy: postScreensShown) else { return }
@@ -1523,7 +1499,7 @@ struct RootView: View {
                 pendingTripPhotos = []
                 showTripImport = true
             }
-            // ①現像の「題・公開範囲を変える」（2026-11-12 札 #543）。現像の画面が閉じきってから届く。
+            // ①現像の「題・公開範囲を変える」。現像の画面が閉じきってから届く。
             // メニューなどのシートの中から来たら、閉じきってから開く。開けなければ「もう一度」（写真とひとことを失わない）
             .onChange(of: tabRouter.developUploadRequests) { _, _ in
                 if let request = tabRouter.takePendingDevelopUpload() { openDevelopUpload(request) }
@@ -1533,8 +1509,8 @@ struct RootView: View {
                 // ログインの有無を店に知らせる（ログインしていない間は前面に戻っても読まない）
                 DeviceTripShelfStore.shared.setSignedIn(auth.userId != nil)
                 if auth.userId != nil { DeviceTripShelfStore.shared.startIfAllowed() }
-                // 写真アプリの共有（拡張）から来た写真で投稿の画面を開く（`ShareInboxOpener`・板の頁12 案9）。
-                // 起動とログインのたびと、前面に戻るたび（下の scenePhase）。拡張が入るまで（札 #868）置き場が無く、何もしない
+                // 写真アプリの共有（拡張）から来た写真で投稿の画面を開く（`ShareInboxOpener`・板の頁12 案9）。起動と
+                // ログインのたびと、前面に戻るたび（下の scenePhase）。拡張が入るまで置き場が無く、何もしない
                 ShareInboxOpener.openIfAny()
             }
             // **閉じたら知らせる**（`TabRouter.postSheetsClosed`）。マイページの
@@ -1558,11 +1534,11 @@ struct RootView: View {
             }) {
                 NavigationStack { StoryComposerView(openDraft: openStoryDraftId, startsWithCamera: storyStartsWithCamera) }
             }
-            // 旅を投稿したら、上げ終わりを待たずにその一冊を開く（2026-12-28・`TripPostCenter`）
+            // 旅を投稿したら、上げ終わりを待たずにその一冊を開く（`TripPostCenter`）
             .modifier(TripPostedPresenter(closeSheets: { closeSheetsForPost() }, isFree: { postScreensAreFree() }))
             // 端末の検索で押した自分の旅・写真を開く。ログアウトしたら載せた物を消す（案8・`OwnSpotlightOpener`）
             .modifier(OwnSpotlightOpener(userId: auth.userId))
-            // アイコン長押しの「ストーリーを撮る」（札 #500）。ログイン済みで、ほかの画面が出ていないときだけ開く
+            // アイコン長押しの「ストーリーを撮る」。ログイン済みで、ほかの画面が出ていないときだけ開く
             .modifier(StoryShortcutOpener(
                 signedIn: auth.userId != nil,
                 anotherScreenShown: { !PostRequestGate.opens(busy: postScreensShown) || ModalProbe.isPresenting() },
@@ -1572,9 +1548,9 @@ struct RootView: View {
                 }))
     }
 
-    /// 🔴 **送っている途中でアプリが終了した投稿を知らせる**（2026-10-16）。以前はまだ送れていない写真が
-    /// 知らせも無く消えた。控え（`UploadDraftStore.Slot.auto` の `sending`）が残っていたら、起動のあと一度だけ。
-    /// ほかの画面（規約・新しくなったこと）が出ていたら出さない——投稿の画面を開いたときにも尋ねる
+    /// 🔴 **送っている途中でアプリが終了した投稿を知らせる**。以前はまだ送れていない写真が知らせも無く消えた。控え
+    /// （`UploadDraftStore.Slot.auto` の `sending`）が残っていたら、起動のあと一度だけ。ほかの画面
+    /// （規約・新しくなったこと）が出ていたら出さない——投稿の画面を開いたときにも尋ねる
     private func offerInterruptedUpload() async {
         guard let userId = auth.userId, checkedInterruptedFor != userId else { return }
         try? await Task.sleep(nanoseconds: 1_200_000_000)
@@ -1597,9 +1573,9 @@ struct RootView: View {
         }
     }
 
-    /// 投稿画面。旅の写真から来たときは、その写真を並べて**非公開で**始める。
-    /// 写真の無い観光スポットへの誘いから来たとき（`pendingTripSpot`・2026-11-29）は、その観光スポットを行き先にして公開で始め、
-    /// その観光スポットの写真が上がったら、もう誘わない（`FirstPhotoInviteModel.notePosted`）
+    /// 投稿画面。旅の写真から来たときは、その写真を並べて**非公開で**始める。写真の無い観光スポットへの誘いから来たとき
+    /// （`pendingTripSpot`）は、その観光スポットを行き先にして公開で始め、その観光スポットの写真が上がったら、もう
+    /// 誘わない（`FirstPhotoInviteModel.notePosted`）
     private var uploadSheet: some View {
         // 送るのは画面を閉じたあと（裏の係）なので、行き先と人は**開いたときの値**を持たせる
         let inviteSpot = pendingTripSpot
@@ -1626,8 +1602,7 @@ struct RootView: View {
     private var tabsWithPostChoice: some View {
         tabsBase
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
-            // 今日のテーマの「参加する」から来たときのタグ。
-            // **投稿画面を閉じたら忘れる**（次の投稿に引きずらない）
+            // 今日のテーマの「参加する」から来たときのタグ。**投稿画面を閉じたら忘れる**（次の投稿に引きずらない）
             .onChange(of: showPhotoUpload) { _, shown in
                 if !shown {
                     pendingThemeTag = nil
@@ -1642,7 +1617,7 @@ struct RootView: View {
                     pendingCapture = nil
                     // 送れなかった投稿の「続きから」も1回だけ
                     resumeJournalId = nil
-                    // 下書きの一覧から開いた下書きも1回だけ（#400）
+                    // 下書きの一覧から開いた下書きも1回だけ
                     openPostDraftId = nil
                 }
             }
@@ -1655,9 +1630,9 @@ struct RootView: View {
             .composeGuidePresenter(composeLauncher, spotName: nil,
                                    onPost: { capture in pendingCapture = capture },
                                    onDismiss: postCapturedPhotoIfAny)
-            // 投稿のシートの「下書き n ›」（2026-11-12）。開くのはマイページの一覧と同じ道（`TabRouter.openDraft`）。
-            // 一覧を閉じてから頼む——`openDraftWhenFree` は一覧（`postScreensShown`）が閉じきるのを待って開く
-            // 0件の「写真を選ぶ」は、一覧が閉じきってから投稿の画面を開く（投稿のシートと同じ `postChoiceDismissed`）
+            // 投稿のシートの「下書き n ›」。開くのはマイページの一覧と同じ道（`TabRouter.openDraft`）。一覧を閉じてから
+            // 頼む——`openDraftWhenFree` は一覧（`postScreensShown`）が閉じきるのを待って開く。0件の「写真を選ぶ」は、
+            // 一覧が閉じきってから投稿の画面を開く（投稿のシートと同じ `postChoiceDismissed`）
             .sheet(isPresented: $showPostDrafts, onDismiss: {
                 tabRouter.postSheetClosed()
                 postChoiceDismissed()
@@ -1692,8 +1667,8 @@ struct RootView: View {
                 }
                 choosePost(kind)
             }
-            // 下書きの一覧から下書きを開く（`TabRouter.openDraft`・2026-10-29・#400）。作る画面から別の種類の
-            // 下書きを選んだ回は、その画面が閉じきるのを待ってから開く（重ねると iOS が遷移を取りこぼす）
+            // 下書きの一覧から下書きを開く（`TabRouter.openDraft`）。作る画面から別の種類の下書きを選んだ回は、その
+            // 画面が閉じきるのを待ってから開く（重ねると iOS が遷移を取りこぼす）
             .onChange(of: tabRouter.draftRequests) { _, _ in
                 guard let entry = tabRouter.takePendingDraft() else { return }
                 guard !openingDraft else {
@@ -1821,7 +1796,7 @@ struct RootView: View {
     private func choosePost(_ kind: PostEntry) {
         switch kind {
         case .photo:
-            // 2026-11-18（案 B1）: 写真を投稿は**写真の一覧から**（前は投稿の画面が 0.9 秒待って OS の写真選びを開いた）
+            // 2026-11-18（案 B1）: 写真を投稿は**写真の一覧から**
             pendingTripPhotos = []
             openCreateFlow(.post)
         case .story: openCreateFlow(.story)
@@ -1839,8 +1814,8 @@ struct RootView: View {
         }
     }
 
-    /// 投稿のシートが閉じきった。「構図を重ねて撮る」が押されていれば、作例なしで開く
-    /// （2026-10-17 判断: 全員無料。Pro の確かめもサーバーへの問い合わせもしない・`ComposeGuideLauncher`）
+    /// 投稿のシートが閉じきった。「構図を重ねて撮る」が押されていれば、作例なしで開く（全員無料。Pro の確かめも
+    /// サーバーへの問い合わせもしない・`ComposeGuideLauncher`）
     private func openCompositionIfRequested() {
         guard openCompositionAfterPostSheet else { return }
         openCompositionAfterPostSheet = false
@@ -1854,8 +1829,8 @@ struct RootView: View {
         showPhotoUpload = true
     }
 
-    /// 下のタブ（`selection`）を書く。**書き込みは全部ここを通す**（2026-11-04・札 #435）。
-    /// UI テストのときだけ、どこで・何から何へ・起動から何 ms かを `PerfRecorder` に残す。動作は `selection = tab` と同じ
+    /// 下のタブ（`selection`）を書く。**書き込みは全部ここを通す**。UI テストのときだけ、どこで・何から何へ・起動から何
+    /// ms かを `PerfRecorder` に残す。動作は `selection = tab` と同じ
     private func select(_ tab: Tab, at site: String) {
         PerfRecorder.shared.recordSelection(site: site, from: selection, to: tab)
         selection = tab
@@ -1878,10 +1853,9 @@ struct RootView: View {
 
     /// 下の札（`TabView` と5つの札の中身）。上の修飾子（`tabsBase`）とは型の境目で切る（1.1.99 の起動で落ちた件）
     private var tabBar: some View {
-        // **同じ札をもう一度押したことを拾う。** `$selection` のままだと
-        // 値が変わらないので何も届かない。本物の TabView は選ばれている札を
-        // 押しても setter を呼ぶので、そこで比べる
-        // 起動直後の停止の切り分け: タブの各画面が出た時刻（`.perfMark`・UI テストのときだけ・2026-11-07 札 #435 / #429）
+        // **同じ札をもう一度押したことを拾う。** `$selection` のままだと値が変わらないので何も届かない。本物の TabView
+        // は選ばれている札を押しても setter を呼ぶので、そこで比べる。起動直後の停止の切り分け: タブの各画面が出た時刻
+        // （`.perfMark`・UI テストのときだけ）
         TabView(selection: Binding(
             get: { selection },
             set: { tapped in
@@ -1892,7 +1866,7 @@ struct RootView: View {
             NavigationStack {
                 GalleryView(unread: unread, onOpenNotifications: { openNotificationsFromBell() },
                             messagesUnread: messagesUnread)
-                    // 親が描き直されただけでは描き直さない（未読の数が変わったときだけ・`GalleryView+Equatable`・札 #594）
+                    // 親が描き直されただけでは描き直さない（未読の数が変わったときだけ・`GalleryView+Equatable`）
                     .equatable()
                     .perfMark("tab.home.appear")
             }
@@ -1904,7 +1878,7 @@ struct RootView: View {
             NavigationStack {
                 SearchView(unread: unread, onOpenNotifications: { openNotificationsFromBell() },
                            messagesUnread: messagesUnread)
-                    // 親が描き直されただけでは描き直さない（ホームと同じ・`SearchView+Equatable`・札 #594 2026-11-24）
+                    // 親が描き直されただけでは描き直さない（ホームと同じ・`SearchView+Equatable`）
                     .equatable()
                     .perfMark("tab.search.appear")
             }
@@ -1919,14 +1893,13 @@ struct RootView: View {
                 .tabItem { Label(L("投稿", "Post"), systemImage: "plus.app") }
                 .tag(Tab.post)
 
-            // **4つ目は地図**（指示書 4-1 の並び）。旅の一冊は
-            // マイページから開く——撮った本人の記録なので持ち場が合う
+            // **4つ目は地図**（指示書 4-1 の並び）。旅の一冊はマイページから開く——撮った本人の記録なので持ち場が合う
             NavigationStack {
                 PhotoMapView(unread: unread,
                              onOpenNotifications: { openNotificationsFromBell() },
                              messagesUnread: messagesUnread,
                              onPost: { openCreateFlow(.post) })
-                    // 親が描き直されただけでは描き直さない（ホームと同じ・`PhotoMapView+Equatable`・札 #594 2026-11-24）
+                    // 親が描き直されただけでは描き直さない（ホームと同じ・`PhotoMapView+Equatable`）
                     .equatable()
                     .perfMark("tab.map.appear")
             }
@@ -1952,18 +1925,16 @@ struct RootView: View {
     private var tabsUnread: some View {
         tabBar
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
-        // **選んでいるタブは真鍮**（owner「デザインの箇所は白より真鍮色が好き」（2026-09-29））。
-        // 中身には各タブの `.tint(WebTheme.foreground)`（白）で配り直す——真鍮を中身の
-        // 既定の押せる色にまで広げない（`.borderedProminent` の白地の注記と同じ理由）。
-        // 🔴 **札の色はここの tint だけでは決まらない**——SwiftUI は選んでいるタブの中身の
-        // tint（白）を札に使うことがある（2026-10-02 の調査）。選択色はタブバーそのものに
-        // 書いてある（`TabBarStyle.apply`・起動時）。ここの tint は残す（同じ色の念押し）
+        // **選んでいるタブは真鍮**（owner「デザインの箇所は白より真鍮色が好き」）。中身には各タブの
+        // `.tint(WebTheme.foreground)`（白）で配り直す——真鍮を中身の既定の押せる色にまで広げない（`.borderedProminent`
+        // の白地の注記と同じ理由）。🔴 **札の色はここの tint だけでは決まらない**——SwiftUI は選んでいるタブの中身のtint
+        // （白）を札に使うことがある。選択色はタブバーそのものに書いてある（`TabBarStyle.apply`・起動時）。ここの tint
+        // は残す（同じ色の念押し）
         .tint(WebTheme.accent)
         .task(id: auth.userId) { await refreshUnread(announce: true) }
-        // **人が替わったら待ちをやめる。** `.task(id:)` の中で取り消すと、
-        // 出てきた瞬間（`onAppear` で待ちを作った直後）にも走って、
-        // 冷えた起動で押した分を自分で消してしまう。`onChange` は初回に走らない
-        // （ログインの確認が終わった nil → ID は「替わった」ではない）
+        // **人が替わったら待ちをやめる。** `.task(id:)` の中で取り消すと、出てきた瞬間（`onAppear` で待ちを作った直後）
+        // にも走って、冷えた起動で押した分を自分で消してしまう。`onChange` は初回に走らない（ログインの確認が終わった
+        // nil → ID は「替わった」ではない）
         .onChange(of: auth.userId) { previous, userId in
             if previous != nil {
                 cancelActivityWait()
@@ -1971,9 +1942,9 @@ struct RootView: View {
                 developUploadWaits.values.forEach { $0.cancel() }
                 developUploadWaits = [:]
             }
-            // ホームとマイページに積んだ画面へ、前の人あての写真を残さない。
-            // 🔴 探すとマップはまだ閉じない: 探すを作り直すと、次に開いた画面を UI テストが読めなくなる
-            // （Mac の回で2回とも同じ・2026-12-28）。わけが分かるまで、前の版と同じ動きのままにする
+            // ホームとマイページに積んだ画面へ、前の人あての写真を残さない。🔴 探すとマップはまだ閉じない: 探すを作り
+            // 直すと、次に開いた画面を UI テストが読めなくなる（Mac の回で2回とも同じ）。わけが分かるまで、前の版と同じ
+            // 動きのままにする
             let owner = previous ?? stackOwner, byExpiry = auth.signedOutByExpiry
             func resets(rootOnScreen: Bool) -> Bool {
                 TabRouter.resetsStack(owner: owner, to: userId, byExpiry: byExpiry, rootOnScreen: rootOnScreen)
@@ -1997,7 +1968,7 @@ struct RootView: View {
         // **前面に戻ったら数え直す。** 裏にいる間に届いた通知の分が、
         // お知らせを開くかログインし直すまでベルに出ていなかった
         .onChange(of: scenePhase) { _, phase in
-            // 端末の写真の一冊は前面にいる間だけ読む（`DeviceTripShelfStore.setActive`・2026-10-16）
+            // 端末の写真の一冊は前面にいる間だけ読む（`DeviceTripShelfStore.setActive`）
             DeviceTripShelfStore.shared.setActive(phase == .active)
             if phase == .active { ShareInboxOpener.openIfAny() }
             // 設定で写真への保存を許可して戻ったら、待っている物を保存する（`PhotoSaveCenter`）
@@ -2022,13 +1993,11 @@ struct RootView: View {
             unreadGeneration += 1
             unread = 0
             unreadOwner = auth.userId
-            // 既読のあとに届いた分は数え直す（0 のままにしない）。
-            // 落ちても 0 は残る
+            // 既読のあとに届いた分は数え直す（0 のままにしない）。落ちても 0 は残る
             Task { await refreshUnread() }
         }
-        // **開いている間に届いた通知もベルに出す**（`AppDelegate.willPresent`）
-        // `.task(id:)` にするのは、続けて届いたときに前の取得を取り消すため
-        // （遅れて返った古い数で上書きしない）
+        // **開いている間に届いた通知もベルに出す**（`AppDelegate.willPresent`）。`.task(id:)` にするのは、続けて
+        // 届いたときに前の取得を取り消すため（遅れて返った古い数で上書きしない）
         .task(id: router.arrivals) {
             guard router.arrivals > 0 else { return }
             await refreshUnread(keepOnFailure: true)
@@ -2039,8 +2008,7 @@ struct RootView: View {
     private var tabsBase: some View {
         tabsUnread
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
-        // **中央の「投稿」はタブではなく入口。** 選ばれたら2択を出して、
-        // タブは元へ戻す（空の画面を見せない）
+        // **中央の「投稿」はタブではなく入口。** 選ばれたら2択を出して、タブは元へ戻す（空の画面を見せない）
         .onChange(of: selection) { previous, tab in
             PerfRecorder.shared.recordSelection(site: "onChange", from: previous, to: tab)
             if tab == .post {
@@ -2048,26 +2016,23 @@ struct RootView: View {
                 openCreateFlow(.post)
             }
         }
-        // **どの画面からでも投稿できるようにする。** Web も同じ理由で
-        // 全ページに「＋」を置いている（`app/components/PostFab.tsx`——
-        // owner の「どこに投稿する機能があるか分かりづらい」から）。
-        // アプリは入口がマイページの中だけで、同じ分かりにくさがあった。
-        // **投稿・ストーリーの画面はシートで全面に出る**ので、
-        // Web のような「出さないページ」の判定は要らない
-        // 鳴っている間だけ、どの画面にも出る（Web の `MiniPlayer`）。
-        // 置き場所は再生器が自分で決める（指で動かせる・タブバーの上は `MiniPlayerPlacement.bottomReserved`）
-        // UI テストだけ: 再生器の後ろに白・模様・黒の見本の地を敷く（透け方の確かめ・`MiniPlayerBackdrop`）
+        // **どの画面からでも投稿できるようにする。** Web も同じ理由で全ページに「＋」を置いている
+        // （`app/components/PostFab.tsx`——owner の「どこに投稿する機能があるか分かりづらい」から）。アプリは入口が
+        // マイページの中だけで、同じ分かりにくさがあった。**投稿・ストーリーの画面はシートで全面に出る**ので、Web
+        // のような「出さないページ」の判定は要らない。鳴っている間だけ、どの画面にも出る（Web の `MiniPlayer`）。置き
+        // 場所は再生器が自分で決める（指で動かせる・タブバーの上は `MiniPlayerPlacement.bottomReserved`）。UI テストだけ:
+        // 再生器の後ろに白・模様・黒の見本の地を敷く（透け方の確かめ・`MiniPlayerBackdrop`）
         .overlay { MiniPlayerBackdrop() }
         .overlay(alignment: .bottom) {
             MiniPlayerBar()
         }
         // 短い知らせ（Web の `Toast`）。ミニプレイヤーより上に出す
         .overlay(alignment: .bottom) {
-            // 画面の下に押せる物を並べた画面（地図の札）が出ている間は、その上に出す（`ToastPlacement`）。
-            // 知らせを見張るのはこの部品だけ（RootView は知らせのたびに描き直さない・2026-12-13）
+            // 画面の下に押せる物を並べた画面（地図の札）が出ている間は、その上に出す（`ToastPlacement`）。知らせを
+            // 見張るのはこの部品だけ（RootView は知らせのたびに描き直さない）
             ToastOverlayHost()
         }
-        // AI で作った旅行プランの知らせ（札 #621・アプリの上の帯。通知の許可は求めない）。押すとその日程が開く
+        // AI で作った旅行プランの知らせ（アプリの上の帯。通知の許可は求めない）。押すとその日程が開く
         .overlay(alignment: .top) {
             // 上の札（戻るのガラスの丸・題）をふさがないよう、その下に出す
             TripAIBannerView().padding(.top, TripAIBannerLayout.belowNavigationBar)

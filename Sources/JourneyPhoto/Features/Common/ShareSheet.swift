@@ -22,7 +22,7 @@ struct ShareSheet: UIViewControllerRepresentable {
                                           options: [.localOnly: true,
                                                     .expirationDate: Date().addingTimeInterval(600)])
         }
-        // **空の文は渡さない**（2026-11-12・確かめ役）。空の文字列も1つの項目として数えられ、
+        // **空の文は渡さない**。空の文字列も1つの項目として数えられ、
         // 受け取る側（メモ・メールなど）に空の本文が付く。絵だけを渡す画面（`TravelStorySheet`）がある
         var items: [Any] = images.compactMap { UIImage(data: $0) }
         if !text.isEmpty { items.append(text) }

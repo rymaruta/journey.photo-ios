@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// どの頁からも「旅行プランに入れる」（2026-11-10 判断・札 #521・案 A）。
+/// どの頁からも「旅行プランに入れる」（案 A）。
 ///
 /// 撮影スポットの頁・撮影地の頁・写真の詳細の「行き先」の段から開く。
 ///
 /// 行きたい場所の一覧（マイページと、マップの下のシート）の「旅行プランに入れる」からも、まだ終わっていないプランのある人には
-/// この画面を出す（2026-12-30 owner 承認・`WishlistTripEntry`）。何か所かあるときは下に場所が並び、入れる場所を押して選ぶ。
-/// 🔴 マイページの「行きたい場所」の**行には置かない**（2026-11-10 owner「マイページはかえなくていい」・札 #519）
+/// この画面を出す（`WishlistTripEntry`）。何か所かあるときは下に場所が並び、入れる場所を押して選ぶ。
+/// 🔴 マイページの「行きたい場所」の**行には置かない**
 /// **旅の最中のプラン、無ければ出発が近いプランを先に選んで開く**（`TripPlanEdit.defaultPlan`）・入れる日は、旅の最中なら今日、
 /// 旅の前なら入れる場所にいちばん近い場所がある日（`TripPlanEdit.suggestedDay`）。押す回数は「旅行プランに入れる → 2 日目 → 入れる」の 3 回（別のプランなら +1）。
 /// 今は「行きたい → マイページ → 旅行プラン → プラン → 追加… → 選ぶ → 追加 → 保存」の 8 回。
@@ -77,15 +77,14 @@ struct TripAddSheet: View {
     var body: some View {
         Group {
             if auth.userId == nil {
-                // ログインの画面は前の形のまま（バーの左上の「閉じる」）。確認コードの段でバーを隠して「戻る」の丸だけにするので、
-                // 見出しの行を重ねると丸が2つ並ぶ（2026-12-06 確かめ役の指摘・札 #779）
+                // ログインの画面は前の形のまま（バーの左上の「閉じる」）。確認コードの段でバーを隠して「戻る」の丸だけにするので、見出しの行を重ねると丸が2つ並ぶ
                 SignInView(reason: L("旅行プランに入れるにはログインしてください", "Sign in to add this to a trip."),
                            signUpReason: SignInPrompt.tripAddSignUp)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
                     }
             } else {
-                // 下の高さに開くので、「閉じる」は中身の見出しの行（バーの「閉じる」は縮んで 44pt を割る・札 #779）
+                // 下の高さに開くので、「閉じる」は中身の見出しの行（バーの「閉じる」は縮んで 44pt を割る）
                 content.viewTypeBoundary()
                     .jpSheetHeader(closeIdentifier: "tripAdd.close", closeDisabled: plans.busy != nil || adding)
                     // ログインの画面には付けない（確認コードの間に払って閉じるのを `SignInView` が止める。外から「止めない」を重ねない）
@@ -180,7 +179,7 @@ struct TripAddSheet: View {
             .padding(.top, JPSpace.xs)
             .padding(.bottom, JPSpace.xl)
         }
-        // 「入れる」は下に固定、失敗の文はプランの一覧の下。プランが多いと画面の外に出るので送る（2026-12-22 判断）
+        // 「入れる」は下に固定、失敗の文はプランの一覧の下。プランが多いと画面の外に出るので送る
         .jpScrolls(to: Self.errorRow, whenShown: error)
         .safeAreaInset(edge: .bottom) {
             if let plan = selectedPlan {
@@ -240,9 +239,7 @@ struct TripAddSheet: View {
                     .padding(.bottom, JPSpace.s)
             }
         }
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
     }
 
     private func dayChips(_ plan: TripPlan) -> some View {
@@ -308,7 +305,7 @@ struct TripAddSheet: View {
             .frame(minHeight: WebTheme.minTapTarget)
             .background(on ? WebTheme.accentFill : Color.clear, in: Capsule())
             .overlay(Capsule().strokeBorder(on ? Color.clear : WebTheme.line, lineWidth: JPStroke.hairline))
-            // 見た目 44 のまま、当たりは枠で広げる（下の高さのシートの中は 46・札 #768）
+            // 見た目 44 のまま、当たりは枠で広げる（下の高さのシートの中は 46）
             .webTappable(width: false)
         }
         .buttonStyle(.plain)
@@ -336,10 +333,7 @@ struct TripAddSheet: View {
                         .lineLimit(2)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron()
             }
             .foregroundStyle(WebTheme.accent)
             .frame(minHeight: TripStyle.pickRowMinHeight)
@@ -421,8 +415,7 @@ struct TripAddSheet: View {
         return TripPlanEdit.adding(items, to: days, day: day) == nil ? .full : .ready
     }
 
-    /// 🔴 **送る前に読み直し、いまのサーバーの日程に足す**（2026-11-10 確かめ役の指摘・札 #521）。
-    /// 開いたときの日程に足して丸ごと送ると、その後に日程の画面が自動保存した直しを上書きして消していた
+    /// 🔴 **送る前に読み直し、いまのサーバーの日程に足す**。開いたときの日程に足して丸ごと送ると、その後に日程の画面が自動保存した直しを上書きして消していた
     private func add(to plan: TripPlan) {
         guard canAdd(plan), !adding else { return }
         let chosenDay = day, items = chosenItems, several = picksPlaces
@@ -566,7 +559,7 @@ struct TripAddTarget: Identifiable {
     let picked: Set<String>
     /// 入れたら「行きたい」にも足す鍵（撮影スポットは `SPOT-<slug>`・撮影地は slug）。行きたい場所の一覧からは nil
     let wishKey: String?
-    /// みんなの写真がいちばん多いころ（写真の詳細から開いたときだけ・`VisitMonths`・2026-12-14 板 頁23 案1）。
+    /// みんなの写真がいちばん多いころ（写真の詳細から開いたときだけ・`VisitMonths`）。
     /// あれば、頭に1行添え、時期の外れたプランに添え書きし、「新しい旅行プラン」はその月の週末を選んだ形で開く
     let best: VisitMonths.Pick?
     /// 行きたい場所の一覧から開いた

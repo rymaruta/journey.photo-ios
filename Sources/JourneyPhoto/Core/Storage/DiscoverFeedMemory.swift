@@ -1,6 +1,6 @@
 import Foundation
 
-/// ホームの「一覧 | フィード」の、どちらを最後に見たかと、発見フィードで見た写真・出さない写真（頁31・2026-12-16）。
+/// ホームの「一覧 | フィード」の、どちらを最後に見たかと、発見フィードで見た写真・出さない写真（頁31）。
 ///
 /// **端末の中だけで覚える**（サーバーに欄を足さない＝データの形を変えない）。人ごとに分ける
 /// （同じ端末で人が替わったとき、前の人の「見た」で並びを変えない）。ログインしていない人は `guest` で覚える。
@@ -14,11 +14,7 @@ struct DiscoverFeedMemory {
         case daily
     }
 
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+    var defaults: UserDefaults = .standard
 
     /// 覚える「見た」の数（新しい順にこの数だけ残す）
     static let seenLimit = 1_500

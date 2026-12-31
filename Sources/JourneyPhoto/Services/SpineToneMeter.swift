@@ -2,7 +2,7 @@ import Foundation
 import ImageIO
 import Vision
 
-/// 写真集の背の絵を作って測る（2026-12-08 owner 承認・案の頁「旅の本棚の写真集」）。
+/// 写真集の背の絵を作って測る（案の頁「旅の本棚の写真集」）。
 ///
 /// 表紙を読んだときに**1回だけ**呼ぶ（呼ぶのは `BookCoverCache.loadSpineArt`。控えは `TripBookshelf.LimitedMemo`）。描くたびには呼ばない。
 /// - 主役の横の位置: 投稿した写真は持ち主が選んだ寄せ先（`gridCrop`）を渡す。端末の写真は Vision の注目点だけを使う

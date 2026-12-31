@@ -3,7 +3,7 @@ import SwiftUI
 import CoreSpotlight
 #endif
 
-/// マイページで自分の写真が読めたら、端末の検索に自分の旅と写真を載せ直す（案8・2026-12-11）。
+/// マイページで自分の写真が読めたら、端末の検索に自分の旅と写真を載せ直す（案8）。
 ///
 /// 載せ直すのは写真の並びが変わったときだけ（`task(id:)`）。旅のまとめは画面の外（メインの外）で数える。
 struct OwnSpotlightSync: ViewModifier {
@@ -15,8 +15,7 @@ struct OwnSpotlightSync: ViewModifier {
     /// 索引をどうするか
     enum Step: Equatable { case wait, clear, replace }
 
-    /// 2026-12-25 判断: 読み終えて0枚なら消す。前は0枚の回に何もしなかったので、1枚だけの人がその写真を消しても
-    /// 端末の検索に残っていた。まだ読めていない間（開いた直後、圏外）は触らない
+    /// 読み終えて0枚なら消す。まだ読めていない間（開いた直後、圏外）は触らない
     nonisolated static func step(photoCount: Int, loaded: Bool, signedIn: Bool) -> Step {
         guard signedIn else { return .wait }
         if photoCount > 0 { return .replace }

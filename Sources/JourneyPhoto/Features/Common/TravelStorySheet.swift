@@ -4,16 +4,10 @@ import UIKit
 import ImageIO
 #endif
 
-/// 旅をストーリーに（資料「画面デザインの案」第9章・1.1.83・2026-11-12 判断）。
+/// 旅をストーリーに。**型を横に払って選ぶ1枚**（比率は 9:16）。型・形・場所・日付は前に選んだものから始まる（`TravelStory.load`）。
 ///
-/// **型を横に払って選ぶ1枚**（搭乗券・切手と消印・フィルムの帯）。比率は 9:16 に決め打ち（ストーリーの口なので）、
-/// 型・形・場所・日付は前に選んだものから始まる（`TravelStory.load`）。何も触らずに主ボタンを押せば載せられる。
-///
-/// **インスタのストーリーへ直接渡す口（`instagram-stories://share`）は作っていない**（2026-11-12 判断）:
-/// Meta の決まりで `source_application` に Facebook の App ID が要り（無いと受け取り側で失敗する）、
-/// それは Meta の開発者の登録（owner の操作）なので、この枝では作らない。
-/// いまは写真に重ねる絵を**標準の共有シート**（今の「SNS に載せる」と同じ渡し方・`ShareSheet`）で渡し、
-/// ステッカーは**透明の PNG をクリップボードに置く**（インスタのストーリーの編集で貼り付けるとステッカーになる）。
+/// **インスタのストーリーへ直接渡す口（`instagram-stories://share`）は作っていない**（Facebook の App ID の登録が要る）。
+/// 写真に重ねる絵は**標準の共有シート**（`ShareSheet`）で渡し、ステッカーは**透明の PNG をクリップボードに置く**
 struct TravelStorySheet: View {
 
     /// 先頭の写真（搭乗券・切手の絵）。旅の一冊なら最後の1枚
@@ -43,7 +37,7 @@ struct TravelStorySheet: View {
     @State private var drag: CGFloat = 0
     @State private var shareItem: ShareItem?
 
-    /// 描いた絵と、見本に出す縮めた絵（2026-11-12・確かめ役）。払っている間に 1080×1920 の JPEG を
+    /// 描いた絵と、見本に出す縮めた絵。払っている間に 1080×1920 の JPEG を
     /// 毎回 `UIImage(data:)` で開かない——描いたときに1度だけ見本の大きさに縮めて持つ
     private struct Rendered {
         let output: TravelStoryRenderer.Output
@@ -99,7 +93,7 @@ struct TravelStorySheet: View {
             .navigationTitle(L("SNS に載せる", "Share to social media"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                // 閉じるは左上（2026-11-13 owner 承認・#187・右上は決める操作だけ）
+                // 閉じるは左上（右上は決める操作だけ）
                 ToolbarItem(placement: .cancellationAction) {
                     SheetCloseButton()
                         .accessibilityIdentifier("travelStory.close")
@@ -107,7 +101,7 @@ struct TravelStorySheet: View {
             }
             .task(id: loadAttempt) { await loadPhotos() }
             .task(id: needsVolume) {
-                // 雑誌の Vol. の番号。**今の型か両隣が雑誌のときだけ**自分の写真の一覧を読む（2026-11-19 まとめ役の判断）
+                // 雑誌の Vol. の番号。**今の型か両隣が雑誌のときだけ**自分の写真の一覧を読む
                 guard needsVolume, !volumeLoaded else { return }
                 guard let read = await LoadOnce.finished({
                     await MagazineVolume.load(photoId: facts.photoId, justPosted: nil, owner: auth.userId,

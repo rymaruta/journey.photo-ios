@@ -7,21 +7,17 @@ import SceneKit
 import UIKit
 #endif
 
-// 旅のトランクの重さを測る（2026-11-11・owner「旅のトランク重すぎるな」「重いのはトランクを回したり、Pro で使える
-// トランクの一覧を見たとき」）。**見た目も動きも変えない・測るだけ。**
+// 旅のトランクの重さを測る。**見た目も動きも変えない・測るだけ。**
 //
-// 見本の起動の `-JPPreviewTrunkPerf YES`（Debug・入っている見本の利用者のときだけ・`PreviewSession.trunkPerf`）でだけ数え、
-// 見えない 1pt の要素 `trunk.perf`（`TrunkPerfProbe`）の読み上げの値に出す。UI テスト
-// （`ScreenshotTests.testMeasuresTrunk…`）が操作の前後の差を取り、ログの `TRUNKPERF:` の行に残す。
+// 見本の起動の `-JPPreviewTrunkPerf YES`（Debug だけ・`PreviewSession.trunkPerf`）でだけ数え、見えない要素 `trunk.perf`
+// （`TrunkPerfProbe`）の読み上げの値に出す。UI テスト（`ScreenshotTests.testMeasuresTrunk…`）が `TRUNKPERF:` の行に残す。
 //
-// 数えるもの:
-// - 名前ごとの回数と時間（`measure`）: Canvas の描く手順（粒・縞・絵）・回す箱の貼り絵を描いた時間・SceneKit の 1 コマ
-// - 回数だけ（`hit`）: `TrunkBoxView` の body を評価した回数など
-// - 生きている数（`live`）: いま画面に作られているトランクの絵（`TrunkBoxView`）の数
-// - 1 コマの間隔（`gap`）: 主スレッドの表示の刻み（`Main`）と、回す箱の SceneKit の刻み（`Spin`）。
-//   25ms を越えた（60 コマ/秒で 1 コマ以上落ちた）回数・50・100ms を越えた回数・最長・落ちたコマの数
-// - 場面の中身（`note`）: 回す箱の三角・貼り絵の数と大きさ、貼り絵 1 枚ずつの画素
-// - 途中のメモリ（`mark`）: phys_footprint と user_tag 別（`ProcessUsage.vmTagSummary` を読むだけ使う）
+// - `measure`: 名前ごとの回数と時間（Canvas の描く手順・回す箱の貼り絵・SceneKit の 1 コマ）
+// - `hit`: 回数だけ（`TrunkBoxView` の body など）
+// - `live`: いま画面に作られているトランクの絵の数
+// - `gap`: 1 コマの間隔（主スレッドの `Main` と、回す箱の `Spin`）。25・50・100ms を越えた回数・最長・落ちたコマの数
+// - `note`: 回す箱の三角・貼り絵の数と大きさ
+// - `mark`: 途中のメモリ（phys_footprint と user_tag 別・`ProcessUsage.vmTagSummary`）
 final class TrunkPerfMeter: @unchecked Sendable {
 
     static let shared = TrunkPerfMeter(enabled: PreviewSession.trunkPerf)
@@ -165,7 +161,7 @@ final class TrunkPerfMeter: @unchecked Sendable {
 }
 
 /// 主スレッドの表示の刻みの間隔を `TrunkPerfMeter` の `Main` に渡す（数える起動のときだけ始める）
-@MainActor  // 画面の刻み・画面の操作からだけ触る（2026-11-25 Swift 6）
+@MainActor  // 画面の刻み・画面の操作からだけ触る
 final class TrunkFrameWatcher: NSObject {
     static let shared = TrunkFrameWatcher()
 
@@ -263,14 +259,14 @@ final class TrunkSpinFrameMeter: NSObject, SCNSceneRendererDelegate, @unchecked 
 }
 #endif
 
-/// 回す箱の絵を塗る時間の内訳を測る（2026-11-11・1 回目に開く間の止まり 3〜4 秒の中身・**測るだけ**）。
+/// 回す箱の絵を塗る時間の内訳を測る（1 回目に開く間の止まり 3〜4 秒の中身・**測るだけ**）。
 ///
 /// 見本の起動の `-JPPreviewTrunkDiag rastercost`（Debug のみ）でトランクの画面を開いたときだけ、回す箱の正面・背面と同じ絵を
 /// 部品を 1 つずつ外して描き、組む時間（`ImageRenderer`）と塗る時間（画素に写す）を `RasterCost…` に残す。
 /// `skip` はふだんは空（外さない）
 enum TrunkRasterProbe {
     /// いま外している部品（`grain` 粒・`stripes` 縞・`spots` しみと光・`art` 絵・`nodg` 胴の drawingGroup・`noshadow` 胴の影）
-    /// 画面の描画（メインアクタ）と `run` だけが触る（2026-11-25 Swift 6）
+    /// 画面の描画（メインアクタ）と `run` だけが触る
     @MainActor static var skip: Set<String> = []
 
     @MainActor
@@ -337,7 +333,7 @@ enum TrunkRasterProbe {
     }
 }
 
-/// 文字を太くする設定（アクセシビリティの「文字を太くする」）が、回す箱の正面の絵に効くかを測る（2026-11-11・**測るだけ**）。
+/// 文字を太くする設定（アクセシビリティの「文字を太くする」）が、回す箱の正面の絵に効くかを測る（**測るだけ**）。
 /// `-JPPreviewTrunkDiag boldcheck` でトランクの画面を開いたときだけ、正面と同じ絵を `legibilityWeight` なし・regular・bold で
 /// 描いて画素を比べ、`BoldCheck` に残す（違いのある画素の割合）
 enum TrunkBoldProbe {

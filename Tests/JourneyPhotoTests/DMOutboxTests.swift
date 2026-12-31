@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 会話の、送っている途中と送れなかった1通の箱（2026-12-21・`DMOutbox`）。会話から戻っても跡なく消えないこと
+/// 会話の、送っている途中と送れなかった1通の箱（`DMOutbox`）。会話から戻っても跡なく消えないこと
 @MainActor
 final class DMOutboxTests: XCTestCase {
 
@@ -122,10 +122,7 @@ final class DMOutboxTests: XCTestCase {
     /// 通知から書いた返信が送れなかった: 会話に「もう一度送る」で残り、鍵は送ったときと同じ（答えだけ落ちていても二重に届かない）
     @MainActor
     func testUnsentNotificationReplyStaysWithTheSameKey() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let api = APIClient(baseURL: try XCTUnwrap(URL(string: "https://api.example.test")),
-                            tokenProvider: StubTokenProvider(token: "t"), session: URLSession(configuration: config))
+        let api = APIClient.stub(StubProtocol.session())
         let box = DMOutbox()
         StubProtocol.reset()
         StubProtocol.respond(status: 500, body: "{}")
@@ -143,14 +140,12 @@ final class DMOutboxTests: XCTestCase {
         XCTAssertEqual(box.items(on: place).count, 1)
     }
 
-    /// 通知から返信できたら、同じ会話の知らせを消し、お知らせとメッセージの未読でアイコンの数字を置く（2026-12-25）。
-    /// 片方でも読めなければ数字に触らない
+    /// 通知から返信できたら、同じ会話の知らせを消し、お知らせとメッセージの未読でアイコンの数字を置く。片方でも
+    /// 読めなければ数字に触らない
     @MainActor
     func testNotificationReplySettlesTheBadge() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         let api = APIClient(baseURL: try XCTUnwrap(URL(string: "https://api.example.test")),
-                            tokenProvider: StubTokenProvider(token: "t"), session: URLSession(configuration: config),
+                            tokenProvider: StubTokenProvider(token: "t"), session: StubProtocol.session(),
                             retryPause: { _ in })
         defer { StubProtocol.reset() }
         let inbox = #"{"items":[{"id":"a_b","peerId":"b","name":"b","t":"2026-12-25T00:00:00.000Z","excerpt":"x","unread":0,"state":"inbox"},{"id":"a_c","peerId":"c","name":"c","t":"2026-12-25T00:00:00.000Z","excerpt":"x","unread":2,"state":"inbox"}],"unread":1,"requestCount":0}"#

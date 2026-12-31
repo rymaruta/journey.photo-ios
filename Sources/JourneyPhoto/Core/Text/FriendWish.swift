@@ -1,6 +1,6 @@
 import Foundation
 
-/// **友達が、あなたの行きたい場所で撮った**（札 #710 の案9・2026-11-23 owner 承認）。
+/// **友達が、あなたの行きたい場所で撮った**（札 #710 の案9）。
 ///
 /// フォロー中の人の新しい公開の写真のうち、自分の「行きたい場所」で撮ったものを、ホームの上の札に1枚出す。
 /// 写真の詳細には「あなたの行きたい場所です　話す ›」の1行を出す。
@@ -126,7 +126,7 @@ enum FriendWish {
         (photo.audience ?? "").isEmpty && photo.published != false
     }
 
-    /// 読み手はアプリで1つ（`ServerDate`・写真ごとに作らない・2026-11-23 確かめ役の指摘）
+    /// 読み手はアプリで1つ（`ServerDate`・写真ごとに作らない）
     static func date(_ raw: String?) -> Date? {
         raw.flatMap(ServerDate.parse)
     }

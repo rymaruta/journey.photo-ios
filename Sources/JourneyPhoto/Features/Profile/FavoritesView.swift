@@ -1,30 +1,19 @@
 import SwiftUI
 
-/// いいねした写真。**サーバーの一覧 ∪ 端末の控え − この起動中にこの端末で
-/// 外したもの**を出す（`FavoritesStore.listedIds(server:)`）。
-/// 以前マイページの「お気に入り」タブにあった一覧をここへ移した（2026-09-26。
-/// タブの中身は保存した写真になった）。
+/// いいねした写真。**サーバーの一覧 ∪ 端末の控え − この起動中にこの端末で外したもの**（`FavoritesStore.listedIds(server:)`）。
+/// 外したぶんを引かないと、詳細でハートを外して戻っても一覧に残る。控えがあるので圏外でも一覧は出る。
 ///
-/// サーバーの一覧の写しと控えの和だけだと、**詳細でハートを外して戻っても
-/// 一覧に残る**（写しは開いた時点のまま）。だから外したぶんを引く。
-/// 🔴 **ここで控えを入れ替えない**（`favorites.replace`）。サーバーの一覧の
-/// 読み取りは強い整合でなく、外した直後に開くと古い一覧で外したいいねが
-/// **控えに戻って保存される**。一覧の書き込みはベストエフォート
-/// （`likes.ts` の `noteLiked`）で、控えがその救済——入れ替えるのは起動時の
-/// `AccountListSync` だけ。
-/// 控えがあるので**圏外でも一覧は出る**（画像そのものは一度見たものだけ）。
+/// 🔴 **ここで控えを入れ替えない**（`favorites.replace`）。サーバーの一覧は強い整合でなく、外した直後に開くと
+/// 外したいいねが**控えに戻って保存される**。入れ替えるのは起動時の `AccountListSync` だけ
 struct FavoritesView: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var favorites: FavoritesStore
     @EnvironmentObject private var hidden: ModerationStore
-    /// 引き当て先（公開一覧＋自分の写真・`PhotoPools`）とサーバーのいいね一覧、
-    /// 読み込みの答えを入れる時機（`LikedPhotosScreen`・H-2）。
-    /// 以前のマイページのタブは自分の写真も見ていた——公開一覧だけだと、
-    /// 自分の非公開の写真へのいいねが落ちる。サーバーの一覧は控えを書き換えず、
-    /// 絞るときに和を取る（`refilter`）。**戻るたびに読み直し、答えは画面に
-    /// 出ている間だけ入れる。取れなかった回は同じ人なら前の一覧を残す**
+    /// 引き当て先（公開一覧＋自分の写真・`PhotoPools`）とサーバーのいいね一覧、読み込みの答えを入れる時機（`LikedPhotosScreen`）。
+    /// 公開一覧だけだと、自分の非公開の写真へのいいねが落ちる。サーバーの一覧は控えを書き換えず、絞るときに和を取る（`refilter`）。
+    /// **戻るたびに読み直し、答えは画面に出ている間だけ入れる。取れなかった回は同じ人なら前の一覧を残す**
     @State private var screen = LikedPhotosScreen()
     /// 画面に出す分。**描画のたびに絞らない。**
     ///
@@ -42,8 +31,7 @@ struct FavoritesView: View {
         ScrollView {
             header
             if screen.shown.partial {
-                // 2026-11-12 判断（第2章「画面の状態とそろえ」）: 一部だけ読めた回は**帯**（写真を押し下げない）。
-                // 三角の大きな失敗が写真の上に居座っていた
+                // 一部だけ読めた回は**帯**（写真を押し下げない）。三角の大きな失敗が写真の上に居座っていた
                 JPStateBand(kind: .partial, title: L("一部だけ読めませんでした", "Some likes couldn't load"),
                             message: L("この端末に覚えている分を出しています", "Showing what's saved on this device"),
                             actionIdentifier: "favorites.partial.retry") {
@@ -55,12 +43,11 @@ struct FavoritesView: View {
             if photos.isEmpty {
                 switch LikedPhotos.emptyState(idCount: idCount, loaded: screen.shown.loaded, failed: screen.shown.poolsFailed) {
                 case .loading:
-                    // 取得中に空の格子を出さない（v2: 格子の骨格・0.3 秒より早ければ出さない）。
-                    // 2026-11-12 判断（第2章）: 字の線を付けず、格子だけを 12 枚（中身と同じ形）
+                    // 取得中に空の格子を出さない（v2: 格子の骨格・0.3 秒より早ければ出さない）。字の線を付けず、格子だけを 12 枚（中身と同じ形）
                     JPLoadingState(kind: .photoGrid(count: 12))
                 case .none:
-                    // 2026-10-17: いいねは写真から。写真に出会う所（ホーム）へ1手（マイページの保存0枚と同じ道）
-                    // 2026-11-12 判断（第2章）: 印（ハートの線画）→ 見出し → どうすれば埋まるか → 一手
+                    // いいねは写真から。写真に出会う所（ホーム）へ1手（マイページの保存0枚と同じ道）
+                    // 印（ハートの線画）→ 見出し → どうすれば埋まるか → 一手
                     EmptyState(icon: "heart", title: L("まだいいねした写真がありません", "No liked photos yet"),
                                message: L("気に入った写真のハートを押すと、ここに集まります",
                                           "Tap the heart on photos you like and they'll gather here"),
@@ -79,7 +66,7 @@ struct FavoritesView: View {
             } else {
                 // 公開一覧から引き当てた写真だけ個別ページが在る（`LikedPhotos.fromPublicFeed`）
                 let isPublic = LikedPhotos.fromPublicFeed(hidden.visible(screen.shown.feed))
-                // 2026-12-28 owner: 写真を切らずに並べる（前は先頭が高さ 280、下が 3 列の正方形）
+                // 写真を切らずに並べる
                 PhotoGrid(photos: photos, style: .flush) { photo in
                     PhotoDetailView(photo: photo, fromPublicFeed: isPublic(photo), context: photos)
                 }
@@ -90,12 +77,7 @@ struct FavoritesView: View {
         .navigationTitle(Labels.Navigation.favorites)
         .navigationBarTitleDisplayMode(.inline)
         // 題は下の明朝の見出しが受け持つ（板 v2）。バーの中央は空けておく（戻る文字と読み上げには題を持つ）
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Color.clear.frame(width: 1, height: 1)
-                    .accessibilityHidden(true)
-            }
-        }
+        .emptyBarTitle()
         // **ログイン状態が決まってから**聞く。確認中（`isResolving`）を
         // 未ログインと同じに扱わない。決まったら id が変わって読み直す
         // 鍵に戻ってきた回数を入れる——戻るたびに読み直す（消した自分の写真を落とす・H-2）

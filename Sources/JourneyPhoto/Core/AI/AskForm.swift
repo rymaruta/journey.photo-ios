@@ -1,7 +1,7 @@
 import Foundation
 
-// 「AI に頼む」の答えの形の最初の版（札 #675・2026-11-21 判断・Artifact「AI に頼む 独立の案」版3「答えの形 磨いた推奨」）。
-// owner「ブラッシュアップしてから推奨でお願い」で決まった形。画面を持たない層（`AskFormTests`）。
+// 「AI に頼む」の答えの形の最初の版（Artifact「AI に頼む 独立の案」版3「答えの形 磨いた推奨」）。owner
+// 「ブラッシュアップしてから推奨でお願い」で決まった形。画面を持たない層（`AskFormTests`）。
 //
 // - AI は決まった形（種類 → 頭の文 → 札）で返し、アプリが形を選ぶ（札を横に送る、札1枚を広く、流れ、頭の文だけ）
 // - 答えの下はいつも「頭の文 → 形 → 一手 → 次に頼めること → どこで答えたか」の順
@@ -53,12 +53,12 @@ enum AskAnswerKind: String, Codable, CaseIterable, Equatable {
 /// 旅行プランの答え（流れ）。保存したプランの番号と、日ごとの観光スポット（台帳の番号だけ）
 struct AskPlanAnswer: Codable, Equatable {
     var title: String
-    /// 保存した旅行プラン（旅行プランの AI はできたら保存する・札 #621）。保存できなければ nil
+    /// 保存した旅行プラン（旅行プランの AI はできたら保存する）。保存できなければ nil
     var planId: String?
     var days: [[String]]
 }
 
-/// 答えの種類ごとに部品を選ぶ所（2026-11-21 判断）。最初の版は札を横に送る、札を縦に積む（大きな字）、札1枚を広く、流れ、頭の文だけ
+/// 答えの種類ごとに部品を選ぶ所。最初の版は札を横に送る、札を縦に積む（大きな字）、札1枚を広く、流れ、頭の文だけ
 enum AskAnswerLayout: Equatable {
     /// 写真の札を横に送る並びと地図（`AskSpotCarousel`・#663 の案A）
     case spotCarousel
@@ -106,9 +106,9 @@ enum AskFormCheck {
 /// 場所らしい名前（漢字かカタカナに「寺」「神社」「城」「公園」「滝」「温泉」などが付いた語）が、答えの札、台帳の観光スポット、
 /// 地域の名前のどれにも合わなければ、その理由を出さない（札には台帳の案内の文が出る）。札のある答えの頭の文は決まり文に替える。
 ///
-/// 2026-12-01 判断（owner「回答になってないときある」）: 決まり文に替えるのは札にかかわる文（札の理由と、札のある答えの頭の文）だけにした。
-/// 前は札の無い文だけの答えも、「金閣寺」「京都駅」のような名前があるだけで、答え全体を
-/// 「観光スポットの情報に無い場所なので、ここでは答えられません。」に替えていた（文だけの答えの多くが、答えにならなかった）
+/// 決まり文に替えるのは札にかかわる文（札の理由と、札のある答えの頭の文）だけにした。前は札の無い文だけの答えも、
+/// 「金閣寺」「京都駅」のような名前があるだけで、答え全体を「観光スポットの情報に無い場所なので、ここでは
+/// 答えられません。」に替えていた（文だけの答えの多くが、答えにならなかった）
 enum AskLeadCheck {
 
     /// 場所らしい名前の終わり。2026-12-01 判断: 「駅」は外した（行き方の答えに駅の名前はふつうに出る）
@@ -151,8 +151,8 @@ enum AskLeadCheck {
         return String(name.dropLast())
     }
 
-    /// 札のある答えの頭の文。台帳に無い名前が混じれば決まり文（「秋に向く所を2つ選びました。」。札の横に無い所の名前を出さない）。
-    /// 札の無い文だけの答えには使わない（2026-12-01 判断）
+    /// 札のある答えの頭の文。台帳に無い名前が混じれば決まり文（「秋に向く所を2つ選びました。」。札の横に無い所の名前を
+    /// 出さない）。札の無い文だけの答えには使わない
     static func cardLead(_ lead: String, shown: [OfficialSpot], ledger: [OfficialSpot], season: String?) -> String {
         guard !shown.isEmpty, hasUnknownPlace(lead, shown: shown, ledger: ledger) else { return lead }
         return pickedLine(count: shown.count, season: season)
@@ -323,10 +323,10 @@ enum AskPlanFlowText {
         return day + "\u{3000}" + area
     }
 
-    /// 移動の目安（分）。座標の直線距離を、道のり 1.3 倍、時速 30km（町の中を車か電車）で見積もる。
-    /// 座標が無い、またはまっすぐ 60km より遠い（`TripTimes.roughKm`）ときは nil
-    /// 2026-11-21 判断（札 #677）: 式は `TripTimes.roughMoveMinutes` と1つにした（旅行プランの頁の、見込みが返らない区間と同じ数）。
-    /// 遠い区間は概算が大きく外れる（東京から京都で 16 時間）ので数を出さない（確かめ役の指摘）
+    /// 移動の目安（分）。座標の直線距離を、道のり 1.3 倍、時速 30km（町の中を車か電車）で見積もる。座標が無い、
+    /// またはまっすぐ 60km より遠い（`TripTimes.roughKm`）ときは nil 2026-11-21 判断: 式は `TripTimes.roughMoveMinutes`
+    /// と1つにした（旅行プランの頁の、見込みが返らない区間と同じ数）。遠い区間は概算が大きく外れる（東京から京都で 16
+    /// 時間）ので数を出さない（確かめ役の指摘）
     static func moveMinutes(_ a: OfficialSpot, _ b: OfficialSpot) -> Int? {
         guard let ca = a.coords, let cb = b.coords, TripAICandidates.km(ca, cb) <= TripTimes.roughKm else { return nil }
         return TripTimes.roughMoveMinutes(ca, cb)
@@ -353,9 +353,9 @@ enum AskPlanFlowText {
         TripTravel.mapsMode([], leg: leg, settled: false)
     }
 
-    /// 1日の時刻（札 #677）。滞在は種類から、移動は `TripTimes.scheduleMoveMinutes`（同じ座標は 0 分。座標が無い・
-    /// 60km より遠い区間から先は時刻を出さない）。
-    /// 日の入りはその日の最初の撮影スポットで、今日の暦（AI の答えのプランは日付を持たない）
+    /// 1日の時刻。滞在は種類から、移動は `TripTimes.scheduleMoveMinutes`（同じ座標は 0 分。座標が無い・60km より遠い
+    /// 区間から先は時刻を出さない）。日の入りはその日の最初の撮影スポットで、今日の暦（AI の答えのプランは日付を
+    /// 持たない）
     static func times(_ spots: [OfficialSpot], start: Int, ymd: String = TripTimes.todayYMD()) -> TripTimes.Day {
         let stops = spots.map { TripTimes.Stop(name: $0.name, stay: TripTimes.stayMinutes(for: $0), times: $0.timeKeys) }
         var moves: [Int?] = [0]
@@ -367,9 +367,8 @@ enum AskPlanFlowText {
                                   light: TripTimes.light(TripDraft.sun(ymd: ymd, spots: spots)))
     }
 
-    ///
-    /// 2026-11-21 判断（バグ調べ）: 英語でも、ちょうどの時間は分を付けない（前は「About 1h 0m」）。
-    /// `TripTravel.duration` は日本語の形（「約 1 時間」の空き）と丸め（10 分単位）が違うので使い回さず、英語の形だけそろえる
+    /// 2026-11-21 判断（バグ調べ）: 英語でも、ちょうどの時間は分を付けない。`TripTravel.duration` は日本語の形（「約 1
+    /// 時間」の空き）と丸め（10 分単位）が違うので使い回さず、英語の形だけそろえる
     static func moveLine(_ minutes: Int, language: String = Locale.preferredAppLanguage) -> String {
         let h = minutes / 60, m = minutes % 60
         if minutes >= 60 {

@@ -2,9 +2,8 @@ import Foundation
 
 /// 公開写真のページ（api-user の `GET /feed`・認証なし・2026-10-03 に本番へ出た口）。
 ///
-/// `photos.json` と同じ項目の写真を**新しい順に決まった枚数ずつ**返す。
-/// 非公開・ストーリー・公開範囲を絞った写真は入らない（絞ったぶんは
-/// `PublicGalleryService.presentFeed` が `/feed/restricted` から重ねる）。
+/// `photos.json` と同じ項目の写真を**新しい順に決まった枚数ずつ**返す。非公開・ストーリー・公開範囲を絞った写真は
+/// 入らない（絞ったぶんは`PublicGalleryService.presentFeed` が `/feed/restricted` から重ねる）。
 ///
 /// 契約（photo-gallery `docs/api-reference.md` の「公開写真のページ」）:
 /// - `limit` は 1〜60（省くと 30、60 を超えると 60 に丸める。0 以下・数でない値は 400）

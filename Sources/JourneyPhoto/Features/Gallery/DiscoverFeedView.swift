@@ -3,7 +3,7 @@ import SwiftUI
 import FoundationNetworking
 #endif
 
-/// ホームの上の「一覧 | フィード」（デザインの板 頁30の下の段・2026-12-16 owner「切り替えいいね」）。
+/// ホームの上の「一覧 | フィード」（デザインの板 頁30の下の段）。
 ///
 /// 板: 地図とマイページの見た目は変えない。ホームの上に字の切り替えを1つだけ置く。選んでいる方は白の字と
 /// 真鍮の下線（タブと同じ）、選んでいない方は text-3。押せる高さは 44
@@ -59,10 +59,7 @@ struct HomeSideSwitch: View {
     }
 }
 
-/// 発見フィードの右の列（いいね、行きたい、行き先、共有）の大きさ。
-///
-/// 2026-12-16 owner「いいねとか行きたいのボタンもなんか大きすぎるな」で、印を 26〜28pt から 20pt、
-/// 太さを中くらいに下げ、押せる所を 56〜64×56 から 52×44 にした（押せる高さ 44 は保つ）。字は本文系の最小の 12pt
+/// 発見フィードの右の列（いいね、行きたい、行き先、共有）の大きさ。写真の上なので小さめに（押せる高さ 44 は保つ）
 enum DiscoverColumnMetrics {
     static let icon: CGFloat = 20
     static let weight: Font.Weight = .medium
@@ -80,11 +77,8 @@ enum DiscoverColumnMetrics {
         CGFloat(count) * height + CGFloat(max(0, count - 1)) * spacing
     }
 
-    /// 横の写真の大きさと、まん中からの縦のずれ（右の列に重ねない）。
-    ///
-    /// 2026-12-28 判断: 共有を足して列が4つになり、小さい画面（375×667）で写真の右下に重なった。高さの 8% だけ
-    /// 上げていたのを、列に届く分はその上まで上げる形にした。上げても入らない正方形に近い写真だけ、切らずに縮める
-    /// （まわりは写真をぼかした地）
+    /// 横の写真の大きさと、まん中からの縦のずれ。右の列に重ならない所まで上げ、
+    /// それでも入らない正方形に近い写真だけ、切らずに縮める（まわりは写真をぼかした地）
     /// - Parameters:
     ///   - page: 見えている1枚の大きさ
     ///   - ratio: 写真の縦横比（幅 ÷ 高さ）
@@ -105,7 +99,7 @@ enum DiscoverColumnMetrics {
     }
 }
 
-/// **発見フィード**（頁31・2026-12-16）。全画面の写真を縦に1枚ずつめくる。並べ方は `DiscoverFeed`。
+/// **発見フィード**（頁31）。全画面の写真を縦に1枚ずつめくる。並べ方は `DiscoverFeed`。
 ///
 /// 操作（頁31 c〜f）: 1回押すと写真だけ（もう1回で戻る）、2回押すといいね（付けるだけで外さない）、
 /// 長押しでメニュー、左へ払うと観光スポットの頁（無ければ撮影地の頁）。右の列は いいね、行きたい、行き先（スポットか撮影地）、共有。
@@ -247,7 +241,7 @@ struct DiscoverFeedView: View {
     }
 
     /// 写真ごとの観光スポットと、開ける撮影地を1回だけ引く（メインの外で）。
-    /// 2026-12-21 判断: 1枚めくるたびに観光スポットの全件を頭から探し、撮影地の頁が開けるかを何度も数えていた
+    /// 1枚めくるたびに観光スポットの全件を頭から探し、撮影地の頁が開けるかを何度も数えていた
     private func buildPlaces() async {
         guard arrangedKey != nil else { return }
         let feed = all
@@ -286,7 +280,7 @@ struct DiscoverFeedView: View {
                 }
                 .scrollTargetLayout()
             }
-            // 🔴 めくる幅と1枚の高さを、こちらで決めた同じ値にする（2026-12-16 の 1.5.14 の不具合）。
+            // 🔴 めくる幅と1枚の高さを、こちらで決めた同じ値にする。
             // 縦の ScrollView はタブバーの裏まで自分で広がり、めくる幅もその分ずれる（安全域を数えるかは OS 任せ）。
             // だから下の安全域は自分で消して高さを「見えている所 + タブバーの分」に固定し、
             // 1枚も同じ高さにして、写真は上の「見えている所」だけに描く（タブバーの裏は黒の余白）
@@ -313,7 +307,7 @@ struct DiscoverFeedView: View {
                 landscapeBody(photo, size: size).viewTypeBoundary()
             } else {
                 // 🔴 写真は1枚の枠に固定して切る。埋める写真は枠より大きい寸法を返し、ZStack がその大きさになると、
-                // 下の文字の段も写真の幅まで広がって左右が画面の外に出る（2026-12-16 の 1.5.15、ひゃんさんの実機）
+                // 下の文字の段も写真の幅まで広がって左右が画面の外に出る（ひゃんさんの実機）
                 portraitImage(photo)
                     .frame(width: size.width, height: size.height)
                     .clipped()
@@ -387,7 +381,7 @@ struct DiscoverFeedView: View {
 
     /// 縦の写真は画面いっぱい（板 31a）
     private func portraitImage(_ photo: Photo) -> some View {
-        // 読めなかったら押して読み直せる（2026-12-21・`allowsManualRetry`）
+        // 読めなかったら押して読み直せる（`allowsManualRetry`）
         DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fill,
                                aspectRatio: photo.aspectRatio.map { CGFloat($0) },
                                alignment: photo.gridAlignment, allowsManualRetry: true)
@@ -438,7 +432,7 @@ struct DiscoverFeedView: View {
                     .font(JPFont.footnote.weight(.semibold))
                     .foregroundStyle(WebTheme.muted)
                     .lineLimit(1)
-                    // 2026-12-21 判断: 押せる高さは 44（`minTapTarget`）。並びの上の高さは今までの max(32, 字) のまま
+                    // 押せる高さは 44（`minTapTarget`）。並びの上の高さは今までの max(32, 字) のまま
                     // （見た目を変えない。上に広げた当たりは場所の名前の行に重なるだけ。下は題の行の当たりの手前で終わる）
                     .frame(minHeight: 32, alignment: .leading)
                     .padding(.vertical, Self.bylineTapSlack)
@@ -454,7 +448,7 @@ struct DiscoverFeedView: View {
 
     /// 写真の題（無ければ「写真とコメント」）と「›」。押すと写真のページが開く。
     ///
-    /// 2026-12-28 判断（1.6.31）: 撮影情報の行と入れ替えた。写真のページへの道が長押しのメニューだけで、画面に手がかりが
+    /// 撮影情報の行と入れ替えた。写真のページへの道が長押しのメニューだけで、画面に手がかりが
     /// 無かった。撮影情報は写真のページで見られる。押せるのは字の幅だけ（余白は今までどおり、押すと写真だけになる）
     private func titleRow(_ photo: Photo, place: String) -> some View {
         Button { open(.detail(photo.id)) } label: {
@@ -476,8 +470,7 @@ struct DiscoverFeedView: View {
         .padding(.top, Self.titleTapGap)
     }
 
-    /// 右の列（板 31a: いいね、行きたい、行き先、共有。間は 12）。
-    /// 2026-12-28 判断: 共有を足した（長押しのメニューにしか無かった）。渡すのは写真のページのリンクだけ。
+    /// 右の列（板 31a: いいね、行きたい、行き先、共有。間は 12）。共有を足した（長押しのメニューにしか無かった）。渡すのは写真のページのリンクだけ。
     /// 行き先の無い写真でも上の2つの位置が変わらないよう、いちばん下に置く
     private func column(_ photo: Photo) -> some View {
         VStack(spacing: DiscoverColumnMetrics.spacing) {
@@ -780,8 +773,7 @@ struct DiscoverFeedView: View {
     }
 }
 
-/// 発見フィードの写真ごとの行き先（観光スポットと、開ける撮影地）。写真と台帳が届いたときに1回だけ作り、
-/// 頁では引くだけにする（2026-12-21 判断: めくるたびに全件を探していた）
+/// 発見フィードの写真ごとの行き先（観光スポットと、開ける撮影地）。写真と台帳が届いたときに1回だけ作り、頁では引くだけにする
 struct DiscoverFeedPlaces: Equatable {
     /// 写真 id → 観光スポット（自動の結び → 写真の `spotId` の順。`PhotoTrip.spot` と同じ）
     var spots: [String: OfficialSpot] = [:]
@@ -850,7 +842,7 @@ private struct DiscoverNamedAction: ViewModifier {
     }
 }
 
-/// 読み上げの「撮った人を見る」（撮った人が分かる写真だけ・2026-12-21）
+/// 読み上げの「撮った人を見る」（撮った人が分かる写真だけ）
 private struct DiscoverPersonAction: ViewModifier {
     let owner: String?
     let action: (String) -> Void

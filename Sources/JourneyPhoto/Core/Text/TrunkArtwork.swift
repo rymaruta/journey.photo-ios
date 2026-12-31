@@ -222,8 +222,8 @@ enum TrunkArtwork {
         }
     }
 
-    /// 背面の絵（板 Trunk の `face="back"`・2026-10-18）。金蒔絵は波と散らしの点だけ（丸紋は正面だけ）、
-    /// 星図は正面の続きの星座。羅針盤は背面に描かない
+    /// 背面の絵（板 Trunk の `face="back"`）。金蒔絵は波と散らしの点だけ（丸紋は正面だけ）、星図は正面の続きの星座。
+    /// 羅針盤は背面に描かない
     static func backStrokes(_ art: TrunkArt) -> [TrunkArtStroke] {
         switch art {
         case .makie:

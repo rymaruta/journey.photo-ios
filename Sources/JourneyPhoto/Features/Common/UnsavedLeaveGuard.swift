@@ -1,24 +1,15 @@
 import SwiftUI
 
-/// 送っていない変更があるときの「戻る」（`UnsavedLeave`）。
+/// 送っていない変更があるときの「戻る」（`UnsavedLeave`）。親しい友達と旅行プランの日程で同じ文言と作法を使う。
 ///
-/// 変更がある間・送っている間は**標準の戻るを隠し**（左端から払って戻るのも
-/// 止まる）、自前の戻るで「保存して戻る／変更を捨てる／キャンセル」を確かめる。
-/// 送っている最中の戻るは押せない。
-///
-/// 親しい友達（`CloseFriendsView`）で作ったものを、旅行プランの日程
-/// （`TripPlanDetailView`）でも使うためにここへ寄せた——**文言と作法を割らない**。
+/// 変更がある間・送っている間は**標準の戻るを隠し**（左端から払って戻るのも止まる）、自前の戻るで
+/// 「保存して戻る／変更を捨てる／キャンセル」を確かめる。送っている最中の戻るは押せない。
 ///
 /// - `canSave`: 偽なら「保存して戻る」を出さない（上限超えなど、保存できない間）
 /// - `onSave`: 保存し、**成功したら画面を閉じる**のは呼び手の仕事
-/// - 自前の戻るは**標準の戻ると同じガラスの丸い矢印**（‹ だけ・読み上げは「戻る」）。
-///   2026-11-14 判断（人間工学の点検「追加の点検 2」）: 前は `backTitle` で「‹ 旅行プラン」「‹ マイページ」と
-///   前の画面の題を添えていて、変更がある間だけ戻るの形が名前つきに替わった（iOS 26 の標準の戻るは題の無い
-///   ガラスの丸）。形が替わっても意味（変更がある）は伝わらず、板のデザインシステム 03「戻る、閉じるは 3 型だけ」
-///   に外れる。変更があることは画面の文（旅行プランは題の下の一行）で言う。題を渡す口ごと外した
+/// - 自前の戻るは**標準の戻ると同じガラスの丸い矢印**。前の画面の題は添えない（読み上げは「戻る」）
 ///
 /// `ViewModifier` にしないのは `Shims/` の模型が持っていないため
-/// （`WebTheme.webScreen`・`unfollowConfirmation` と同じ形）。
 extension View {
     func unsavedLeaveGuard(_ leave: UnsavedLeave,
                            isPresented: Binding<Bool>,
@@ -28,11 +19,8 @@ extension View {
                            onDiscard: @escaping () -> Void) -> some View {
         self
             .navigationBarBackButtonHidden(leave != .now)
-            // 🔴 **シートの中に積まれた画面では、下へ払うとシートごと閉じる。** 戻るを
-            // 隠しても止まるのは左端から払う戻るだけで、旅行プラン（メニューのシート）・
-            // 親しい友達（投稿のシート）は払うだけで下書きが確かめもなく消えていた。
-            // シートの外では何もしない。2026-11-14（#188）: 払ったら跳ね返るだけでなく、
-            // 自前の戻るを押したときと同じ確かめを出す（`sheetSwipeGuard`）
+            // 🔴 **シートの中に積まれた画面では、下へ払うとシートごと閉じる**（戻るを隠しても止まらない）。
+            // 払ったら、自前の戻るを押したときと同じ確かめを出す（`sheetSwipeGuard`）。シートの外では何もしない
             .sheetSwipeGuard(SheetSwipe.from(leave)) {
                 if leave == .confirm { isPresented.wrappedValue = true }
             }
@@ -81,7 +69,7 @@ extension View {
 /// - `onSave`: 保存し、**成功したときだけ閉じる**のは呼び手の仕事（失敗なら開いたまま断りを出す）
 /// - 送っている最中（`.wait`）も払って閉じさせない。✕ を押せなくするのは呼び手
 extension View {
-    /// - `secondaryTitle`・`onSecondary`: 保存の次に置く2つ目の手（2026-10-29・#400 の下書き:
+    /// - `secondaryTitle`・`onSecondary`: 保存の次に置く2つ目の手（#400 の下書き:
     ///   下書きから開いた回の「別の下書きとして保存」・いっぱいのときの「下書きを整理する」）。nil なら出さない
     func unsavedCloseGuard(_ leave: UnsavedLeave,
                            isPresented: Binding<Bool>,
@@ -95,8 +83,7 @@ extension View {
                            onSecondary: (() -> Void)? = nil,
                            onDiscard: @escaping () -> Void) -> some View {
         self
-            // 2026-11-14（#188・点検「直すべき 1」）: 下へ払ったら、✕ を押したときと同じ確かめを出す。
-            // 前は跳ね返るだけで何も言わなかった（SwiftUI には払われたことを知る口が無いので、
+            // 下へ払ったら、✕ を押したときと同じ確かめを出す。前は跳ね返るだけで何も言わなかった（SwiftUI には払われたことを知る口が無いので、
             // UIKit の知らせを `sheetSwipeGuard` が受ける）。送っている最中（`.wait`）は今までどおり止めるだけ
             .sheetSwipeGuard(SheetSwipe.from(leave)) {
                 if leave == .confirm { isPresented.wrappedValue = true }

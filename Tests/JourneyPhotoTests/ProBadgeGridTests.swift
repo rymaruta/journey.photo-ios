@@ -15,37 +15,30 @@ final class ProBadgeGridTests: XCTestCase {
         return cal.date(from: c)!
     }
 
-    /// `start` から `end` までの文字（1つの関数・型の中だけを見る）
-    private func slice(_ text: String, from start: String, to end: String) throws -> String {
-        let a = try XCTUnwrap(text.range(of: start), start)
-        let b = try XCTUnwrap(text.range(of: end, range: a.upperBound..<text.endIndex), end)
-        return String(text[a.lowerBound..<b.lowerBound])
-    }
-
     // MARK: - 1. 格子は大きい絵を縮めて出す
 
     /// 🔴 名前の横の画面の2つの格子・棚の「名前の横に飾る」・お知らせのメダルは `-s` を引かず、
     /// 大きい絵を `RasterBadgeArt`（名前の横と同じ縮め方）で出す
     func testGridsUseLargeArtThroughTheRaster() throws {
         let nameSide = try AppSources.text("Sources/JourneyPhoto/Features/Profile/NameSideBadgeView.swift")
-        let owned = try slice(nameSide, from: "private func badgeCell", to: "private var noneCell")
+        let owned = try requiredSection(nameSide, from: "private func badgeCell", to: "private var noneCell")
         XCTAssertTrue(owned.contains("RasterBadgeArt(image: BadgeCatalog.largeImage("))
-        let locked = try slice(nameSide, from: "private func lockedCell", to: "private var shelfLink")
+        let locked = try requiredSection(nameSide, from: "private func lockedCell", to: "private var shelfLink")
         XCTAssertTrue(locked.contains("RasterBadgeArt(image: item.image"))
 
         let shelf = try AppSources.text("Sources/JourneyPhoto/Features/Profile/BadgeShelfView.swift")
-        let decorate = try slice(shelf, from: "private func decorateSection", to: "Text(L(\"変える\"")
+        let decorate = try requiredSection(shelf, from: "private func decorateSection", to: "Text(L(\"変える\"")
         XCTAssertTrue(decorate.contains("RasterBadgeArt(image: BadgeCatalog.largeImage(badge.key, tier: badge.tier), side: 52)"), "板 v2 Shelf: 飾っているバッジは 52pt")
 
         let notes = try AppSources.text("Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift")
-        let avatar = try slice(notes, from: "private var avatar", to: "private var personAvatar")
+        let avatar = try requiredSection(notes, from: "private var avatar", to: "private var personAvatar")
         XCTAssertTrue(avatar.contains("RasterBadgeArt(image: BadgeCatalog.largeImage(key, tier: notification.tier ?? 1), side: 44)"))
     }
 
     /// 名前の横（`NameBadgeImage`）も同じ部品を通す（写しを作らない）
     func testNameBadgeImageSharesTheRasterView() throws {
         let marks = try AppSources.text("Sources/JourneyPhoto/Features/Common/NameMarks.swift")
-        let image = try slice(marks, from: "struct NameBadgeImage", to: "struct RasterBadgeArt")
+        let image = try requiredSection(marks, from: "struct NameBadgeImage", to: "struct RasterBadgeArt")
         XCTAssertTrue(image.contains("RasterBadgeArt(image: BadgeCatalog.nameSideImage("))
         let code = AppSources.droppingCommentLines(image).split(separator: "\n")
         XCTAssertFalse(code.contains { $0.contains("NameBadgeRaster") || $0.contains(".task") },
@@ -70,7 +63,7 @@ final class ProBadgeGridTests: XCTestCase {
     /// 🔴 `RasterBadgeArt` の作り直しと鍵の確かめ・できるまで透明を縛る
     func testRasterBadgeArtRebuildsByKeyAndStaysClearUntilReady() throws {
         let marks = try AppSources.text("Sources/JourneyPhoto/Features/Common/NameMarks.swift")
-        let view = try slice(marks, from: "struct RasterBadgeArt", to: "/// マイページの名前の行の読み上げ")
+        let view = try requiredSection(marks, from: "struct RasterBadgeArt", to: "/// マイページの名前の行の読み上げ")
         XCTAssertTrue(view.contains("let key = Self.taskID(image: name, pixels: pixels)"))
         XCTAssertTrue(view.contains(".task(id: key) {"), "鍵が替われば作り直す（`.task` だけだと前の絵のまま）")
         let taskLines = view.split(separator: "\n").filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix(".task") }
@@ -116,7 +109,7 @@ final class ProBadgeGridTests: XCTestCase {
     /// `NameBadgeRaster.shared` は作る仕事をまとめる口を通し、重い仕事は専用の列で作る
     func testRasterSharedGoesThroughInflight() throws {
         let raster = try AppSources.text("Sources/JourneyPhoto/Features/Profile/NameBadgeRaster.swift")
-        let shared = try slice(raster, from: "static func shared(named", to: "/// 縮める仕事の専用の列")
+        let shared = try requiredSection(raster, from: "static func shared(named", to: "/// 縮める仕事の専用の列")
         XCTAssertTrue(shared.contains("await inflight.value(for: cacheKey(image: name, pixels: pixels))"))
         XCTAssertTrue(shared.contains("await onRenderQueue { image(named: name, pixels: pixels)"))
     }
@@ -127,10 +120,10 @@ final class ProBadgeGridTests: XCTestCase {
     func testRasterNeverBlocksTheSharedPool() throws {
         let raster = try AppSources.text("Sources/JourneyPhoto/Features/Profile/NameBadgeRaster.swift")
         let marks = try AppSources.text("Sources/JourneyPhoto/Features/Common/NameMarks.swift")
-        let view = try slice(marks, from: "struct RasterBadgeArt", to: "/// マイページの名前の行の読み上げ")
+        let view = try requiredSection(marks, from: "struct RasterBadgeArt", to: "/// マイページの名前の行の読み上げ")
         XCTAssertFalse(AppSources.droppingCommentLines(raster).split(separator: "\n").contains { $0.contains("Task.detached") })
         XCTAssertFalse(AppSources.droppingCommentLines(view).split(separator: "\n").contains { $0.contains("Task.detached") })
-        let onQueue = try slice(raster, from: "static func onRenderQueue", to: "// MARK: - 作る")
+        let onQueue = try requiredSection(raster, from: "static func onRenderQueue", to: "// MARK: - 作る")
         XCTAssertTrue(onQueue.contains("withCheckedContinuation"))
         XCTAssertTrue(onQueue.contains("renderQueue.async"))
     }
@@ -239,7 +232,7 @@ final class ProBadgeGridTests: XCTestCase {
         XCTAssertEqual(NameSideChoice.proWaitingNote,
                        "Pro の間に、季節ごとに届きます。届いたら上の「持っているバッジ」から選べます")
         let nameSide = try AppSources.text("Sources/JourneyPhoto/Features/Profile/NameSideBadgeView.swift")
-        let section = try slice(nameSide, from: "private var proSection", to: "private func lockedCell")
+        let section = try requiredSection(nameSide, from: "private var proSection", to: "private func lockedCell")
         // Pro の人にだけ出す。Pro でない人の「Pro で集める」はそのまま
         XCTAssertTrue(section.contains("if profile.isPro {\n                // Pro の人には"))
         XCTAssertTrue(section.contains("Text(NameSideChoice.proWaitingNote)"))
@@ -253,7 +246,7 @@ final class ProBadgeGridTests: XCTestCase {
     /// 🔴 Pro の人が押すと届く時期の知らせ（以前は `.disabled` で無反応）。読み上げも同じ文
     func testLockedCellTellsWhenItArrives() throws {
         let nameSide = try AppSources.text("Sources/JourneyPhoto/Features/Profile/NameSideBadgeView.swift")
-        let cell = try slice(nameSide, from: "private func lockedCell", to: "private var shelfLink")
+        let cell = try requiredSection(nameSide, from: "private func lockedCell", to: "private var shelfLink")
         XCTAssertFalse(cell.contains(".disabled(!locked)"), "Pro の人にも押せる")
         XCTAssertTrue(cell.contains("let note = ProChapters.arrivalNote(item)"))
         XCTAssertTrue(cell.contains("toasts.show(note, kind: .info)"))
@@ -317,11 +310,11 @@ final class ProBadgeGridTests: XCTestCase {
         let profile = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         XCTAssertFalse(profile.contains("followListButton"))
         XCTAssertFalse(profile.contains("person.badge.plus"))
-        let countLink = try slice(profile, from: "private func countLink", to: "private func countText")
+        let countLink = try requiredSection(profile, from: "private func countLink", to: "private func countText")
         XCTAssertTrue(countLink.contains("FollowListView(userId: userId, kind: kind)"), "数の札の口は残す")
         // 2026-12-19（板「最高の案」の案8）: 共通のフォローの行（「A、B ほかN人がフォローしています」）も
         // フォロワーの一覧を開く。見出しの丸は戻さない
-        let mutual = try slice(profile, from: "private var mutualRow", to: "private func mutualText")
+        let mutual = try requiredSection(profile, from: "private var mutualRow", to: "private func mutualText")
         XCTAssertTrue(mutual.contains("FollowListView(userId: userId, kind: .followers)"))
         XCTAssertEqual(profile.components(separatedBy: "FollowListView(").count - 1, 2, "一覧への口は数の札と共通のフォローの行だけ")
     }

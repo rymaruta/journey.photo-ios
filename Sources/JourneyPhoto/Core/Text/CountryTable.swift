@@ -1,7 +1,7 @@
 import Foundation
 
-/// 海外の国と地域の表（2026-12-23 owner「国旗もつけたい」）。国の名前（台帳の `region.country`）から、
-/// **国旗の2文字の符号**と、一覧の札に出す**代表の観光スポット**を引く。国旗も代表もここ1か所で決める。
+/// 海外の国と地域の表（owner「国旗もつけたい」）。国の名前（台帳の `region.country`）から、**国旗の2文字の符号**と、
+/// 一覧の札に出す**代表の観光スポット**を引く。国旗も代表もここ1か所で決める。
 ///
 /// - 国旗の絵は `Assets.xcassets/Flags/flag-<符号>`（flag-icons・MIT。作り方は `Tools/make-country-flags.cjs`）
 /// - 符号は Web の `COUNTRY_SHARD_KEYS`（`lib/data/spotFeedShards.ts`）、代表は Web の `COUNTRY_COVERS`
@@ -13,7 +13,7 @@ enum CountryTable {
     struct Entry: Equatable, Sendable {
         /// ISO 3166-1 の2文字（小文字）
         let code: String
-        /// 代表の観光スポット（slug）。写真を見て、その国と分かる物を選んだ（2026-12-23）
+        /// 代表の観光スポット（slug）。写真を見て、その国と分かる物を選んだ
         let cover: String
     }
 
@@ -156,7 +156,7 @@ struct CountryTally: Equatable, Sendable {
     /// 地域の表に無い国をまとめる段の鍵
     static let other = "other"
 
-    /// 観光スポットのある地域だけ。地域も国も `WorldRegions` の並び（人気の順・2026-11-29 owner）
+    /// 観光スポットのある地域だけ。地域も国も `WorldRegions` の並び（人気の順）
     private(set) var areas: [Area] = []
 
     var rows: [Row] { areas.flatMap(\.rows) }

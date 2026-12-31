@@ -9,18 +9,13 @@ struct TripPlanSheetDay: Equatable {
     let date: String?
 }
 
-/// 場所を足す（キャンバス「17c 行きたい場所から選ぶ」・v2 の板 TripPlanPick・資料「みんなで埋める旅行プラン」の場面5）。
+/// 場所を足す。
 ///
-/// **2026-11-12 判断（1.1.85・札 #570・owner「場所を検索して追加できたり…簡単に操作できるように」）:**
-/// - シートの上端に**探す欄を1つ**。空のときは今までどおり行きたい場所が並び、打つと「行きたい場所」と
-///   「観光スポット」（台帳。ひらがな・別名でも当たる）の2つの組が出る（`TripPlanSearch`）
-/// - **押せばすぐ入る。** 行は「入れました」に変わり、シートは開いたままで続けて足せる。もう一度押すと取り消す。
-///   以前は選んでから下の「N か所を追加」をもう1回押していた（押す回数 3 → 2）。確かめは出さない（取り消せるので）
-/// - 入れる日はシートの上の「1日目 | 2日目」で替えられる。開いたときは押した日の追加の行の日
-/// - **打った字そのものは日程に入れない**（自由入力を置かない・綴りの揺れが `/location/*` と噛み合わない）。
-///   入るのは結果から選んだ場所だけ
-/// - 地図の場所（店・駅・宿）は 1.1.86。ここでは出さない
-/// - 前から日程に入っている場所は「N日目に入っています」で押せない（同じ場所を2つ入れない）
+/// - 上端に**探す欄を1つ**。空のときは行きたい場所が並び、打つと「行きたい場所」と「観光スポット」の2つの組が出る（`TripPlanSearch`）
+/// - **押せばすぐ入る。** シートは開いたままで続けて足せる。もう一度押すと取り消す（だから確かめは出さない）
+/// - 入れる日はシートの上で替えられる。開いたときは押した日
+/// - **打った字そのものは日程に入れない**（綴りの揺れが `/location/*` と噛み合わない）。入るのは結果から選んだ場所だけ
+/// - 前から日程に入っている場所は「N日目に入っています」で押せない
 struct TripPlanPickSheet: View {
 
     /// 開いたときの日（押した追加の行の日）
@@ -52,7 +47,7 @@ struct TripPlanPickSheet: View {
     /// このシートで入れた場所（取り消せるのはこれだけ）
     @State private var addedHere: [TripPlanSearch.Added] = []
 
-    /// 字をそろえ終えた索引。台帳か別名が替わったときだけ、主スレッドの外で作る（1字ごとに全件をそろえ直さない・2026-12-25）
+    /// 字をそろえ終えた索引。台帳か別名が替わったときだけ、主スレッドの外で作る（1字ごとに全件をそろえ直さない）
     @State private var prepared: OfficialSpotIndex.Prepared?
 
     /// 0件のときの「もしかして」（探すと同じ計算・`SpotSuggest`）
@@ -235,7 +230,7 @@ struct TripPlanPickSheet: View {
                         .font(JPFont.caption)
                         .foregroundStyle(WebTheme.text3)
                         .lineLimit(1)
-                    // 季節の一文を薄く添える（無い行には出さない・2026-11-10 札 #521）
+                    // 季節の一文を薄く添える（無い行には出さない）
                     if let season {
                         Text(season)
                             .font(JPFont.caption)
@@ -255,9 +250,7 @@ struct TripPlanPickSheet: View {
             }
             .padding(.vertical, JPSpace.xs)
             .frame(minHeight: TripStyle.pickRowMinHeight)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-            }
+            .hairline(.bottom)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

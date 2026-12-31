@@ -6,9 +6,8 @@ import FoundationNetworking
 
 /// 🔴 **送っている最中に直した題・説明・撮影地を、黙って捨てない**（2026-10-03 の品質点検）。
 ///
-/// 下書き（`PhotoDraft`）は送り始めに作っていたので、画像を書き出して置き場へ送るまで
-/// （数秒）の間に直した欄は**古い値のまま保存され、保存のあと行ごと消えて失われた**。
-/// 送信中も欄は触れる（`UploadView` は送信中の行を閉じない）。
+/// 下書き（`PhotoDraft`）は送り始めに作っていたので、画像を書き出して置き場へ送るまで（数秒）の間に直した欄は**古い
+/// 値のまま保存され、保存のあと行ごと消えて失われた**。送信中も欄は触れる（`UploadView` は送信中の行を閉じない）。
 /// 下書きは保存の直前に、いまの行から作り直す（`UploadViewModel.makeDraft`）
 final class UploadEditWhileSendingTests: XCTestCase {
 
@@ -24,9 +23,7 @@ final class UploadEditWhileSendingTests: XCTestCase {
 
     @MainActor
     private func model(gate: Gate) -> UploadViewModel {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = ScriptedProtocol.session()
         ScriptedProtocol.script = [
             .init(match: "/upload/presigned-url", status: 200, body: """
             {"presignedUrl":"https://s3.example.test/put?sig=1","key":"uploads/u1/abc.jpg",
@@ -40,8 +37,7 @@ final class UploadEditWhileSendingTests: XCTestCase {
         let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
                             tokenProvider: StubTokenProvider(token: "t"), session: session,
                             beforeRequest: { request in await gates.wait(for: request) })
-        let model = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                    photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let model = UploadViewModel(stub: session, api: api)
         var item = PendingPhoto(prepared: ImagePreparer.Prepared(
             data: Data(repeating: 0xFF, count: 16), fileName: "photo.jpg", contentType: "image/jpeg",
             exif: nil, coords: nil, takenOn: nil))

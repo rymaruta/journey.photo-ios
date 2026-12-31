@@ -1,6 +1,6 @@
 import Foundation
 
-/// ホームの新しい投稿・はじめての投稿・今週のお題の参加の**見本**（UI テストだけ・`PreviewSession.snsLoopSample`・札 #537）。
+/// ホームの新しい投稿・はじめての投稿・今週のお題の参加の**見本**（UI テストだけ・`PreviewSession.snsLoopSample`）。
 ///
 /// 公開一覧のいちばん新しい3枚を、端末の中だけで次のように書き替える（サーバーには何も送らない）:
 /// 1. 6 時間前・今週のお題のタグ・見本の持ち主（この人の公開の写真はこれだけ）→ **はじめての投稿**・新しい投稿・参加
@@ -49,9 +49,9 @@ enum PreviewSNSLoopSample {
     /// 最後に書き替えた写真（id → 見本）。UI テストの1回の起動の中だけで使う
     nonisolated(unsafe) private static var lastReplaced: [String: Photo] = [:]
 
-    /// 写真を見本の投稿日で作り直す（撮影日 `date` は持たせない＝日は投稿日で数える）。旅の本棚の見本（`PreviewTripShelf`）も使う。
-    /// `keepsLocation` が偽なら撮影地を落とす（撮影地の無い一冊の見本・札 #859）。
-    /// `taken` を渡すと、その撮影地と撮影日時に置き直す（たどった場所の線をなぞる一冊の見本・2026-12-22）
+    /// 写真を見本の投稿日で作り直す（撮影日 `date` は持たせない＝日は投稿日で数える）。旅の本棚の見本
+    /// （`PreviewTripShelf`）も使う。`keepsLocation` が偽なら撮影地を落とす（撮影地の無い一冊の見本）。`taken` を
+    /// 渡すと、その撮影地と撮影日時に置き直す（たどった場所の線をなぞる一冊の見本）
     static func remade(_ photo: Photo, createdAt: Date, addTag: String?, owner: String?, keepsLocation: Bool = true,
                        taken: (place: String, stamp: String)? = nil) -> Photo? {
         var fields: [String: Any] = ["id": photo.id, "src": photo.src, "createdAt": ServerDate.string(createdAt, fractionalSeconds: true)]

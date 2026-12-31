@@ -1,6 +1,6 @@
 import Foundation
 
-/// 旅をインスタのストーリーに（1.1.83・資料「画面デザインの案」第9章・2026-11-12 判断）。
+/// 旅をインスタのストーリーに（1.1.83・資料「画面デザインの案」第9章）。
 ///
 /// 旅の流れ（行ってきます・今ここ・ただいま・旅の3枚）を、**切手と消印・フィルムの帯・搭乗券**の3つの型で
 /// 9:16 の1枚（またはステッカー）にする。描くのは `TravelStoryRenderer`（UIKit）。ここは文字・既定・寸法だけで、
@@ -47,7 +47,7 @@ enum TravelStory {
         var usesPhase: Bool { self == .pass }
     }
 
-    /// 選べる型。**撮った日の分からない写真では暦を外す**（節気も日付も出せない・2026-11-18 判断）
+    /// 選べる型。**撮った日の分からない写真では暦を外す**（節気も日付も出せない）
     static func kinds(for facts: Facts) -> [Kind] {
         Kind.allCases.filter { $0 != .koyomi || facts.takenDay != nil }
     }
@@ -208,7 +208,7 @@ enum TravelStory {
         var trip: TripFacts? = nil
         /// 先頭の写真の緯度（暦の南半球の見分けだけに使う・絵には描かない）。無ければ nil
         var latitude: Double? = nil
-        /// 先頭の写真の題と撮影の値（雑誌の型・2026-11-18）。無ければ nil
+        /// 先頭の写真の題と撮影の値（雑誌の型）。無ければ nil
         var title: String? = nil
         var camera: String? = nil
         var aperture: String? = nil
@@ -320,7 +320,7 @@ enum TravelStory {
     /// 場所の文字。`LocationMatch.shareCardPlace`（大きい単位／小さい単位）から選ぶ。
     ///
     /// 県までに出すのは**都道府県か国と分かるものだけ**——「山中湖」のような1つの欠片は県より細かいかもしれず、
-    /// 文字だけでは見分けられないので出さない（安全側・2026-11-12 判断）
+    /// 文字だけでは見分けられないので出さない（安全側）
     static func placeText(_ location: String?, level: PlaceLevel) -> String? {
         guard level != .none, let place = LocationMatch.shareCardPlace(location) else { return nil }
         let region = isRegion(place.primary, location: location)
@@ -358,12 +358,11 @@ enum TravelStory {
 
     /// 市までの文字。日本は市区町村（`LocationMatch.shareCardPlace` の2行目）。
     ///
-    /// **海外は、市と見なせるときだけ出し、見なせなければ国にとどめる**（安全な側・2026-11-12 確かめ役）。
-    /// 文字だけでは「都市か施設か」を見分けられない（`LocationMatch.shareCardPlace` の注記）:
-    /// 「Eiffel Tower, France」の1つ目は施設、Nominatim の長い形
-    /// 「ヴェルサイユ, …, フランス・メトロポリテーヌ, 78000, フランス」の国の手前は地方。
-    /// 市と見なすのは、座標からの自動入力の形「市, 州, 国」の3つで、真ん中が州・地域の名前
-    /// （州・地域圏・省・Province・State・Region などで終わる）のときの1つ目だけ
+    /// **海外は、市と見なせるときだけ出し、見なせなければ国にとどめる**（安全な側）。文字だけでは「都市か施設か」を
+    /// 見分けられない（`LocationMatch.shareCardPlace` の注記）:「Eiffel Tower, France」の1つ目は施設、Nominatim の長い
+    /// 形「ヴェルサイユ, …, フランス・メトロポリテーヌ, 78000, フランス」の国の手前は地方。市と見なすのは、座標からの
+    /// 自動入力の形「市, 州, 国」の3つで、真ん中が州・地域の名前（州・地域圏・省・Province・State・Region などで
+    /// 終わる）のときの1つ目だけ
     private static func cityText(_ place: LocationMatch.ShareCardPlace, location: String?, region: Bool) -> String? {
         let parts = pieces(location)
         // 短く保存した日本の字は「日本」ではなく県で終わる（「新倉山浅間公園（富士吉田市 山梨県）」）
@@ -437,8 +436,8 @@ enum TravelStory {
 
     // MARK: - 搭乗券の文字
 
-    /// 搭乗券の券面の字。**場面の日本語（`Phase.label`）は持たない**——券面の右上は空けて、場面は `head` で言う
-    /// （2026-11-14 判断。上の段は「JOURNEY PASS」だけ）
+    /// 搭乗券の券面の字。**場面の日本語（`Phase.label`）は持たない**——券面の右上は空けて、場面は `head` で言う（上の
+    /// 段は「JOURNEY PASS」だけ）
     struct PassTexts: Equatable {
         /// 左の小さな字（TO・NOW・FROM）
         let head: String
@@ -551,8 +550,8 @@ enum TravelStory {
         texts.place.map { L("\($0)より", "From \($0)") } ?? L("旅先より", "From the road")
     }
 
-    /// フィルムの帯の下の2行（題・日付と何日目）。2行目は**欠片のまま返す**——「今日 · 2日目」のように中黒で
-    /// つながない（2026-11-12 owner の好み「・」「·」で区切らない）。描く側が字の太さ・色と余白で分ける
+    /// フィルムの帯の下の2行（題・日付と何日目）。2行目は**欠片のまま返す**——「今日 · 2日目」のように中黒でつながない
+    /// （owner の好み「・」「·」で区切らない）。描く側が字の太さ・色と余白で分ける
     static func filmCaption(_ texts: Texts) -> (title: String, sub: [String]) {
         let sub = [texts.date, dayLabel(texts.tripDay)].compactMap { $0 }
         return (texts.place ?? L("旅の三枚", "Three from the trip"), sub)

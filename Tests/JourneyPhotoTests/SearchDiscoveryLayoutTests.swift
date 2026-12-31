@@ -20,18 +20,6 @@ final class SearchDiscoveryLayoutTests: XCTestCase {
         return String(text[s.lowerBound..<e.lowerBound])
     }
 
-    private func assertInOrder(_ parts: [String], in text: String, _ what: String,
-                               file: StaticString = #filePath, line: UInt = #line) {
-        var cursor = text.startIndex
-        for part in parts {
-            guard let found = text.range(of: part, range: cursor..<text.endIndex) else {
-                XCTFail("\(what): 「\(part)」が無いか、順が違う", file: file, line: line)
-                return
-            }
-            cursor = found.upperBound
-        }
-    }
-
     private func photo(_ id: String, focal: String?) throws -> Photo {
         var exif = ""
         if let focal { exif = ",\"exif\":{\"focalLength\":\"\(focal)\"}" }

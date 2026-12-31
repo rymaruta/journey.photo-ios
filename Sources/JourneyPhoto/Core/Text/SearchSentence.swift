@@ -1,19 +1,12 @@
 import Foundation
 
-/// 探すの「**自然な文で探す**」（札 #623 の案2・2026-11-15 判断）。
+/// 探すの「**自然な文で探す**」。「京都 紅葉 夜」のような文を、**今ある絞り込み**に置き換える:
 ///
-/// 「京都 紅葉 夜」のような文を、**今ある絞り込み**に置き換える:
+/// - 季節と時間帯は、探すの季節と時間帯のチップ（`ShootingTime.Filter`）に
+/// - 地名や探したいものは、今の字の検索の語（`SearchScope.photos`）に。字の語は**打った文の中の字だけ**
 ///
-///  - 季節（春 夏 秋 冬）と時間帯（朝 日中 夕 夜）は、探すの季節と時間帯のチップ（`ShootingTime.Filter`）に
-///  - 地名や探したいもの（「京都」「海」）は、今の字の検索の語（`SearchScope.photos` が1語で当てる）に
-///
-/// 読むのは言葉の表（`readByTable`）だけで、AI は使わない。**新しい条件は作らない**——出てくるのはこの型（`Reading`）だけ。
-/// 字の語は**打った文の中の字だけ**。
-///
-/// 観光スポットの情報に欄が無い条件（「雨」「屋内」など・`Unsupported`）は、読めても絞らない。
-/// そのことを1行で言う（`note`）。
-///
-/// 画面を持たない層に置いてあるので、Linux の `swift test` で確かめられる（`SearchSentenceTests`）。
+/// 読むのは言葉の表（`readByTable`）だけで、AI は使わない。観光スポットの情報に欄が無い条件（「雨」「屋内」など・`Unsupported`）は、
+/// 読めても絞らず、そのことを1行で言う（`note`）
 enum SearchSentence {
 
     // MARK: - 読み取った結果
@@ -42,9 +35,8 @@ enum SearchSentence {
         /// いま欄に入っているはずの字（自動で字の語を外した間は空）
         var appliedText: String? { dropped == .text ? nil : text }
 
-        /// 季節・時間帯・欄の無い条件のどれかを読めた＝**文として読んだ**。
-        /// 語だけの文（「京都」「富士山 湖」「New York」「zzzz-no-photo-result」）は今の字の検索のまま
-        /// （欄の字を書き換えない）
+        /// 季節・時間帯・欄の無い条件のどれかを読めた＝**文として読んだ**。語だけの文（「京都」「富士山 湖」「New
+        /// York」「zzzz-no-photo-result」）は今の字の検索のまま（欄の字を書き換えない）
         var changesSearch: Bool {
             season != nil || dayPart != nil || !unsupported.isEmpty
         }
@@ -65,7 +57,7 @@ enum SearchSentence {
         }
     }
 
-    /// 観光スポットの情報（台帳）に欄が無い条件。**読めても絞らない**（2026-11-15 判断・札 #623）
+    /// 観光スポットの情報（台帳）に欄が無い条件。**読めても絞らない**
     enum Unsupported: String, CaseIterable, Equatable {
         case rain, indoor, crowd, free, parking, station
 
@@ -84,9 +76,8 @@ enum SearchSentence {
 
     // MARK: - 文として読むか
 
-    /// 文として読むか。**1語だけの語（「京都」「富士山」「@ka_trip」）は読まない**
-    /// ——今の字の検索のまま。空白で区切った文か、表の言葉を含むか、
-    /// 漢字・片仮名とひらがなが混ざる文（「静岡で夕日の海」）だけ
+    /// 文として読むか。**1語だけの語（「京都」「富士山」「@ka_trip」）は読まない**——今の字の検索のまま。空白で区切った
+    /// 文か、表の言葉を含むか、漢字・片仮名とひらがなが混ざる文（「静岡で夕日の海」）だけ
     static func looksLikeSentence(_ raw: String) -> Bool {
         let text = fold(raw)
         guard text.count >= 2, !text.hasPrefix("@") else { return false }
@@ -157,8 +148,8 @@ enum SearchSentence {
     /// 表で読む。**長い言葉から当て、当てた所は使い切る**（「夜明け」が「夜」にも当たらないように）。
     /// 季節・時間帯が文の中に2つあれば、先に書いた方
     ///
-    /// - Parameter monthAsText: 写真の検索（探すの欄）では true。月（「11月」）を季節の札にするだけでなく、**字の語としても残す**
-    ///   （題に「11月」と書いた写真に字で当たるように・2026-11-23 確かめ役の指摘）。AI に頼むときの観光スポットの絞り込みは false
+    /// - Parameter monthAsText: 写真の検索（探すの欄）では true。月（「11月」）を季節の札にするだけでなく、**字の
+    ///   語としても残す**（題に「11月」と書いた写真に字で当たるように）。AI に頼むときの観光スポットの絞り込みは false
     ///   （「11月下旬」が語になると、どれにも当たらずに語を捨てて台帳の先頭から出していた）
     static func readByTable(_ raw: String, monthAsText: Bool = false) -> Reading {
         let sentence = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -179,9 +170,7 @@ enum SearchSentence {
         for (w, u) in unsupportedWords { add(w, .unsupported(u)) }
         terms.sort { $0.word.count > $1.word.count }
 
-        // 2026-11-23 判断（owner の画面写真「11月下旬のおすすめの観光スポット5選教えて」）: 月と数を先に読む。
-        // 月は季節に直して絞る（`SpotBodyText.season(ofMonth:)`）。月も数も、読んだ字は語にしない
-        // （以前は「11月下旬」「観光スポット5選」が字の語になり、どれにも当たらずに語を捨てて台帳の先頭から出していた）
+        // 月と数を先に読む。月は季節に直して絞る（`SpotBodyText.season(ofMonth:)`）。月も数も、読んだ字は語にしない
         var month: (Int, Int)?
         var count: Int?
         for hit in numberPhrases(chars) {
@@ -312,7 +301,7 @@ enum SearchSentence {
     /// 「つ」の後ろに続いても数のままの字（「3つ教えて」「5つ選んで」「3つ程度」）
     static let countFollowers: Set<Character> = ["教", "挙", "選", "紹", "探", "出", "見", "知", "提", "案", "示", "書", "程", "以", "位", "候", "前", "後"]
 
-    /// 数＋後ろの語でも数として読まない形（2026-11-23 判断・確かめ役の指摘）:
+    /// 数＋後ろの語でも数として読まない形（確かめ役の指摘）:
     /// - 前に「もう」が付く（「もう一つ教えて」は札の数ではなく、続きを頼む言い方）
     /// - 「つ」の後ろに漢字・片仮名・英数字が続く語（「三つ星」「5つ星ホテル」「四つ葉」）。頼みの動詞（「3つ教えて」）は数のまま
     static func isNotCount(_ chars: [Character], start: Int, tailEnd: Int, tail: String) -> Bool {
@@ -510,10 +499,10 @@ extension SearchSentence {
 
     /// 読み取った条件を重ねて0件だったとき、**どれを1つ外すか**。
     ///
-    /// 2026-11-15 判断（札 #623）: 案の例の「京都 紅葉 夜」そのものが0件で（秋と夜の両方の案内がある京都の観光スポットが無い）、
-    /// 使った人が「使えない」と感じる。効いている札が2つ以上あるとき、1つずつ外した件数を数え（`count`＝写真と観光スポットの数）、
-    /// **いちばん多く残る外し方**を選ぶ。**地名（字の語）は最後**——季節か時間帯を外して1件以上になるなら、地名は外さない。
-    /// 同じ数なら季節 → 時間帯の順。どれを外しても0件なら nil（今の0件の画面のまま）
+    /// 案の例の「京都 紅葉 夜」そのものが0件で（秋と夜の両方の案内がある京都の観光スポットが無い）、使った人が
+    /// 「使えない」と感じる。効いている札が2つ以上あるとき、1つずつ外した件数を数え（`count`＝写真と観光スポットの
+    /// 数）、**いちばん多く残る外し方**を選ぶ。**地名（字の語）は最後**——季節か時間帯を外して1件以上になるなら、地名は
+    /// 外さない。同じ数なら季節 → 時間帯の順。どれを外しても0件なら nil（今の0件の画面のまま）
     static func relaxation(for reading: Reading, query: String, filter: ShootingTime.Filter,
                            count: (String, ShootingTime.Filter) -> Int) -> Chip.Kind? {
         guard !reading.relaxTried, reading.dropped == nil else { return nil }

@@ -4,25 +4,16 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// コメントにいいね（2026-12-13・札 #895）。読み取りの形、押したときの動き、失敗したときの戻し。
+/// コメントにいいね。読み取りの形、押したときの動き、失敗したときの戻し。
 @MainActor
 final class CommentLikeTests: XCTestCase {
 
     private var session: URLSession!
 
     private func prepare() {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
+        session = StubProtocol.session()
         StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     private func api(gates: PathGates = PathGates([:])) -> APIClient {

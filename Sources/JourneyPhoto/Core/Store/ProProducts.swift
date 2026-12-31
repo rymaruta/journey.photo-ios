@@ -1,8 +1,7 @@
 import Foundation
 
-// Pro（定期購入）の決まり。**StoreKit を読まない**——Linux の模型でもテストできるように、
-// 商品の名前・プラン・購入者の印（appAccountToken）・画面の文字の計算だけをここに置く。
-// StoreKit に触るのは `StoreService.swift`。
+// Pro（定期購入）の決まり。**StoreKit を読まない**——Linux の模型でもテストできるように、商品の名前・プラン・購入者の印
+// （appAccountToken）・画面の文字の計算だけをここに置く。StoreKit に触るのは `StoreService.swift`。
 
 /// Pro のプラン。**並びは板 63 のとおり**（左が1年ごと・選んである方、右が月ごと）
 enum ProPlan: String, CaseIterable, Identifiable, Equatable {
@@ -26,14 +25,6 @@ enum ProPlan: String, CaseIterable, Identifiable, Equatable {
         switch self {
         case .yearly: return L("年", "year")
         case .monthly: return L("月", "month")
-        }
-    }
-
-    /// 設定の行の頭（「月 ¥500」「年 ¥5,000」）
-    var shortUnit: String {
-        switch self {
-        case .yearly: return L("年", "Yearly")
-        case .monthly: return L("月", "Monthly")
         }
     }
 
@@ -128,9 +119,9 @@ enum AppAccountToken {
     }
 }
 
-/// SHA-1。使い道は2つだけ: UUID 第5版（購入者の印）と、登録の確認の控えの鍵（メールアドレスを鍵に
-/// 平文で残さないための指紋・`PendingVerification.key`・2026-10-16）。**署名や秘密には使わない**——CryptoKit は Linux の模型に無いので
-/// 自前で持つ（RFC 3174）。正しさはテストの既知の値で見張る
+/// SHA-1。使い道は2つだけ: UUID 第5版（購入者の印）と、登録の確認の控えの鍵（メールアドレスを鍵に平文で残さないための
+/// 指紋・`PendingVerification.key`）。**署名や秘密には使わない**——CryptoKit は Linux の模型に無いので自前で持つ（RFC
+/// 3174）。正しさはテストの既知の値で見張る
 enum SHA1 {
     static func digest(_ message: [UInt8]) -> [UInt8] {
         var h0: UInt32 = 0x67452301
@@ -197,13 +188,11 @@ enum SHA1 {
 /// `Transaction.unfinished` で何度でも届き直す（渡し損ねても失われない）。
 ///
 /// - 受け取った（2xx）→ 終える
-/// - サーバーが「この取引は受け取れない」と言い切った（400 署名・商品が違う／403 ほかの人の
-///   appAccountToken／409 `claimed_by_other_account` 別の生きているアカウントのもの／410 退会済み）
-///   → 終える。何度送っても通らず、終えないと起動のたびに・ログインのたびに送り直し続ける
-///   （権利はサーバーが持つので、終えても購入は失われない）
-/// - それ以外 → **終えない**（あとでやり直す）: 送れなかった（圏外）・ログインが切れた（401）・
-///   `code` の無い 409（書き込みが重なり続けた。やり直せば通る）・5xx・503（サーバーに
-///   App Store の設定がまだ無い）
+/// - サーバーが「この取引は受け取れない」と言い切った（400 署名・商品が違う／403 ほかの人のappAccountToken／409
+///   `claimed_by_other_account` 別の生きているアカウントのもの／410 退会済み）→ 終える。何度送っても通らず、終えないと
+///   起動のたびに・ログインのたびに送り直し続ける（権利はサーバーが持つので、終えても購入は失われない）
+/// - それ以外 → **終えない**（あとでやり直す）: 送れなかった（圏外）・ログインが切れた（401）・`code` の無い 409（書き
+///   込みが重なり続けた。やり直せば通る）・5xx・503（サーバーにApp Store の設定がまだ無い）
 enum PurchaseDelivery {
     enum Outcome: Equatable {
         case accepted
@@ -219,8 +208,8 @@ enum PurchaseDelivery {
         /// サーバー（または手元）が**この購読では Pro にしない**と言い切った理由。
         /// 画面は失敗の赤ではなく、ふつうの補足の字で `message(for:)` を出す。**Pro にはしない**
         let refusal: Refusal?
-        /// 200 の応答（本人のプロフィール）が持っていたバッジ。**読めなかった・古いサーバーは nil**
-        /// （購入の成功は変わらない。メダルを見せないだけ・2026-12-23 判断）
+        /// 200 の応答（本人のプロフィール）が持っていたバッジ。**読めなかった・古いサーバーは nil**（購入の成功は
+        /// 変わらない。メダルを見せないだけ）
         let badges: BadgeSet?
 
         init(_ outcome: Outcome, message: String? = nil, refusal: Refusal? = nil, badges: BadgeSet? = nil) {
@@ -239,12 +228,12 @@ enum PurchaseDelivery {
 
     /// 買った直後に見せる Pro のメダル（サポーター章と、いまの季節の章）を、サーバーの応答から取り出す。
     ///
-    /// 「新しく付いた」の見分け: **買う前に持っていなかった鍵**で、**受け取った時刻（`at`）が今回**（`window` 秒以内）。
-    /// どちらかだけだと、手元の控えが古いとき（買い直した人）や、同じ取引が届き直したときに、前のメダルをまた見せる。
-    /// 時刻の無い鍵は今回と言い切れないので見せない。絵の無い年の季節の章は出さない（`ProChapters.owned` と同じ）。
-    /// 並びはサポーター章が先、季節の章が後。Sandbox の購入（サーバーが付けない）では空。
-    /// 端末の時計が10分以上ずれていると出ない（出さない側に倒す・2026-12-23 判断）。
-    /// 圏外などで送れず（`retryLater`）あとから届いた分も出さない——見せるのは、買った瞬間だけ
+    /// 「新しく付いた」の見分け: **買う前に持っていなかった鍵**で、**受け取った時刻（`at`）が今回**（`window`
+    /// 秒以内）。どちらかだけだと、手元の控えが古いとき（買い直した人）や、同じ取引が届き直したときに、前のメダルをまた
+    /// 見せる。時刻の無い鍵は今回と言い切れないので見せない。絵の無い年の季節の章は出さない（`ProChapters.owned` と
+    /// 同じ）。並びはサポーター章が先、季節の章が後。Sandbox の購入（サーバーが付けない）では空。端末の時計が
+    /// 10分以上ずれていると出ない（出さない側に倒す）。圏外などで送れず（`retryLater`）あとから届いた分も
+    /// 出さない——見せるのは、買った瞬間だけ
     static func newMedals(in badges: BadgeSet?, held: Set<String>, now: Date = Date(), window: TimeInterval = 600) -> [EarnedBadge] {
         guard let badges else { return [] }
         let formatter = ISO8601DateFormatter()
@@ -264,7 +253,7 @@ enum PurchaseDelivery {
         /// この Apple ID の購読は別のアカウントのもの（退会した前のアカウント・ほかの生きているアカウント・
         /// 手元で見分けた前の人の印）
         case otherAccount
-        /// ファミリー共有の購読（Pro は買った本人だけ・owner 2026-10-09）
+        /// ファミリー共有の購読（Pro は買った本人だけ）
         case familyShared
     }
 
@@ -311,12 +300,11 @@ enum PurchaseDelivery {
 
     /// 取引が**いまログインしている人のものではない**か（`appAccountToken` で見る）。
     ///
-    /// 2026-10-09 判断: ほかの人の印が付いた取引は**送らず、終えもしない**（`retryLater` と同じ扱い）。
-    /// 送るとサーバーは 403（ほかの人の購入）を返し、`shouldFinish` で終えてしまう。すると
-    /// 「A が買った → サーバーに届かず（圏外・5xx）終えずに残る → 同じ端末で B がログイン →
-    /// 送り直しで 403 → 終える」で、A の購入が二度と自動で届かなくなり、サーバーにも結び付かない
-    /// （App Store の知らせも「まだ誰にも結び付いていない取引」として捨てられる）。
-    /// 残しておけば、A がログインし直したときに `deliverUnfinished` で届く。
+    /// ほかの人の印が付いた取引は**送らず、終えもしない**（`retryLater` と同じ扱い）。送るとサーバーは 403（ほかの人の
+    /// 購入）を返し、`shouldFinish` で終えてしまう。すると「A が買った → サーバーに届かず（圏外・5xx）終えずに残る →
+    /// 同じ端末で B がログイン →送り直しで 403 → 終える」で、A の購入が二度と自動で届かなくなり、サーバーにも結び
+    /// 付かない（App Store の知らせも「まだ誰にも結び付いていない取引」として捨てられる）。残しておけば、A がログインし
+    /// 直したときに `deliverUnfinished` で届く。
     ///
     /// 印の無い取引（App Store のアプリでコードを使った等）はサーバーに任せる（届いた人に結び付ける）
     static func belongsToSomeoneElse(appAccountToken: UUID?, userId: String) -> Bool {
@@ -324,9 +312,8 @@ enum PurchaseDelivery {
         return token != AppAccountToken.make(userId: userId)
     }
 
-    /// この Apple ID の購読が別のアカウントのものだったときの1行（owner 2026-10-09 の文言）。
-    /// 退会して作り直したアカウントで、前のアカウントで買った購読を使おうとしたときなど。
-    /// **Pro にはならない**（権利を決めるのはサーバー）
+    /// この Apple ID の購読が別のアカウントのものだったときの1行（owner 2026-10-09 の文言）。退会して作り直した
+    /// アカウントで、前のアカウントで買った購読を使おうとしたときなど。**Pro にはならない**（権利を決めるのはサーバー）
     static var otherAccountMessage: String {
         L("この Apple ID の購読は、別のアカウントで使われています。",
           "This Apple ID's subscription is being used by a different account.")
@@ -394,7 +381,6 @@ enum ProStatusText {
     static var paymentProblem: String { L("お支払いを確認できませんでした", "We couldn't confirm your payment") }
 
     /// 「11月9日」（今年）か「2027年10月9日」。2026-11-30 判断: アプリの日付の書き方（`TakenDay.label`）にそろえた。
-    /// 前は板 43 の「2026.11.09」で、ここだけ別の形だった
     static func day(_ date: Date, now: Date = Date(), timeZone: TimeZone = .current) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
@@ -406,10 +392,10 @@ enum ProStatusText {
     /// - Pro で、この端末の App Store で買った定期購入が読めた → 「次の更新 11月9日、App Store で管理」。
     ///   解約を予約していれば「次の更新」の代わりに「11月9日まで」
     /// - Pro だが読めない（別の Apple ID・読み込み中）→ 「App Store で管理」だけ
-    /// - 更新の支払いができていない（`hasPaymentProblem`）→ 「お支払いを確認できませんでした、App Store で管理」
-    ///   （Pro が切れていても・2026-12-22）
+    /// - 更新の支払いができていない（`hasPaymentProblem`）→ 「お支払いを確認できませんでした、App Store で管理」（Pro
+    ///   が切れていても）
     /// - Pro でない → 値段と、案内の一言。**値段は App Store の字**（`monthlyPrice`・`Product.displayPrice`）。
-    ///   読めないときだけ板の値段（2026-10-09 判断: 日本以外の App Store では円ではないのに「¥500」と出ていた）
+    ///   読めないときだけ板の値段（日本以外の App Store では円ではないのに「¥500」と出ていた）
     /// - プロフィールが読めていない（`isPro` が nil）→ Pro と同じ形（「App Store で管理」）。案内の値段は出さない
     ///
     /// 2026-12-10 判断（設定の案 A）: 区切りは空白でなく「、」（空白だけだと1つの語に見えた）。払っている人には値段を言わない
@@ -445,17 +431,16 @@ enum ProStatusText {
         case manage
         /// Pro の案内
         case paywall
-        /// Pro の頁（Pro で使えるものと Pro の設定を1か所に・板 18m・2026-12-21）
+        /// Pro の頁（Pro で使えるものと Pro の設定を1か所に・板 18m）
         case page
     }
 
-    /// **Pro でないと読めたときだけ案内を開く**（2026-10-09 判断）。プロフィールが読めていない
-    /// （圏外・読み込みの失敗で nil）ときは管理を開く——払っている人に案内を出さない
-    /// （権利を決めるのはサーバー。2026-10-17 までの「作例を重ねて撮る」の入口も同じ考えだった）
+    /// **Pro でないと読めたときだけ案内を開く**。プロフィールが読めていない（圏外・読み込みの失敗で nil）ときは管理を
+    /// 開く——払っている人に案内を出さない（権利を決めるのはサーバー。2026-10-17 までの「作例を重ねて撮る」の入口も同じ
+    /// 考えだった）
     ///
-    /// 2026-12-21 判断（板「journey.photo 最高の案」18m・ひゃんさんの許可「最高の案作業していいよ！」）: Pro の人は Pro の頁へ
-    /// （前は App Store の管理が開くだけで、Pro の機能は設定の3つの節と、すれちがい、トランクに分かれていた）。
-    /// 管理は Pro の頁の上の札から開く。読めていない人は今までどおり管理
+    /// 2026-12-21 判断（板「journey.photo 最高の案」18m・ひゃんさんの許可「最高の案作業していいよ！」）: Pro の人は Pro
+    /// の頁へ。管理は Pro の頁の上の札から開く。読めていない人は今までどおり管理
     ///
     /// 支払いができていない人（`hasPaymentProblem`）が Pro でなくなっていたら、案内（もう一度買う）ではなく管理へ——直すのは支払い方法
     static func settingsAction(isPro: Bool?, state: ProSubscriptionState? = nil) -> SettingsAction {
@@ -467,8 +452,7 @@ enum ProStatusText {
         }
     }
 
-    /// 退会の画面に「定期購入は、退会しても止まりません」を出すか（2026-10-11 判断）。
-    /// **両方が「入っていない」と言うときだけ隠す**:
+    /// 退会の画面に「定期購入は、退会しても止まりません」を出すか。**両方が「入っていない」と言うときだけ隠す**:
     /// - サーバー（`isPro`）: Pro か、読めていない（nil）なら出す——払っている人が知らずに退会して
     ///   請求が続くより、払っていない人に1枚余計に見せるほうがよい（隠すのは `settingsAction` が案内を開く人だけ）
     /// - App Store（`appStore`・`StoreService.subscription`）: 有効な定期購入が見えたら出す。
@@ -484,16 +468,16 @@ enum ProStatusText {
         SupporterText.numberLabel(number)
     }
 
-    /// 設定の「名前の横のバッジ」の行の右の値: 出しているバッジの名前か「なし」（2026-12-10 判断: 呼び名を「なし」1つに。
-    /// シートの格子の「なし」と同じ。前は「バッジなし」「バッジを出さない」「なし」の3つがあった）
+    /// 設定の「名前の横のバッジ」の行の右の値: 出しているバッジの名前か「なし」（呼び名を「なし」1つに。シートの格子の
+    /// 「なし」と同じ。前は「バッジなし」「バッジを出さない」「なし」の3つがあった）
     static func nameSideValue(_ profile: UserProfile) -> String {
         profile.shownBadge.flatMap { BadgeCatalog.isKnown($0.key) ? BadgeCatalog.name($0.key) : nil }
             ?? NameSideText.none
     }
 
-    /// 設定の「名前の横のバッジ」の行の説明（無ければ nil）。Pro マークの形・外した印（2026-10-10）。
-    /// Pro でなければ Pro マークは言わない（Pro の間だけ出る）。初期ユーザーの印は、本人が「外す」と決めたときだけ
-    /// 「初期ユーザーの印は外しています」（既定で外れているのは言わない・2026-10-28）
+    /// 設定の「名前の横のバッジ」の行の説明（無ければ nil）。Pro マークの形・外した印。Pro でなければ Pro マークは
+    /// 言わない（Pro の間だけ出る）。初期ユーザーの印は、本人が「外す」と決めたときだけ「初期ユーザーの印は
+    /// 外しています」（既定で外れているのは言わない）
     static func nameSideDetail(_ profile: UserProfile) -> String? {
         var parts: [String] = []
         if profile.isPro {
@@ -516,11 +500,10 @@ enum ProStatusText {
 
 // MARK: - 案内の自動更新の一文（審査 3.1.2）
 
-/// Pro の案内（`PaywallView`）の下に出す、自動更新の定期購入の決まり文（2026-10-16 判断）。
+/// Pro の案内（`PaywallView`）の下に出す、自動更新の定期購入の決まり文。
 ///
-/// 審査 3.1.2 は、自動更新の定期購入の案内に「期間・値段・自動で更新されること・止め方」を求める。
-/// 値段と期間はプランの札（`ProPlan.priceLine`）に出ているので、ここは**自動更新と止め方**だけ。
-/// テストで見張る（`ReviewPrivacyTests`）
+/// 審査 3.1.2 は、自動更新の定期購入の案内に「期間・値段・自動で更新されること・止め方」を求める。値段と期間はプランの
+/// 札（`ProPlan.priceLine`）に出ているので、ここは**自動更新と止め方**だけ。テストで見張る（`ReviewPrivacyTests`）
 ///
 /// 2026-12-10 判断（設定の案 A）: 開示はどれも消さずに言い回しだけ詰めた（請求の時・自動で更新されること・次の期間の請求の時・解約のしかた）
 enum ProPaywallText {

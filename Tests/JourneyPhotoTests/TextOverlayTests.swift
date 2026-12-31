@@ -17,8 +17,7 @@ final class TextOverlayTests: XCTestCase {
         XCTAssertEqual(TextOverlay.clampSize(1), TextOverlay.maxSize, accuracy: 0.0001)
     }
 
-    /// 動かした量は**画面の大きさに対する割合**で効く
-    /// （編集中の画面と実際の画像は大きさが違う）
+    /// 動かした量は**画面の大きさに対する割合**で効く（編集中の画面と実際の画像は大きさが違う）
     func testMoveIsRelativeToCanvas() {
         let overlay = TextOverlay(text: "ここ", x: 0.5, y: 0.5)
         let moved = overlay.moved(by: CGSize(width: 100, height: -50),
@@ -77,9 +76,8 @@ final class TextOverlayTests: XCTestCase {
         XCTAssertEqual(middle.x, 0.5, accuracy: 0.0001)
     }
 
-    /// 🔴 **編集画面の文字は、焼き込んだ画像を縮めたものと重なる。**
-    /// 以前は編集画面が「枠の高さ」「枠に対する位置」で描いていて、
-    /// 横長の写真だと大きさも位置も投稿後と違っていた
+    /// 🔴 **編集画面の文字は、焼き込んだ画像を縮めたものと重なる。**以前は編集画面が「枠の高さ」「枠に対する位置」で
+    /// 描いていて、横長の写真だと大きさも位置も投稿後と違っていた
     func testEditorMatchesTheBurnedImage() {
         let image = CGSize(width: 4000, height: 3000)
         let overlay = TextOverlay(text: "ここ", x: 0.2, y: 0.1, size: 0.1)
@@ -122,15 +120,13 @@ final class TextOverlayTests: XCTestCase {
     }
 }
 
-/// 焼き込みの入口。**実際に描けるかは iOS でしか確かめられない**
-/// （`UIGraphicsImageRenderer` は模型では何も描かない）ので、
-/// ここで見張るのは「描かない回に元のデータを壊さないこと」。
+/// 焼き込みの入口。**実際に描けるかは iOS でしか確かめられない**（`UIGraphicsImageRenderer` は模型では何も描かない）
+/// ので、ここで見張るのは「描かない回に元のデータを壊さないこと」。
 final class TextOverlayRendererTests: XCTestCase {
 
     private let original = Data("これは画像のつもり".utf8)
 
-    /// 文字が無ければ**元のデータをそのまま返す**
-    /// （読み書きの往復で画質を落とさない）
+    /// 文字が無ければ**元のデータをそのまま返す**（読み書きの往復で画質を落とさない）
     func testNoOverlaysReturnsTheOriginal() {
         XCTAssertEqual(TextOverlayRenderer.burn([], into: original), original)
     }
@@ -141,8 +137,7 @@ final class TextOverlayRendererTests: XCTestCase {
         XCTAssertEqual(TextOverlayRenderer.burn(blank, into: original), original)
     }
 
-    /// 画像として読めないデータは**素通しする**。
-    /// ここで投げると、投稿そのものが落ちる（文字が乗らないだけで済ませる）
+    /// 画像として読めないデータは**素通しする**。ここで投げると、投稿そのものが落ちる（文字が乗らないだけで済ませる）
     func testUnreadableImageIsPassedThrough() {
         XCTAssertEqual(TextOverlayRenderer.burn([TextOverlay(text: "秋")], into: original),
                        original)
@@ -152,8 +147,7 @@ final class TextOverlayRendererTests: XCTestCase {
 /// 札の種類（文字・場所・曲）。モック4 のステッカー。
 final class TextOverlayKindTests: XCTestCase {
 
-    /// **場所と曲は帯で固定。** 見た目を選ばせると、白い文字を明るい空に
-    /// 置いて読めない札ができる
+    /// **場所と曲は帯で固定。** 見た目を選ばせると、白い文字を明るい空に置いて読めない札ができる
     func testPlaceAndSongAreAlwaysBanners() {
         XCTAssertEqual(TextOverlay(text: "フィンランド", style: .light, kind: .place).style, .banner)
         XCTAssertEqual(TextOverlay(text: "Sayonara", style: .dark, kind: .song).style, .banner)
@@ -184,8 +178,7 @@ extension TextOverlayTests {
         return calendar
     }
 
-    /// **時刻と日付は端末から採る。** 打たせるものではないし、
-    /// 打たせると嘘を書ける
+    /// **時刻と日付は端末から採る。** 打たせるものではないし、打たせると嘘を書ける
     func testTimeAndDateComeFromTheClock() {
         let time = TextOverlay.Kind.time.initialText(now: noon, calendar: utc)
         XCTAssertTrue(time.contains(":"), time)
@@ -263,9 +256,8 @@ extension TextOverlayTests {
         XCTAssertEqual(TextOverlay.inks(for: .light), TextOverlay.Ink.allCases)
     }
 
-    /// 🔴 **見た目を切り替えても読める色に寄る。** 白→黒→白で墨が残り、
-    /// 白の見た目に墨の文字になっていた（2026-09-26 のレビュー）。
-    /// 真鍮などの色は切り替えても残る
+    /// 🔴 **見た目を切り替えても読める色に寄る。** 白→黒→白で墨が残り、白の見た目に墨の文字になっていた。真鍮などの色は
+    /// 切り替えても残る
     func testStyleSwitchKeepsTextReadable() {
         let white = TextOverlay(text: "a", style: .light)
         XCTAssertEqual(white.withStyle(.dark).ink, .ink)
@@ -334,9 +326,8 @@ extension TextOverlayTests {
 
     // MARK: - 縁取り・スタンプ（2026-09-29）
 
-    /// 縁があるのは黒の見た目と縁取りだけ。縁取りは黒の見た目の倍の太さ。
-    /// 編集画面のずらし量は**幅の半分**——焼き込みの縁は輪郭の両側に半分ずつ乗り、
-    /// 内側は塗りが隠すので、外に見えるのは半分だけ
+    /// 縁があるのは黒の見た目と縁取りだけ。縁取りは黒の見た目の倍の太さ。編集画面のずらし量は**幅の半分**——焼き込みの
+    /// 縁は輪郭の両側に半分ずつ乗り、内側は塗りが隠すので、外に見えるのは半分だけ
     func testEdgeWidths() {
         XCTAssertNil(TextOverlay.Style.light.edgePercent)
         XCTAssertNil(TextOverlay.Style.banner.edgePercent)
@@ -415,7 +406,7 @@ extension TextOverlayTests {
         let nudged = TextOverlay.readableHex(0xFFE0F0, for: .dark)
         XCTAssertTrue(TextOverlay.isReadable(nudged, on: .dark))
         XCTAssertNotEqual(nudged, 0x000000)
-        XCTAssertLessThan(TextOverlay.luminance(nudged), TextOverlay.luminance(0xFFE0F0))
+        XCTAssertLessThan(BrandPalette.luminance(nudged), BrandPalette.luminance(0xFFE0F0))
         // 上位の桁は捨てる
         XCTAssertEqual(TextOverlay.readableHex(0xFF4C8DFF, for: .light), 0x4C8DFF)
     }
@@ -459,8 +450,7 @@ extension TextOverlayTests {
         XCTAssertEqual(TextOverlay.hex(red: 1.2, green: -0.1, blue: .nan), 0xFF0000)
     }
 
-    /// 2本指でつまむ。**幅はスライダーと同じ**（つまめば上限を越えられる、にしない）。
-    /// 読めない倍率では変えない
+    /// 2本指でつまむ。**幅はスライダーと同じ**（つまめば上限を越えられる、にしない）。読めない倍率では変えない
     func testPinchScalesWithinTheSliderRange() {
         let overlay = TextOverlay(text: "港", size: 0.1)
         XCTAssertEqual(overlay.scaled(by: 1.5).size, 0.15, accuracy: 0.0001)
@@ -489,8 +479,7 @@ extension TextOverlayTests {
         XCTAssertEqual(TextOverlay(text: "港\n夕方", kind: .text).text, "港\n夕方")
     }
 
-    /// 🔴 **行の数では切らない**（6行で切ると、途中で改行したとき最後の行が黙って消えた）。
-    /// 札は改行を空白にする
+    /// 🔴 **行の数では切らない**（6行で切ると、途中で改行したとき最後の行が黙って消えた）。札は改行を空白にする
     func testManyLinesAreKeptWhole() {
         let eight = "1\n2\n3\n4\n5\n6\n7\n8"
         XCTAssertEqual(TextOverlay.cleaned(eight, kind: .text), eight)

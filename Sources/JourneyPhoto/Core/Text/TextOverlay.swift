@@ -1,24 +1,9 @@
 import Foundation
 
-/// 写真の上に置く文字。
+/// 写真の上に置く文字。**投稿する画像そのものに描き込む**（サーバーの `caption` は文字列1本で、位置や色を持てない）。
+/// 代わりに、後から文字だけ直すことはできない。
 ///
-/// owner の要望（2026-09-21）:「ユーザは画面のいろんなとこに
-/// テキストを配置したいと思う」。Web のストーリーは**キャプション1本**を
-/// 下に固定で出すだけで（`api-user/src/stories.ts` は 200字の文字列として
-/// しか受け取らない）、置く場所を選べない。
-///
-/// **位置は画像への焼き込みで持つ。**
-///
-/// 座標や色を後から編集できる形にするには、サーバーに新しい項目が要る
-/// （`caption` は文字列1本）。それは API の変更＝別の反映経路になるので、
-/// ここでは**投稿する画像そのものに描き込む**。Web 側は何も変えなくても
-/// そのまま見える。代わりに**後から文字だけ直すことはできない**
-/// （直すなら投稿し直し）——Instagram なども同じ割り切り。
-///
-/// **位置は 0...1 の相対値**で持つ。画面の大きさ（編集中）と画像の
-/// 大きさ（焼き込み）は違うので、点ではなく割合で覚える。
-/// **`Codable` なのは下書きのため**（`StoryDraftStore`）。投稿すると画像に
-/// 焼き込まれて消えるので、保存する形はここだけで使う。
+/// **位置は 0...1 の相対値**で持つ（編集中の画面と、焼き込む画像の大きさが違う）。`Codable` なのは下書きのため（`StoryDraftStore`）
 struct TextOverlay: Identifiable, Equatable, Codable {
 
     let id: UUID
@@ -26,12 +11,10 @@ struct TextOverlay: Identifiable, Equatable, Codable {
     /// 中心の位置。左上が (0, 0)、右下が (1, 1)
     var x: Double
     var y: Double
-    /// 文字の大きさ。**画像の短い辺に対する割合**
-    /// （大きい写真でも小さい写真でも同じ見た目になる）
+    /// 文字の大きさ。**画像の短い辺に対する割合**（大きい写真でも小さい写真でも同じ見た目になる）
     var size: Double
     var style: Style
-    /// 何の札か。**場所と曲は投稿の項目としても送る**ので、
-    /// ここに置くのは「写真の上の見た目」だけ
+    /// 何の札か。**場所と曲は投稿の項目としても送る**ので、ここに置くのは「写真の上の見た目」だけ
     var kind: Kind
     /// 書体（板 24b の「明朝・ゴシック・手書き風」＋ 2026-09-29 に足した5つ）
     var face: Face
@@ -39,24 +22,23 @@ struct TextOverlay: Identifiable, Equatable, Codable {
     var ink: Ink
     /// 回し（ラジアン。2本指で回す）
     var rotation: Double
-    /// 自由に選んだ色（0xRRGGBB・端末の色選び）。**あれば `ink` より先に使う**。
-    /// 12色から選び直したら nil に戻す（owner の「色が少ない」・2026-09-29）
+    /// 自由に選んだ色（0xRRGGBB・端末の色選び）。**あれば `ink` より先に使う**。12色から選び直したら nil に戻す（owner
+    /// の「色が少ない」）
     var customHex: UInt32?
-    /// 複数行のときの揃え（owner の「ストーリーの自由度が低い」・2026-09-29）。
-    /// 1行なら見た目は変わらない（札の中心は `x` / `y` のまま）
+    /// 複数行のときの揃え（owner の「ストーリーの自由度が低い」）。1行なら見た目は変わらない（札の中心は `x` / `y`
+    /// のまま）
     var align: Align = .center
-    /// 曲の札の形（2026-10-28・押すたびに A→F と替わる・`SongStickerStyle`）。**nil は文字だけの札**
-    /// （前の版の下書き・自分で打った「曲」の札）。曲の札（`.song`）だけが持つ。下書きにだけ残し、
-    /// 投稿では画像に焼き込む（サーバーへ送る形は変わらない）
+    /// 曲の札の形（押すたびに A→F と替わる・`SongStickerStyle`）。**nil は文字だけの札**（前の版の下書き・自分で打った
+    /// 「曲」の札）。曲の札（`.song`）だけが持つ。下書きにだけ残し、投稿では画像に焼き込む（サーバーへ送る形は
+    /// 変わらない）
     var songStyle: SongStickerStyle?
-    /// 形のある曲の札を**指で動かしたか**（2026-10-28 のレビュー）。動かしていない札は、押して形を替えたとき
-    /// 「ひとことを書く」の欄に重ならない所へ置き直す（`SongSticker.cycled`）。つまむ・曲を変えるだけでは立てない。
-    /// **nil は動かしていない扱い**（2026-10-28 判断）——形のある札はこの枝で初めて出る（出した版の下書きに
-    /// 形のある札は無い）ので、印の無い下書きの札は置いた直後のものに限られる
+    /// 形のある曲の札を**指で動かしたか**。動かしていない札は、押して形を替えたとき「ひとことを書く」の欄に重ならない
+    /// 所へ置き直す（`SongSticker.cycled`）。つまむ・曲を変えるだけでは立てない。**nil は動かしていない扱い**——形のある
+    /// 札はこの枝で初めて出る（出した版の下書きに形のある札は無い）ので、印の無い下書きの札は置いた直後のものに限られる
     var songMoved: Bool?
-    /// 形のある曲の札の**切る前の望んだ大きさ**（2026-10-28 のレビュー）。押して形を替える・曲を変えるたびに
-    /// 比を掛けるのはこちら（形ごとの上限で切った `size` に掛けると、一周しても元に戻らない）。
-    /// nil なら `size` がそのまま望んだ大きさ。つまんだら消す（つまんだ大きさが望んだ大きさ）
+    /// 形のある曲の札の**切る前の望んだ大きさ**。押して形を替える・曲を変えるたびに比を掛けるのはこちら（形ごとの上限で
+    /// 切った `size` に掛けると、一周しても元に戻らない）。nil なら `size` がそのまま望んだ大きさ。つまんだら消す
+    /// （つまんだ大きさが望んだ大きさ）
     var songWantedSize: Double?
 
     /// 行の揃え。**改行できる自由な文字だけ**が選べる（札は1行）
@@ -84,10 +66,9 @@ struct TextOverlay: Identifiable, Equatable, Codable {
     /// 書体。**アプリに同梱した字か、どの iPhone にも入っている字だけ**
     /// （端末に無い書体を選ばせると、画面と焼き込みで見た目が割れる）。
     ///
-    /// owner の「フォントの種類が少ない」（2026-09-29）で 3 → 8。**足すのは端末の字が中心**
-    /// ——日本語の書体は1つ 3〜4MB あり、同梱を増やすとアプリが太る。同梱は
-    /// マーカー・丸文字の2つだけ（JIS 第1水準まで削って計 3.1MB・`Tools/make-display-font.py`）。
-    /// 英字だけの書体（タイプ・筆記体）の日本語は、端末のゴシックで出る。
+    /// owner の「フォントの種類が少ない」で 3 → 8。**足すのは端末の字が中心**——日本語の書体は1つ 3〜4MB あり、同梱を
+    /// 増やすとアプリが太る。同梱はマーカー・丸文字の2つだけ（JIS 第1水準まで削って計
+    /// 3.1MB・`Tools/make-display-font.py`）。英字だけの書体（タイプ・筆記体）の日本語は、端末のゴシックで出る。
     ///
     /// ⚠️ **端末の書体の名前は Linux では確かめられない。** 名前が違っても、画面
     /// （`StoryCanvas.font`）と焼き込み（`TextOverlayRenderer`）は両方とも端末の太字に
@@ -203,8 +184,7 @@ struct TextOverlay: Identifiable, Equatable, Codable {
         }
     }
 
-    /// **描くときの色。** 選べない組（見た目を後から変えた・札で帯に固定された）は
-    /// 読める色に寄せる
+    /// **描くときの色。** 選べない組（見た目を後から変えた・札で帯に固定された）は読める色に寄せる
     var drawnInk: Ink {
         Self.inks(for: style).contains(ink) ? ink : (style == .dark ? .ink : .white)
     }
@@ -217,33 +197,18 @@ struct TextOverlay: Identifiable, Equatable, Codable {
 
     // MARK: 自由に選んだ色を読める色に寄せる
 
-    /// 色の組の読みやすさの下限（WCAG のコントラスト比）。
-    /// **12色の決まりを数に直したもの**——黒の見た目（白い縁）は白に近い色がだめ、
-    /// 帯（黒 65% の地）と縁取り（黒い縁）は黒に近い色がだめ。12色のうち出している色は
-    /// 全部この線を越え、出していない白（黒の見た目）・墨（帯・縁取り）は越えない
+    /// 色の組の読みやすさの下限（WCAG のコントラスト比）。**12色の決まりを数に直したもの**——黒の見た目（白い縁）は白に
+    /// 近い色がだめ、帯（黒 65% の地）と縁取り（黒い縁）は黒に近い色がだめ。12色のうち出している色は全部この線を越え、
+    /// 出していない白（黒の見た目）・墨（帯・縁取り）は越えない
     static let minContrastOnWhiteEdge = 1.35
     static let minContrastOnBlack = 3.0
-
-    /// 相対輝度（WCAG 2.x）
-    static func luminance(_ hex: UInt32) -> Double {
-        func channel(_ value: UInt32) -> Double {
-            let c = Double(value & 0xFF) / 255
-            return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
-        }
-        return 0.2126 * channel(hex >> 16) + 0.7152 * channel(hex >> 8) + 0.0722 * channel(hex)
-    }
-
-    static func contrast(_ a: UInt32, _ b: UInt32) -> Double {
-        let la = luminance(a), lb = luminance(b)
-        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
-    }
 
     /// その見た目で読める色か。白の見た目は影が付くのでどの色でも読める
     static func isReadable(_ hex: UInt32, on style: Style) -> Bool {
         switch style {
         case .light: return true
-        case .dark: return contrast(hex, 0xFFFFFF) >= minContrastOnWhiteEdge
-        case .banner, .outline: return contrast(hex, 0x000000) >= minContrastOnBlack
+        case .dark: return BrandPalette.contrast(hex, 0xFFFFFF) >= minContrastOnWhiteEdge
+        case .banner, .outline: return BrandPalette.contrast(hex, 0x000000) >= minContrastOnBlack
         }
     }
 
@@ -276,11 +241,10 @@ struct TextOverlay: Identifiable, Equatable, Codable {
         return channel(red) << 16 | channel(green) << 8 | channel(blue)
     }
 
-    /// **見た目を切り替える。** 読めない組になる色だけ寄せ、他の色は残す
-    /// （白→黒は墨・帯に墨は白。真鍮・空色・珊瑚はどの見た目でもそのまま）。
-    /// **黒→白だけは墨を白に戻す**——黒の既定の墨を白の見た目へ持ち越すと、
-    /// 白→黒→白で文字が墨のまま残る。白の見た目で墨を自分で選んだ人の墨は残す。
-    /// 同じ見た目の押し直しと、札（撮影地など・帯で固定）は何もしない
+    /// **見た目を切り替える。** 読めない組になる色だけ寄せ、他の色は残す（白→黒は墨・帯に墨は白。真鍮・空色・珊瑚はどの
+    /// 見た目でもそのまま）。**黒→白だけは墨を白に戻す**——黒の既定の墨を白の見た目へ持ち越すと、白→黒→白で文字が
+    /// 墨のまま残る。白の見た目で墨を自分で選んだ人の墨は残す。同じ見た目の押し直しと、札（撮影地など・帯で固定）は
+    /// 何もしない
     func withStyle(_ newStyle: Style) -> TextOverlay {
         guard kind.forcedStyle == nil, newStyle != style else { return self }
         var next = self
@@ -296,9 +260,8 @@ struct TextOverlay: Identifiable, Equatable, Codable {
 
     /// 札の種類（モック4-3 のスタンプ）。
     ///
-    /// **持っているデータのものだけ。** モックには天気・食べ物・質問も
-    /// あるが、天気は引く先が無く、質問は答えを受け取る箱が無い
-    /// ——置くだけで何も起きない札は作らない。
+    /// **持っているデータのものだけ。** モックには天気・食べ物・質問もあるが、天気は引く先が無く、質問は答えを受け取る
+    /// 箱が無い——置くだけで何も起きない札は作らない。
     enum Kind: String, Equatable, Codable, CaseIterable {
         /// 自由な文字
         case text
@@ -315,9 +278,8 @@ struct TextOverlay: Identifiable, Equatable, Codable {
         /// この写真の光（「日の入りの12分前」「ゴールデンアワー」・`LightSticker`）。**撮った時刻と場所から**出す。
         /// 投稿では画像に焼き込むので、サーバーと Web はこの種類を知らなくてよい（下書きにだけ種類が残る）
         case light
-        /// 絵文字のスタンプ（owner の「スタンプが少ない」・2026-09-29）。**飾りだけ**
-        /// ——持っているデータを出す札ではないが、押しても何も起きないと誤解される
-        /// 形（天気・質問）ではない。`TextOverlay.stamps` から選ぶ
+        /// 絵文字のスタンプ（owner の「スタンプが少ない」）。**飾りだけ**——持っているデータを出す札ではないが、押しても
+        /// 何も起きないと誤解される形（天気・質問）ではない。`TextOverlay.stamps` から選ぶ
         case stamp
 
         /// 札の頭に付ける印。**文字だけの札には付けない**
@@ -344,8 +306,7 @@ struct TextOverlay: Identifiable, Equatable, Codable {
             }
         }
 
-        /// 置いたときに入っている文字。**時刻と日付は端末から採る**
-        /// ——打たせるものではないし、打たせると嘘を書ける
+        /// 置いたときに入っている文字。**時刻と日付は端末から採る**——打たせるものではないし、打たせると嘘を書ける
         func initialText(now: Date = Date(), calendar: Calendar = .current) -> String {
             switch self {
             case .time:
@@ -363,9 +324,8 @@ struct TextOverlay: Identifiable, Equatable, Codable {
             }
         }
 
-        /// 置いたあとに文字を直せるか。**時刻と日付、光の札は直させない**
-        /// （端末と写真から採った値なので、直せると「いつの話か」が嘘になる）。
-        /// スタンプは選び直す（打つものではない）
+        /// 置いたあとに文字を直せるか。**時刻と日付、光の札は直させない**（端末と写真から採った値なので、直せると
+        /// 「いつの話か」が嘘になる）。スタンプは選び直す（打つものではない）
         var isEditable: Bool {
             self != .time && self != .date && self != .light && self != .stamp
         }
@@ -396,7 +356,7 @@ struct TextOverlay: Identifiable, Equatable, Codable {
         var toolSymbol: String {
             switch self {
             case .text: return "textformat"
-            // 「追加」の一覧と同じ絵（`StoryTool.icon`・2026-12-22）
+            // 「追加」の一覧と同じ絵（`StoryTool.icon`）
             case .place: return StoryTool.placeEntrySymbol
             case .song: return StoryTool.songEntrySymbol
             case .time: return "clock"
@@ -427,8 +387,8 @@ struct TextOverlay: Identifiable, Equatable, Codable {
         case dark
         /// 黒い帯に白抜き
         case banner
-        /// 色の文字に黒い太い縁（owner の「自由度が低い」・2026-09-29）。
-        /// **どの写真の上でも色が読める**——明るい写真でも暗い写真でも縁が残す
+        /// 色の文字に黒い太い縁（owner の「自由度が低い」）。**どの写真の上でも色が読める**——明るい写真でも暗い写真でも
+        /// 縁が残す
         case outline
 
         var id: String { rawValue }
@@ -459,14 +419,12 @@ struct TextOverlay: Identifiable, Equatable, Codable {
         }
     }
 
-    /// 文字の大きさの幅。**下は読めなくならない所まで、上は画面を
-    /// 覆わない所まで**（短い辺の 3%〜20%）
+    /// 文字の大きさの幅。**下は読めなくならない所まで、上は画面を覆わない所まで**（短い辺の 3%〜20%）
     static let minSize = 0.03
     static let maxSize = 0.20
     static let defaultSize = 0.07
 
-    /// 1枚に置ける数。**増やしすぎない**——写真が主役。
-    /// owner の「自由度が低い」（2026-09-29）で 5 → 10
+    /// 1枚に置ける数。**増やしすぎない**——写真が主役。owner の「自由度が低い」で 5 → 10
     static let maxCount = 10
 
     /// 文字数の上限。サーバーのキャプション（200字）に合わせる
@@ -475,9 +433,8 @@ struct TextOverlay: Identifiable, Equatable, Codable {
     /// 打った文字を置ける形に整える。**改行は自由な文字だけ**、字数は 200 まで。
     /// 改行できない札の改行は空白にする（貼り付けで入ってくる）。
     ///
-    /// **行の数では切らない。** 6行で切っていた回は、6行ある文字の途中で改行すると最後の行が
-    /// 黙って消え、断る形にすると欄の表示と中身がずれた（f48800f・6e76bf5 のレビュー）。
-    /// 覆いすぎは大きさ（スライダー・つまむ）で本人が決める
+    /// **行の数では切らない。** 6行で切っていた回は、6行ある文字の途中で改行すると最後の行が黙って消え、断る形にすると
+    /// 欄の表示と中身がずれた（f48800f・6e76bf5 のレビュー）。覆いすぎは大きさ（スライダー・つまむ）で本人が決める
     static func cleaned(_ text: String, kind: Kind) -> String {
         let unified = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         return String((kind.allowsNewlines ? unified : unified.replacingOccurrences(of: "\n", with: " "))
@@ -543,9 +500,8 @@ struct TextOverlay: Identifiable, Equatable, Codable {
 
     var displayText: String { Self.display(text: text, kind: kind) }
 
-    /// 写真の上に描く文字。**最後の改行（と空白だけの行）は落とす**——打ちかけで「港⏎」の
-    /// まま閉じると、焼き込みだけ下に空の行ができて字が半行ずれた（f48800f のレビュー）。
-    /// 編集画面と焼き込みの両方がこれを描く
+    /// 写真の上に描く文字。**最後の改行（と空白だけの行）は落とす**——打ちかけで「港⏎」のまま閉じると、焼き込みだけ下に
+    /// 空の行ができて字が半行ずれた（f48800f のレビュー）。編集画面と焼き込みの両方がこれを描く
     var drawnText: String {
         var lines = displayText.components(separatedBy: "\n")
         while lines.count > 1, lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true {
@@ -554,8 +510,7 @@ struct TextOverlay: Identifiable, Equatable, Codable {
         return lines.joined(separator: "\n")
     }
 
-    /// **画面の外に出さない。** 端まで動かせるが、出てしまうと
-    /// 掴み直せなくなる（消す手段も無くなる）
+    /// **画面の外に出さない。** 端まで動かせるが、出てしまうと掴み直せなくなる（消す手段も無くなる）
     static func clampPosition(_ value: Double) -> Double {
         min(max(value, 0.02), 0.98)
     }
@@ -564,9 +519,8 @@ struct TextOverlay: Identifiable, Equatable, Codable {
         min(max(value, minSize), maxSize)
     }
 
-    /// 2本指でつまんだあとの大きさ（owner の「自由度が低い」・2026-09-29）。
-    /// **幅はスライダーと同じ `clampSize`**——つまめば上限を越えられる、にしない。
-    /// 倍率が読めない値（0・負・無限）なら変えない
+    /// 2本指でつまんだあとの大きさ（owner の「自由度が低い」）。**幅はスライダーと同じ `clampSize`**——つまめば上限を
+    /// 越えられる、にしない。倍率が読めない値（0・負・無限）なら変えない
     func scaled(by factor: Double) -> TextOverlay {
         guard factor.isFinite, factor > 0 else { return self }
         var next = self
@@ -587,9 +541,9 @@ struct TextOverlay: Identifiable, Equatable, Codable {
         songWantedSize = abs(size - wanted) < 1e-12 ? nil : wanted
     }
 
-    /// この札の大きさの幅。**形のある曲の札は上限を小さくする**（2026-10-28 判断）——札は字より
-    /// 何倍も広く（ジャケット大は歌手の字の 10 倍）、文字の上限 0.2 まで広げると写真を覆う。
-    /// 上限は形ごと（`SongStickerStyle.maxSize(for:)`・札の幅が短い辺の約8割まで）
+    /// この札の大きさの幅。**形のある曲の札は上限を小さくする**——札は字より何倍も広く（ジャケット大は歌手の字の 10
+    /// 倍）、文字の上限 0.2 まで広げると写真を覆う。上限は形ごと（`SongStickerStyle.maxSize(for:)`・札の幅が短い辺の
+    /// 約8割まで）
     func clampedSize(_ value: Double) -> Double {
         guard kind == .song, let songStyle else { return Self.clampSize(value) }
         return min(max(value, SongStickerStyle.minSize), SongStickerStyle.maxSize(for: songStyle))
@@ -599,10 +553,8 @@ struct TextOverlay: Identifiable, Equatable, Codable {
 
     /// 文字の大きさ。**画像の短い辺に対する割合**で決める。
     ///
-    /// 編集画面（`StoryCanvas`）と焼き込み（`TextOverlayRenderer`）が
-    /// **両方ともここを通る**。以前は編集画面が「3:4 の枠の高さ」、焼き込みが
-    /// 「画像の短い辺」で別々に計算していて、横長の写真だと投稿した文字が
-    /// 編集中より小さく出ていた（2026-09-26 のバグ探し）
+    /// 編集画面（`StoryCanvas`）と焼き込み（`TextOverlayRenderer`）が**両方ともここを通る**。以前は編集画面が「3:4 の
+    /// 枠の高さ」、焼き込みが「画像の短い辺」で別々に計算していて、横長の写真だと投稿した文字が編集中より小さく出ていた
     static func fontSize(_ size: Double, in image: CGSize) -> Double {
         min(image.width, image.height) * size
     }
@@ -616,9 +568,8 @@ struct TextOverlay: Identifiable, Equatable, Codable {
     /// `canvas` を `image` で縦横比のまま**埋めた**ときの、画像の場所
     /// （はみ出した部分は画面の外。作る画面は写真を画面いっぱいに敷く・板 24）。
     ///
-    /// 文字の位置は画像に対する割合のままなので、焼き込みと同じところに出る。
-    /// 閲覧画面も同じく埋めて出すので、**作る画面で見えている範囲が
-    /// 見る人にもほぼ同じに見える**
+    /// 文字の位置は画像に対する割合のままなので、焼き込みと同じところに出る。閲覧画面も同じく埋めて出すので、**作る
+    /// 画面で見えている範囲が見る人にもほぼ同じに見える**
     static func filledRect(image: CGSize, in canvas: CGSize) -> CGRect {
         guard image.width > 0, image.height > 0, canvas.width > 0, canvas.height > 0 else {
             return CGRect(x: 0, y: 0, width: canvas.width, height: canvas.height)
@@ -645,8 +596,7 @@ struct TextOverlay: Identifiable, Equatable, Codable {
         return result
     }
 
-    /// 掴んで動かした結果の位置。`translation` は画面上の移動量、
-    /// `canvas` はその画面の大きさ。
+    /// 掴んで動かした結果の位置。`translation` は画面上の移動量、`canvas` はその画面の大きさ。
     func moved(by translation: CGSize, in canvas: CGSize) -> TextOverlay {
         guard canvas.width > 0, canvas.height > 0 else { return self }
         var moved = self

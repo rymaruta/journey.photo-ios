@@ -17,11 +17,10 @@ extension ModerationStore {
 extension ModerationStore {
     /// 自分で消した・非公開にした写真を、**その場で**公開一覧から落とす（`markGone`）。
     ///
-    /// サーバーの答えが返った**後に**呼ぶ（失敗した回に落とすと、消えていない写真が
-    /// 見えなくなる）。`owner` は送る**前に**取った `self.owner`——待っている間に
-    /// 人が替わっていたら書かない。`blockAndHide` と同じく、控えに入れてから
-    /// 公開一覧へ渡す。画面は `revision` を見て読み直す（ブロック・通報と同じ道）
-    /// `deleted` は消した回だけ true（非公開にしただけの回と分ける・`deletedPhotoIds`）
+    /// サーバーの答えが返った**後に**呼ぶ（失敗した回に落とすと、消えていない写真が見えなくなる）。`owner` は送る
+    /// **前に**取った `self.owner`——待っている間に人が替わっていたら書かない。`blockAndHide` と同じく、控えに入れてから
+    /// 公開一覧へ渡す。画面は `revision` を見て読み直す（ブロック・通報と同じ道）。`deleted` は消した回だけ true
+    /// （非公開にしただけの回と分ける・`deletedPhotoIds`）
     func hideGone(_ photoId: String, for owner: String?, environment: AppEnvironment,
                   deleted: Bool = false) async {
         markGone(photoId, for: owner, deleted: deleted)
@@ -29,7 +28,7 @@ extension ModerationStore {
         await environment.gallery.setHidden(snapshot)
     }
 
-    /// まとめて消した写真を落とす（2026-12-21）。印を全部付けてから1回だけ一覧へ渡す
+    /// まとめて消した写真を落とす。印を全部付けてから1回だけ一覧へ渡す
     func hideDeleted(_ photoIds: [String], for owner: String?, environment: AppEnvironment) async {
         for id in photoIds { markGone(id, for: owner, deleted: true) }
         PassCoordinator.shared.ownPhotosGone(photoIds, for: owner)

@@ -3,7 +3,6 @@ import Foundation
 /// すれちがいの束の「ありがとう」の送りかけと失敗。**写真ごとに持つ**（`PassViewerView`）。
 ///
 /// 前は画面に1つだけで、送っている間はほかの券のボタンも押せず、失敗の文は、めくった先の別の券の下に出ていた
-/// （2026-12-30）
 struct PassThanks: Equatable {
     private var sending: Set<String> = []
     private var failed: Set<String> = []

@@ -1,6 +1,6 @@
 import Foundation
 
-/// 共有の絵「写真の色」（2026-11-18 owner 採用・模型は Artifact「共有の絵の新しい形」の「写真の色」）。
+/// 共有の絵「写真の色」（模型は Artifact「共有の絵の新しい形」の「写真の色」）。
 ///
 /// 写真から取った**淡い色を地**に、**濃い色を字**にする。写真は**切らずに**置き、まわりを広く空ける（展示の壁のように）。
 /// 写真の下に、撮影地（明朝）とロゴ、その下に一つ上の単位（県・国）と日付。写真の上には何も重ねない。
@@ -15,8 +15,8 @@ enum PhotoColorCard {
     static let width: CGFloat = 1080
     /// 写真の幅の上限（左右 108 の余白）
     static let photoMaxWidth: CGFloat = 864
-    /// 字の段の、見える高さ（段の上端から下の行の字の下の線まで）と、写真との間。
-    /// 2026-12-29（5種の仕上げ）: 見える高さで数えて、写真の上と字の下の余白をそろえる（前は字の下の空きを入れた 140）
+    /// 字の段の、見える高さ（段の上端から下の行の字の下の線まで）と、写真との間。2026-12-29（5種の仕上げ）: 見える
+    /// 高さで数えて、写真の上と字の下の余白をそろえる
     static let blockHeight: CGFloat = 114
     static let gap: CGFloat = 56
     /// 字の段の幅の下限。模型は字の幅＝写真の幅。とても細い縦長の写真では撮影地が入らなくなるので、
@@ -59,8 +59,8 @@ enum PhotoColorCard {
         static let story = Frame(height: 1920, textTop: 1920 * ShareCardSafeArea.storyTopFraction, textBottom: 1514,
                                  photoTop: 108, matchesSides: true)
 
-        /// 投稿の比。9:16 はストーリーと同じ線（字の段は 4:5 のフィードの切り取りの内側にも入る・試験で見る）。
-        /// 1:1 は模型に無いので 4:5 と同じ決め方（短い辺の 6%・2026-11-18 判断）
+        /// 投稿の比。9:16 はストーリーと同じ線（字の段は 4:5 のフィードの切り取りの内側にも入る・試験で見る）。1:1 は
+        /// 模型に無いので 4:5 と同じ決め方（短い辺の 6%）
         static func post(_ ratio: SignatureShareCardRenderer.Ratio) -> Frame {
             if ratio == .story { return story }
             let height = (PhotoColorCard.width / CGFloat(ratio.rawValue)).rounded()
@@ -146,9 +146,8 @@ enum PhotoColorCard {
         let share: Double
     }
 
-    /// 写真の画素を5色にまとめる（k-means・模型の `palette`）。
-    /// はじめの色は明るさ順に並べた画素の 10・30・50・70・90% の所（乱数を使わないので、同じ写真なら毎回同じ）。
-    /// 1% 以下の色は捨てる
+    /// 写真の画素を5色にまとめる（k-means・模型の `palette`）。はじめの色は明るさ順に並べた画素の 10・30・50・70・90%
+    /// の所（乱数を使わないので、同じ写真なら毎回同じ）。1% 以下の色は捨てる
     static func palette(_ pixels: [RGB]) -> [Swatch] {
         guard !pixels.isEmpty else { return [] }
         func lum(_ p: RGB) -> Double { 0.2126 * p.red + 0.7152 * p.green + 0.0722 * p.blue }
@@ -204,10 +203,10 @@ enum PhotoColorCard {
     static let inkSaturation: ClosedRange<Double> = 0.25...0.5
     /// 字と地の明暗の比の下限。下回れば字の L を 0.01 ずつ下げる（0.05 まで）
     static let minimumContrast = 7.0
-    /// **2026-11-18 判断:** 色の鮮やかさ（クロマ＝RGB の最大−最小、0〜255）がこれ未満の色は無彩色とみなす。
-    /// 字の元の色がそうなら字も無彩色、地の元の色がそうなら地も無彩色にする。
-    /// 模型の「彩度を 0.25 以上」のままだと、色相 0（赤）の字になり、写真に無い色が出る。
-    /// HSL の彩度で見ないのは、暗い色では彩度が大きく出るため（RGB(30,27,25) は彩度 0.09 だがクロマ 5 で、ほぼ黒）
+    /// 色の鮮やかさ（クロマ＝RGB の最大−最小、0〜255）がこれ未満の色は無彩色とみなす。字の元の色がそうなら字も
+    /// 無彩色、地の元の色がそうなら地も無彩色にする。模型の「彩度を 0.25 以上」のままだと、色相 0（赤）の字になり、
+    /// 写真に無い色が出る。HSL の彩度で見ないのは、暗い色では彩度が大きく出るため（RGB(30,27,25) は彩度 0.09 だがクロマ
+    /// 5 で、ほぼ黒）
     static let achromaticChroma = 12.0
 
     /// クロマ（RGB の最大−最小、0〜255）
@@ -334,10 +333,11 @@ enum PhotoColorCard {
             date: date, wordmark: wordmark)
     }
 
-    /// **2026-11-18 判断: 撮影地の字は、選んだ細かさのいちばん細かい地名。** 模型は観光スポットの名前（神戸北野異人館街）だが、
-    /// 共有の絵は「選んだ細かさより細かい場所を出さない」（`TravelStory.placeText`・`LocationMatch.shareCardDisplay`）ので、
+    /// **撮影地の字は、選んだ細かさのいちばん細かい地名。** 模型は観光スポットの名前（神戸北野異人館街）だが、共有の
+    /// 絵は「選んだ細かさより細かい場所を出さない」（`TravelStory.placeText`・`LocationMatch.shareCardDisplay`）ので、
     /// 投稿は共有カードの撮影地の2行（`LocationMatch.shareCardPlace`）の小さい単位を大きく、大きい単位を下の段に出す。
-    /// 日付は撮った日（分からない・共有画面の「日付」を切った（`Credit.showsDate`・`ShareCardDateChoice`）なら出さない）
+    /// 日付は撮った日（分からない・共有画面の「日付」を切った（`Credit.showsDate`・`ShareCardDateChoice`）なら
+    /// 出さない）
     static func texts(for credit: SignatureShareCardRenderer.Credit) -> Texts {
         let place = credit.place ?? LocationMatch.shareCardPlace(credit.location)
         let small = place?.secondary.flatMap(clean)

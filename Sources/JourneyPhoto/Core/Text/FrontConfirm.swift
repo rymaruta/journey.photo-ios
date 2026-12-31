@@ -2,9 +2,8 @@ import Foundation
 
 /// 戻るスワイプ途中の `onAppear` で一覧を差し替えないための印。
 ///
-/// NavigationStack では、詳細から戻るスワイプの途中で親の `onAppear` が一度走り、
-/// やめると親の `onDisappear` が来る。その一瞬でブロック後の絞りや読み直し結果を
-/// 入れると、押した元が消えて詳細が閉じる（H-2 回帰2と同型）。
+/// NavigationStack では、詳細から戻るスワイプの途中で親の `onAppear` が一度走り、やめると親の `onDisappear` が来る。
+/// その一瞬でブロック後の絞りや読み直し結果を入れると、押した元が消えて詳細が閉じる（H-2 回帰2と同型）。
 ///
 /// - 初回の `appear` はすぐ確定（`isConfirmed == true`）
 /// - 戻りの `appear` は未確定のまま。View 側で短い待ちのあと `confirm()` する

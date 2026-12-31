@@ -2,14 +2,14 @@ import Foundation
 
 /// 場所ツールで決めた撮影地を写真に置く「📍 撮影地」の札（`TextOverlay` の `.place`）。
 ///
-/// 札 #499（owner 2026-11-08・TestFlight 1.1.72）:「場所などを入力した後、自由に場所を動かせない」。
-/// 原因は、場所ツールで決めた撮影地が**動かせない固定の札**（`StoryComposerView.captionBlock` の `photoChip`）
-/// だったこと（コードを読んで確かめた・曲の札と文字の札は `StoryCanvas` の操作で動く）。
-/// 曲の札（`SongSticker`）と同じく動かせる札にし、投稿すると画像に焼き込まれる（`TextOverlayRenderer`）。
+/// 「場所などを入力した後、自由に場所を動かせない」。原因は、場所ツールで決めた撮影地が**動かせない固定の札**
+/// （`StoryComposerView.captionBlock` の `photoChip`）だったこと（コードを読んで確かめた・曲の札と文字の札は
+/// `StoryCanvas` の操作で動く）。曲の札（`SongSticker`）と同じく動かせる札にし、投稿すると画像に焼き込まれる
+/// （`TextOverlayRenderer`）。
 ///
-/// 2026-11-08 判断（owner・札 #499）: **`location`・`coords` は今までどおり送る**（撮影スポットへのひも付けを保つ）。
-/// 札を焼き込んだ1本は `locationOnPhoto` を立てて送り、見る画面は固定の撮影地の札を出さない（二重に見えない）。
-/// 曲の札と同じく、札と撮影地の文字は**文字で見分ける**（自分で打った別の「撮影地」の札は付けた撮影地ではない）。
+/// **`location`・`coords` は今までどおり送る**（撮影スポットへのひも付けを保つ）。札を焼き込んだ1本は `locationOnPhoto`
+/// を立てて送り、見る画面は固定の撮影地の札を出さない（二重に見えない）。曲の札と同じく、札と撮影地の文字は**文字で
+/// 見分ける**（自分で打った別の「撮影地」の札は付けた撮影地ではない）。
 enum PlaceSticker {
 
     /// 札に入れる文字（置くときに上限で切る）。空白だけなら nil
@@ -47,9 +47,8 @@ enum PlaceSticker {
         shots.contains { isOnPhoto($0, location: location) }
     }
 
-    /// 撮影地を決めた・直した・外したときの札の置き換え。
-    /// 前の札があれば**位置・大きさを残して**文字だけ差し替え、無くなれば（空にした）取り除く。
-    /// `found` は前の札があったか（無ければ呼ぶ側がいまの1枚に置く）
+    /// 撮影地を決めた・直した・外したときの札の置き換え。前の札があれば**位置・大きさを残して**文字だけ差し替え、
+    /// 無くなれば（空にした）取り除く。`found` は前の札があったか（無ければ呼ぶ側がいまの1枚に置く）
     static func retext(_ overlays: [TextOverlay], from old: String,
                        to new: String) -> (overlays: [TextOverlay], found: Bool) {
         guard text(for: old) != nil, overlays.contains(where: { isSticker($0, of: old) }) else {

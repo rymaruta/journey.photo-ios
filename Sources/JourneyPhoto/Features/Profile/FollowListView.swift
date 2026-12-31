@@ -2,17 +2,17 @@ import SwiftUI
 
 /// フォロー中 / フォロワーの一覧。
 ///
-/// **並びはアーティファクト 34 の「フォロー一覧」**（2026-09-26）:
+/// **並びはアーティファクト 34 の「フォロー一覧」**:
 /// 題はその人の名前、下に「フォロワー N ／ フォロー中 N」の切り替え、
 /// 行はアイコン・名前と @ユーザー名・フォローの札。@ユーザー名は一覧の応答が
-/// 各行に持つ（2026-09-26 から）。無い人・退会した人は名前だけ（`PersonNameLines`）。
+/// 各行に持つ。無い人・退会した人は名前だけ（`PersonNameLines`）。
 ///
 /// **呼び出し方は変えていない**（`userId` と最初に開く `kind`）。
 /// マイページと人のプロフィールの2か所から開く。
 struct FollowListView: View {
 
     /// 「フォロワー N ／ フォロー中 N」（板 v2 FollowList の下線の切り替え）。
-    /// 2026-10-31（#426）: マイページと同じ札（`ProfileTabBar`・`PagedTab`）。選んでいる方は真鍮の字と下線、
+    /// マイページと同じ札（`ProfileTabBar`・`PagedTab`）。選んでいる方は真鍮の字と下線、
     /// 数は名前の右に SF の等幅数字（`ProfileTabBar.detail`）
     enum Kind: PagedTab {
         case following, followers
@@ -62,7 +62,7 @@ struct FollowListView: View {
     @State private var appeared = false
     /// この画面でフォローを押した回数（読み直しの古い答えで上書きしない目印）
     @State private var followEdits = 0
-    /// 名前で探す欄の字（フォロワーとフォロー中で同じ字を使う・2026-12-22）
+    /// 名前で探す欄の字（フォロワーとフォロー中で同じ字を使う）
     @State private var query = ""
     /// 自分のフォロー中の、一覧に載っていない人を探す（「新しいメッセージ」と同じ物）
     @StateObject private var search = FollowingSearch()
@@ -79,14 +79,13 @@ struct FollowListView: View {
     /// 一覧の読み込みが「ログインしていない」で断られた。**失敗（赤）ではなく案内として出す**
     @State private var needsSignIn = false
     /// 案内の「ログイン」から開くログイン画面
-    /// 開くログイン画面（新規登録の側か、ログインの側か・札 #630）
+    /// 開くログイン画面（新規登録の側か、ログインの側か）
     @State private var signInOpen: SignInRequest?
     /// ブロックした人を落とす写し。**前面が確定したときだけ取る**——描くたびに
     /// `hidden.blockedUserIds` で絞ると、行から開いた人のページでブロックした瞬間に
     /// 行（`NavigationLink`）が消えてページが閉じる（`ModerationSnapshot.users` の注記）
     @State private var dropped = ModerationSnapshot()
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
+    @State private var front = FrontGate()
 
     private var current: Kind { picked ?? kind }
     /// 札で選んでいる方（押した・払ったのどちらも `picked` に書く）
@@ -122,7 +121,7 @@ struct FollowListView: View {
     }
 
     var body: some View {
-        // 2026-10-31 判断（#426）: `List` から縦の送り（`ScrollView`）に替え、切り替えをマイページと同じ札
+        // `List` から縦の送り（`ScrollView`）に替え、切り替えをマイページと同じ札
         // （`ProfileTabSection`——下線が滑る・当たりが広い・中身を横にめくる）にした。フォロワーとフォロー中は
         // 一度に読むので（`load`）、横にめくった先もすぐ出る。行の見た目（64・区切り白 8%）は今までどおり
         ScrollView {
@@ -152,7 +151,7 @@ struct FollowListView: View {
         // v2: 読み込みは行と同じ形の骨格（0.3 秒より早ければ出さない）
         .overlay(alignment: .top) {
             if isLoading && lists.isEmpty {
-                // 2026-11-12 判断（第2章）: 2本の線ではなく人の行の形（顔 44・2 行の字・右にフォローの札）
+                // 2本の線ではなく人の行の形（顔 44・2 行の字・右にフォローの札）
                 JPLoadingState(kind: .personRows(trailing: .pill))
                     .padding(.horizontal, ProfileV2.gutter)
                     .padding(.top, ProfileTabStyle.height + JPSpace.xs)
@@ -197,29 +196,18 @@ struct FollowListView: View {
         // **戻ってきたらボタンの状態だけ読み直す。** 人のプロフィールでフォローを
         // 変えて戻ると、一覧のボタンが古いままだった（`.task(id:)` は走り直さない）
         .onAppear {
-            switch front.appear() {
-            case .first:
+            front.appear { isFirst in
                 dropped = hidden.snapshot
                 appeared = true
-            case .returning:
-                frontSettle?.cancel()
-                frontSettle = Task {
-                    try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                    guard !Task.isCancelled, front.confirm() else { return }
-                    dropped = hidden.snapshot
-                    Task { await refreshMyFollowing() }
-                }
+                if !isFirst { Task { await refreshMyFollowing() } }
             }
         }
         .onDisappear {
-            frontSettle?.cancel()
-            frontSettle = nil
             front.disappear()
         }
     }
 
-    /// 読み込みの失敗が「ログインしていない」か（2026-10-11 判断）。そうなら赤い失敗の文ではなく、
-    /// ログインへの案内を出す——行き止まりを作らない（`SignInView` の注記と同じ考え）。
+    /// 読み込みの失敗が「ログインしていない」か。そうなら赤い失敗の文ではなく、ログインへの案内を出す——行き止まりを作らない（`SignInView` の注記と同じ考え）。
     /// **圏外・サーバーの失敗は混ぜない**（ログインしても直らない・`APIError` の注記）
     nonisolated static func needsSignIn(_ error: Error) -> Bool {
         (error as? APIError) == .notAuthenticated
@@ -233,7 +221,7 @@ struct FollowListView: View {
         }
     }
 
-    /// 「新規登録」から開くときの一言（登録の欄の上に出す・札 #630）
+    /// 「新規登録」から開くときの一言（登録の欄の上に出す）
     nonisolated static func signUpLine(_ kind: Kind) -> String {
         switch kind {
         case .followers: return L("登録すると、フォロワーを見られます", "Sign up to see followers")
@@ -241,9 +229,9 @@ struct FollowListView: View {
         }
     }
 
-    /// 未ログインの案内（2026-10-11）。文はふつうの色、ボタンは写真の無い画面の主ボタン
+    /// 未ログインの案内。文はふつうの色、ボタンは写真の無い画面の主ボタン
     /// （真鍮の塗り＋墨・`JPPillStyle.accent`・CLAUDE.md の owner の好み）。
-    /// 2026-11-15（札 #630）: 主ボタンを「新規登録」にし、「ログイン」を線のボタンで下に並べる（`SignInAskButtons`）
+    /// 主ボタンを「新規登録」にし、「ログイン」を線のボタンで下に並べる（`SignInAskButtons`）
     private var signInPrompt: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(Self.signInLine(current))
@@ -251,7 +239,7 @@ struct FollowListView: View {
                 .foregroundStyle(WebTheme.muted2)
             SignInAskButtons(reason: Self.signInLine(current), signUpReason: Self.signUpLine(current), onPhoto: false,
                              identifier: "followList") { signInOpen = $0 }
-                // 縦の送り（`ScrollView` の中の `LazyVStack`・2026-10-31 #426）の中なので、`List` の行のように
+                // 縦の送り（`ScrollView` の中の `LazyVStack`）の中なので、`List` の行のように
                 // 行全体が当たりになることは無い。2つのボタンはそれぞれの形で押せる
         }
         .padding(.vertical, 8)
@@ -286,9 +274,7 @@ struct FollowListView: View {
                 .followFailure(followErrors[user.id], identifier: "followList.followError")
                 // 板 v2 Components 05 の人の行: 64・アイコン 44・区切りは白 8%
                 .frame(minHeight: JPHeight.tallRow)
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-                }
+                .hairline(.bottom)
         }
 
         // **一覧の長さと数え札は一致しない。** 50人で切ったぶん・一覧が
@@ -348,7 +334,7 @@ struct FollowListView: View {
                 // 縦の送りの中では字が色付きのリンクにならないよう、見た目は行のまま（`List` のときと同じ）
                 NavigationLink { UserProfileView(userId: user.id) } label: { person(user) }
                     .buttonStyle(.plain)
-                    // 画面写真の試験が人の頁へ進む目印（2026-11-15・札 #545）
+                    // 画面写真の試験が人の頁へ進む目印
                     .accessibilityIdentifier("followList.person")
                 followButton(user)
             }
@@ -444,12 +430,9 @@ struct FollowListView: View {
         // 始めた時点で送っている最中なら、答えはその送信を映していないことがある
         let startedIdle = working.isEmpty
         let ids = try? await environment.social.myFollowingIds()
-        // 待っている間に人が替わっていたら書かない（引き下げの読み直しは
-        // `.task(id:)` の取り消しに巻き込まれない）。**待っている間にこの画面で
-        // フォローを押していたら書かない**（古い答えがボタンを元に戻す）
-        // 送っている最中も書かない（先に着いた古い一覧で、押したボタンを戻さない）
-        // **まだ一覧が無い（人が替わった直後など）なら、送信中でも書く**——書かないと
-        // ボタンが全部消えたまま、戻るか引き下げるまで出なかった
+        // 待っている間に人が替わっていたら書かない。**待っている間・送っている最中にこの画面でフォローを押していたら書かない**
+        // （古い答えがボタンを元に戻す）
+        // **まだ一覧が無い（人が替わった直後など）なら、送信中でも書く**——書かないとボタンが全部消えたままになる
         let empty = myFollowing == nil
         if let ids, auth.userId == viewer,
            empty || (followEdits == edits && startedIdle && working.isEmpty) {
@@ -484,7 +467,7 @@ struct FollowListView: View {
     }
 }
 
-/// 0人の画面（2026-12-26）。**自分の一覧だけ、次の一手を1つ出す。** ほかの人の0人には、見る人にできることが無い
+/// 0人の画面。**自分の一覧だけ、次の一手を1つ出す。** ほかの人の0人には、見る人にできることが無い
 enum FollowListEmpty: Equatable {
     /// 自分がだれもフォローしていない → ホーム（写真と「おすすめの人」が並ぶ）
     case myFollowing

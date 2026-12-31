@@ -2,9 +2,8 @@ import Foundation
 
 /// 写真の編集画面の状態（**純**。画面・Core Image に触らない）。
 ///
-/// 履歴は `PhotoEditHistory`（#138 のエンジン）をそのまま持ち、ここは
-/// 「どちらの形で、どの札、どの板を開いているか」「つまみの位置 ↔ レシピの値」「押して元の写真と比べる」だけを足す。
-/// 画面（`PhotoEditView`）はこれを `@State` に持つ。
+/// 履歴は `PhotoEditHistory`（#138 のエンジン）をそのまま持ち、ここは「どちらの形で、どの札、どの板を開いているか」
+/// 「つまみの位置 ↔ レシピの値」「押して元の写真と比べる」だけを足す。画面（`PhotoEditView`）はこれを `@State` に持つ。
 struct PhotoEditScreen: Equatable {
 
     // くわしくの札（`Tab`）、行（`Item`）、つまみの項目（`Adjustment`）、専用の板（`Board`）は `PhotoEditTools.swift`、
@@ -31,8 +30,8 @@ struct PhotoEditScreen: Equatable {
     var paste = PasteEdit()
     /// 「範囲」の札の今（`PhotoEditScreen+Regions.swift`）
     var regionEdit = RegionEdit()
-    /// 開いている専用の板（nil なら行の列）。道具の段の中で行の列の代わりに開き、左上の「‹」で戻る
-    /// （デザインの頁28 案1・2026-12-16）。どちらも同じ高さ（`PhotoEditView.panelHeight`）なので、写真の大きさは変わらない
+    /// 開いている専用の板（nil なら行の列）。道具の段の中で行の列の代わりに開き、左上の「‹」で戻る（デザインの頁28
+    /// 案1）。どちらも同じ高さ（`PhotoEditView.panelHeight`）なので、写真の大きさは変わらない
     private(set) var board: Board?
     /// 「かんたん」の「明るさと色」で選んでいるつまみ
     var simpleAdjustment: Adjustment = .exposure
@@ -125,11 +124,10 @@ struct PhotoEditScreen: Equatable {
         choose(choice)
     }
 
-    /// 自分のフィルムを選ぶ。つまみの値はふつうのフィルムと同じく残す。
-    /// **今の色がそのフィルムと同じとき**は、つまみを 0 に戻す（色は変わらない）。
-    /// **そのフィルムに溶かしたつまみがまだ残っているとき**（`PhotoRecipe.savedDials` の控えで見る）も、
-    /// 同じ直しを二重にかけないように 0 に戻す。この編集の中で残したフィルムなら全部のつまみを戻して残した色そのものに、
-    /// 開き直した後なら溶かした項目だけを戻す
+    /// 自分のフィルムを選ぶ。つまみの値はふつうのフィルムと同じく残す。**今の色がそのフィルムと同じとき**は、つまみを 0
+    /// に戻す（色は変わらない）。**そのフィルムに溶かしたつまみがまだ残っているとき**（`PhotoRecipe.savedDials` の
+    /// 控えで見る）も、同じ直しを二重にかけないように 0 に戻す。この編集の中で残したフィルムなら全部のつまみを戻して
+    /// 残した色そのものに、開き直した後なら溶かした項目だけを戻す
     mutating func selectOwnFilm(_ film: OwnPhotoFilm) {
         guard selectedPresetId != film.id else { return }
         let rest = withoutDials(of: film)
@@ -500,7 +498,7 @@ struct PhotoEditScreen: Equatable {
         history.preview(refitted(next))
     }
 
-    /// 遠近の直しのつまみ（「くわしく」だけ・2026-12-29）
+    /// 遠近の直しのつまみ（「くわしく」だけ）
     enum Perspective: String, CaseIterable, Identifiable {
         case vertical, horizontal
 
@@ -671,8 +669,7 @@ struct PhotoEditScreen: Equatable {
 
     /// 指の出来事。写真の長押しと、写真の下の「元の写真」で同じものを送る。**離すまで元の写真を出し続け、離したら必ず戻す**
     ///
-    /// **2026-10-02 判断（owner の Before/After）: 出すのは元の写真（無編集）。** この編集を始めたときの姿
-    /// （`PhotoEditHistory.original`）ではない
+    /// **出すのは元の写真（無編集）。** この編集を始めたときの姿（`PhotoEditHistory.original`）ではない
     enum Press: Equatable {
         case hold
         case ended
@@ -691,11 +688,10 @@ struct PhotoEditScreen: Equatable {
 
     // MARK: - 読み上げの操作で編集前と比べる（2026-10-17 判断）
 
-    // VoiceOver では長押しが届かず、編集前を見る道が無かった。
-    // 写真の読み上げに操作「編集前を見る」を足し、**押すたびに切り替える**（離す合図が来ないので、
-    // 押している間だけ、という形は取れない）。指の長押しの作りは変えない。
-    // 切り替えたまま編集すると、写真が編集前のまま動かず「効いていない」と取り違えるので、
-    // **編集したら編集後へ戻す**（`endActionCompare`）。長押しの最中のつまみ（二本指）は今までどおり
+    // VoiceOver では長押しが届かず、編集前を見る道が無かった。写真の読み上げに操作「編集前を見る」を足し、**押すたびに
+    // 切り替える**（離す合図が来ないので、押している間だけ、という形は取れない）。指の長押しの作りは変えない。切り
+    // 替えたまま編集すると、写真が編集前のまま動かず「効いていない」と取り違えるので、**編集したら編集後へ戻す**
+    // （`endActionCompare`）。長押しの最中のつまみ（二本指）は今までどおり
 
     /// 読み上げの操作で編集前を出しているか（長押しの比べとは分けて持つ）
     private(set) var comparingByAction = false
@@ -748,8 +744,8 @@ struct PhotoEditScreen: Equatable {
     /// 今のレシピが無編集でないあいだは、帯の編集済みサムネ（あれば・長い辺 360px なので仮）か、スピナー。
     /// 長押しの間は元の写真（`showsBeforeLabel`）。
     ///
-    /// `renderFailed`: 編集後の絵を描けなかった（まだ1枚も描けていない）。スピナーを回し続けず、
-    /// 元の写真に「描けなかった」を添えて出す（2026-10-03）
+    /// `renderFailed`: 編集後の絵を描けなかった（まだ1枚も描けていない）。スピナーを回し続けず、元の写真に
+    /// 「描けなかった」を添えて出す
     func photoShown(hasEdited: Bool, hasBefore: Bool, hasPlaceholder: Bool, failed: Bool,
                     renderFailed: Bool = false) -> PhotoShown {
         if showsBeforeLabel {
@@ -779,13 +775,12 @@ struct PhotoEditScreen: Equatable {
     }
 }
 
-/// 編集画面の見本を出す順番（純・2026-10-03）。描くのは `PhotoEditPreview`。
+/// 編集画面の見本を出す順番（純）。描くのは `PhotoEditPreview`。
 ///
 /// 1. **枠の大きさが取れるまで待つ**——最初の `onAppear` で枠が 0 のことがあり、以前は決め打ちの
 ///    1200px で読んでいた（大きい画面では粗く、小さい画面では無駄に重い）
 /// 2. 画面用の写真と編集前の絵を読んで**先に出す**
 /// 3. プリセットの見本は**後から**描く（読んだ写真を縮めて・原本を二度デコードしない）。
-///    以前は見本9枚を描き終えるまで写真も出なかった
 ///
 /// 画面を閉じたら（`disappeared`）取り消す。開き直しで枠が来たら始め直す（`run` で前の回の結果を捨てる）
 struct PhotoEditLoadSteps: Equatable {
@@ -853,8 +848,7 @@ struct PhotoEditLoadSteps: Equatable {
 /// 投稿画面の帯のサムネに付ける札（見本 3）。フィルムを選んでいればその名前
 /// （「おまかせ」と「自分のフィルム」も）、調整だけなら「調整」、無編集なら付けない。
 ///
-/// 2026-10-02 判断: 強さ 0 のプリセットは「選んでいるが効いていない」ので名前を出さない
-/// （調整も無ければ無編集＝札なし）
+/// 強さ 0 のプリセットは「選んでいるが効いていない」ので名前を出さない（調整も無ければ無編集＝札なし）
 enum PhotoEditBadge {
     static func text(for recipe: PhotoRecipe) -> String? {
         let r = recipe.sanitized
@@ -877,12 +871,11 @@ enum UploadEditRules {
 
     /// 編集画面を開いてよいか。
     ///
-    /// 🔴 **2026-10-02 判断: 再試行の鍵（staged）を控えている写真は編集させない。**
-    /// 本体は置けたが保存が通ったか分からない写真で、前の保存が実は通っていた場合、
-    /// 編集し直して新しい画像（新しい鍵）で送ると**同じ写真が2枚**になる（#136 の二重投稿の守り）。
-    /// 公開範囲の錠（`UploadViewModel.visibilityLocked`）と同じ考え: まず「投稿する」を押し直して
-    /// 前の送信の結末を確かめてもらう（届いていれば投稿済みとして外れる）。
-    /// 送っている間も開かせない（送信は1枚ごとにその時点の写真を読む）
+    /// 🔴 **再試行の鍵（staged）を控えている写真は編集させない。**本体は置けたが保存が通ったか分からない写真で、前の
+    /// 保存が実は通っていた場合、編集し直して新しい画像（新しい鍵）で送ると**同じ写真が2枚**になる（#136 の二重投稿の
+    /// 守り）。公開範囲の錠（`UploadViewModel.visibilityLocked`）と同じ考え: まず「投稿する」を押し直して前の送信の
+    /// 結末を確かめてもらう（届いていれば投稿済みとして外れる）。送っている間も開かせない（送信は1枚ごとにその時点の
+    /// 写真を読む）
     static func canEdit(isStaged: Bool, isWorking: Bool) -> Bool {
         !isStaged && !isWorking
     }
@@ -898,7 +891,7 @@ enum UploadEditRules {
                         ". Set the edit back to None to post the original photo.")
     }
 
-    /// 送り始める前に編集した写真を書き出している進み（2026-10-03）。`index` は 1 から
+    /// 送り始める前に編集した写真を書き出している進み。`index` は 1 から
     struct ExportProgress: Equatable {
         let index: Int
         let total: Int
@@ -934,9 +927,8 @@ enum UploadEditRules {
 
 /// 描画を「最新だけ」にする順番待ち（純）。
 ///
-/// つまみを動かすと、描き終わる前に次の値が来る。全部を順に描くと遅れが積もるので、
-/// **描いている間に来た値は最後の1つだけ残し、途中の値は描かずに捨てる。**
-/// 描き終えた絵は出してよい（表示中の絵より必ず新しい）
+/// つまみを動かすと、描き終わる前に次の値が来る。全部を順に描くと遅れが積もるので、**描いている間に来た値は最後の
+/// 1つだけ残し、途中の値は描かずに捨てる。**描き終えた絵は出してよい（表示中の絵より必ず新しい）
 struct LatestOnlyQueue<Job: Equatable>: Equatable {
     private(set) var running: Job?
     private(set) var pending: Job?

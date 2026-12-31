@@ -50,22 +50,6 @@ enum InspiredBy {
         /// 撮影地（読み上げ・題の無い写真の言い換え）
         var location: String?
 
-        init(id: String, title: String, thumbURL: String?, authorName: String?, location: String?) {
-            self.id = id
-            self.title = title
-            self.thumbURL = thumbURL
-            self.authorName = authorName
-            self.location = location
-        }
-
-        init(photo: Photo) {
-            let thumb = [photo.thumbSm, photo.src256, photo.thumbSrc].compactMap { $0 }
-                .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? photo.src
-            self.init(id: photo.id, title: photo.displayTitle, thumbURL: thumb,
-                      authorName: photo.displayName.flatMap { $0.isEmpty ? nil : $0 },
-                      location: photo.location)
-        }
-
         /// 欄の右に出す一言（題 → 撮影地 → 「写真」）
         var label: String {
             if !title.isEmpty { return title }
@@ -82,10 +66,8 @@ enum InspiredBy {
 
     /// **元の写真を載せる1枚**（2026-10-14 の確かめ）。投稿のうち1枚だけに付け、その1枚を覚える。
     ///
-    /// 🔴 サーバーは**付いた写真1枚ごとに**元の作者へ通知を1回送る（`notifyInspiredOnce`）。
-    /// 3枚の全部に付けると同じ人に3回届く。以前は「付け終えたか」の真偽値だけで、保存の答えが
-    /// 来なかった（時間切れ・500＝届いたか分からない）1枚のあと、2枚目にも載せていた——
-    /// 1枚目が実は通っていれば通知が2回届く。
+    /// 🔴 サーバーは**付いた写真1枚ごとに**元の作者へ通知を1回送る（`notifyInspiredOnce`）。3枚の全部に付けると同じ人に
+    /// 3回届く。
     ///
     /// - 載せる1枚は、最初に送り始めた写真に決める
     /// - その1枚が**届いたか分からない**間は、後ろの写真には載せない。やり直しもその1枚に載せる
@@ -283,11 +265,10 @@ enum InspiredBy {
 
     // MARK: - 元の写真を選ぶ（投稿の画面）
 
-    /// 選ぶ先の棚
-    /// 2026-10-31（#426）: マイページと同じ下線の札（`PagedTab`）。目印は今までの `inspiredPicker.shelf.<名前>`
-    /// 元の写真を選ぶ画面の棚が「読めなかった」か（2026-11-12 判断・案「投稿まわりのデザイン」06）。
-    /// 公開一覧が読めず、棚に出せる写真も無いとき。**「まだ無い」と分ける**——読めなかったのに「保存した写真は
-    /// まだありません」と言うと、保存した人が消えたと思う（DesignSystem 06）。自分の写真から出せる棚は出す
+    /// 選ぶ先の棚2026-10-31: マイページと同じ下線の札（`PagedTab`）。目印は今までの `inspiredPicker.shelf.<名前>`元の
+    /// 写真を選ぶ画面の棚が「読めなかった」か（案「投稿まわりのデザイン」06）。公開一覧が読めず、棚に出せる写真も
+    /// 無いとき。**「まだ無い」と分ける**——読めなかったのに「保存した写真はまだありません」と言うと、保存した人が
+    /// 消えたと思う（DesignSystem 06）。自分の写真から出せる棚は出す
     static func loadFailed(feedLoaded: Bool, candidates: Int) -> Bool {
         !feedLoaded && candidates == 0
     }
@@ -297,8 +278,8 @@ enum InspiredBy {
         case saved
         /// 行きたい場所の写真（写真の詳細の「行きたい」から入れた場所を含む）
         case wishlist
-        /// みんなの公開写真（2026-10-21・run 609 の 45b・45c）。保存も行きたいも無い人は、前は棚が空で
-        /// 押せる次の一手が無かった。いま書いている撮影地の写真を先に並べる
+        /// みんなの公開写真（run 609 の 45b・45c）。保存も行きたいも無い人は、前は棚が空で押せる次の一手が無かった。
+        /// いま書いている撮影地の写真を先に並べる
         case everyone
 
         var id: String { rawValue }
@@ -401,5 +382,15 @@ enum InspiredBy {
             if !here.isEmpty && LocationSlug.make(photo.location) == here { first.append(photo) } else { rest.append(photo) }
         }
         return Array((first + rest).prefix(shelfLimit))
+    }
+}
+
+extension InspiredBy.Pick {
+    init(photo: Photo) {
+        let thumb = [photo.thumbSm, photo.src256, photo.thumbSrc].compactMap { $0 }
+            .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? photo.src
+        self.init(id: photo.id, title: photo.displayTitle, thumbURL: thumb,
+                  authorName: photo.displayName.flatMap { $0.isEmpty ? nil : $0 },
+                  location: photo.location)
     }
 }

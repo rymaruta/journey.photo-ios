@@ -2,27 +2,15 @@ import Foundation
 // `ObservableObject` と `@Published` は Combine のもの（`LegalConsent` と同じく明示する）
 import Combine
 
-/// サーバーの AI に送る前の同意（App Store 審査ガイドライン 5.1.2(i)・札 #604 の前）。
+/// サーバーの AI に送る前の同意（App Store 審査ガイドライン 5.1.2(i)）。個人のデータを他社の AI に渡す前に知らせて、明示の許可を取る。
+/// 🔴 知らせと許可はこのシート（`AIServerConsentSheet`）だけで行うので、シートと設定の行は外さない。
 ///
-/// 個人のデータを他社の AI に渡す前に、はっきり知らせて**明示の許可**を取る。
-/// 2026-11-23 owner 判断（「委託先とかの文章いらない」）: 画面の注記（「サーバーに送信し、委託先の AI で処理します」）は外した。
-/// 送ることの知らせと許可は、このシートだけで行う（審査 5.1.2(i)、プライバシーポリシー第9条）。このシートと設定の行は外さない
-///
-/// 2026-11-22 判断:
-/// - **初めて送る直前に1回だけ**聞く（シート `AIServerConsentSheet`）。「同意して続ける」で覚え、次からは聞かない
-///   （CLAUDE.md「直感的で簡単に」: 聞くのはこの1回だけ）
-/// - 覚えるのは**端末だけ**（`UserDefaults`）。サーバーに同意を残す口は無い（規約の同意 `LegalConsent` も端末だけ）。サーバーは変えない
-/// - **人ごとに覚える**（2026-12-04 判断・札 #826）。鍵は `ai.server.consent.version:<userId>`（形は `RecentSearchesStore.key`）。
-///   前は端末で1つだけ覚えていて、ログアウトしても次に入った人に同意が引き継がれていた。
-///   今の人は `AuthStore.state` が `userChanged(to:)` で知らせる。ログアウト（`AuthStore.settleSignedOut`）と
-///   退会（`AccountLocalData`）でその人の同意を消す。ログインしていない人は同意なし（サーバーの AI はログインが要る）。
-///   前の端末共通の鍵（`legacyKey`）は引き継がずに消す（次に送る前にもう一度聞く。安全な側）
-/// - 「やめる」は送らない。AI に頼むはその会話の間は聞き直さない（`AskEngine`）。旅行プランは押した回ごと
-///   （「AI で作る」「整えて」は利用者がはっきり頼む操作なので、押したらまた聞く）
-/// - 設定の「プライバシー」の1行（`AIServerConsentSettingRow`）で取り消せる。取り消したら次の送信の前にまた聞く
-/// - 送る道はサーバーの口で止める（`AskService.ask`・`TripAIService.plan` が `requireAccepted` を通す）。
-///   画面で聞き忘れた道があっても、同意の無いまま送らない
-/// - 端末の AI だけで済む道（端末の AI のある iPhone、投稿の候補）には出さない
+/// - 初めて送る直前に1回だけ聞く。「やめる」は送らない。AI に頼むはその会話の間は聞き直さず、旅行プランは押した回ごとに聞く
+/// - 覚えるのは端末だけ、人ごとに（`ai.server.consent.version:<userId>`）。ログアウトと退会で消す。ログインしていない人は同意なし。
+///   前の版の端末共通の鍵（`legacyKey`）は引き継がずに消す（もう一度聞く方が安全）
+/// - 設定の「プライバシー」の1行で取り消せる。取り消したら、次の送信の前にまた聞く
+/// - 送る道はサーバーの口で止める（`AskService.ask`、`TripAIService.plan` の `requireAccepted`）。画面で聞き忘れても、同意の無いまま送らない
+/// - 端末の AI だけで済む道には出さない
 @MainActor
 final class AIServerConsent: ObservableObject {
 
@@ -30,18 +18,18 @@ final class AIServerConsent: ObservableObject {
     nonisolated static let currentVersion = 1
     /// 鍵の元。人ごとの鍵は `key(for:)`
     nonisolated static let baseKey = "ai.server.consent.version"
-    /// 2026-12-04 までの端末共通の鍵（札 #826）。**綴りは `baseKey` と同じ**（前は人の id を付けずにこの名前で覚えていた）。
-    /// 人ごとの鍵は `baseKey:<userId>` なので重ならない。同意として数えず、見つけたら消す
+    /// 2026-12-04 までの端末共通の鍵。**綴りは `baseKey` と同じ**。人ごとの鍵は `baseKey:<userId>` なので重ならない。
+    /// 同意として数えず、見つけたら消す
     nonisolated static let legacyKey = baseKey
     /// UI テストだけ: 同意のシートを出す形で始める（前の回の同意を消す・Debug のときだけ）
     nonisolated static let askKey = "JPAIConsentAsk"
 
-    /// 2026-12-10: シートの頭の文は、送る前も設定からも同じ言い方になった（`AIServerConsentText.lead`）ので、
-    /// どこから聞いたか（前の `Context`）は渡さない
+    /// シートの頭の文は、送る前も設定からも同じ言い方になった（`AIServerConsentText.lead`）ので、どこから聞いたか（前の
+    /// `Context`）は渡さない
     static let shared = AIServerConsent(presenter: { await AIServerConsentPresenter.present(handle: $0) })
 
-    /// 答えを待つ上限（2026-11-22 確かめ役の指摘）。シートが出し損ねた、下の画面ごと閉じられたなどで返事が来なくても、
-    /// これを過ぎたら「やめる」と同じにして待ちを解く（AI に頼む、旅行プラン、設定、裏の旅行プランを止めたままにしない）
+    /// 答えを待つ上限。シートが出し損ねた、下の画面ごと閉じられたなどで返事が来なくても、これを過ぎたら「やめる」と
+    /// 同じにして待ちを解く（AI に頼む、旅行プラン、設定、裏の旅行プランを止めたままにしない）
     nonisolated static let answerTimeout: TimeInterval = 300
 
     @Published private(set) var acceptedVersion: Int
@@ -215,16 +203,16 @@ final class AIServerConsent: ObservableObject {
 enum AIServerConsentText {
     static var eyebrow: String { "AI" }
     static var title: String { L("AI に送信してよいですか？", "Send to AI?") }
-    /// 頭の文。送る前（探すで初めて送るとき）と設定から（どの iPhone でも開ける）で同じ言い方
-    /// （2026-12-10 判断・設定の案 A: 設定の行の説明「端末で AI を使えないときだけ、サーバーの AI へ送ります」にそろえた。
-    /// 前は送る前が「この iPhone では…」、設定からが「…端末の中で AI を使える iPhone では送りません」と2通りだった）。
-    /// 外の AI へ送ること、どんなときに送るか、何のためか、は審査 5.1.2(i) の開示なので縮めずに言う。委託先の名前は書かない
-    /// （プライバシーポリシーに書く・2026-12-10 owner 了承）
+    /// 頭の文。送る前（探すで初めて送るとき）と設定から（どの iPhone でも開ける）で同じ言い方（設定の案 A: 設定の行の
+    /// 説明「端末で AI を使えないときだけ、サーバーの AI へ送ります」にそろえた。前は送る前が「この iPhone では…」、
+    /// 設定からが「…端末の中で AI を使える iPhone では送りません」と2通りだった）。外の AI へ送ること、どんなときに
+    /// 送るか、何のためか、は審査 5.1.2(i) の開示なので縮めずに言う。委託先の名前は書かない（プライバシーポリシーに
+    /// 書く・2026-12-10 owner 了承）
     static var lead: String {
         L("端末で AI を使えないときだけ、次の内容をサーバーに送り、委託先の AI で処理します。回答と旅行プランを作るためです。",
           "Only when on-device AI isn\u{2019}t available, the following is sent to our servers and processed by an AI provider acting on our behalf, to create answers and trip plans.")
     }
-    /// 送るもの（AI に頼む）。コロンで区切らない、ふつうの文（2026-12-10）
+    /// 送るもの（AI に頼む）。コロンで区切らない、ふつうの文
     static var askItem: String {
         L("AI に頼んだ文と、直前のやりとり", "What you ask AI, and the recent conversation")
     }
@@ -237,7 +225,7 @@ enum AIServerConsentText {
         L("名前、メールアドレス、現在地は送りません。送った文は残しません。",
           "Your name, email and location are not sent. What you send isn\u{2019}t kept.")
     }
-    /// どこで取り消すかは設定のこの行そのものなので、場所は言わない（2026-12-10）
+    /// どこで取り消すかは設定のこの行そのものなので、場所は言わない
     static var revokeNote: String {
         L("同意は設定からいつでも取り消せます。", "You can withdraw consent anytime in Settings.")
     }
@@ -247,7 +235,7 @@ enum AIServerConsentText {
 
     /// 設定の行
     static var settingTitle: String { L("AI への送信に同意する", "Allow sending to AI") }
-    /// 1行で言い切る（2026-12-10 owner 了承の言い方。オフにしたら次に送る前にまた確かめるのは今のまま）
+    /// 1行で言い切る（owner 了承の言い方。オフにしたら次に送る前にまた確かめるのは今のまま）
     static var settingDetail: String {
         L("端末で AI を使えないときだけ、サーバーの AI へ送ります", "Only when on-device AI isn\u{2019}t available")
     }
@@ -266,7 +254,7 @@ enum AIServerConsentText {
 }
 
 /// 答えを1回だけ返す（シートのボタン、払って閉じる、閉じられた、出し損ねた、時間切れのどれが先でも、二度返さない）。
-/// 画面を持たない形にして Linux でも試す（2026-11-22 確かめ役の指摘）。呼ぶのはいつも主の流れ（シートの部品と `request`）
+/// 画面を持たない形にして Linux でも試す。呼ぶのはいつも主の流れ（シートの部品と `request`）
 final class AIConsentOnce: @unchecked Sendable {
     private var continuation: CheckedContinuation<Bool, Never>?
     init(_ continuation: CheckedContinuation<Bool, Never>) { self.continuation = continuation }
@@ -277,8 +265,8 @@ final class AIConsentOnce: @unchecked Sendable {
     }
 }
 
-/// 出ているシートを閉じる口（2026-11-22 確かめ役の指摘）。シートを出す側が `close` を入れ、ボタンや払って閉じたときは外す。
-/// ボタン以外の理由（時間切れ、出たか確かめられなかった）で返事を返すときに呼び、残ったシートの上に次のシートを重ねない
+/// 出ているシートを閉じる口。シートを出す側が `close` を入れ、ボタンや払って閉じたときは外す。ボタン以外の理由
+/// （時間切れ、出たか確かめられなかった）で返事を返すときに呼び、残ったシートの上に次のシートを重ねない
 final class AIConsentSheetHandle: @unchecked Sendable {
     var close: (() -> Void)?
     /// シートが本当に出たときに呼ぶ（出し損ねた回は呼ばない）

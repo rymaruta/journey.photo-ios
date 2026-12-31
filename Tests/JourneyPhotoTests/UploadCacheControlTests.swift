@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// S3 への PUT に `Cache-Control` を付ける（2026-11-25 判断・`UploadCacheControl`）。
+/// S3 への PUT に `Cache-Control` を付ける（`UploadCacheControl`）。
 ///
 /// iOS から上げた写真だけ、ブラウザと CDN が覚えておく時間の指定が無かった。Web と同じ値を、
 /// **写真を上げるすべての道**（投稿の本体・サムネ・差し替え・ストーリーの画像と動画。前面でも背景の転送でも）に付ける
@@ -60,8 +60,7 @@ final class UploadCacheControlTests: XCTestCase {
         let session = URLSession(configuration: config)
         HeaderRecordingProtocol.reset()
         defer { HeaderRecordingProtocol.reset() }
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let service = UploadService(api: api, session: session)
 
         let staged = try await service.stagePhoto(ImagePreparer.Prepared(

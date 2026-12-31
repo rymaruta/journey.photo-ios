@@ -4,7 +4,6 @@ import UIKit
 
 /// プロフィールの編集（マイページの「編集」から）。
 ///
-/// 2026-12-15 判断（owner「編集ボタン押した後の画面もっとシンプルかつわかりやすく」「他人からの見え方とかもよくわからん」）:
 /// - **いちばん上は「ほかの人からの見え方」の見本**（`ProfileEditPreview`）。打った内容がそのまま、人のページと同じ形で出る。
 ///   カバーとアイコンは見本の上で押して変える
 /// - 欄は**見本と同じ順**に並べる（名前 → ユーザー名 → 居住地 → ひとこと → 自己紹介 → 色 → BGM）。
@@ -31,7 +30,7 @@ struct ProfileEditView: View {
     /// いま持っている曲（5曲まで・`ProfileSongs`）。**丸ごと覚えておく**——変えた時だけ丸ごと送る（`ProfileDraft.patch`）
     @State private var songs: [Photo.Song] = []
     @State private var showSongPicker = false
-    /// 流し始め（好きな部分）を選んでいる曲（2026-12-16 owner「マイページの曲の好きな部分を設定できるようにしたい」）
+    /// 流し始め（好きな部分）を選んでいる曲
     @State private var songStartTarget: SongStartTarget?
     /// フル尺（YouTube）を付ける曲
     @State private var fullLengthTarget: SongStartTarget?
@@ -61,7 +60,7 @@ struct ProfileEditView: View {
     /// 保存の失敗。**アラートで出す**——保存は右上なので、フォームの中に出すと
     /// 下に流していれば上の画面外、上にいれば下の画面外になる
     @State private var saveError: String?
-    /// 写真の準備中は保存と選び直しを止める。**戻るは止めない**（2026-12-27 判断）——iCloud の写真や弱い電波では
+    /// 写真の準備中は保存と選び直しを止める。**戻るは止めない**——iCloud の写真や弱い電波では
     /// 長くかかり、画面に閉じ込める。準備はまだ何も送っていないので、戻ったら取り消すだけで済む
     @State private var preparingImage: ProfileService.ImageKind?
     /// 写真を準備する仕事。戻ったら取り消し、遅れて届いた写真で位置を合わせる画面を開かない
@@ -70,17 +69,16 @@ struct ProfileEditView: View {
     @State private var showLeaveConfirm = false
     /// 読めたプロフィール（名前の横の印を見本に出す）
     @State private var loadedProfile: UserProfile?
-    // #304（2026-10-18）: アイコン・カバーを自分の写真から
+    // #304: アイコン・カバーを自分の写真から
     /// 自分の写真（カバーの候補・アイコンの切り抜きの元）
     @StateObject private var myPhotos = ProfilePhotosModel()
     @State private var coverSort: CoverCandidates.Sort = .likes
     /// 候補から選んだカバーの写真（端末から選んだら nil）。保存が通ったら「いまのカバー」として覚える
     @State private var pickedCoverId: String?
-    /// カバーの位置を合わせる画面（owner 2026-10-28）。写真を選んだ直後と「位置を調整」で開く
+    /// カバーの位置を合わせる画面。写真を選んだ直後と「位置を調整」で開く
     @State private var coverCrop: CoverCropRequest?
     /// この編集の間に選んだカバーの元と、合わせた位置（「位置を調整」で選び直さずに合わせ直すため）。
-    /// 2026-10-28 判断: **元の写真はサーバーにも端末にも残さない**（上げるのは切り抜いた絵だけ）。
-    /// だから開き直したあとは、写真を選び直して合わせる。
+    /// **元の写真はサーバーにも端末にも残さない**（上げるのは切り抜いた絵だけ）。だから開き直したあとは、写真を選び直して合わせる。
     /// 持つのは元の中身（圧縮のまま）と画面用の 1500px の絵だけ。**新しい写真を読む前に手放す**（2つ同時に持たない）
     @State private var coverSource: CoverCropRequest?
     /// いまカバーが置かれているか（HEAD・分からなければ nil）。無ければ見本の帯を額縁にする
@@ -117,7 +115,7 @@ struct ProfileEditView: View {
                            canAdjust: coverSource != nil,
                            onChoose: { coverChoice = $0 })
         }
-        // カバーの位置を合わせる（owner 2026-10-28）。決めたら見本に入り、保存で反映（ほかの写真と同じ約束）
+        // カバーの位置を合わせる。決めたら見本に入り、保存で反映（ほかの写真と同じ約束）
         .fullScreenCover(item: $coverCrop) { request in
             CoverCropView(request: request) { data, image, position in
                 pendingCover = data
@@ -160,7 +158,7 @@ struct ProfileEditView: View {
         .navigationTitle(L("プロフィールの編集", "Edit profile"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // **保存は右上**（板）。以前はフォームの一番下にあり、長い画面では見えなかった
+            // **保存は右上**（板）。
             ToolbarItem(placement: .topBarTrailing) {
                 if isSaving || preparingImage != nil {
                     ProgressView()
@@ -184,10 +182,7 @@ struct ProfileEditView: View {
                 }
             }
         }
-        // 写真も含め、保存前の変更を戻る確認に含める。
-        // 変えた欄がある間は標準の戻るを隠し、自前の戻るで「保存して戻る／保存せずに戻る」を
-        // 確かめる（親しい友達・旅行プランと同じ `unsavedLeaveGuard`）。保存中は
-        // 戻らせない（戻れると保存の結果を見届けられない。以前の戻るを隠す門と同じ）
+        // 写真も含め、保存前の変更を戻る確認に含める（`unsavedLeaveGuard`）。保存中は戻らせない（保存の結果を見届けられない）
         .unsavedLeaveGuard(leave, isPresented: $showLeaveConfirm, canSave: loaded,
                            message: preparingImage == nil
                                ? L("保存せずに戻ると、直した内容は残りません。",
@@ -265,7 +260,7 @@ struct ProfileEditView: View {
                 }
             }
             .listRowBackground(Color.clear)
-            // 2026-12-21 判断（細かい直し 6）: **読めるまで欄を押させない。** 読み込み中や読めなかった間に打った字は、
+            // **読めるまで欄を押させない。** 読み込み中や読めなかった間に打った字は、
             // 読めたときに `load()` がサーバーの値で上書きしていた（打ったのに消える）。色と BGM、リンクも同じ
             .disabled(!loaded)
 
@@ -281,7 +276,7 @@ struct ProfileEditView: View {
             bgmSection
                 .disabled(!loaded)
 
-            // ストーリーハイライトの1件目はここから（マイページの列は0件の間は出さない・2026-12-02 札 #794）
+            // ストーリーハイライトの1件目はここから（マイページの列は0件の間は出さない）
             HighlightCreateSection()
 
             linksSection
@@ -293,8 +288,7 @@ struct ProfileEditView: View {
         .disabled(isSaving)
     }
 
-    /// 画像（アイコン・カバー）を上げられなかったときの文。2026-12-21 判断（細かい直し 10b）: 押すボタンの名前は
-    /// 右上のボタンと同じ「保存する」（`Labels.Common.save`）から作る。前は「もう一度『保存』で」とボタンと違う言葉だった
+    /// 画像（アイコン・カバー）を上げられなかったときの文。押すボタンの名前は右上のボタンと同じ「保存する」（`Labels.Common.save`）から作る。
     nonisolated static func imageSaveFailure(name: String, reason: String) -> String {
         L("\(name)を保存できませんでした。保存済みの項目は反映されています。もう一度「\(Labels.Common.save)」で残りを試せます。\n\(reason)",
           "Couldn't save \(name). Completed changes are already applied. Tap \(Labels.Common.save) to retry the remaining changes.\n\(reason)")
@@ -367,10 +361,8 @@ struct ProfileEditView: View {
 
     /// 名前の列の幅（板 v2 の `.fr`: 104）。値がどの行でも同じ所から始まる
     nonisolated static let labelColumn: CGFloat = 104
-    /// 自己紹介の欄の行数。板は高さ 88（2〜3行）だが、owner（2026-10-12）が「枠が小さい」と言ったので、
-    /// 空でも5行分を開け、300字（`PostLimits.Profile.bio`）までは12行まで伸ばす。
-    /// 2026-10-17 判断: v2 の行は `labeled` が上下 14 を取るので、欄に余白や最小の高さは足さない
-    /// （行数の下限だけで5行分が開く）
+    /// 自己紹介の欄の行数。空でも5行分を開け、300字（`PostLimits.Profile.bio`）までは12行まで伸ばす。
+    /// `labeled` が上下 14 を取るので、欄に余白や最小の高さは足さない
     nonisolated static let bioLines: ClosedRange<Int> = 5...12
 
     /// **上限で止める**（`PostLimits.Profile`）。サーバーは超えたぶんを黙って切るので、
@@ -392,7 +384,7 @@ struct ProfileEditView: View {
     /// - Parameter over: 保存されていた値が上限を超えているときの知らせ（`PostLimits.overLimitNote`）。
     ///   超えていなければ nil で、何も出さない
     /// - Parameter counting: 上限で止める欄の今の文と上限。残りが2割を切ったら欄の下に「あと12字」を出す
-    ///   （`RemainingCount`・2026-12-21 細かい直し 10。前は黙って打てなくなった）。超えている知らせ（`over`）があればそちらだけ
+    ///   （`RemainingCount`）。超えている知らせ（`over`）があればそちらだけ
     private func labeled<Field: View>(_ title: String, over: String? = nil, counting: (text: String, limit: Int)? = nil,
                                       multiline: Bool = false,
                                       @ViewBuilder field: () -> Field) -> some View {
@@ -429,9 +421,7 @@ struct ProfileEditView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
         .listRowInsets(EdgeInsets(top: 0, leading: ProfileV2.gutter, bottom: 0, trailing: ProfileV2.gutter))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
@@ -458,18 +448,13 @@ struct ProfileEditView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.35))
-                .accessibilityHidden(true)
+            RowChevron(font: .system(size: 13, weight: .semibold), color: Color.white.opacity(0.35))
         }
         .frame(minHeight: JPHeight.tallRow)
         .contentShape(Rectangle())
     }
 
-    /// BGM（モック2-9 の「BGM」の行）。**5曲まで**（2026-12-14 owner「マイページの曲5個くらい設定できるようにして欲しい」）。
-    /// 並びはマイページのカルーセルの順（いちばん上が最初に出る）。並べ替えは行を長押しして動かすか、行の「…」から。
-    /// 外すのは左へスワイプか「…」から。以前は先頭の1曲だけを触り、2曲目以降は Web で並べるしかなかった
+    /// BGM（モック2-9 の「BGM」の行）。**5曲まで**。並びはマイページのカルーセルの順（いちばん上が最初に出る）。並べ替えは行を長押しして動かすか、行の「…」から。外すのは左へスワイプか「…」から。
     private var bgmSection: some View {
         Section {
             ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
@@ -641,8 +626,7 @@ struct ProfileEditView: View {
         Self.showsRereading(isLoading: isLoading, hasContent: original != nil, loadFailed: loadFailed)
     }
 
-    /// 2026-12-27 判断: 中身が見えているのに欄も「保存する」も押せない間は、待っている理由を1つだけ出す。
-    /// 骨組みの間と、「もう一度」の中に輪が出ている間（`loadFailed`）は重ねない
+    /// 中身が見えているのに欄も「保存する」も押せない間は、待っている理由を1つだけ出す。骨組みの間と、「もう一度」の中に輪が出ている間（`loadFailed`）は重ねない
     nonisolated static func showsRereading(isLoading: Bool, hasContent: Bool, loadFailed: Bool) -> Bool {
         isLoading && hasContent && !loadFailed
     }
@@ -689,8 +673,7 @@ struct ProfileEditView: View {
     /// 成功した項目だけを保存済みにする。残りは次の保存で再試行できる。
     private func save() async {
         defer { isSaving = false }
-        // 押した人。🔴 **次の人のプロフィールに書かない**（2026-10-17）。
-        // 名前の保存のあとにアイコンを上げるので、その間にアカウントが替わると、
+        // 押した人。🔴 **次の人のプロフィールに書かない**。名前の保存のあとにアイコンを上げるので、その間にアカウントが替わると、
         // 前の人が選んだ絵が次の人のアイコンになる（置き場所は今のログインの `profiles/<uid>`）
         let sender = auth.userId
         guard Self.keepsSave(sender: sender, viewer: auth.userId) else { return }
@@ -722,7 +705,7 @@ struct ProfileEditView: View {
         }
 
         var uploaded: [ProfileReward.Kind] = []
-        // 上がった分のお礼を頼む（#304）。途中で失敗して戻る回も、上がった分は頼む
+        // 上がった分のお礼を頼む。途中で失敗して戻る回も、上がった分は頼む
         defer { claimReward(uploaded, sender: sender) }
         for kind in [ProfileService.ImageKind.avatar, .cover] {
             let data = kind == .avatar ? pendingAvatar : pendingCover
@@ -763,8 +746,8 @@ struct ProfileEditView: View {
         dismiss()
     }
 
-    /// 初めて設定したお礼（#304・`POST /user/trunk/reward`）。知らせは編集を閉じてから `RootView` が出す
-    /// 2026-10-18 判断: 頼むのは押した人の分だけ。保存の途中で人が替わったら頼まない
+    /// 初めて設定したお礼（`POST /user/trunk/reward`）。知らせは編集を閉じてから `RootView` が出す
+    /// 頼むのは押した人の分だけ。保存の途中で人が替わったら頼まない
     /// （`trunk.reward` は今のログインの鍵で送るので、替わった人の分として配られてしまう・#274 と同じ守り）
     private func claimReward(_ kinds: [ProfileReward.Kind], sender: String?) {
         guard !kinds.isEmpty, let uid = sender, Self.keepsSave(sender: sender, viewer: auth.userId) else { return }
@@ -871,7 +854,7 @@ struct ProfileEditView: View {
         let owner = auth.userId
         do {
             if kind == .cover {
-                // カバーは位置を合わせてから（owner 2026-10-28）。切り抜いた絵は `CoverCropMath.render` が
+                // カバーは位置を合わせてから。切り抜いた絵は `CoverCropMath.render` が
                 // `ImagePreparer` と同じ関所（GPS/EXIF を落とせたと確かめたものだけ）を通す
                 let display = try await Task.detached(priority: .userInitiated) {
                     try CoverCropMath.display(from: data)

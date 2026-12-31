@@ -1,11 +1,10 @@
 import Foundation
 
-/// **写真の色に、日本の色の名前**（札 #710 の案10・2026-11-23 owner 承認）。
+/// **写真の色に、日本の色の名前**（札 #710 の案10）。
 ///
 /// 写真の代表色（`Photo.dominantColor`・投稿のときに端末で計算している）に、端末に同梱した日本の伝統色の表から
 /// いちばん近い1色の名前を付ける。近さは人の目に近い色の差（CIELAB の距離 ΔE76）で測る。
 ///
-/// 2026-11-23 判断:
 /// - 表は約100色。名前・読み・ローマ字・色の値・由来の1行（日本語と英語）。**色の名前と値は事実**として使い、
 ///   由来の文は辞典から写さず自分たちで書いた
 /// - 出さないとき: 代表色が無い・灰色に近い（彩りが `minChroma` より少ない）・表のどの色からも遠い（`maxDistance` より遠い）。
@@ -22,7 +21,7 @@ enum JapaneseColors {
         let hex: Int
         let origin: String
         let originEn: String
-        /// Lab の値。**作るときに1回だけ計算して持つ**（2026-11-23 確かめ役の指摘: 計算型だと比べるたびに pow を計算し直していた）
+        /// Lab の値。**作るときに1回だけ計算して持つ**（確かめ役の指摘: 計算型だと比べるたびに pow を計算し直していた）
         let lab: Lab
 
         init(name: String, reading: String, romaji: String, hex: Int, origin: String, originEn: String) {
@@ -73,8 +72,8 @@ enum JapaneseColors {
         self.photos(for: color, in: photos, names: names(of: photos))
     }
 
-    /// 写真の id → 色の id（`Color.id`）。名前の付かない写真は入れない。
-    /// 画面は写真を読んだときに1回だけ作って控える（body のたびに全部の写真の名前を引かない・2026-11-23 判断）
+    /// 写真の id → 色の id（`Color.id`）。名前の付かない写真は入れない。画面は写真を読んだときに1回だけ作って控える
+    /// （body のたびに全部の写真の名前を引かない）
     static func names(of photos: [Photo]) -> [String: String] {
         var out: [String: String] = [:]
         for photo in photos {

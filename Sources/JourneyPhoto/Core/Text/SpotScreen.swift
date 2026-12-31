@@ -4,11 +4,9 @@ import Foundation
 ///
 /// ## なぜ出すのか
 ///
-/// 🔴 **この画面は実機の絵で確かめられない。** 台帳が0件なので、
-/// いま出す地点が1つも無い（`docs/MOCK_PARITY.md`）。巡回で撮ろうとして
-/// 2回失敗もしている。だから**せめて中身の決まりだけは動かして確かめる**
-/// ——`Shims/` の模型では `View` の中を動かせないので、ここに置いたぶんだけが
-/// Linux の `swift test` で確かめられる（`StoryQueue` と同じ判断）。
+/// 🔴 **この画面は実機の絵で確かめられない。** 台帳が0件なので、いま出す地点が1つも無い（`docs/MOCK_PARITY.md`）。
+/// 巡回で撮ろうとして2回失敗もしている。だから**せめて中身の決まりだけは動かして確かめる**——`Shims/` の模型では `View`
+/// の中を動かせないので、ここに置いたぶんだけがLinux の `swift test` で確かめられる（`StoryQueue` と同じ判断）。
 enum SpotScreen {
 
     /// 観光スポットの頁の頭に置くもの
@@ -71,7 +69,7 @@ enum SpotScreen {
         case bookCover
     }
 
-    /// 頭の写真の枠の高さ。幅は画面いっぱい、高さは写真の形どおり（2026-12-27 owner 承認: 切らずに全体を見せる）
+    /// 頭の写真の枠の高さ。幅は画面いっぱい、高さは写真の形どおり（切らずに全体を見せる）
     static func heroHeight(width: Double, ratio: Double?, fit: HeroFit = .single, maxHeight: Double = heroMaxHeight) -> Double {
         guard width.isFinite, width > 0 else { return 0 }
         let whole = width / (LenientPhotoRatio(ratio).value ?? heroFallbackRatio)
@@ -90,8 +88,7 @@ enum SpotScreen {
 
     /// 「1 / 10」（写真の下の行・板 SpotsMore）。**数えた数だけ**（紐づいた公開写真の枚数そのもの）。
     ///
-    /// **並びの外を指さない。** 絞り込みで写真が減った回に
-    /// 「5/3」と出さないため、いまの位置は枚数で止める。
+    /// **並びの外を指さない。** 絞り込みで写真が減った回に「5/3」と出さないため、いまの位置は枚数で止める。
     static func pagerLabel(page: Int, count: Int) -> String? {
         guard count > 0 else { return nil }
         let shown = min(max(page + 1, 1), count)
@@ -100,11 +97,9 @@ enum SpotScreen {
 
     /// シェアで配る文（モック5-6）。
     ///
-    /// **公開スポットはサイトのページ（`/spots/<スラッグ>`）を入れる**（`pageURL`）。
-    /// 以前は「ページがまだ無い」ので入れていなかったが、Web の main に
-    /// `app/spots/[slug]` ができた（2026-09）。**下書きはページが建たない**
-    /// （Web の `BUILD_DRAFT_SPOTS = false`）ので、呼ぶ側は `pageURL` で
-    /// 公開のときだけ渡す。名前・地域・地図のリンクはそのまま。
+    /// **公開スポットはサイトのページ（`/spots/<スラッグ>`）を入れる**（`pageURL`）。以前は「ページがまだ無い」ので
+    /// 入れていなかったが、Web の main に`app/spots/[slug]` ができた（2026-09）。**下書きはページが建たない**（Web の
+    /// `BUILD_DRAFT_SPOTS = false`）ので、呼ぶ側は `pageURL` で公開のときだけ渡す。名前・地域・地図のリンクはそのまま。
     static func shareText(name: String, region: String?, mapURL: URL?, pageURL: URL? = nil) -> String {
         var parts = [name.trimmingCharacters(in: .whitespaces)].filter { !$0.isEmpty }
         if let region = region?.trimmingCharacters(in: .whitespaces), !region.isEmpty {
@@ -115,9 +110,8 @@ enum SpotScreen {
         return parts.joined(separator: "\n")
     }
 
-    /// 撮影スポットのサイトのページ。**公開（`published`）のときだけ**。
-    /// 形は Web と同じ `<サイト>/spots/<スラッグ>`（`trailingSlash` なし）。
-    /// 下書き・スラッグ無しは nil——開けないリンクを配らない
+    /// 撮影スポットのサイトのページ。**公開（`published`）のときだけ**。形は Web と同じ `<サイト>/spots/<スラッグ>`
+    /// （`trailingSlash` なし）。下書き・スラッグ無しは nil——開けないリンクを配らない
     static func pageURL(slug: String, isDraft: Bool, siteBase: URL) -> URL? {
         let slug = slug.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isDraft, !slug.isEmpty else { return nil }
@@ -126,12 +120,11 @@ enum SpotScreen {
 
     /// 写真から作った撮影地（`DerivedSpot`）のサイトのページ（`<サイト>/location/<スラッグ>`）。
     ///
-    /// 🔴 **公開の写真が1枚以上ある撮影地のときだけ**（2026-10-07・全国の戦略「共有のリンクを
-    /// 検索に強いページへ戻す」）。Web は公開の一覧（`photos.json`）から1枚以上ある撮影地の
-    /// ページを建てる（写真1枚の `/location/福岡` も 200・無い撮影地は 404 を確かめた）。
-    /// 自分の下書き（`published == false`）や公開範囲を絞った写真（`audience` あり）は
-    /// 公開の一覧に載らないので、それだけの撮影地にリンクを付けると**開けないリンクを配る**。
-    /// スラッグは呼ぶ側が `LocationSlug.make`（Web の `slugify(_, "location")` と同じ）で作ったもの
+    /// 🔴 **公開の写真が1枚以上ある撮影地のときだけ**（全国の戦略「共有のリンクを検索に強いページへ戻す」）。Web は
+    /// 公開の一覧（`photos.json`）から1枚以上ある撮影地のページを建てる（写真1枚の `/location/福岡` も 200・無い
+    /// 撮影地は 404 を確かめた）。自分の下書き（`published == false`）や公開範囲を絞った写真（`audience` あり）は公開の
+    /// 一覧に載らないので、それだけの撮影地にリンクを付けると**開けないリンクを配る**。スラッグは呼ぶ側が
+    /// `LocationSlug.make`（Web の `slugify(_, "location")` と同じ）で作ったもの
     static func locationPageURL(slug: String, photos: [Photo], siteBase: URL) -> URL? {
         let slug = slug.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !slug.isEmpty, photos.contains(where: isOnPublicSite) else { return nil }
@@ -145,8 +138,7 @@ enum SpotScreen {
         return audience.isEmpty
     }
 
-    /// 端末の地図アプリへの行き先。**座標があるときだけ**
-    /// （無い地点に「地図で見る」を出さない）。
+    /// 端末の地図アプリへの行き先。**座標があるときだけ**（無い地点に「地図で見る」を出さない）。
     static func mapURL(name: String, coords: Photo.Coords?) -> URL? {
         guard let coords else { return nil }
         var components = URLComponents(string: "https://maps.apple.com/")
@@ -163,11 +155,11 @@ enum SpotScreen {
     enum OfficialAction: Hashable {
         /// 行きたい（♥）
         case wish
-        /// 旅行プランに入れる（`TripAddSheet`・2026-11-10 札 #521）
+        /// 旅行プランに入れる（`TripAddSheet`）
         case trip
         /// アプリの中の地図でこのスポットを開く（`OfficialSpotMapView`）
         case map
-        /// 下見（空から見た立体の地図・`SpotLookView`・2026-12-22）
+        /// 下見（空から見た立体の地図・`SpotLookView`）
         case look
         /// 経路（今いる場所からの時間と道すじ・`SpotRouteView`）
         case directions
@@ -181,7 +173,6 @@ enum SpotScreen {
 
     /// その下の小さい札。**座標が無ければ出さない**（無い地点に押せる札を置かない）。
     ///
-    /// 2026-10-11 判断（owner「おすすめで」）:
     ///  - 「地図で見る」は**アプリの中の地図**へ。以前はここだけ Apple のマップへ飛んでいた
     ///    （マイページ・探すの「地図で見る」はアプリの中の地図）。同じ語で行き先が割れていた
     ///  - 外の地図へ出るのは「経路」として別に1つ（頁に経路が無かった）。地図のタブの札
@@ -194,9 +185,8 @@ enum SpotScreen {
 
     /// 小見出し（モックの "PHOTO SPOT"）。
     ///
-    /// 🔴 **下書きを「公式」と名乗らない。** 索引の全件が運営未確認の下書き
-    /// （機械が1日で書いた・2026-09-25）なので、`published` になるまで
-    /// 小見出しの段階でそう言う（`isDraft`）
+    /// 🔴 **下書きを「公式」と名乗らない。** 索引の全件が運営未確認の下書き（機械が1日で書いた）なので、`published`
+    /// になるまで小見出しの段階でそう言う（`isDraft`）
     static func eyebrow(review: Bool) -> String {
         review ? L("下書き\u{2002}未確認", "DRAFT\u{2002}UNREVIEWED") : L("観光スポット", "PHOTO SPOT")
     }
@@ -206,9 +196,9 @@ enum SpotScreen {
         case about, visit, guide, examples
     }
 
-    /// 節の見出しの眉（字）と、その読み上げ。2026-12-02 判断（owner「言葉を揃えるをしよう」）: 日本語の表示は Web と同じ日本語の眉
-    /// （「概要」は読み上げで使っていた言い方で、Web もこれにした）。
-    /// 2026-12-07 判断（札 #844）: 作例の節の眉は「写真」。「作例」は中の言葉で、Web も外した（journey.photo-web #860）。英語の表示は英字の大文字の眉
+    /// 節の見出しの眉（字）と、その読み上げ。2026-12-02 判断（owner「言葉を揃えるをしよう」）: 日本語の表示は Web と
+    /// 同じ日本語の眉（「概要」は読み上げで使っていた言い方で、Web もこれにした）。2026-12-07 判断: 作例の節の眉は
+    /// 「写真」。「作例」は中の言葉で、Web も外した。英語の表示は英字の大文字の眉
     static func sectionEyebrow(_ section: Section) -> (text: String, spoken: String) {
         switch section {
         case .about: return (L("概要", "ABOUT"), L("概要", "About"))
@@ -232,11 +222,10 @@ enum SpotScreen {
                  "Unreviewed draft by our team (drafted \(day))")
     }
 
-    /// 「[都道府県] · [市区町村] · N枚の写真」。地域が無ければ枚数だけ
-    /// （N は `Photo.spotId` で紐づいた公開写真を数えた値）
-    /// `photoCount` が nil なら枚数を言わない（写真の一覧を持たない画面から開いたとき。0 と言うと事実と違う）。
-    /// **0 枚なら数を出さず、最初の1枚への誘い**（`firstPhotoInvite`・2026-10-21・run 609 の 13e・70 で
-    /// 「0枚の写真」と出ていた。0 は実績にならず、空っぽの場所に読ませる）
+    /// 「[都道府県] · [市区町村] · N枚の写真」。地域が無ければ枚数だけ（N は `Photo.spotId` で紐づいた公開写真を数えた
+    /// 値）`photoCount` が nil なら枚数を言わない（写真の一覧を持たない画面から開いたとき。0 と言うと事実と違う）。**0
+    /// 枚なら数を出さず、最初の1枚への誘い**（`firstPhotoInvite`・run 609 の 13e・70 で「0枚の写真」と出ていた。0 は
+    /// 実績にならず、空っぽの場所に読ませる）
     static func subtitle(region: String?, photoCount: Int?) -> String {
         var parts: [String] = []
         if let region = region?.trimmingCharacters(in: .whitespaces), !region.isEmpty {
@@ -258,10 +247,9 @@ enum SpotScreen {
     /// 写真がまだ0枚の撮影スポットに添える誘い（数の代わり）。地図の一覧の行・スポットの見出しで同じ言葉
     static var firstPhotoInvite: String { L("最初の1枚はあなたから", "Be the first to post here") }
 
-    /// `OfficialSpotView` の `photosKnown` に渡す値。**写真の一覧が取れなかった回だけ false**
-    /// ——取れなかったのに空を渡すと「この場所の写真（0）まだありません」と言っていた
-    /// （`StoryViewerView` が `photosKnown: false` を渡すのと同じ理由）。
-    /// 取れていて空なら本当に0件なので true のまま
+    /// `OfficialSpotView` の `photosKnown` に渡す値。**写真の一覧が取れなかった回だけ false**——取れなかったのに空を
+    /// 渡すと「この場所の写真（0）まだありません」と言っていた（`StoryViewerView` が `photosKnown: false` を渡すのと
+    /// 同じ理由）。取れていて空なら本当に0件なので true のまま
     static func photosKnown(loadFailed: Bool, photos: [Photo]) -> Bool {
         !(loadFailed && photos.isEmpty)
     }

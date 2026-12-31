@@ -5,7 +5,7 @@ import AVFoundation
 import ImageIO
 #endif
 
-/// 旅の縦の動画（`TripReel`）を mp4 に書き出す（2026-12-13 判断・次のおすすめ6案の案2）。
+/// 旅の縦の動画（`TripReel`）を mp4 に書き出す（次のおすすめ6案の案2）。
 ///
 /// 1コマずつ CoreGraphics で描いて `AVAssetWriter` に渡す（H.264・1080×1920・30コマ/秒・15秒・音なし）。
 /// 字と写真は旅をストーリーにの絵と同じ部品で描く（`TravelStoryRenderer` の明朝・字・写真の読み方）。
@@ -113,19 +113,8 @@ enum TripReelRenderer {
 
     // MARK: - 読む
 
-    /// 写真を縮めて読む（1コマごとに描き直すので、1080 の絵に要る大きさまで・向きは直す）
-    static func decode(_ data: Data) -> UIImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 2100,
-            kCGImageSourceShouldCacheImmediately: true,
-        ]
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        let image = UIImage(cgImage: cg)
-        return image.size.width > 0 && image.size.height > 0 ? image : nil
-    }
+    /// 1コマごとに描き直すので、1080 の絵に要る大きさまで縮めて読む
+    static func decode(_ data: Data) -> UIImage? { TravelStoryRenderer.downsampled(data, maxPixel: 2100) }
 
     private static func safe(_ name: String) -> String {
         String(name.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : "-" }.prefix(60))

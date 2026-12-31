@@ -1,6 +1,6 @@
 import Foundation
 
-// 旅のトランクの部品（カプセルの機械から出る・9 種類 108 点・モック Parts.dc.html・2026-10-17 owner 承認）。
+// 旅のトランクの部品（カプセルの機械から出る・9 種類 108 点・モック Parts.dc.html）。
 //
 // **id は `<kind>.<1〜12>`**。番号はモックの各行の並び順（1 始まり）で、サーバーの
 // `api-user/src/data/trunkParts.json` も同じ並びで作る（名前・段もここと同じ）。
@@ -196,18 +196,11 @@ struct TrunkPartDots: Equatable {
     let cy: Double
     let inner: Double
     let outer: Double
+}
 
+extension TrunkPartDots {
     init(color: TrunkRGBA, tile: Double, center: Double, inner: Double, outer: Double) {
         self.init(color: color, tile: tile, cx: center, cy: center, inner: inner, outer: outer)
-    }
-
-    init(color: TrunkRGBA, tile: Double, cx: Double, cy: Double, inner: Double, outer: Double) {
-        self.color = color
-        self.tile = tile
-        self.cx = cx
-        self.cy = cy
-        self.inner = inner
-        self.outer = outer
     }
 }
 

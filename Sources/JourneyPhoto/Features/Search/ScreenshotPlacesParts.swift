@@ -70,9 +70,7 @@ struct ScreenshotPlaceRow: View {
             }
             .padding(.vertical, JPSpace.xs)
             .frame(minHeight: 64)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-            }
+            .hairline(.bottom)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -220,16 +218,11 @@ struct ScreenshotEntryRow: View {
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: JPSpace.xs)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: .system(size: 13, weight: .semibold))
             }
             .padding(.vertical, JPSpace.xs)
             .frame(minHeight: TripStyle.pickRowMinHeight)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-            }
+            .hairline(.bottom)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

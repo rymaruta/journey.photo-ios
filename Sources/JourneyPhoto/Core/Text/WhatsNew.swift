@@ -1,26 +1,26 @@
 import Foundation
 
-/// 「新しくなったこと」の中身と、出すかどうかの決まり（2026-10-04）。
+/// 「新しくなったこと」の中身と、出すかどうかの決まり。
 ///
-/// 中身は `Resources/WhatsNew.json`（版ごとに配列）。JSON に1つ足すだけで出る（画面もこの型も触らない）。
-/// **足すのは大きく変わった版だけ**（2026-12-30 owner「細かいアプデもお知らせしちゃうのめんどい」。決まりは CLAUDE.md）。
-/// 書かない版では、印も出さずに「見た版」だけが進む。
+/// 中身は `Resources/WhatsNew.json`（版ごとに配列）。JSON に1つ足すだけで出る（画面もこの型も触らない）。**足すのは
+/// 大きく変わった版だけ**（owner「細かいアプデもお知らせしちゃうのめんどい」。決まりは CLAUDE.md）。書かない版では、
+/// 印も出さずに「見た版」だけが進む。
 ///
 /// 出す決まり（`WhatsNew.pending`）:
 /// - **新しくインストールした人には出さない。** 前の版を開いたことがある人だけ
 /// - 見た版（`MARKETING_VERSION`）を UserDefaults に覚え、版が変わった最初の起動で1回だけ
-/// - 2026-10-04 判断: この仕組みより前の版の人は「見た版」を持っていない。そこで
-///   **規約に同意済みか**（`legal.consent.version`・起動した時点の値）で「前に開いたことがある」と見る。
-///   新しくインストールした人はこの起動で同意するので、起動した時点では 0 のまま
+/// - この仕組みより前の版の人は「見た版」を持っていない。そこで**規約に同意済みか**（`legal.consent.version`・起動した
+///   時点の値）で「前に開いたことがある」と見る。新しくインストールした人はこの起動で同意するので、起動した時点では 0
+///   のまま
 enum WhatsNew {
 
-    /// 押したときに行ける先。下の札（`TabRouter`）で行ける所と、ホームに積む画面（札 #519）。無い項目は説明だけ
+    /// 押したときに行ける先。下の札（`TabRouter`）で行ける所と、ホームに積む画面。無い項目は説明だけ
     enum Destination: String, Equatable {
         case home, search, map, mypage
-        /// すれちがい帳・行った県の地図（2026-11-10・札 #519）。ホームの札に替えて、その画面を積む。
-        /// 積んだあとも下の札は「ホーム」のまま。マイページの積み重ねには触らない
+        /// すれちがい帳・行った県の地図。ホームの札に替えて、その画面を積む。積んだあとも下の札は「ホーム」のまま。
+        /// マイページの積み重ねには触らない
         case passBook, visitedMap
-        /// 旅行プランの一覧（2026-11-16・1.1.99 の「AI で旅行プラン」・札 #621）。ホームに積む
+        /// 旅行プランの一覧（1.1.99 の「AI で旅行プラン」）。ホームに積む
         case tripPlans
     }
 
@@ -87,22 +87,7 @@ enum WhatsNew {
 
         private enum CodingKeys: String, CodingKey { case symbol, title, detail, destination }
 
-        init(symbol: String, title: Localized, detail: Localized, destination: Destination?) {
-            self.symbol = symbol
-            self.title = title
-            self.detail = detail
-            self.destination = destination
-        }
-
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            symbol = try c.decode(String.self, forKey: .symbol)
-            title = try c.decode(Localized.self, forKey: .title)
-            detail = try c.decode(Localized.self, forKey: .detail)
-            destination = (try? c.decodeIfPresent(String.self, forKey: .destination))
-                .flatMap { $0 }.flatMap(Destination.init(rawValue:))
-        }
-    }
+   }
 
     /// 版を出した日（"YYYY-MM-DD"）。時刻と時差を持たない暦の日だけ——日付をまたいで1日ずれないように
     struct Day: Equatable {
@@ -110,7 +95,7 @@ enum WhatsNew {
         let month: Int
         let day: Int
 
-        /// "2026-10-04" だけを読む。形が違う・暦に無い日（2026-02-30）は nil
+        /// "2026-10-04" だけを読む。形が違う・暦に無い日は nil
         init?(_ text: String) {
             let parts = text.split(separator: "-", omittingEmptySubsequences: false)
             guard parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
@@ -136,35 +121,20 @@ enum WhatsNew {
         let version: String
         let items: [Item]
         /// 任意。無い・壊れた値は nil（履歴の見出しが版の番号になる）。古い JSON もそのまま読める
-        let date: Day?
-        /// 起動のときにシートで知らせる版か（JSON の `"announce": true`・札 #628・2026-11-22）。
-        /// 無い・壊れた値は false＝ホームの印だけ。**大きく変わる版にだけ付ける。付けるかは owner が決める**
-        let announce: Bool
+        var date: Day?
+        /// 起動のときにシートで知らせる版か（JSON の `"announce": true`）。無い・壊れた値は false＝ホームの印だけ。
+        /// **大きく変わる版にだけ付ける。付けるかは owner が決める**
+        var announce: Bool = false
 
         private enum CodingKeys: String, CodingKey { case version, items, date, announce }
 
-        init(version: String, items: [Item], date: Day? = nil, announce: Bool = false) {
-            self.version = version
-            self.items = items
-            self.date = date
-            self.announce = announce
-        }
+   }
 
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            version = try c.decode(String.self, forKey: .version)
-            items = try c.decode([Item].self, forKey: .items)
-            // 文字でない値（数・null）も、形の違う文字も、版ごと捨てずに日付だけ無視する
-            date = (try? c.decodeIfPresent(String.self, forKey: .date)).flatMap { $0 }.flatMap(Day.init)
-            announce = ((try? c.decodeIfPresent(Bool.self, forKey: .announce)) ?? nil) ?? false
-        }
-    }
-
-    /// 起動のときの出し方（札 #628・2026-11-22 判断）。
+    /// 起動のときの出し方。
     ///
-    /// owner「入口みたいな画面、多すぎるかな？」（2026-11-15）。版が上がるたびに開いた瞬間のシートが出ていた
-    /// （11/15 は TestFlight 5版で5枚）。**いまはホームの小さな印（`WhatsNewHomeBadge`）だけ**にし、押した人だけ読む。
-    /// 大きく変わる版（`announce`）が1つでも入っていれば、今までどおり起動でシートを出す
+    /// owner「入口みたいな画面、多すぎるかな？」。版が上がるたびに開いた瞬間のシートが出ていた（11/15 は TestFlight
+    /// 5版で5枚）。**いまはホームの小さな印（`WhatsNewHomeBadge`）だけ**にし、押した人だけ読む。大きく変わる版
+    /// （`announce`）が1つでも入っていれば、今までどおり起動でシートを出す
     enum LaunchPresentation: Equatable {
         /// 新しい項目が無い（新しく入れた人・同じ版・読んだ後）
         case none
@@ -218,7 +188,7 @@ enum WhatsNew {
     }
 
     /// 起動の知らせに並べる項目の目安。App Store の更新は TestFlight の何十版分にもなり、全部を並べると60を超える
-    /// （1.4.22 → 1.5.39 で66項目・2026-12-22）。残りは設定の「新しくなったこと」の履歴で読める
+    /// （1.4.22 → 1.5.39 で66項目）。残りは設定の「新しくなったこと」の履歴で読める
     static let launchItemLimit = 12
 
     /// 新しい版から順に、目安に届くまで版ごと入れる（版の途中では切らない）
@@ -285,7 +255,7 @@ enum WhatsNew {
     ///   - current: いまの版（`CFBundleShortVersionString` ＝ `MARKETING_VERSION`）
     ///   - usedBefore: 起動した時点で規約に同意済みだったか（＝前の版を開いたことがある）
     /// 版の一覧を読む必要があるか。**読まなくても出さないと決まる回**（新しいインストール・同じ版をもう一度開いた）は
-    /// 一覧（同梱の JSON）を開かない（起動を軽くする・2026-12-13）。`pending` の最初の2つの断りと同じ決まり
+    /// 一覧（同梱の JSON）を開かない（起動を軽くする）。`pending` の最初の2つの断りと同じ決まり
     static func needsReleases(seen: String?, current: String, usedBefore: Bool) -> Bool {
         guard let seen else { return usedBefore }
         return seen != current
@@ -302,5 +272,27 @@ enum WhatsNew {
         guard seen != current else { return [] }
         // 前に見た版より後の分だけ（飛ばして更新した人には、飛ばした版の分もまとめて）
         return releases.filter { isNewer($0.version, than: seen) }
+    }
+}
+
+extension WhatsNew.Item {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        symbol = try c.decode(String.self, forKey: .symbol)
+        title = try c.decode(WhatsNew.Localized.self, forKey: .title)
+        detail = try c.decode(WhatsNew.Localized.self, forKey: .detail)
+        destination = (try? c.decodeIfPresent(String.self, forKey: .destination))
+            .flatMap { $0 }.flatMap(WhatsNew.Destination.init(rawValue:))
+    }
+}
+
+extension WhatsNew.Release {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decode(String.self, forKey: .version)
+        items = try c.decode([WhatsNew.Item].self, forKey: .items)
+        // 文字でない値（数・null）も、形の違う文字も、版ごと捨てずに日付だけ無視する
+        date = (try? c.decodeIfPresent(String.self, forKey: .date)).flatMap { $0 }.flatMap(WhatsNew.Day.init)
+        announce = ((try? c.decodeIfPresent(Bool.self, forKey: .announce)) ?? nil) ?? false
     }
 }

@@ -1,9 +1,8 @@
 import Foundation
 
-/// 下書きの一覧の文言（2026-10-29・#400・モック 9JzQWmYxF14BmUiZ9yWbe8 の文言どおり）。画面を持たない（試験で確かめる）。
+/// 下書きの一覧の文言（モック 9JzQWmYxF14BmUiZ9yWbe8 の文言どおり）。画面を持たない（試験で確かめる）。
 ///
-/// **「捨てる」という言い方は使わない**（owner の好み・2026-10-09）——「削除」「変更を残さずに閉じる」と、
-/// 何が起きるかで言う（`NoDiscardWordingTests`）
+/// **「捨てる」という言い方は使わない**（owner の好み）——「削除」「変更を残さずに閉じる」と、何が起きるかで言う（`NoDiscardWordingTests`）
 enum DraftsText {
 
     static var title: String { L("下書き", "Drafts") }
@@ -64,7 +63,7 @@ enum DraftsText {
 
     static var autoNote: String { L("アプリが途中で終了", "App closed mid-post") }
 
-    /// 下書きの間に見つけた撮影地の候補（2026-12-26）
+    /// 下書きの間に見つけた撮影地の候補
     static func places(_ count: Int) -> String {
         L(count < 10 ? "撮影地の候補が\(count)つあります" : "撮影地の候補が\(count)件あります",
           count == 1 ? "1 place suggestion" : "\(count) place suggestions")
@@ -101,7 +100,7 @@ enum DraftsText {
     }
 
     /// 明日までに消えるストーリーの帯
-    /// 2026-11-12 判断（案 03）: 帯は1文だけ。「作ってから7日で消えます」は説明のシート（`facts` の時計の行）に任せる
+    /// 帯は1文だけ。「作ってから7日で消えます」は説明のシート（`facts` の時計の行）に任せる
     static func expiringBand(_ count: Int) -> String {
         L("ストーリーの下書き\(count)件が、あした消えます。",
           "\(count) story draft\(count == 1 ? "" : "s") will be deleted tomorrow.")
@@ -189,7 +188,6 @@ enum DraftsText {
 
     /// 説明の1行（印と文）。
     ///
-    /// 2026-12-10 判断（長い説明の移し先・owner「過剰な説明はプライバシーポリシーとかなどの方に移設したい」）:
     /// 4つの見出しと説明を3行に縮めた。残り方の細かい点（別の iPhone や Web では見えない、同じアカウントで戻る、
     /// 別の人には見えない、期限の2日前に知らせる、元の写真を消しても開ける、アプリを消すと消える）は、
     /// 使い方の「写真の投稿のしかた」（`/help/post`）へ移し、「くわしく ›」（`moreInfo`）から読む
@@ -202,7 +200,7 @@ enum DraftsText {
         let days = Int(DraftLibrary.storyLifetime / 86_400)
         return [
             Fact(symbol: "iphone",
-                 // 2026-12-21 判断: iPad でも同じ文が出るので「この端末」と言う
+                 // iPad でも同じ文が出るので「この端末」と言う
                  text: L("この端末にだけ残ります。ログアウトしても消えません。",
                          "Kept on this device only. Signing out keeps them.")),
             Fact(symbol: "clock",
@@ -245,7 +243,7 @@ enum DraftsText {
     static var updatedToast: String { L("下書きを更新しました", "Draft updated") }
     static var savedAsNewToast: String { L("別の下書きとして保存しました", "Saved as a new draft") }
 
-    /// マイページの「下書き」の枠の長押しのメニュー（2026-10-30・#408）
+    /// マイページの「下書き」の枠の長押しのメニュー
     static var openList: String { L("下書きの一覧を開く", "Open all drafts") }
     static var recentSection: String { L("最近の下書き", "Recent drafts") }
     /// 「最近の下書き」の1件の副題（「投稿 · 3枚 · 今日 06:12」）

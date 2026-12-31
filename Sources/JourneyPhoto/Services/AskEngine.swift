@@ -1,14 +1,14 @@
 import Foundation
 import Combine
 
-/// 「AI に頼む」の手順（札 #652・案 A）。画面は持たない（答えの画面は `AskThreadView`）。
+/// 「AI に頼む」の手順（案 A）。画面は持たない（答えの画面は `AskThreadView`）。
 ///
 /// 1問の流れ（Artifact「AI に頼む」8版、2026-11-20 owner 承認）:
 /// 1. **先に断る**（`AskGuard.declinesBeforeAsking`）。AI を呼ばず、回数も使わない
 /// 2. 同じ日の同じ頼みは、端末の控え（`AskHistoryStore`）の答えを出す。回数を使わない
 /// 3. 質問を読んで観光スポットを探し、材料を作る（`AskBrief`・続きの質問は前の条件に重ねる。画面の流れの外で動く）
-/// 4. **サーバーで1回取る**（`AskService.reserve`）。端末の AI は答えを出す直前に取る（答えなかった回は数えない・2026-11-20 判断）。
-///    サーバーの AI は呼ぶ前に取る。ログインしていない、圏外、取れない（429）ときは AI の答えを出さない
+/// 4. **サーバーで1回取る**（`AskService.reserve`）。端末の AI は答えを出す直前に取る（答えなかった回は数えない）。
+///   サーバーの AI は呼ぶ前に取る。ログインしていない、圏外、取れない（429）ときは AI の答えを出さない
 /// 5. 端末の AI が使える iPhone → 端末の AI（道具で台帳などを引く・`AskDevice`）。
 ///    使えない iPhone → `serverAllowed`（Pro で止めに達していない）ならサーバーの AI、それ以外は言葉の表
 /// 6. 答えは見張り（`AskGuard.screened`）を通してから出す
@@ -47,7 +47,7 @@ final class AskEngine: ObservableObject {
     @Published private(set) var thread: [AskExchange] = []
     /// 答えを用意している問い（読み込み中の骨格を出す）
     @Published private(set) var pending: String?
-    /// 用意している答えの種類（字から分かるとき。押した瞬間から形の骨格を出す・2026-11-21 判断 札 #675）。分からなければ nil
+    /// 用意している答えの種類（字から分かるとき。押した瞬間から形の骨格を出す）。分からなければ nil
     @Published private(set) var pendingKind: AskAnswerKind?
     /// いま届いた答え（少しずつ出す: 頭の文が先、札と一手はあと）。控えから出した答えは入れない
     @Published private(set) var freshId: String?
@@ -58,22 +58,22 @@ final class AskEngine: ObservableObject {
     @Published private(set) var photosById: [String: Photo] = [:]
 
     private let history: AskHistoryStore
-    /// いまの会話の控えの鍵（`AskHistoryStore.Conversation.id`）。最初の答えを出したときに作る（札 #678）
+    /// いまの会話の控えの鍵（`AskHistoryStore.Conversation.id`）。最初の答えを出したときに作る
     private(set) var conversationId: String?
     /// 控えから戻した会話の札の中身（観光スポットと写真）を、索引を読んでから重ねる必要があるか（`refill`）
     private(set) var needsRefill = false
-    /// 閉じたときに欄に残っていた字か、答えを待っている途中で取り消した頼み（開き直したら欄に戻す・札 #678）
+    /// 閉じたときに欄に残っていた字か、答えを待っている途中で取り消した頼み（開き直したら欄に戻す）
     var carriedDraft: String?
     /// 利用者が打った頼みで、いま答えを用意しているもの（取り消したら欄に戻す。言い替え・控えから出す回は入れない）
     private var askingQuestion: String?
-    /// 頼み始めたときの人と、そのときの控えを消した回の数（札 #678 の確かめ役の指摘）。答えが届いたとき、人が替わっていたり
-    /// 待っている間にログアウト・退会で控えを消していたら、端末の控えに書かない（前の人の会話を別の鍵や消したあとに残さない）
+    /// 頼み始めたときの人と、そのときの控えを消した回の数。答えが届いたとき、人が替わっていたり待っている間に
+    /// ログアウト・退会で控えを消していたら、端末の控えに書かない（前の人の会話を別の鍵や消したあとに残さない）
     private var askOwner: String?
     private var ownerGeneration = 0
     /// 答えを出したあとに案内の文（詳細）を重ねる観光スポット（`fill` が積み、`loadPendingDetails` が読む）
     private var pendingDetails: [OfficialSpot] = []
-    /// この会話でサーバーの AI への送信を「やめる」と答えた（2026-11-22 判断）。会話の間は聞き直さず、言葉の表で答える。
-    /// 新しい会話（`clearThread`）と、人が替わったとき（`claimOwner`）に忘れる。同意は設定からもできる
+    /// この会話でサーバーの AI への送信を「やめる」と答えた。会話の間は聞き直さず、言葉の表で答える。新しい会話
+    /// （`clearThread`）と、人が替わったとき（`claimOwner`）に忘れる。同意は設定からもできる
     private(set) var consentDeclined = false
 
     /// いまの段（UI テストのときだけ見える要素 `search.ask.stage` に出す・2026-11-20 run 1612 の帯の試験の調べ）。
@@ -245,8 +245,8 @@ final class AskEngine: ObservableObject {
             // 控えの札の中身（観光スポットと写真）を読み直して出す
             let library = await backend.library(false)
             guard !Task.isCancelled else { return }
-            // 2026-11-22 判断（札 #684）: 今日同じ頼みで始めた会話が残っていれば（Pro が「新しく頼む」のあと同じ頼みをした）、
-            // 新しい会話を作らずにそれを開く。前は毎回新しい id の会話を作り、「前の会話」に同じ会話が2つ並んだ
+            // 今日同じ頼みで始めた会話が残っていれば（Pro が「新しく頼む」のあと同じ頼みをした）、新しい会話を
+            // 作らずにそれを開く。
             let existing = Self.todaysConversation(startingWith: question,
                                                    in: history.conversations(userId: backend.userId()).items)
             let shown = existing?.thread ?? cached.map { var e = $0; e.askedAt = Date(); return e }
@@ -266,8 +266,8 @@ final class AskEngine: ObservableObject {
     func followUp(_ raw: String, backend: Backend) async {
         let question = AskQuery.clipped(raw)
         guard !question.isEmpty, !thread.isEmpty, pending == nil else { return }
-        // 2026-11-21 判断（札 #678 の確かめ役の指摘）: 戻した会話から続けて聞くときも、同じ日の同じ頼みは控えの答えを出す
-        // （回数を使わない。閉じて開き直すと会話の続きになるので、新しく頼む道を通らなくなった）
+        // 戻した会話から続けて聞くときも、同じ日の同じ頼みは控えの答えを出す（回数を使わない。閉じて開き直すと会話の
+        // 続きになるので、新しく頼む道を通らなくなった）
         if let cached = history.today(question, userId: backend.userId())?.first,
            RecentSearchesStore.normalized(cached.question) == RecentSearchesStore.normalized(question) {
             pending = question
@@ -309,9 +309,9 @@ final class AskEngine: ObservableObject {
         return question
     }
 
-    /// 旅行プランの AI ができた（保存まで終わった）。頭の文、日ごとの観光スポット、保存したプランを答えにする。
-    /// 理由の文は見張り（`AskGuard.screened`）を通し、台帳に無い場所らしい名前があれば決まり文に替える
-    /// 見張りは裏の流れで当てる（メインの流れで規則を当てない・2026-12-02 判断）。待つ間に取り消したら何もしない
+    /// 旅行プランの AI ができた（保存まで終わった）。頭の文、日ごとの観光スポット、保存したプランを答えにする。理由の
+    /// 文は見張り（`AskGuard.screened`）を通し、台帳に無い場所らしい名前があれば決まり文に替える。見張りは裏の流れで
+    /// 当てる（メインの流れで規則を当てない）。待つ間に取り消したら何もしない
     func finishPlan(_ question: String, result: TripAIResult, planId: String?, onDevice: Bool, userId: String?) async {
         guard pending == question else { return }
         let refusal = AskAnswer.refused(care: false)
@@ -394,9 +394,8 @@ final class AskEngine: ObservableObject {
         await loadPendingDetails(backend: backend)
     }
 
-    /// 2026-11-20 判断（run 1612 の帯の試験）: **答えと「使い切った」帯は、観光スポットの案内の文（詳細・通信）を待たずに先に出す。**
-    /// 案内の文はあとから札に差し込む（利用者を通信待ちで待たせない）。前は答えを作る中で詳細を待っていて、遅い回線や
-    /// 遅い模擬機では答えも帯も出るまで 30 秒を超えた
+    /// 2026-11-20 判断（run 1612 の帯の試験）: **答えと「使い切った」帯は、観光スポットの案内の文（詳細・通信）を
+    /// 待たずに先に出す。**案内の文はあとから札に差し込む（利用者を通信待ちで待たせない）。
     private func loadPendingDetails(backend: Backend) async {
         let needed = pendingDetails
         pendingDetails = []
@@ -406,7 +405,7 @@ final class AskEngine: ObservableObject {
         defer { detailsLoading = false }
         let detailed = await backend.details(needed)
         guard !Task.isCancelled else { return }
-        // 索引だけの行にだけ差し込む（写真つきの行を索引の行で上書きしない・2026-11-22 確かめ役の指摘）
+        // 索引だけの行にだけ差し込む（写真つきの行を索引の行で上書きしない）
         overlayDetails(detailed)
         mark("detailsDone")
     }
@@ -429,23 +428,23 @@ final class AskEngine: ObservableObject {
         persist(userId: backend.userId())
     }
 
-    /// 控えに残す往復（2026-11-20 判断）: **AI で答えた回だけ**。圏外、ログインしていない、上限、AI が答えない回の
-    /// 言葉の表の答えは残さない（同じ日に開き直したとき、AI で答え直せるように）。頭から続く分だけ。
-    /// 2026-12-01 判断: 断った回も残さない（断りは回数を使わないので残す得が無く、断りの決まりを直したあとも同じ日は
-    /// 断りの答えを出し続けていた）。案内の文を読み切れなかった回も残さない（もう一度聞いてもらうため・2026-12-23 判断）
+    /// 控えに残す往復: **AI で答えた回だけ**。圏外、ログインしていない、上限、AI が答えない回の言葉の表の答えは残さない
+    /// （同じ日に開き直したとき、AI で答え直せるように）。頭から続く分だけ。2026-12-01 判断: 断った回も残さない（断りは
+    /// 回数を使わないので残す得が無く、断りの決まりを直したあとも同じ日は断りの答えを出し続けていた）。案内の文を読み
+    /// 切れなかった回も残さない（もう一度聞いてもらうため）
     static func keepable(_ thread: [AskExchange]) -> [AskExchange] {
         Array(thread.prefix { $0.answer.usedAI && $0.answer.incomplete != true })
     }
 
-    /// 会話の頭から、今日（日本時間）頼んだ往復が続く分だけ。
-    /// 2026-11-22 判断（札 #684）: 前の日の会話を開いて今日続けて聞くと、その会話を丸ごと今日の答えとして控えに書き直し、
-    /// 翌日からも同じ頼みに古い答え（見頃など）を回数を使わずに出していた。前の日の頼みで始まる会話は控えに書かない
+    /// 会話の頭から、今日（日本時間）頼んだ往復が続く分だけ。2026-11-22 判断: 前の日の会話を開いて今日続けて聞くと、
+    /// その会話を丸ごと今日の答えとして控えに書き直し、翌日からも同じ頼みに古い答え（見頃など）を回数を使わずに
+    /// 出していた。前の日の頼みで始まる会話は控えに書かない
     static func todaysHead(_ thread: [AskExchange], now: Date = Date()) -> [AskExchange] {
         let today = AskHistoryStore.day(now)
         return Array(thread.prefix { $0.askedAt.map { AskHistoryStore.day($0) == today } ?? false })
     }
 
-    /// 今日、同じ頼みで始めた会話（控えから答えを出すとき、新しい会話を作らずにそれを開く・札 #684）
+    /// 今日、同じ頼みで始めた会話（控えから答えを出すとき、新しい会話を作らずにそれを開く）
     static func todaysConversation(startingWith question: String, in items: [AskHistoryStore.Conversation],
                                    now: Date = Date()) -> AskHistoryStore.Conversation? {
         let key = RecentSearchesStore.normalized(question)
@@ -461,7 +460,7 @@ final class AskEngine: ObservableObject {
 
     func answer(_ question: String, backend: Backend) async -> AskAnswer {
         // 1. 先に断る（AI を呼ばない・回数も使わない・何も引かない）。
-        // 2026-12-02 判断: 判定は裏の流れで行う（メインの流れで規則を組んで当てると、画面が止まった・回 2051）
+        // 判定は裏の流れで行う（メインの流れで規則を組んで当てると、画面が止まった・回 2051）
         let check = await AskGuard.checkOffMain(question)
         if check.declines { return .refused(care: check.care) }
         guard !Task.isCancelled else { return AskAnswer(engine: .table) }
@@ -490,8 +489,8 @@ final class AskEngine: ObservableObject {
         guard !backend.offline() else {
             return await tableAnswer(question, library: library, backend: backend, note: AskText.offlineLine, state: .offline)
         }
-        // 案内の文を読み切れず、出せる札も無い回は、AI に聞かず回数も使わない（「もう一度聞いてください」のとおり聞き直すたびに
-        // 回数が減っていた・2026-12-23 判断）
+        // 案内の文を読み切れず、出せる札も無い回は、AI に聞かず回数も使わない（「もう一度聞いてください」のとおり聞き
+        // 直すたびに回数が減っていた）
         if library.brief.wantsSpots, library.brief.incomplete, library.brief.picks.isEmpty {
             return await tableAnswer(question, library: library, backend: backend, note: nil, state: .answered)
         }
@@ -503,7 +502,7 @@ final class AskEngine: ObservableObject {
             mark("deviceAsking")
             let result = await backend.deviceAsk(question, contextTurns(library: library), library)
             if Task.isCancelled { return AskAnswer(engine: .table) }
-            // 2026-12-01 判断: 頭の文が空の答え（理由の行だけ、空白だけ）も、答えなかった回と同じにする（数えない）
+            // 頭の文が空の答え（理由の行だけ、空白だけ）も、答えなかった回と同じにする（数えない）
             guard let result, !Self.emptyLead(result.text) else {
                 return await tableAnswer(question, library: library, backend: backend, note: AskText.silentLine,
                                          state: .answered, aiFailed: true)
@@ -548,14 +547,14 @@ final class AskEngine: ObservableObject {
             if let quota = reply.quota { self.usage = quota }
             // サーバーが断った（呼ぶ前の断り・AI の断り・答えの前の見張り）。アプリの断りの1行にそろえ、札も出さない
             if reply.refused { return .refused(care: AskGuard.needsCare(question)) }
-            // 2026-12-01 判断: サーバーの AI が答えられなかった（`unreadable`、古い版は「いまは答えられませんでした」の文）。
-            // AI の答えとして控えに残さず、端末の AI が答えなかった回と同じ失敗の帯と「もう一度」にする
+            // サーバーの AI が答えられなかった（`unreadable`、古い版は「いまは答えられませんでした」の文）。AI の
+            // 答えとして控えに残さず、端末の AI が答えなかった回と同じ失敗の帯と「もう一度」にする
             if reply.isFailure {
                 return await tableAnswer(question, library: library, backend: backend, note: AskText.silentLine,
                                          state: .answered, aiFailed: true)
             }
             let sources: [AskAnswer.Source] = picks.isEmpty ? [] : [.init(kind: .spots, label: AskText.spotsSource)]
-            // 2026-11-21 判断: サーバーが種類と頭の文を返したら使う（今のサーバーは返さない。返す形はサーバーの担当に頼む）
+            // サーバーが種類と頭の文を返したら使う（今のサーバーは返さない。返す形はサーバーの担当に頼む）
             let text = reply.lead.map { $0.isEmpty ? reply.answer : $0 + "\n" + reply.answer } ?? reply.answer
             return await aiAnswer(question, text: text, general: reply.general, picks: picks, photoIds: [],
                                   sources: sources, engine: .server, aiKind: reply.kind, library: sent, backend: backend)
@@ -579,7 +578,7 @@ final class AskEngine: ObservableObject {
 
     /// サーバーの AI に送ってよいか。この会話で「やめる」と答えていたら聞かずに false（同意済みなら聞かずに true）
     private func serverConsented(_ backend: Backend) async -> Bool {
-        // 同意済みを先に見る（2026-11-22 確かめ役の指摘: 「やめる」のあと設定でオンにしても、この会話では送らなかった）
+        // 同意済みを先に見る（確かめ役の指摘: 「やめる」のあと設定でオンにしても、この会話では送らなかった）
         if backend.consentAccepted() {
             consentDeclined = false
             return true
@@ -622,7 +621,7 @@ final class AskEngine: ObservableObject {
     private func aiAnswer(_ question: String, text: String, general: Bool, picks: [AskLibrary.Pick], photoIds: [String],
                           sources: [AskAnswer.Source], engine: AskAnswer.Engine, aiKind: String? = nil,
                           library: AskLibrary, backend: Backend) async -> AskAnswer {
-        // 見張りも裏の流れで（2026-12-02 判断）
+        // 見張りも裏の流れで
         let screened = await AskGuard.screenedOffMain(text.trimmingCharacters(in: .whitespacesAndNewlines))
         if screened.refused { return .refused(care: false) }
         let brief = library.brief
@@ -639,13 +638,12 @@ final class AskEngine: ObservableObject {
         let kind = AskFormCheck.kind(ai: declared, words: AskAnswerKind.byWords(question), spotCount: shown.count)
         answer.kind = kind
         if AskFormCheck.unreadable(ai: declared, spotCount: shown.count) { answer.unreadable = true }
-        // 2026-11-20 判断（札 #663）: 「- 名前: 説明」の行は札の理由に振り分け、札に無い名前の行は出さない。
-        // 2026-12-01 判断: 札の無い文だけの答え（text、steps）は、箇条も文として残す。
-        // 2026-12-15 判断（札 #938）: 文は字数で切らず、全部出す（`AskAnswerShape`）
+        // 「- 名前: 説明」の行は札の理由に振り分け、札に無い名前の行は出さない。2026-12-01 判断: 札の無い文だけの答え
+        // （text、steps）は、箇条も文として残す。2026-12-15 判断: 文は字数で切らず、全部出す（`AskAnswerShape`）
         let textOnly = shown.isEmpty && (kind == .text || kind == .steps)
         let shaped = AskAnswerShape.shape(screened.text, spots: shown.map(\.spot), textOnly: textOnly)
-        // 2026-12-01 判断: 台帳に無い場所らしい名前で替えるのは、札のある答えの頭の文と札の理由だけ
-        // （文だけの答えは替えない・`AskLeadCheck`）
+        // 台帳に無い場所らしい名前で替えるのは、札のある答えの頭の文と札の理由だけ（文だけの答えは
+        // 替えない・`AskLeadCheck`）
         answer.text = AskLeadCheck.cardLead(shaped.lead, shown: shown.map(\.spot), ledger: library.spots, season: brief.season?.label)
         let reasons = AskLeadCheck.knownReasons(shaped.reasons, shown: shown.map(\.spot), ledger: library.spots)
         answer.reasons = reasons.isEmpty ? nil : reasons
@@ -656,9 +654,9 @@ final class AskEngine: ObservableObject {
         return answer
     }
 
-    /// AI を使わない答え（言葉の表と台帳。使い方の質問は使い方の頁の3行）。
-    /// `aiFailed`: AI に聞いたが答えられなかった回。札も使い方の頁も出せなければ、「いまは AI が答えられませんでした」と
-    /// その場の「もう一度」（失敗の帯）にする（2026-12-01 判断。前は「AI でないと答えられません」と出していた）
+    /// AI を使わない答え（言葉の表と台帳。使い方の質問は使い方の頁の3行）。`aiFailed`: AI に聞いたが答えられなかった
+    /// 回。札も使い方の頁も出せなければ、「いまは AI が答えられませんでした」とその場の「もう一度」（失敗の帯）にする
+    /// （前は「AI でないと答えられません」と出していた）
     func tableAnswer(_ question: String, library: AskLibrary, backend: Backend, note: String?,
                      state: AskAnswer.State, aiFailed: Bool = false) async -> AskAnswer {
         let brief = library.brief
@@ -711,7 +709,7 @@ final class AskEngine: ObservableObject {
         let brief = library.brief
         answer.chips = chips(library: library)
         if brief.incomplete { answer.incomplete = true }
-        // 答えのもと（時期と光の数字・2026-12-15 判断）。1つの所について「いつ」「何時」と聞いたときだけ
+        // 答えのもと（時期と光の数字）。1つの所について「いつ」「何時」と聞いたときだけ
         answer.facts = AskFacts.sheet(question: question, picks: picks.map(\.spot), library: library)
         // 先に入る1行があっても、読み切れなかったことは隠さない
         func first(_ line: String) -> String { brief.incomplete ? line + "\n" + brief.incompleteLine : line }
@@ -726,7 +724,7 @@ final class AskEngine: ObservableObject {
             rememberPhotos(library: library, ids: extraPhotoIds)
             return
         }
-        // 札は索引の行で先に出し、案内の文（詳細）は答えを出したあとに重ねる（`loadPendingDetails`・2026-11-20 判断）
+        // 札は索引の行で先に出し、案内の文（詳細）は答えを出したあとに重ねる（`loadPendingDetails`）
         for p in picks where spotsById[p.spot.spotId] == nil { spotsById[p.spot.spotId] = p.spot }
         pendingDetails += picks.map(\.spot)
         answer.spotIds = picks.map(\.spot.spotId)
@@ -754,7 +752,7 @@ final class AskEngine: ObservableObject {
     private func searched(_ question: String, alone: Bool = false, backend: Backend) async -> AskLibrary {
         let past = alone ? [] : contextThread.filter { $0.answer.engine != .refused }
             .map { AskConditions.Past(question: $0.question, spotIds: $0.answer.spotIds) }
-        // 「この中で朝に向く所は？」は、前の答えの札の中から選ぶ（2026-12-01 判断）
+        // 「この中で朝に向く所は？」は、前の答えの札の中から選ぶ
         let shown = !alone && AskQuery.narrowsToShown(question) ? thread.last?.answer.spotIds ?? [] : []
         var library = await backend.library(await AskBrief.needsLocation(question, past: past))
         mark("searching")
@@ -773,7 +771,7 @@ final class AskEngine: ObservableObject {
     private func remember(library: AskLibrary, thread: [AskExchange]) {
         let spots = Dictionary(library.spots.map { ($0.spotId, $0) }, uniquingKeysWith: { a, _ in a })
         for e in thread {
-            // 古い形の旅行プランの答え（`spotIds` が空で日ごとの場所だけ）も、開き直したときに場所を出す（2026-11-22 確かめ役の指摘）
+            // 古い形の旅行プランの答え（`spotIds` が空で日ごとの場所だけ）も、開き直したときに場所を出す
             let ids = e.answer.spotIds + (e.answer.plan?.days.flatMap { $0 } ?? [])
             for id in ids where spotsById[id] == nil { spotsById[id] = spots[id] }
             rememberPhotos(library: library, ids: e.answer.photoIds)

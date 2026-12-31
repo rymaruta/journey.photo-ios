@@ -2,8 +2,7 @@ import Foundation
 
 /// 最後に取れた撮影スポットの索引を端末に残す（`PhotoSnapshotStore` と同じ形）。
 ///
-/// **圏外で地図のピンが黙って消えないため。** 取れたら必ず上書き、
-/// 取れなかったときだけ前回のぶんを出す。
+/// **圏外で地図のピンが黙って消えないため。** 取れたら必ず上書き、取れなかったときだけ前回のぶんを出す。
 ///
 /// **同梱の索引は持たない。** `Package.swift` が `Resources` を除外しているし、
 /// 台帳は Web 側で動くので、焼き込んだ写しはすぐ古くなる。
@@ -19,8 +18,7 @@ struct SpotSnapshotStore {
         self.validators = ValidatorStore(snapshotURL: url)
     }
 
-    /// 中身と、その応答の版の印を書く。**印の無い応答なら印は残さない**
-    /// （前の回の印を残すと、304 で違う中身を出す）
+    /// 中身と、その応答の版の印を書く。**印の無い応答なら印は残さない**（前の回の印を残すと、304 で違う中身を出す）
     func save(_ data: Data, validator: HTTPValidator? = nil) {
         validators.saveSnapshot(data, validator: validator)
     }

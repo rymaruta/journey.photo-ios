@@ -1,8 +1,8 @@
 import Foundation
 
-// 編集レシピ（`PhotoRecipe`）の部品（2026-12-14・写真の編集を Lightroom に近い細かさへ）。
-// トーンカーブ・カラーミキサー・切り抜きと回転。どれも**純**で、Linux の試験で確かめる。
-// 読み書きは `PhotoRecipe` と同じく**投げない**（壊れた値・欠けた鍵は無変更として読む）
+// 編集レシピ（`PhotoRecipe`）の部品（写真の編集を Lightroom に近い細かさへ）。トーンカーブ・カラーミキサー・切り抜きと
+// 回転。どれも**純**で、Linux の試験で確かめる。読み書きは `PhotoRecipe` と同じく**投げない**（壊れた値・欠けた鍵は
+// 無変更として読む）
 
 // MARK: - トーンカーブ
 
@@ -237,13 +237,6 @@ struct PhotoCropRect: Equatable, Codable {
 
     private enum CropKeys: String, CodingKey { case x, y, w, h }
 
-    init(x: Double, y: Double, width: Double, height: Double) {
-        self.x = x
-        self.y = y
-        self.width = width
-        self.height = height
-    }
-
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CropKeys.self)
         try c.encode(x, forKey: .x)
@@ -251,7 +244,9 @@ struct PhotoCropRect: Equatable, Codable {
         try c.encode(width, forKey: .w)
         try c.encode(height, forKey: .h)
     }
+}
 
+extension PhotoCropRect {
     init(from decoder: Decoder) throws {
         guard let c = try? decoder.container(keyedBy: CropKeys.self) else {
             self = .full

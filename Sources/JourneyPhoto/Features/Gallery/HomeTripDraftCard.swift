@@ -1,12 +1,7 @@
 import SwiftUI
 
-/// ホームの旅の下書きの札（案3・2026-12-11。形は 2026-12-28 の承認の絵「帰ったら、もうまとまっている」の1番）。
-///
-/// 旅の名前、日付と選んだ枚数、選んだ写真（形のまま横に並べる）、「見て載せる」1つ。出す旅は `DevelopTrips.homeDraft` が決める。
-/// 上の札の並び（横にめくる札）には入れず、その上に1枚で置く。
-///
-/// 今日撮った写真（`TodayDraft`・2026-12-21・板 41b）も同じ札。違うのは、眉「今日撮った写真」、場所の小さな札、
-/// 「ストーリーにする」（板 43f）が付くこと
+/// ホームの旅の下書きの札。旅の名前、日付と選んだ枚数、選んだ写真、「見て載せる」1つ。出す旅は `DevelopTrips.homeDraft` が決める。
+/// 今日撮った写真（`TodayDraft`）も同じ札で、眉と、場所の小さな札と、「ストーリーにする」が違う
 struct HomeTripDraftCard: View {
 
     let trip: LibraryTrip
@@ -74,8 +69,7 @@ struct HomeTripDraftCard: View {
     }
 
     /// 並べる写真を決める。似た写真の読み取りの控えがあれば、見直しの画面と同じ1枚ずつ。無ければ読む
-    /// （前は束にせずに数えたので、札の「8枚」が、開くと「5枚を投稿」になった）。
-    /// 今日の札は選んだ枚数を言わないので、控えがあるときだけ使う（1枚撮るたびに読み直さない）
+    /// 。今日の札は選んだ枚数を言わないので、控えがあるときだけ使う（1枚撮るたびに読み直さない）
     private func pickFrames() async {
         let store = SimilarShotStore.shared
         if isToday || store.kept(for: trip) != nil {
@@ -140,7 +134,7 @@ struct HomeTripDraftCard: View {
         }
     }
 
-    /// 選んだ写真。**切らずに、形のまま**同じ高さで並べる（2026-12-28 owner）。入りきらない分は横に送る
+    /// 選んだ写真。**切らずに、形のまま**同じ高さで並べる。入りきらない分は横に送る
     private func photos(_ frames: Frames?) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {

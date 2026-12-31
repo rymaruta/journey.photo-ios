@@ -2,9 +2,8 @@ import Foundation
 import Combine
 import CoreLocation
 
-/// 位置を要求する口。本物は `CLLocationManager`。**テストで偽物に差し替える**
-/// ためだけの約束（Linux には CoreLocation が無く、実機でも権限のダイアログは
-/// テストから押せない）
+/// 位置を要求する口。本物は `CLLocationManager`。**テストで偽物に差し替える**ためだけの約束（Linux には CoreLocation が
+/// 無く、実機でも権限のダイアログはテストから押せない）
 protocol LocationRequesting: AnyObject {
     var authorizationStatus: CLAuthorizationStatus { get }
     func requestWhenInUseAuthorization()
@@ -13,30 +12,17 @@ protocol LocationRequesting: AnyObject {
 
 extension CLLocationManager: LocationRequesting {}
 
-/// 現在地を**1回だけ**取る。取りにいくのは8つの時だけ:
-/// **地図を開いた最初の1回**（既定の場所を自分の今の場所にする・owner 2026-09-26）と、
-/// **現在地ボタン**（モック3）と、**探すの撮影スポットの一覧を開いたとき**（`locateIfAllowed`・
-/// 許可済みのときだけ・尋ねない・近い順に並べるだけ・2026-11-11 札 #524）と、
-/// **行きたい場所があるときにホームを開いたとき**（`locateIfAllowed`・尋ねない・近くの札を出すだけ・
-/// 2026-12-11 案7・`NearbyWish`）と、**道の駅の全国の頁と駅の札を開いたとき**（`locateIfAllowed`・許可済みのときだけ・
-/// 尋ねない・次に寄れる駅を近い順に並べて距離を出すだけ・2026-12-13 `MichiNearby`）と、
-/// **経路の画面**（許可済みなら開いたとき、まだなら「現在地を使う」を押したとき・行き先が
-/// 近いか遠いかを決めるだけ・2026-12-23 `SpotRouteView`。時間と道すじを聞くときの出発点は MapKit が端末から取り、ここを通らない）と、
-/// **行きたい場所の地図を、マイページかメニューから開いたとき**（`locateIfAllowed`・尋ねない・押した場所までの距離を出すだけ・
-/// 2026-12-26 `SavedSpotsMapView`。マップの札から開いた回は、地図がもう取った位置を受け取る）。
-/// 経路の画面、地図のタブ、行きたい場所の地図は、10分を過ぎて戻ったときなどにもう1回取り直す（`relocateIfAllowed`・許可済みのときだけ・尋ねない。
-/// 決め方は `SavedSpotsNearest.needsRefresh`・取れずに終わった回も。地図のタブの分は、行きたい場所などを近い順に並べる起点を新しくするだけで、地図は動かさない）。
+/// 現在地を**1回だけ**取る。取りにいくのは次の時だけ:
+/// - **尋ねる**: 地図を開いた最初の1回、現在地ボタン、経路の画面の「現在地を使う」
+/// - **許可済みのときだけ**（`locateIfAllowed`・尋ねない）: 探すの撮影スポットの一覧、行きたい場所があるときのホーム（`NearbyWish`）、
+///   道の駅の全国の頁と駅の札（`MichiNearby`）、経路の画面、マイページかメニューから開いた行きたい場所の地図
 ///
-/// 使い道は「地図をそこへ寄せる」と「近くの写真」の中心。**このクラスは
-/// 追跡しない・保存しない・送らない**——取った座標はカメラに渡して終わり。
-/// （地図の青い点と自分を追う表示は MapKit が端末の中で描くもので、
-/// こことは別。そちらも保存・送信はしない）。精度は km 級
-/// （`kCLLocationAccuracyKilometer`）で、`docs/APP_REVIEW.md` の
-/// 「精細な位置は『いいえ』」と食い違わせない。
+/// 経路の画面、地図のタブ、行きたい場所の地図は、10分を過ぎて戻ったときなどにもう1回取り直す（`relocateIfAllowed`、`SavedSpotsNearest.needsRefresh`）。
 ///
-/// **黙って何も起きない状態を作らない。** 拒否・失敗は `state` に載せて
-/// 画面が言葉にする。取れる前に既定の座標へ寄せることもしない
-/// （取れていないものを取れたふりで描かない）。
+/// 🔴 **このクラスは追跡しない、保存しない、送らない。** 精度は km 級で、`docs/APP_REVIEW.md` の「精細な位置は『いいえ』」と食い違わせない。
+/// （地図の青い点は MapKit が端末の中で描くもので、ここは通らない）
+///
+/// **黙って何も起きない状態を作らない。** 拒否と失敗は `state` に載せて画面が言葉にする。取れていないものを取れたふりで描かない
 @MainActor
 final class CurrentLocation: NSObject, ObservableObject {
 
@@ -61,18 +47,17 @@ final class CurrentLocation: NSObject, ObservableObject {
     /// 「正確な位置情報」をオフにしている（おおよその位置しか渡らない）。知らせが来るまで false
     private(set) var isApproximate = false
 
-    /// 自分でボタンを押して取りにいった回か。**地図を開いたときの自動の回は
-    /// `false`**——その回の拒否・失敗は画面が言葉にしない（断った人に、
-    /// 地図を開くたび「許可されていません」を出さない）。押した回は必ず言う
+    /// 自分でボタンを押して取りにいった回か。**地図を開いたときの自動の回は`false`**——その回の拒否・失敗は画面が
+    /// 言葉にしない（断った人に、地図を開くたび「許可されていません」を出さない）。押した回は必ず言う
     @Published private(set) var requestedByUser = false
 
     private let manager: LocationRequesting
 
-    /// 2026-11-25 判断（札 #594・owner「重いところの調査と改善」）: **許可の状態をメインスレッドで聞きに行かない。**
-    /// Mac run 1786 の `testUsageSurveyProbe` で、地図を初めて開いた時の止まり（2,296ms）の中に、`locate` の
-    /// `manager.authorizationStatus`（作ったばかりの `CLLocationManager` は、位置の係から答えが来るまでその場で待つ）が
-    /// 当たっていた。iOS は管理者を作った直後に必ず `locationManagerDidChangeAuthorization` を送るので、
-    /// **その知らせで状態を控え**（`knownStatus`）、知らせの前に呼ばれた `locate` は控えて（`pending`）、知らせが来たら動く
+    /// **許可の状態をメインスレッドで聞きに行かない。** Mac run 1786 の `testUsageSurveyProbe` で、地図を初めて開いた
+    /// 時の止まり（2,296ms）の中に、`locate` の`manager.authorizationStatus`（作ったばかりの `CLLocationManager` は、
+    /// 位置の係から答えが来るまでその場で待つ）が当たっていた。iOS は管理者を作った直後に必ず
+    /// `locationManagerDidChangeAuthorization` を送るので、**その知らせで状態を控え**（`knownStatus`）、知らせの前に
+    /// 呼ばれた `locate` は控えて（`pending`）、知らせが来たら動く
     private var knownStatus: CLAuthorizationStatus?
     /// 知らせの前に頼まれたこと。`locate` は `locateIfAllowed` より強い（尋ねてよい）ので上書きする
     private enum Pending { case locate, ifAllowed }
@@ -147,9 +132,8 @@ final class CurrentLocation: NSObject, ObservableObject {
         }
     }
 
-    /// **もう許されているときだけ**1回取る。尋ねない（ダイアログを出さない）・断られている人には何もしない。
-    /// 探すの撮影スポットの一覧を近い順にするため（札 #524・2026-11-11 判断: 一覧を開いただけで
-    /// 位置の許可を尋ねない。許していない人は名前の順のまま）
+    /// **もう許されているときだけ**1回取る。尋ねない（ダイアログを出さない）・断られている人には何もしない。探すの
+    /// 撮影スポットの一覧を近い順にするため（一覧を開いただけで位置の許可を尋ねない。許していない人は名前の順のまま）
     func locateIfAllowed() {
         guard let status = currentStatus else {
             if pending == nil { pending = .ifAllowed }
@@ -162,8 +146,8 @@ final class CurrentLocation: NSObject, ObservableObject {
         note(status)
         switch status {
         case .authorizedAlways, .authorizedWhenInUse:
-            // **まだ一度も取っていないときだけ**（取り終えた・取っている・失敗したあとは取り直さない）。
-            // 一覧から詳細を開いて戻るたびに取り直すと、並びが目の前で動く（確かめ役の指摘・2026-11-11）
+            // **まだ一度も取っていないときだけ**（取り終えた・取っている・失敗したあとは取り直さない）。一覧から詳細を
+            // 開いて戻るたびに取り直すと、並びが目の前で動く（確かめ役の指摘）
             guard state == .idle else { return }
             requestedByUser = false
             state = .locating
@@ -176,9 +160,9 @@ final class CurrentLocation: NSObject, ObservableObject {
     /// **もう許されているときだけ**取り直す。尋ねない（ダイアログを出さない）。
     /// 経路の画面を開いたまま置いて戻ったときに、古くなった時間を取り直すため（`SpotRouteView`）。
     ///
-    /// 2026-12-23 判断: ここに `locate(requestedByUser: false)` を使わない。`locate` は未決定なら尋ねる口なので、
-    /// 「1度だけ許可」を選んだ人が Apple のマップから戻ると、何も押していないのに許可の窓が出ていた
-    /// （離れている間に、許可が未決定へ戻る）。尋ねるのは「現在地を使う」を押したときだけ。
+    /// ここに `locate(requestedByUser: false)` を使わない。`locate` は未決定なら尋ねる口なので、「1度だけ許可」を選んだ
+    /// 人が Apple のマップから戻ると、何も押していないのに許可の窓が出ていた（離れている間に、許可が未決定へ戻る）。
+    /// 尋ねるのは「現在地を使う」を押したときだけ。
     ///
     /// `locateIfAllowed` との違いは、取れたあと、失敗したあとでも取り直すこと。未決定、拒否、
     /// 許可の様子がまだ分からない間（知らせの前。控えもしない）、取っている最中と尋ねている最中は何もしない
@@ -231,7 +215,7 @@ final class CurrentLocation: NSObject, ObservableObject {
         knownStatus = status
         isApproximate = approximate
         note(status)
-        // 知らせの前に頼まれていたら、いま分かった状態で動く（2026-11-25 札 #594）
+        // 知らせの前に頼まれていたら、いま分かった状態で動く
         if let next = pending {
             pending = nil
             switch next {
@@ -268,8 +252,7 @@ final class CurrentLocation: NSObject, ObservableObject {
     }
 }
 
-/// 委譲はメインアクタの外から呼ばれ得るので、値だけ取り出してから戻る
-/// （`CLLocation` そのものは Sendable ではない）
+/// 委譲はメインアクタの外から呼ばれ得るので、値だけ取り出してから戻る（`CLLocation` そのものは Sendable ではない）
 extension CurrentLocation: CLLocationManagerDelegate {
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {

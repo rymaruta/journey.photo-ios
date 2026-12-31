@@ -1,6 +1,6 @@
 import Foundation
 
-/// 曲の札の形（2026-10-28・owner「押して替える めっちゃいいね！」）。
+/// 曲の札の形（owner「押して替える めっちゃいいね！」）。
 ///
 /// Instagram の曲の札と同じく、**札を押すたびに形が替わる**（A→B→…→F→A）。
 /// 見た目・寸法・色はモック「ストーリーの曲の札」（claude.ai/artifact/Ui1h8UFZXmSG2kPR6TM9W3）が正。
@@ -45,7 +45,7 @@ enum SongStickerStyle: String, Codable, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        // 2026-12-21 判断: 中の言葉「札」を出さない
+        // 中の言葉「札」を出さない
         case .glass: return L("ガラス", "Glass")
         case .white: return L("白", "White")
         case .pill: return L("小さな帯", "Small pill")
@@ -64,11 +64,11 @@ enum SongStickerStyle: String, Codable, CaseIterable, Identifiable {
     /// 札の幅の上限（短い辺に対する割合）。**どの形も、どの曲名でも、札の幅がこれを超えない大きさまで**
     static let maxWidthShare = 0.8
 
-    /// 大きくできる上限。**形ごとの幅で決める**（2026-10-28 判断・レビューの指摘）——以前は全形で 0.08 にしていて、
-    /// ガラスの札・小さな帯は長い曲名だと短い辺の約145%まで広がり写真からはみ出した。その形のいちばん広い札
-    /// （字が「…」で切られる幅いっぱい・`SongStickerLayout.widestWidth`）でも幅が `maxWidthShare` に収まる大きさ。
-    /// 曲名を見ないので、つまむ（`TextOverlay.scaled`）・押して替える（`SongSticker.cycled`）のどこでも同じに効く。
-    /// 短い曲名だと札の幅は8割に届かない（つまんでも広げきれない）が、はみ出すよりよいとした
+    /// 大きくできる上限。**形ごとの幅で決める**（レビューの指摘）——以前は全形で 0.08 にしていて、ガラスの札・小さな帯は
+    /// 長い曲名だと短い辺の約145%まで広がり写真からはみ出した。その形のいちばん広い札（字が「…」で切られる
+    /// 幅いっぱい・`SongStickerLayout.widestWidth`）でも幅が `maxWidthShare` に収まる大きさ。曲名を見ないので、つまむ
+    /// （`TextOverlay.scaled`）・押して替える（`SongSticker.cycled`）のどこでも同じに効く。短い曲名だと札の幅は8割に
+    /// 届かない（つまんでも広げきれない）が、はみ出すよりよいとした
     static func maxSize(for style: SongStickerStyle) -> Double {
         max(minSize, maxWidthShare / SongStickerLayout.widestWidth(style: style))
     }
@@ -91,10 +91,9 @@ enum SongStickerStyle: String, Codable, CaseIterable, Identifiable {
 
 /// 曲の札の**形の寸法**（画面を持たない計算）。
 ///
-/// 🔴 **作る画面（`SongStickerView`）と焼き込み（`TextOverlayRenderer`）が同じこれを通す。**
-/// 別々に組むと、投稿した写真の札が作る画面とずれる（文字の札で一度起きた・`TextOverlay.fontSize`）。
-/// 寸法の単位 `unit` は**歌手の字の大きさ（px）**＝ `TextOverlay.fontSize(size, in:)`。モックの px を
-/// 歌手の字の 11.5px で割った値で持つ（`U.*`）。
+/// 🔴 **作る画面（`SongStickerView`）と焼き込み（`TextOverlayRenderer`）が同じこれを通す。**別々に組むと、投稿した
+/// 写真の札が作る画面とずれる（文字の札で一度起きた・`TextOverlay.fontSize`）。寸法の単位 `unit` は**歌手の字の大きさ
+/// （px）**＝ `TextOverlay.fontSize(size, in:)`。モックの px を歌手の字の 11.5px で割った値で持つ（`U.*`）。
 ///
 /// 位置はどれも**札の左上を原点**にした値。焼き込みは札の中心へ移して回してから描く（文字の札と同じ）。
 struct SongStickerLayout: Equatable {
@@ -317,8 +316,8 @@ struct SongStickerLayout: Equatable {
                                         color: 0xFFFFFF, opacity: 0.78))
             }
         case .title:
-            // 題字は**2行まで折り返し、それでも入らなければ字を小さくする**（2026-10-28・Mac の画面写真 run 748。
-            // 1行で切ると「夜明け…」の3字になり、何の曲か分からなかった）
+            // 題字は**2行まで折り返し、それでも入らなければ字を小さくする**（Mac の画面写真 run 748。1行で切ると
+            // 「夜明け…」の3字になり、何の曲か分からなかった）
             let (lines, ts) = titleLines(title, maxWidth: U.typeTitleMax * u, size: U.typeSize * u, measure)
             let asz = U.typeArtist * u
             // 歌手は**写真の上でも読める太さ**（曲名と同じ semibold・白 100%。regular の白 90% は細く薄かった）
@@ -427,9 +426,9 @@ struct SongStickerLayout: Equatable {
         return 0.7 - 0.3 * cos(phase * 2 * .pi)
     }
 
-    /// 作る画面の動き（棒・レコード）の時計を止めるか（2026-10-28 のレビュー）。シート・カメラ・写真選びで
-    /// **覆われている**・アプリが前に無い・札が**画面に無い**ときは止める（見えない所で 30 回/秒描き続けない）。
-    /// 弧の光の `PassGreatCircle.paused`（見えていなければ止める）と同じ考え方。止めた間は最後の形のまま
+    /// 作る画面の動き（棒・レコード）の時計を止めるか。シート・カメラ・写真選びで**覆われている**・アプリが前に
+    /// 無い・札が**画面に無い**ときは止める（見えない所で 30 回/秒描き続けない）。弧の光の `PassGreatCircle.paused`
+    /// （見えていなければ止める）と同じ考え方。止めた間は最後の形のまま
     static func clockPaused(covered: Bool, foreground: Bool, onScreen: Bool) -> Bool {
         covered || !foreground || !onScreen
     }

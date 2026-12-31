@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// 行きたい場所の一覧（マイページと、マップの下のシート）の「旅行プランに入れる」（2026-12-30 owner 承認）。
+/// 行きたい場所の一覧（マイページと、マップの下のシート）の「旅行プランに入れる」。
 ///
 /// - まだ終わっていないプランがある人: そのプランに入れるか、新しく作るかを選ぶ（`TripAddSheet`。場所のページと同じ画面）
-/// - 無い人: 1回で作る流れの日付の段（2026-12-11 owner 承認・札 #875 の3 のまま）
+/// - 無い人: 1回で作る流れの日付の段（札 #875 の3 のまま）
 /// - 作ったら、呼び手がそのプランの日程の画面を開く。今あるプランに入れたときは一覧に残る
 enum WishlistTripStep: Equatable {
     case idle
@@ -110,7 +110,7 @@ extension WishlistTripStart {
         let wanted = wishlist.spotIds
         let index = (try? await environment.spots.fetchIndex(ifPrevious: { $0.covers(wishlist: wanted) })) ?? []
         let photos = (try? await environment.gallery.fetchPhotos()) ?? []
-        // 撮影地の行は公開の写真を全部なめるので、主スレッドの外で作る（2026-12-14 軽量化・札 #899）
+        // 撮影地の行は公開の写真を全部なめるので、主スレッドの外で作る
         let snapshot = hidden.snapshot
         return await OffMain.run {
             places(wishlistKeys: wanted, places: DerivedSpot.allMergedBySlug(in: snapshot.visible(photos)), index: index)

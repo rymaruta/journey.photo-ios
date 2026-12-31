@@ -1,7 +1,7 @@
 import Foundation
 
-/// 写真の「色の見た目」1つ（**純**・2026-12-29）。フィルム（`PhotoPreset`）、「おまかせ」（`PhotoAutoLook`）、
-/// 「自分のフィルム」（`OwnPhotoFilm`）の中身と、レシピを解いた結果（`PhotoRecipePlan.resolve`）に使う。
+/// 写真の「色の見た目」1つ（**純**）。フィルム（`PhotoPreset`）、「おまかせ」（`PhotoAutoLook`）、「自分のフィルム」
+/// （`OwnPhotoFilm`）の中身と、レシピを解いた結果（`PhotoRecipePlan.resolve`）に使う。
 ///
 /// - 項目と幅はレシピのつまみ（`PhotoRecipe`）と同じ。切り抜きと回転は写真ごとの物なので持たない
 /// - 明るさの曲線は2本ある。`curve` はフィルムの曲線、`curves.master` は利用者がトーンカーブで引いた線。

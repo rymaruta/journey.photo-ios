@@ -5,12 +5,11 @@ import Foundation
 /// 画面は `Features/Spots/ComposeGuideView.swift`。ここは Linux でも試験で見張れる計算だけを置く:
 /// 作例の濃さの範囲・作例の順（切り替え）・上の札の文・案内の札の文・距離と方角。
 ///
-/// 🔴 **ありもしない数を出さない。** 板の案内の札は「あと [3] m 北へ。地平線を下の線に合わせる」だが、
-/// 距離が出せるのは**作例に撮った位置があり、いまの位置も分かるとき**だけ。どちらかが無ければ
-/// 距離の文は出さず「地平線を下の線に合わせる」だけにする。
-/// 2026-10-09 時点で作例（`SpotSample`・サーバーの `SpotSample`）は撮った位置を持っていない
-/// （本文 JSON の `samples` に緯度経度が無い）ので、画面はいつも後者になる。
-/// 撮影地（スポット）の座標は「作例を撮った位置」ではないので代わりに使わない。
+/// 🔴 **ありもしない数を出さない。** 板の案内の札は「あと [3] m 北へ。地平線を下の線に合わせる」だが、距離が出せるのは
+/// **作例に撮った位置があり、いまの位置も分かるとき**だけ。どちらかが無ければ距離の文は出さず「地平線を下の線に
+/// 合わせる」だけにする。2026-10-09 時点で作例（`SpotSample`・サーバーの `SpotSample`）は撮った位置を持っていない（本文
+/// JSON の `samples` に緯度経度が無い）ので、画面はいつも後者になる。撮影地（スポット）の座標は「作例を撮った位置」
+/// ではないので代わりに使わない。
 enum ComposeGuide {
 
     // MARK: - 作例の濃さ
@@ -64,7 +63,7 @@ enum ComposeGuide {
 
     // MARK: - 上の札
 
-    /// 板: 「[撮影地の名前] · 写真 [2] / [6]」（2026-12-07 判断: 「作例」は中の言葉なので「写真」・札 #844）。番号は 1 から
+    /// 板: 「[撮影地の名前] · 写真 [2] / [6]」（「作例」は中の言葉なので「写真」）。番号は 1 から
     static func counter(spotName: String, index: Int, count: Int) -> String {
         let shown = count > 0 ? normalized(index, count: count) + 1 : 0
         return L("\(spotName)\u{2002}写真 \(shown) / \(count)", "\(spotName)\u{2002}Photo \(shown) / \(count)")
@@ -79,10 +78,10 @@ enum ComposeGuide {
 
     // MARK: - 重ねる写真の呼び名
 
-    /// 左下のサムネ（重ねる写真を隠す・出す）の読み上げの名前。
-    /// 2026-12-07 判断（札 #844）: 重ねる写真の呼び名を1つにそろえる。観光スポットの写真は、狭い切り替えのボタンだけ
-    /// 「スポットの写真」、読み上げと説明は「観光スポットの写真」（CLAUDE.md の場所の呼び名）。写真ライブラリから
-    /// 選んだ写真を重ねているときは、観光スポットの写真ではないので「選んだ写真」と言う
+    /// 左下のサムネ（重ねる写真を隠す・出す）の読み上げの名前。2026-12-07 判断: 重ねる写真の呼び名を1つにそろえる。
+    /// 観光スポットの写真は、狭い切り替えのボタンだけ「スポットの写真」、読み上げと説明は「観光スポットの写真」
+    /// （CLAUDE.md の場所の呼び名）。写真ライブラリから選んだ写真を重ねているときは、観光スポットの写真ではないので
+    /// 「選んだ写真」と言う
     static func overlayName(_ source: ReferenceOverlayState.Source) -> String {
         switch source {
         case .samples: return L("観光スポットの写真", "Spot photo")
@@ -133,8 +132,8 @@ enum ComposeGuide {
                  "\(move.distance) to the \(move.direction.en). \(horizonTip)")
     }
 
-    /// 案内の札の文（2026-10-10・構図を選べるようになってから）。構図の一言（`CompositionKind.tip`）を使い、
-    /// 歩く案内が出せるときだけ前に「あと 3 m 北へ。」を付ける。構図が「なし」で歩く案内も無ければ nil（札を出さない）
+    /// 案内の札の文（構図を選べるようになってから）。構図の一言（`CompositionKind.tip`）を使い、歩く案内が
+    /// 出せるときだけ前に「あと 3 m 北へ。」を付ける。構図が「なし」で歩く案内も無ければ nil（札を出さない）
     static func hint(current: Photo.Coords?, target: Photo.Coords?, tip: String?) -> String? {
         let move = movement(current: current, target: target)
         switch (move, tip) {
@@ -162,8 +161,8 @@ enum ComposeGuide {
     /// 撮れる範囲の縦横比（撮影の場は `.photo`＝4:3 の写真。縦持ちの画面では 3:4）
     static let frameAspect = 3.0 / 4
 
-    /// 映像の枠（3:4）の大きさ。空いている面（`width`×`height`）にいちばん大きく収める。
-    /// 余った上下（または左右）は黒い地のまま（2026-10-10 owner の決定）
+    /// 映像の枠（3:4）の大きさ。空いている面（`width`×`height`）にいちばん大きく収める。余った上下（または左右）は黒い
+    /// 地のまま
     static func viewfinderSize(width: Double, height: Double) -> (width: Double, height: Double) {
         guard width.isFinite, height.isFinite, width > 0, height > 0 else { return (0, 0) }
         if width / height <= frameAspect {
@@ -235,8 +234,8 @@ enum ComposeGuide {
     /// 入口を出すか。**作例が1枚も無いスポットでは出さない**
     static func showsEntry(sampleCount: Int) -> Bool { sampleCount > 0 }
 
-    /// 撮る画面を開いたときの作例（2026-10-10）。**作例の帯で押した1枚から始める**
-    /// （owner の報告「1枚目しか重ねられない」・TestFlight 1.0.84）。入口のボタンは `nil`＝1枚目。
+    /// 撮る画面を開いたときの作例。**作例の帯で押した1枚から始める**（owner の報告「1枚目しか重ねられない」・TestFlight
+    /// 1.0.84）。入口のボタンは `nil`＝1枚目。
     ///
     /// 押した1枚は**出典のページ（`sourceUrl`）で探す**——番号で渡すと、開くまでのあいだに読めなかった
     /// 作例が帯から隠れて、別の1枚から始まる。見つからなければ 1枚目
@@ -248,9 +247,9 @@ enum ComposeGuide {
     /// 撮る画面を開く頼み（`fullScreenCover(item:)` に渡す）。開くたびに別の頼みにする
     /// （同じ1枚を続けて開いても作り直す）。
     ///
-    /// 2026-10-10 判断: **開いた時点の作例の並びを持つ。** 撮る画面を開いている間も裏の帯は読み込みを
-    /// 続け、読めなかった1枚は帯から隠れる（`OfficialSpotView.brokenSamples`）。今の並びをそのまま
-    /// 渡すと、撮る画面の番号はそのままで並びだけ縮み、見ている作例が別の1枚にずれる
+    /// **開いた時点の作例の並びを持つ。** 撮る画面を開いている間も裏の帯は読み込みを続け、読めなかった1枚は帯から隠れる
+    /// （`OfficialSpotView.brokenSamples`）。今の並びをそのまま渡すと、撮る画面の番号はそのままで並びだけ縮み、見ている
+    /// 作例が別の1枚にずれる
     struct Launch: Identifiable, Equatable {
         let id = UUID()
         /// 撮る画面に渡す作例（開いた時点で固定）
@@ -267,11 +266,11 @@ enum ComposeGuide {
         }
     }
 
-    // 2026-10-17 判断（owner）: **「作例・構図を重ねて撮る」は全員無料。** 入口を押したときの行き先
-    // （Pro なら撮る画面・そうでなければ Pro の案内・確かめられなければ知らせ）は外した。
-    // 開く前にサーバーへ何も聞かない（`ComposeGuideLauncher.open`）——圏外でも、ログインしていなくても撮れる。
-    // ログインが要るのは撮った1枚を投稿するときだけで、投稿画面（`UploadView`）がログインを求める。
-    // 写真への保存（`ComposeCamera.save`）は端末の中だけで済む
+    // **「作例・構図を重ねて撮る」は全員無料。** 入口を押したときの行き先（Pro なら撮る画面・そうでなければ Pro の
+    // 案内・確かめられなければ知らせ）は外した。開く前にサーバーへ何も聞かない
+    // （`ComposeGuideLauncher.open`）——圏外でも、ログインしていなくても撮れる。ログインが要るのは撮った1枚を
+    // 投稿するときだけで、投稿画面（`UploadView`）がログインを求める。写真への保存（`ComposeCamera.save`）は端末の
+    // 中だけで済む
 
     // MARK: - 撮ったあと
 
@@ -385,19 +384,13 @@ struct ReferenceOverlayState: Equatable {
     }
 }
 
-/// 画面写真の試験（`ScreenshotTests`）だけが、カメラの無いシミュレータでも構図の線を出すための鍵（2026-10-09）。
+/// 画面写真の試験（`ScreenshotTests`）だけが、カメラの無いシミュレータでも構図の線を出すための鍵。
 ///
-/// 2026-10-17: 撮る画面は全員無料になったので、Pro の確かめを飛ばす役目は無くなった（開くのに鍵は要らない）。
-/// 残る役目は、映像が出ていなくても線を描くこと（`ComposeGuideView.showsLines`）だけ。
-/// **Release では必ず false**（`#if DEBUG`・`PreviewSession` と同じ決まり）。`-JPComposeGuidePreview YES` で渡す
+/// 撮る画面は全員無料になったので、Pro の確かめを飛ばす役目は無くなった（開くのに鍵は要らない）。残る役目は、映像が
+/// 出ていなくても線を描くこと（`ComposeGuideView.showsLines`）だけ。**Release では必ず false**
+/// （`#if DEBUG`・`PreviewSession` と同じ決まり）。`-JPComposeGuidePreview YES` で渡す
 enum ComposeGuideAccess {
     static let defaultsKey = "JPComposeGuidePreview"
 
-    static var previewUnlocked: Bool {
-        #if DEBUG
-        return UserDefaults.standard.bool(forKey: defaultsKey)
-        #else
-        return false
-        #endif
-    }
+    static var previewUnlocked: Bool { PreviewSession.flag(defaultsKey) }
 }

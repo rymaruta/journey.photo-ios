@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 人の頁でフォローした・外したら、その人の「フォロワーのみ」の写真がその場で入れ替わる（2026-12-21）
+/// 人の頁でフォローした・外したら、その人の「フォロワーのみ」の写真がその場で入れ替わる
 @MainActor
 final class FollowPhotoReloadTests: XCTestCase {
 
@@ -15,20 +15,11 @@ final class FollowPhotoReloadTests: XCTestCase {
     }
 
     private var session: URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        return URLSession(configuration: config)
+        return StubProtocol.session()
     }
 
     override func setUp() async throws {
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     override func tearDown() async throws { StubProtocol.reset() }
@@ -46,8 +37,7 @@ final class FollowPhotoReloadTests: XCTestCase {
             return feed.following ? hidden : []
         }
         return AppEnvironment(tokenProvider: StubTokenProvider(token: "t"), gallery: gallery,
-                              api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                             tokenProvider: StubTokenProvider(token: "t"), session: stubbed))
+                              api: .stub(stubbed))
     }
 
     private func routes(following: Bool) {

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// グループの会話の上の「会話 | 写真」（2026-12-11・札 #875 の 6・案「使いづらい画面の案」の 6。owner 承認 2026-12-11）。
+/// グループの会話の上の「会話 | 写真」（札 #875 の 6・案「使いづらい画面の案」の 6）。
 ///
 /// 写真の側は、そのグループの共同アルバム。グループの仲間と写真を集め始めるまでの押す回数は
 /// 今 7 回（≡、共同アルバム、作る、名前、作る、招待リンクを共有、送り先）→ 3 回（グループ、写真、写真を足す）。
@@ -18,7 +18,7 @@ enum GroupScreenTab: String, CaseIterable, PagedTab {
 
     var tabIdentifier: String { "group.tab.\(rawValue)" }
 
-    /// 会話を見ている札か。**写真を見ている間は、会話を読まず、開いている会話にも数えない**（2026-12-25）。
+    /// 会話を見ている札か。**写真を見ている間は、会話を読まず、開いている会話にも数えない**。
     /// 会話を読むとサーバーが既読にするので、前は写真を見ている間に届いた通が、帯も印も無いまま既読になっていた
     var readsChat: Bool { self == .chat }
 }
@@ -64,7 +64,7 @@ final class GroupAlbumModel: ObservableObject {
     /// 続きの頁の位置（写真の id・無ければ全部読んだ）
     @Published private(set) var next: String?
     @Published private(set) var loadingMore = false
-    /// 続きの頁を読めなかった（格子の下に「もう一度」を出す。黙って止まると続きを読む道が引っぱるだけになる・2026-12-12）
+    /// 続きの頁を読めなかった（格子の下に「もう一度」を出す。黙って止まると続きを読む道が引っぱるだけになる）
     @Published private(set) var moreFailed = false
     /// 足したあとの一言（会話の画面が上に出す）
     @Published private(set) var notice: GroupConversationNotice?
@@ -77,8 +77,7 @@ final class GroupAlbumModel: ObservableObject {
     @Published private(set) var loads = 0
     private var generation = AlbumPaging.Generation()
 
-    /// 仲間と同じ日に撮った自分の写真の札（`GroupPhotoShare`・2026-12-22）と、投稿の画面を開く口。
-    /// 会話の画面はこれを見張らない（札が変わっても会話ごと描き直さない）
+    /// 仲間と同じ日に撮った自分の写真の札（`GroupPhotoShare`）と、投稿の画面を開く口。会話の画面はこれを見張らない（札が変わっても会話ごと描き直さない）
     let share = GroupPhotoShareModel()
 
     /// 開いた（札を押した・開き直した・引っぱった・もう一度）。まだ結んでいなければ、ここで作って結ぶ
@@ -95,7 +94,7 @@ final class GroupAlbumModel: ObservableObject {
         } catch {
             guard !Task.isCancelled, !generation.isStale(mine) else { return }
             // 一度写真を出せていれば中身を残す（圏外の間は「前に見た写真」を出す）。出せる写真が無いまま読めなかったら、
-            // 「まだ写真がありません」ではなく失敗と「もう一度」（続きが残っているのに空と言わない・2026-12-11 確かめ役）
+            // 「まだ写真がありません」ではなく失敗と「もう一度」（続きが残っているのに空と言わない）
             phase = photos.isEmpty ? .failed : .loaded
         }
     }

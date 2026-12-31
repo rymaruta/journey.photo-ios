@@ -1,7 +1,7 @@
 import Foundation
 
-/// 「経路の画面」（2026-12-23 owner「経路を押すと現在地からそこの観光スポットまでの経路や時間わかるといいよね」）の、
-/// 画面を持たない決まり。今いる場所から行き先までの時間、着く時刻、道すじを出し、案内だけを Apple のマップに渡す。
+/// 「経路の画面」（owner「経路を押すと現在地からそこの観光スポットまでの経路や時間わかるといいよね」）の、画面を
+/// 持たない決まり。今いる場所から行き先までの時間、着く時刻、道すじを出し、案内だけを Apple のマップに渡す。
 ///
 /// - 数は Apple の地図が返したものだけ。こちらで速さを仮定した数は作らない（`TripTravel` と同じ考え）
 /// - 着く時刻と光の一言は、観光スポットの頁と同じ `SpotArrival.line` と `SpotDayBand`
@@ -41,7 +41,7 @@ enum SpotRoute {
     /// 着く時刻と光の一言の時刻帯。**決めるのはここだけ**: 行き先の時刻帯の名前 → 国の表 →
     /// （国が無ければ）名前で見つかった Apple の地点の時刻帯 → 端末の時計。
     ///
-    /// 2026-12-23 判断: 国の分からない行き先を日本と決めない。今いる場所から行ける距離の行き先なので、たいてい端末の時計と同じ
+    /// 国の分からない行き先を日本と決めない。今いる場所から行ける距離の行き先なので、たいてい端末の時計と同じ
     static func zone(_ target: Target, found: TimeZone?, device: TimeZone = .current) -> TimeZone {
         target.ownZone ?? (target.hasCountry ? nil : found) ?? device
     }
@@ -60,8 +60,8 @@ enum SpotRoute {
 
     /// 初めに選ぶ手段。近い所は徒歩、それ以外は車（線は旅行プランと同じ `TripTravel.walkFirstKm`）。
     ///
-    /// 2026-12-23 判断: **前に選んだ手段は覚えない。** 合う手段は距離で決まり、前の「徒歩」で 50km 先を開いても役に立たない。
-    /// 3つの時間は選ばなくても並んで見えるので、替えるのも1回押すだけで済む
+    /// **前に選んだ手段は覚えない。** 合う手段は距離で決まり、前の「徒歩」で 50km 先を開いても役に立たない。3つの時間は
+    /// 選ばなくても並んで見えるので、替えるのも1回押すだけで済む
     static func firstMode(kilometers: Double) -> Mode {
         kilometers <= TripTravel.walkFirstKm ? .walking : .automobile
     }
@@ -228,7 +228,7 @@ enum SpotRoute {
 
     /// 「15:26 までに出ると、日の入りに間に合います」。今から出てまだ間に合うときだけ。
     ///
-    /// 2026-12-23 判断: 電車には出さない。返るのは「いま出たとき」の時間で、あとの電車でも同じ時間とは言えない
+    /// 電車には出さない。返るのは「いま出たとき」の時間で、あとの電車でも同じ時間とは言えない
     static func leaveBy(band: SpotDayBand?, now: Date, seconds: Int, mode: Mode) -> String? {
         guard mode != .transit, let band, let nowMinute = band.minute(of: now) else { return nil }
         // 移動は分に切り上げる（言った時刻ちょうどに出て、間に合わないことが無いように）

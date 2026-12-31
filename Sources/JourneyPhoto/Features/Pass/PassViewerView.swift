@@ -1,18 +1,13 @@
 import SwiftUI
 
-/// カードの束を開く（板 PassViewer・表と裏）。
+/// カードの束を開く。カードは手でめくる: **押すと裏返る・左右に払って次のカード**。勝手に進まない
+/// （**ストーリーの部品は使わない**）。読み上げでは、カードを「裏返す」ボタンとして読み、次・前は読み上げの操作で選べる。
 ///
-/// **ストーリーの部品は使わない**（板「10 すれちがい」の題: 進み線・24時間で消える形を使わない）。
-/// カードは手でめくる: **押すと裏返る・左右に払って次のカード**。勝手に進まない。
-/// 読み上げでは、カードを「裏返す」ボタンとして読み、次・前は読み上げの操作で選べる。
+/// - 束（`.bundle`）: 「ありがとう」と「すれちがい帳を開く」。閉じたら開いた印を付ける
+/// - 帳から（`.book`）: 「ありがとう」だけ
+/// - どちらも、券の下に「写真のページを開く」（`PassPhotoLink`）。この画面の中で積むので、戻ると同じ券に帰る
 ///
-/// - 束（`.bundle`）: 上の眉は「今日のカード」、下に「ありがとう」（白い主ボタン）と「すれちがい帳を開く」。閉じたら開いた印を付ける
-/// - 帳から（`.book`）: 上の眉は「すれちがい帳」、下は「ありがとう」だけ
-/// - どちらも、券の下に「写真のページを開く」の1行（2026-11-29 判断（札 #763）・`PassPhotoLink`）。
-///   この画面の中で写真のページを積むので、戻ると同じ券に帰る
-///
-/// 「ありがとう」は**そのカードの写真へのいいね**（2026-10-16 判断: サーバーに新しい口を足さない）。
-/// 相手には、ほかのいいねと同じお知らせが届く
+/// 「ありがとう」は**そのカードの写真へのいいね**
 struct PassViewerView: View {
 
     enum Mode { case bundle, book }
@@ -33,8 +28,7 @@ struct PassViewerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var index = 0
-    /// きっぷの横の回り（ラジアン・0 が表）。**90° を越えたら裏**（`SpinMotion.showsBack`）。
-    /// 2026-10-16 判断（owner「このカードも回転できるようにしたい」）: メダルと同じ手触りで指で回す
+    /// きっぷの横の回り（ラジアン・0 が表）。**90° を越えたら裏**（`SpinMotion.showsBack`）。メダルと同じ手触りで指で回す
     @State private var yaw: Double = 0
     /// 指を置いた時の回りと時刻（回すか払うかを決める・`PassSpinGesture`）。自分のカードの見本と同じ手つき
     @State private var spin = PassSpinDrag()
@@ -42,7 +36,7 @@ struct PassViewerView: View {
     @GestureState private var touching = false
     /// 「視差効果を減らす」・きっぷの外で払っている間の横のずれ
     @State private var drag: CGFloat = 0
-    /// **UI テストの事実取りだけ**（`PreviewSession.layoutProbe`・2026-11-14 Mac run 1317）: 指を離すたびの決め方の材料
+    /// **UI テストの事実取りだけ**（`PreviewSession.layoutProbe`）: 指を離すたびの決め方の材料
     /// （`PassSpinGesture.classify` に渡した量・置いていた長さ・動いている間の知らせの数と時刻）。ふだんは書かない
     @State private var dragProbe = PassViewerDragProbe()
 
@@ -144,7 +138,7 @@ struct PassViewerView: View {
             RadialGradient(colors: [Color(red: 21 / 255, green: 18 / 255, blue: 12 / 255), Color.black],
                            center: UnitPoint(x: 0.5, y: 0.4), startRadius: 0, endRadius: 520)
                 .ignoresSafeArea()
-                // きっぷの外で払う → 次／前のカード（きっぷの上は回す・2026-10-16 判断）
+                // きっぷの外で払う → 次／前のカード（きっぷの上は回す）
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 12)
@@ -166,10 +160,8 @@ struct PassViewerView: View {
             LayoutProbe(identifier: "pass.viewer.dragProbe", value: dragProbe.value)
             VStack(spacing: 0) {
                 header.viewTypeBoundary()
-                // 券は、下のボタンを押し出さない大きさまで縮める（札 #763 確かめ役 10）。
-                // Mac run 1917（iPhone SE・375×667・文字 xxxLarge）で、券の下に「写真のページを開く」の行を足すと、
-                // 上の × が y=-43、右のボタンの下端が 692 と画面の外へ出た。残りの高さに入らないときだけ縮める。
-                // **縮めるのは券だけ。** 触り方の案内は縮めない（字が 12pt を割らないように・確かめ役の見直し 4）
+                // 券は、下のボタンを押し出さない大きさまで縮める（小さい画面と大きい文字の組み合わせ）。
+                // **縮めるのは券だけ。** 触り方の案内は縮めない（字が 12pt を割らないように）
                 GeometryReader { space in
                     if let current {
                         let scale = PassViewerDeckFit.scale(room: space.size.height, hint: hintHeight)
@@ -200,7 +192,7 @@ struct PassViewerView: View {
                 }
             }
         }
-        // 2026-10-21 判断: この画面は送らない（きっぷは決まった大きさ・`PassCardStyle` の字組の注記）。文字を
+        // この画面は送らない（きっぷは決まった大きさ・`PassCardStyle` の字組の注記）。文字を
         // アクセシビリティの大きさにすると、見出し・手がかり・下のボタンが画面の外へ押し出されて押せなくなるので、
         // 字の伸びを xxxLarge で止める（ストーリーの飾りの `StoryViewerView.chromeTypeLimit` と同じ考え）
         .dynamicTypeSize(...Self.typeLimit)
@@ -216,8 +208,8 @@ struct PassViewerView: View {
 
     private var header: some View {
         HStack(alignment: .center) {
-            // 枚数は下の「‹ 1 / 7 枚 ›」へ移した（親指の届く所・`PassViewerPager`・2026-11-14）。
-            // 眉の言葉は「今日の乗車券」（すれちがい乗車券の言葉の統一・2026-11-14 判断 統合 1.1.90）
+            // 枚数は下の「‹ 1 / 7 枚 ›」へ移した（親指の届く所・`PassViewerPager`）。
+            // 眉の言葉は「今日の乗車券」（すれちがい乗車券の言葉の統一）
             Text(eyebrow: mode == .bundle ? L("今日の乗車券", "Today\u{2019}s tickets") : L("すれちがい帳", "Pass book"))
                 .jpEyebrow()
                 .foregroundStyle(WebTheme.accent)
@@ -260,7 +252,7 @@ struct PassViewerView: View {
             // 後ろに重なる2枚（残りがあるときだけ・板の傾き 4°・2°）
             if index + 2 < shown.count { backing(inset: 14, opacity: 0.25, tilt: 4, fill: 0x12) }
             if index + 1 < shown.count { backing(inset: 8, opacity: 0.3, tilt: 2, fill: 0x16) }
-            // 全面の写真が上に出ている間は、表の光を止める（`active`・2026-10-17）
+            // 全面の写真が上に出ている間は、表の光を止める（`active`）
             PassSpinTicket(yaw: yaw, front: content.face(photoGone: gone), back: content.backFace(),
                            reduceMotion: reduceMotion, active: fullPhoto == nil, onPhotoTap: openPhoto)
             .offset(x: drag)
@@ -303,7 +295,7 @@ struct PassViewerView: View {
     }
 
     /// 券の下の触り方の案内（縮めない）。次・前は下の「‹ ›」で分かるので、案内は乗車券そのものの触り方だけにする
-    /// （2026-11-14 判断・人間工学の点検。払って次へ行く操作はそのまま残す）
+    /// （人間工学の点検。払って次へ行く操作はそのまま残す）
     private func touchHint(_ content: PassCardContent) -> some View {
         Text(Self.hintText(photoGone: goneCards.contains(content.id), reduceMotion: reduceMotion))
             .font(JPFont.caption)
@@ -375,7 +367,7 @@ struct PassViewerView: View {
     }
 
     /// 指の操作が取り消された（着信、通知センターなど）。離した回は `endDrag` が先に片づけているので何もしない。
-    /// 覚えを残すと、次の払いが前の時刻から数えられて払いと読めなかった（2026-12-30）
+    /// 覚えを残すと、次の払いが前の時刻から数えられて払いと読めなかった
     private func cancelDrag() {
         guard spin.cancel() else { return }
         withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.82)) {
@@ -441,10 +433,8 @@ struct PassViewerView: View {
         let thanked = favorites.contains(content.photo.id)
         return VStack(spacing: JPSpace.xs) {
             photoLink(content).viewTypeBoundary()
-            // 2つのボタンは、いちばん長い名前が等分した幅に入るときだけ横に並べ、入らなければ縦に積む
-            // （`ActionTilesLayout`・ボタンの字は縮めないので scale 1）。**2026-11-14**: 前の `ViewThatFits` は
-            // 理想の幅の合計で横を選び、横では等分するので、標準の大きさでも「ありがとうを返しました」が切れていた
-            // （Mac run 1271 の 81p・数は UI テストの `pass.viewer.actionsFit` の値）。押した後の名前も「送りました」に短くした
+            // 2つのボタンは、いちばん長い名前が等分した幅に入るときだけ横に並べ、入らなければ縦に積む（`ActionTilesLayout`）。
+            // `ViewThatFits` は理想の幅の合計で横を選ぶので、等分すると長い名前が切れる
             ActionTilesLayout(spacing: JPSpace.xs, scale: 1) { actionButtons(content, thanked: thanked) }
                 .overlay(alignment: .topLeading) { PassThanksFitProbe() }
             // 「ありがとう」は名前つきのいいね（相手のお知らせにこちらの名前が出る）。押す前に言う
@@ -457,8 +447,7 @@ struct PassViewerView: View {
         .padding(.bottom, JPSpace.m)
     }
 
-    /// 2026-12-23 判断（札 #1055 の行8・板 PassViewer）: この画面でする操作は「ありがとう」の1つなので、白い主ボタンにする
-    /// （写真のある画面の主ボタンは白）。前は線のボタンが2つ並び、どれが主か分からなかった。送ったあとは線の形に薄く戻る
+    /// この画面でする操作は「ありがとう」の1つなので、白い主ボタンにする（写真のある画面の主ボタンは白）。送ったあとは線の形に薄く戻る
     @ViewBuilder
     private func actionButtons(_ content: PassCardContent, thanked: Bool) -> some View {
         Button { Task { await thank(content) } } label: {
@@ -488,7 +477,7 @@ struct PassViewerView: View {
         }
     }
 
-    // MARK: - 写真のページを開く（2026-11-29 判断（札 #763）・案2）
+    // MARK: - 写真のページを開く（2026-11-29 判断・案2）
 
     /// 確かめ直す鍵: 券と電波
     private var linkKey: String { "\(current?.id ?? "")|\(connectivity.isOffline)" }
@@ -585,7 +574,7 @@ struct PassViewerView: View {
         let owner = favorites.owner
         favorites.set(content.photo.id, favorite: true)
         // 見本の束（`-JPPreviewPass`・Debug のみ）はサーバーに送らない。押した後の形（「送りました」）を
-        // 画面写真で見るため、端末の中だけで済ませる（2026-10-21）
+        // 画面写真で見るため、端末の中だけで済ませる
         if PreviewSession.passSample { return }
         do {
             _ = try await environment.social.like(photoId: content.photo.id)
@@ -615,7 +604,7 @@ extension View {
     }
 }
 
-/// 束の下の2つのボタンの名前（2026-11-14）。押した後は「送りました」——前の「ありがとうを返しました」は横に2つ並べると
+/// 束の下の2つのボタンの名前。押した後は「送りました」——前の「ありがとうを返しました」は横に2つ並べると
 /// 標準の文字の大きさでも切れた。読み上げは何を送ったか分かるよう「ありがとうを送りました」
 enum PassViewerText {
     static var thank: String { L("ありがとう", "Thank you") }
@@ -625,7 +614,7 @@ enum PassViewerText {
         L("ありがとうを送れませんでした。通信できる所で、もう一度お試しください。",
           "Couldn\u{2019}t send your thanks. Please try again when you\u{2019}re online.")
     }
-    /// 押さなくても乗車券は帳に残る。押して起きるのは「閉じて帳を開く」なので、そのとおりに言う（2026-12-23）
+    /// 押さなくても乗車券は帳に残る。押して起きるのは「閉じて帳を開く」なので、そのとおりに言う
     static var file: String { L("すれちがい帳を開く", "Open Pass book") }
 }
 
@@ -682,13 +671,8 @@ struct PassThanksFitProbe: View {
     }
 }
 
-/// **UI テストの事実取りだけ**（`PreviewSession.layoutProbe`・2026-11-14）。束の画面で指を離すたびに、
-/// 払い（次／前）か回すかを決めた材料を値に出す（`pass.viewer.dragProbe`）。
-///
-/// Mac run 1317 で `testPassViewerPager` の「きっぷの上で素早く払っても次へ進まない（1 / 7 枚）」が1回だけ落ちた
-/// （1304・1321 は通った）。決め方（`PassSpinGesture.classify`）は、置いていた長さ（最初の動きの知らせから離すまで・
-/// 0.25 秒以内）・勢いの見込み（200pt 以上）・動いた量（120pt 未満）で決まるが、どれで外れたかは画面の木から
-/// 取れない。推定で直さず数で見るため、離すたびに 1 行ずつ足す（最後の 8 回ぶん）。
+/// **UI テストの事実取りだけ**（`PreviewSession.layoutProbe`）。束の画面で指を離すたびに、払い（次／前）か回すかを
+/// 決めた材料を値に出す（`pass.viewer.dragProbe`）。どの条件で外れたかは画面の木から取れないため（最後の 8 回ぶん）。
 /// 値は `#<回> card=<yes|no> changes=<動きの知らせの数> first=<最初の知らせの横の量> tr=<離した時の横の量>
 /// pred=<勢いの見込み> dur=<置いていた長さ 秒> out=<rotate|next|previous|none>` を ` | ` でつないだもの
 struct PassViewerDragProbe {
@@ -716,7 +700,7 @@ struct PassViewerDragProbe {
     }
 }
 
-/// すれちがいの束で、券を縮める倍率（札 #763）。残りの高さから、券の上の余白・案内とその上の余白を引いた所に
+/// すれちがいの束で、券を縮める倍率。残りの高さから、券の上の余白・案内とその上の余白を引いた所に
 /// 券（`PassCardStyle.deckSize`）が入らないときだけ縮める。案内は縮めない（字を 12pt より小さくしない）
 enum PassViewerDeckFit {
     /// 券の上の余白

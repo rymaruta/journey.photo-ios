@@ -49,7 +49,7 @@ enum DayWordsDrafter {
 }
 
 #if canImport(FoundationModels)
-/// 端末の AI の答えの形（2026-12-16 判断）
+/// 端末の AI の答えの形
 @available(iOS 26.0, macOS 26.0, *)
 @Generable
 struct DayWordsDraft {

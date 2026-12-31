@@ -4,31 +4,15 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 一覧用の 512px（`thumbSrc`）を本体と一緒に上げる（2026-10-02）。
+/// 一覧用の 512px（`thumbSrc`）を本体と一緒に上げる。
 ///
 /// アプリで上げた写真には `thumbSrc` が無く、一覧の格子が元画像（〜1920px）を読んでいた。
 /// Web は前から 512px を併せて上げ、保存に `thumbUrl` を送っている（`app/user/upload/page.tsx`）。
 /// ここは**送る中身**を模型の通信で見る（JPEG を本当に作るところは Linux の ImageIO 模型では試せない）
-final class ThumbnailUploadTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        session = URLSession(configuration: config)
-        ScriptedProtocol.reset()
-    }
-
-    override func tearDown() {
-        ScriptedProtocol.reset()
-        super.tearDown()
-    }
+final class ThumbnailUploadTests: ScriptedTestCase {
 
     private func api() -> APIClient {
-        APIClient(baseURL: URL(string: "https://api.example.test")!,
-                  tokenProvider: StubTokenProvider(token: "t"), session: session)
+        APIClient.stub(session)
     }
 
     private func service() -> UploadService { UploadService(api: api(), session: session) }
@@ -42,8 +26,7 @@ final class ThumbnailUploadTests: XCTestCase {
      "photoId":"p1","contentType":"image/jpeg"}
     """
 
-    /// 2回目の presign（サムネイル）は**別の鍵**を返す。同じ答えだと、本体とサムネイルの URL を
-    /// 取り違えても緑のまま（2026-10-02 のレビュー）
+    /// 2回目の presign（サムネイル）は**別の鍵**を返す。同じ答えだと、本体とサムネイルの URL を取り違えても緑のまま
     private let thumbPresignBody = """
     {"presignedUrl":"https://s3.example.test/put?sig=2",
      "key":"uploads/u1/thumb.jpg",
@@ -84,8 +67,8 @@ final class ThumbnailUploadTests: XCTestCase {
         XCTAssertEqual(prepared(thumbnail: nil).thumbnailFileName, "photo_thumb.jpg")
     }
 
-    /// 🔴 **サムネイルを作るのは写真の投稿・差し替えだけ。** ストーリー・アイコン・カバーは
-    /// `thumbSrc` を持たないので、作ると縮小と読み直しが1回ずつ無駄になる（2026-10-02 のレビュー）
+    /// 🔴 **サムネイルを作るのは写真の投稿・差し替えだけ。** ストーリー・アイコン・カバーは`thumbSrc` を持たないので、
+    /// 作ると縮小と読み直しが1回ずつ無駄になる
     func testThumbnailIsMadeOnlyForPhotoPostsAndReplacements() throws {
         for path in ["Features/Upload/UploadViewModel.swift", "Features/Profile/EditPhotoView.swift"] {
             XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/" + path).contains("withThumbnail: true"), "\(path) がサムネイルを作っていない")
@@ -97,7 +80,7 @@ final class ThumbnailUploadTests: XCTestCase {
                       "既定は作らない")
     }
 
-    /// カメラの1枚に撮影情報を付け直しても、**サムネイルは落とさない**（写真の編集の枝との合流・2026-10-02）
+    /// カメラの1枚に撮影情報を付け直しても、**サムネイルは落とさない**（写真の編集の枝との合流）
     func testCaptureInfoKeepsTheThumbnail() {
         let thumb = Data([7, 7, 7])
         let after = ImagePreparer.applyingCaptureInfo(prepared(thumbnail: thumb), metadata: [:],

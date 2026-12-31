@@ -4,27 +4,11 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// 旅のトランクの読み直し（2026-10-17・別の担当の確かめの指摘）を振る舞いで見張る
-final class TrunkReviewFixesTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        session = URLSession(configuration: config)
-        ScriptedProtocol.reset()
-    }
-
-    override func tearDown() {
-        ScriptedProtocol.reset()
-        super.tearDown()
-    }
+/// 旅のトランクの読み直し（別の担当の確かめの指摘）を振る舞いで見張る
+final class TrunkReviewFixesTests: ScriptedTestCase {
 
     private func trunkService() -> TrunkService {
-        TrunkService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                    tokenProvider: StubTokenProvider(token: "t"), session: session))
+        TrunkService(api: .stub(session))
     }
 
     private func label(_ id: String, country: String? = nil) -> String {
@@ -138,7 +122,7 @@ final class TrunkReviewFixesTests: XCTestCase {
 
     // MARK: 6. 届いた画面を開いただけでは作り直さない（#706: 作り直しは「作り直す」を押したときだけ）
 
-    /// 段は読むだけ（開いた時点で口を叩かない）。無料でもラベルごとに3回（Pro の月3回はやめた・2026-11-23）
+    /// 段は読むだけ（開いた時点で口を叩かない）。無料でもラベルごとに3回（Pro の月3回はやめた）
     @MainActor
     func testOpeningArrivalDoesNotReroll() async {
         let model = TrunkViewModel(preview: nil)

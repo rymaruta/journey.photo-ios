@@ -28,13 +28,6 @@ final class DailyUITests: JPUITestCase {
         return app
     }
 
-    private func shoot(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
-
     /// 「日常」の札に日常だけが並び、長押しで旅へ移して、元に戻せる
     func testMyPageDailyTabAndMove() {
         let app = launch(tab: 4)

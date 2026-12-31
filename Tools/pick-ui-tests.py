@@ -96,6 +96,23 @@ def calls(bodies):
     return {name: {c for c in CALL.findall(body) if c != name and c in bodies} for name, body in bodies.items()}
 
 
+# どの組からも呼ぶ起動の関数。中の字（規約の画面、本番の向き先）も、呼ぶ試験の字として数える（変えた画面から試験を選ぶ所と、
+# 店の絵の試験が本番に向いていないかの確かめ `store-screenshots.py` が見る）。ほかの共通の関数は、どの試験にも当たるので数えない
+SHARED = {"JPUITestCase.swift": {"launchAndAgree"}, "XCUIApplication+JP.swift": {"jpSite", "jpPreview"}}
+
+
+def functions(source):
+    """{関数: 本文}（クラスの直下の関数）"""
+    starts = list(MEMBER.finditer(source))
+    ends = [m.start() for m in starts[1:]] + [len(source)]
+    return {m.group(1): source[m.start():end] for m, end in zip(starts, ends)}
+
+
+def shared_functions(directory):
+    return {name: body for file, names in SHARED.items() if (directory / file).exists()
+            for name, body in functions((directory / file).read_text(encoding="utf-8")).items() if name in names}
+
+
 # 小さい iPhone（375pt）でも流す印（2026-11-25 判断）。テストの名前・絵の名前としては探さない
 SMALL_WORDS = ("小さい画面", "small")
 # いろいろな大きさの iPhone でも流す印（2026-12-16 判断・札 #953。ひゃんさん「大きいのだけじゃなくても調べてね」）。
@@ -112,18 +129,14 @@ def nfc(text):
 def read_tests(directory=UI_DIR):
     """{"Class/testName": 探す文字列} を返す。文字列には名前と、撮る絵の名前（補助の関数の分も）を入れる"""
     tests = {}
+    shared = shared_functions(directory)
     for path in sorted(directory.glob("*.swift")):
         source = path.read_text(encoding="utf-8")
         found = CLASS.search(source)
         if not found:
             continue
         cls = found.group(1)
-        members = list(MEMBER.finditer(source))
-        bodies = {}
-        for index, member in enumerate(members):
-            end = members[index + 1].start() if index + 1 < len(members) else len(source)
-            bodies[member.group(1)] = source[member.start():end]
-
+        bodies = {**shared, **functions(source)}
         called = calls(bodies)
 
         def texts(name, seen):
@@ -309,6 +322,7 @@ def read_index(directory=UI_DIR):
     2つ目の戻り値は、クラスの無いファイル（`TripsTabWait.swift` などの共通の助け）ごとの型の名前"""
     index = {}
     loose = {}
+    shared = shared_functions(directory)
     for path in sorted(directory.glob("*.swift")):
         source = path.read_text(encoding="utf-8")
         found = CLASS.search(source)
@@ -317,10 +331,9 @@ def read_index(directory=UI_DIR):
             continue
         cls = found.group(1)
         members = list(MEMBER.finditer(source))
-        spans, bodies = {}, {}
+        spans, bodies = {}, {**shared, **functions(source)}
         for i, member in enumerate(members):
             end = members[i + 1].start() if i + 1 < len(members) else len(source)
-            bodies[member.group(1)] = source[member.start():end]
             spans[member.group(1)] = (source.count("\n", 0, member.start()) + 1, source.count("\n", 0, end) + 1)
         # クラスの頭（最初の関数より前・性質や定数）を変えたら、そのクラスのテストは全部が当たる
         head = (1, spans[members[0].group(1)][0]) if members else (1, source.count("\n") + 2)
@@ -343,7 +356,7 @@ def read_index(directory=UI_DIR):
             reach(name, seen)
             index[f"{cls}/{name}"] = {
                 "file": path.name,
-                "lines": [spans[m] for m in seen] + [head],
+                "lines": [spans[m] for m in seen if m in spans] + [head],
                 "literals": {lit for m in seen for lit in STRING.findall(bodies[m])},
                 "text": "\n".join(bodies[m] for m in seen),
             }

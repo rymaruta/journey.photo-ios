@@ -1,13 +1,9 @@
 import SwiftUI
 
-/// 「海外の国と地域」の画面（2026-12-23 owner「海外の国と地域充実させたいね。国旗もつけたい」）。
-/// 探すの「場所から探す」の「海外の国と地域から選ぶ」から開く（47都道府県の中には入れない・札 #1057）。
+/// 「海外の国と地域」の画面。探すの「海外の国と地域から選ぶ」から開く。
 ///
-/// - 地域（`WorldRegions`）ごとに国の札（`CountryTile`・2列）。上のチップで地域へ跳ぶ（47都道府県と同じ `JumpList`）
+/// - 地域（`WorldRegions`）ごとに国の札（`CountryTile`）。上のチップで地域へ跳ぶ（`JumpList`）
 /// - 札の写真は国の代表の観光スポット（`CountryCover`）。**見える所だけ**その国の詳細を読む（`CountryCoverHolder`）
-/// - 押すとその国の一覧（`PlaceSpotListView` の `.country`）
-///
-/// 前は、国ごとにたたんだ長い一覧（全国の一覧と同じ画面の海外だけの版）だった
 struct CountryGridView: View {
 
     let spots: [OfficialSpot]
@@ -161,7 +157,7 @@ struct CountryTileLink: View {
     }
 }
 
-/// 国の札: 写真（角 14）の下に、国旗、国の名前、数。**写真の上には何も置かない**（2026-12-23 owner の絵）
+/// 国の札: 写真（角 14）の下に、国旗、国の名前、数。**写真の上には何も置かない**
 struct CountryTile: View {
 
     enum Art: Equatable {

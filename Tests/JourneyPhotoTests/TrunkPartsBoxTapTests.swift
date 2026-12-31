@@ -4,7 +4,7 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// 部品箱: 押すとその場で付く・もう一度押すと外す・「元に戻す」を 3 秒（札 #711・2026-11-23 owner 承認）
+/// 部品箱: 押すとその場で付く・もう一度押すと外す・「元に戻す」を 3 秒
 final class TrunkPartsBoxTapTests: XCTestCase {
 
     /// 押して付け、「元に戻す」で前の付け方へ戻る。もう一度押すと外れる（見本で・サーバーに送らない）
@@ -53,7 +53,7 @@ final class TrunkPartsBoxTapTests: XCTestCase {
         let part = TrunkPartCatalog.parts(of: .lock)[0]
         XCTAssertEqual(TrunkPartsBoxText.equippedNotice(part, on: false), "「\(part.name)」を外しました")
         XCTAssertEqual(TrunkPartsBoxText.missingTitle, "まだ持っていない部品です")
-        // 2026-11-29（札 #763）: 部品はカプセルからだけ出る。硬貨が無ければボタンを出さず、もらい方を言う
+        // 部品はカプセルからだけ出る。硬貨が無ければボタンを出さず、もらい方を言う
         XCTAssertEqual(TrunkPartsBoxText.missingNote(coins: 3), "カプセルを回すと出ることがあります。")
         XCTAssertEqual(TrunkPartsBoxText.missingNote(coins: 0),
                        "カプセルを回すと出ることがあります。\n硬貨がありません。公開の投稿1件で1枚もらえます。")
@@ -102,8 +102,7 @@ final class TrunkPartsBoxTapTests: XCTestCase {
     /// 200 なら送った付け方をそのまま返す）
     @MainActor
     private func serverModel(equips: [Int]) async throws -> TrunkViewModel {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let model = TrunkViewModel(preview: nil)
         model.bind(TrunkService(api: api))
         TrunkSlowEquipProtocol.setUp(equipped: #"{"lock":"lock.1"}"#, equips: equips)
@@ -238,7 +237,7 @@ final class TrunkSlowEquipProtocol: URLProtocol {
         let isEquip = (request.url?.path ?? "").hasSuffix("/user/trunk/equip")
         let answer: (status: Int, body: String) = Self.lock.withLock {
             guard isEquip else { return (200, Self.trunk(Self.equipped)) }
-            let sent = request.httpBody ?? Self.read(request.httpBodyStream) ?? Data()
+            let sent = request.httpBody ?? readAll(request.httpBodyStream) ?? Data()
             Self.bodies.append(sent)
             let status = Self.equips.isEmpty ? 500 : Self.equips.removeFirst()
             return (status, status == 200 ? Self.trunk(String(decoding: sent, as: UTF8.self)) : "{}")
@@ -251,18 +250,4 @@ final class TrunkSlowEquipProtocol: URLProtocol {
     }
 
     override func stopLoading() {}
-
-    private static func read(_ stream: InputStream?) -> Data? {
-        guard let stream else { return nil }
-        stream.open()
-        defer { stream.close() }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 4096)
-        while stream.hasBytesAvailable {
-            let n = stream.read(&buffer, maxLength: buffer.count)
-            if n <= 0 { break }
-            data.append(buffer, count: n)
-        }
-        return data
-    }
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// マイページの写真の格子の先頭の「下書き」の枠（2026-10-29・#400 の入口に、2026-10-30・#408 で長押しを足した）。
+/// マイページの写真の格子の先頭の「下書き」の枠（#400 の入口に・#408 で長押しを足した）。
 ///
 /// - **押す**: 下書きの一覧を積む（`onShowList`。積む口は格子の外の `navigationDestination`——
 ///   遅延の格子の中に置くと効かないことがある）
@@ -10,12 +10,12 @@ import UIKit
 ///   最大5件（`DraftsTileMenu`）。開くのは一覧と同じ `TabRouter.openDraft`、読めない写真があれば同じ問い
 ///   （`DraftDialogs`）、消すのは同じ「元に戻す」つきの削除（`DraftDeleteUndo`・呼び手が持つ）
 /// - **見た目**: ほかのマスと同じ 4:5 の中を上下に分け、上に最新の下書きの写真（暗くしない）、下の黒い地に
-///   「下書き」と件数（2026-12-28 owner「写真に字を重ねない」。前は写真に黒 78% を敷いて字を重ねていた）
+///   「下書き」と件数
 struct MyPageDraftsTile: View {
     /// バッジの件数（`DraftLibrary.shown`・呼び手が持つ。0 なら呼び手が枠ごと出さない）
     let count: Int
     /// 一覧と同じ並びの先頭から最大5件（`DraftLibrary.shown`）。**読むのは呼び手で、下書きが変わったときだけ**——
-    /// 枠が画面に出るたび（格子をずらすたび）に読み直さない（2026-10-30 見直し #408・#398 のずらす速さ）
+    /// 枠が画面に出るたび（格子をずらすたび）に読み直さない（#398 のずらす速さ）
     let entries: [DraftLibrary.Entry]
     let onShowList: () -> Void
     let onOpen: (DraftLibrary.Entry) -> Void
@@ -23,15 +23,6 @@ struct MyPageDraftsTile: View {
 
     @State private var confirmDelete: [String]?
     @State private var missingTarget: DraftLibrary.Entry?
-
-    init(count: Int, entries: [DraftLibrary.Entry], onShowList: @escaping () -> Void,
-         onOpen: @escaping (DraftLibrary.Entry) -> Void, onDelete: @escaping ([String]) -> Void) {
-        self.count = count
-        self.entries = entries
-        self.onShowList = onShowList
-        self.onOpen = onOpen
-        self.onDelete = onDelete
-    }
 
     private var menu: DraftsTileMenu { DraftsTileMenu(entries: entries) }
     private var now: Date { DraftLibrary.shared.now() }
@@ -169,14 +160,10 @@ private struct LatestDraftActions: ViewModifier {
 }
 
 /// 下書きが変わった（保存・削除・元に戻す `DraftLibrary.revision`）ことを呼び手に伝えるだけの見えない部品。
-/// マイページ全体で `DraftLibrary` を見張ると大きな画面を毎回描き直すので、見張るのはこれだけ（#408）
+/// マイページ全体で `DraftLibrary` を見張ると大きな画面を毎回描き直すので、見張るのはこれだけ
 struct DraftRevisionWatcher: View {
     @ObservedObject private var library = DraftLibrary.shared
     let onChange: () -> Void
-
-    init(onChange: @escaping () -> Void) {
-        self.onChange = onChange
-    }
 
     var body: some View {
         Color.clear

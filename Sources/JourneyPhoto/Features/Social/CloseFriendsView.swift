@@ -1,30 +1,15 @@
 import SwiftUI
 
-/// 「親しい友達」を選ぶ（モック4-7 の3つ目の宛先）。
+/// 「親しい友達」を選ぶ。
 ///
-/// **相手には知らせない。** 入れたことも外したことも通知しない——
-/// 知らせると「外された」が分かってしまう。画面にもそう書く。
+/// **相手には知らせない**（入れたことも外したことも。画面にもそう書く）。選ぶ先は**自分がフォローしている人**だけ。
+/// ただし**既に選んでいる人は、フォロー中に居なくても並べる**（`CloseFriendsRows`。並べないと外せない）。
 ///
-/// 選ぶ先は**自分がフォローしている人**。知らない人を入れる口は作らない
-/// （探して入れる形にすると、覚えのない相手が並ぶ画面になる）。
+/// **選んでから右上の「保存」で送る**。サーバーにまとめて書く口は無いので、**差分だけを1件ずつ**送り、途中で失敗したら
+/// 止めて「何件保存できたか」を出す（`CloseFriendsRows.save`）。全部送れたら閉じる。
 ///
-/// ただし**既に選んでいる人は、フォロー中に居なくても並べる**
-/// （`CloseFriendsRows`）。並べないと外せない。
-///
-/// **選んでから右上の「保存」で送る**（板 39・2026-09-26）。以前は押すたびに
-/// その場で保存していた。サーバーにまとめて書く口は無いので、保存では
-/// **差分だけを1件ずつ**送り、途中で失敗したら止めて「何件保存できたか」を
-/// 出す（`CloseFriendsRows.save`）。全部送れたら閉じる。
-///
-/// 🔴 **送っていない変更があるまま黙って戻らせない。** 投稿・写真の編集の
-/// 「親しい友達を選ぶ」から来た人は、以前の「押したら保存」の癖で戻る。
-/// 黙って捨てると0人のまま「親しい友達」限定の写真が出て、誰にも見えない。
-/// 変更がある間・送っている間は標準の戻る（と左端の払い）を隠し、自前の戻るで
-/// 「保存して戻る／変更を捨てる／キャンセル」を確かめる（`UnsavedLeave`・`unsavedLeaveGuard`。
-/// 旅行プランの日程と共用）。
-///
-/// 板との意図的な差: 説明文は写真とストーリーの両方を言う・「フォロー中の一覧に
-/// 出ない人」の段がある（上の注記）・選択の印は星（板はチェック）。
+/// 🔴 **送っていない変更があるまま黙って戻らせない**（0人のまま「親しい友達」限定の写真が出て、誰にも見えなくなる）。
+/// 変更がある間・送っている間は自前の戻るで確かめる（`UnsavedLeave`・`unsavedLeaveGuard`）
 struct CloseFriendsView: View {
 
     /// シートの一番上の画面として出した（写真の編集）。戻る先が無いので、左上に「閉じる」を置く
@@ -71,8 +56,7 @@ struct CloseFriendsView: View {
     private var shownFollowing: [FollowUser] { ListIdentity.filter(following, query: query) }
 
     var body: some View {
-        // 2026-12-10 判断（設定の案 A）: 素の一覧（`.plain`）にして、左右の端を設定と同じ 16 に（`jpPlainListRow`）。
-        // 前は iOS の一覧の既定の形で行が端から約 36 入り、1つめの見出しだけ iOS の灰色の字、2つめは真鍮の眉ラベルと割れていた。
+        // 素の一覧（`.plain`）にして、左右の端を設定と同じ 16 に（`jpPlainListRow`）。
         // 見出しはどちらも真鍮の眉ラベル（`JPEyebrowLine`）。0人・読み込み中は共通の部品（`EmptyState`・`JPLoadingState`）
         rows
         .viewTypeBoundary()
@@ -121,8 +105,7 @@ struct CloseFriendsView: View {
     /// 一覧の行（説明 → 知らせか骨格か空 → 探す欄 → 一覧に出ない人 → フォロー中）
     private var rows: some View {
         List {
-            // 効くのは写真とストーリー（ストーリーは 2026-12-28・札 #1108 から）。入口は写真の公開範囲（投稿・編集）、
-            // ストーリーの「誰に見せる？」、設定の見せる相手（2026-09-26）
+            // 効くのは写真とストーリー（札 #1108 から）。入口は写真の公開範囲（投稿・編集）、ストーリーの「誰に見せる？」、設定の見せる相手
             Text(CloseFriendsText.lead)
                 .font(JPFont.footnote)
                 .lineSpacing(4)
@@ -175,8 +158,7 @@ struct CloseFriendsView: View {
                 // フォローが0人のときは段ごと出さない（見出しだけの段を作らない）
                 // 絞った結果が0人のときも出さない（選んだ数は全体の数なので、絞っても変わらない）
                 if !shownFollowing.isEmpty {
-                    // 2026-12-21 判断（細かい直し 13b）: 見出しは並んでいる人の名前の「フォロー中」にし、選んだ数は線の右に添える。
-                    // 前は「選んだ人 N」で、選んでいない人も並ぶ一覧の見出しが「選んだ人」になっていた
+                    // 見出しは並んでいる人の名前の「フォロー中」にし、選んだ数は線の右に添える。
                     JPEyebrowLine(CloseFriendsText.followingTitle, trailing: CloseFriendsText.chosenCount(chosen.count))
                         .jpPlainListRow(top: JPSpace.m, bottom: 0)
                     ForEach(shownFollowing) { user in
@@ -209,9 +191,7 @@ struct CloseFriendsView: View {
             }
             // v2 CloseFriends: 人の行は 64（`JPHeight.tallRow`）。下に白 8% の区切り線（ブロックした人と同じ）
             .frame(minHeight: JPHeight.tallRow)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-            }
+            .hairline(.bottom)
             .contentShape(Rectangle())
             .viewTypeBoundary()
         }
@@ -425,7 +405,7 @@ struct CloseFriendMark: View {
     }
 }
 
-/// 親しい友達の画面の言葉（2026-12-10 判断・設定の案 A で縮めた。意味は同じ）
+/// 親しい友達の画面の言葉（設定の案 A で縮めた。意味は同じ）
 enum CloseFriendsText {
     /// フォロー中の人の一覧の見出し
     static var followingTitle: String { L("フォロー中", "Following") }

@@ -1,20 +1,10 @@
 import Foundation
 
-/// 「行きたい場所」を押す・サーバーに合わせる手順（控えは `WishlistStore`・口は `SavedSpotService`）。
+/// 「行きたい場所」を押す、サーバーに合わせる手順。仕掛けは写真の保存と同じ（押した瞬間に控えを変えて送り、失敗したら
+/// **押した人の控えだけ**戻す。同期は印を取ってから一覧を取り、印の後に押した分を残して入れ替える）。違いは2つ:
 ///
-/// **仕掛けは写真の保存と同じ。** 押した瞬間に控えを変えて送り、失敗したら
-/// **押した人の控えだけ**戻す（`PhotoDetailView.toggleSave`）。起動・ログインの
-/// 同期は印を取ってから一覧を取り、印の後に押した分を残して入れ替える
-/// （`AccountListSync`・`LocalEdits`）。2つ目の同期の仕組みは作らない。
-///
-/// 違いは2つ:
-///
-///  - **失敗を知らせる。** 保存の失敗はしるしが戻るだけだが、こちらは画面が
-///    押したそばから「追加しました」と知らせている。戻すだけだと、知らせと
-///    しるしが食い違う。サーバーも失敗を 500 / 503 で返す（`savedSpots.ts`——
-///    この一覧が唯一の状態なので飲み込まない）
-///  - **端末にしか無かった分を送る。** この仕組みより前は端末だけに残して
-///    いたので、最初の同期でサーバーに無い分を送る（`WishlistStore.replace`）
+/// - **失敗を知らせる。** こちらは押したそばから「追加しました」と知らせているので、戻すだけだと知らせとしるしが食い違う
+/// - **端末にしか無かった分を送る。** 最初の同期で、サーバーに無い分を送る（`WishlistStore.replace`）
 @MainActor
 enum WishlistSync {
 
@@ -26,8 +16,7 @@ enum WishlistSync {
         case local(wanted: Bool)
         /// 送れなかった。控えは戻してある
         case failed(wanted: Bool, message: String)
-        /// 端末では外したが、外す要求がサーバーに届かなかった（未送信のはずの鍵）。
-        /// サーバーに在ったなら次の同期で戻る
+        /// 端末では外したが、外す要求がサーバーに届かなかった（未送信のはずの鍵）。サーバーに在ったなら次の同期で戻る
         case removedOnThisDevice
         /// もう入らない（`WishlistStore.limit`）。`removing` か所外せば入る。控えは変えていない
         case full(removing: Int)
@@ -118,9 +107,8 @@ enum WishlistSync {
         if wanted, !store.contains(key), store.excess > 0 { return .full(removing: store.excess) }
         // 戻すのは押した人の控えだけ（待っている間に人が替わったら書かない）
         let owner = store.owner
-        // **未送信の鍵を外すのは端末の中だけで済む**（直前の同期でサーバーに無かった鍵）。
-        // 答えを待って戻すと、圏外では外せず（「外せませんでした」）、取り消しでは
-        // 外したものが未送信に戻って次の同期で送られていた
+        // **未送信の鍵を外すのは端末の中だけで済む**（直前の同期でサーバーに無かった鍵）。答えを待って戻すと、圏外では
+        // 外せず（「外せませんでした」）、取り消しでは外したものが未送信に戻って次の同期で送られていた
         let wasUnsent = store.isUnsent(key, for: owner)
         store.set(key, wanted: wanted)
         let sendable = wanted ? SavedSpotService.canSend(key) : SavedSpotService.canRemove(key)
@@ -128,13 +116,11 @@ enum WishlistSync {
             return .local(wanted: wanted)
         }
         if !wanted && wasUnsent {
-            // 実はサーバーに在ることがある（送って時間切れになったが書けていた・別の端末が
-            // 後から入れた）ので外す要求は送る。**届かなくても戻さない**が、**黙らない**——
-            // サーバーに在ったなら次の同期で戻るので、そう言う。
+            // 実はサーバーに在ることがある（送って時間切れになったが書けていた・別の端末が後から入れた）ので外す要求は
+            // 送る。**届かなくても戻さない**が、**黙らない**——サーバーに在ったなら次の同期で戻るので、そう言う。
             //
-            // 「届かなかった鍵を控えて外し直す」はやめた（0bbfc86 のレビュー）。サーバーの
-            // 一覧に時刻が無く、控えた後に**別の端末で入れ直した場所まで黙って消す**。
-            // 見えて直せる失敗（戻る）の方が、見えない消失よりまし
+            // 「届かなかった鍵を控えて外し直す」はやめた（0bbfc86 のレビュー）。サーバーの一覧に時刻が無く、控えた後に
+            // **別の端末で入れ直した場所まで黙って消す**。見えて直せる失敗（戻る）の方が、見えない消失よりまし
             store.beginSending(key)
             defer { store.endSending(key) }
             do {
@@ -186,10 +172,9 @@ enum WishlistSync {
             return (L("行きたい場所は\(limit)か所までです。" + (removing > 1 ? "\(removing)か所" : "どこかを") + "外すと入れられます",
                       "You can save up to \(Plural.count(limit, "place")). Remove \(removing) to add another."), .failure)
         case .removedOnThisDevice:
-            // 知らせは2行まで（`ToastOverlay`）。注意の印で出す（✓ だと「残るかも」と食い違う）
-            // サーバーに在った鍵なら、次の同期でこの端末にも戻る（言い切らない）
-            // **「通信できず」とは言わない。** ここに来るのはサーバーの 5xx・断りも
-            // 含む（上の `catch` は理由を分けない）ので、電波のせいにすると嘘になる
+            // 知らせは2行まで（`ToastOverlay`）。注意の印で出す（✓ だと「残るかも」と食い違う）。サーバーに在った鍵なら、
+            // 次の同期でこの端末にも戻る（言い切らない）。**「通信できず」とは言わない。** ここに来るのはサーバーの
+            // 5xx・断りも含む（上の `catch` は理由を分けない）ので、電波のせいにすると嘘になる
             return (L("外しました（同期できなかったので、あとで戻ることがあります）",
                       "Removed. It may come back after syncing."), .failure)
         case .ignored:
@@ -197,8 +182,8 @@ enum WishlistSync {
         }
     }
 
-    /// 知らせに添える一手（2026-12-02 札 #797・案A）: 入れたら「見る」（行きたい場所の一覧へ）、外したら「元に戻す」。
-    /// 確かめのダイアログは出さない（取り消せるので）。失敗・この端末だけ外した回は一手を付けない
+    /// 知らせに添える一手（案A）: 入れたら「見る」（行きたい場所の一覧へ）、外したら「元に戻す」。確かめのダイアログは
+    /// 出さない（取り消せるので）。失敗・この端末だけ外した回は一手を付けない
     enum NoticeAction: Equatable { case view, undo }
 
     static func noticeAction(for outcome: Outcome) -> NoticeAction? {
@@ -212,8 +197,8 @@ enum WishlistSync {
     /// 「元に戻す」で戻したときの知らせ
     static var restoredNotice: String { L("行きたい場所に戻しました", "Back in Want to go") }
 
-    /// 「行きたい」の旗やボタンを押した結果を知らせる。**どの画面もここを通す**（2026-12-27 判断。前は観光スポットの頁だけ
-    /// 一手が付き、撮影地の頁、一覧の旗、地図、写真の詳細、ホームなどでは文だけだった）。
+    /// 「行きたい」の旗やボタンを押した結果を知らせる。**どの画面もここを通す**（前は観光スポットの頁だけ一手が付き、
+    /// 撮影地の頁、一覧の旗、地図、写真の詳細、ホームなどでは文だけだった）。
     ///
     /// - 入れたら「見る」。下の札を替えても行き先が見えない画面（`tabMoves` が偽）では付けない
     /// - 外したら「元に戻す」。戻せなければ知らせの部品（`ToastCenter.Undo`）が失敗の一言を出す
@@ -263,10 +248,9 @@ enum WishlistSync {
         let slugs = try? await service.mySpots()
         guard !Task.isCancelled, isCurrent(), let slugs else { return false }
         let toSend = store.replace(with: slugs, for: owner, since: mark)
-        // **1本ずつ送る。** サーバーは1行を CAS で書くので、並べて飛ばすと
-        // 競合して 503 になる（`userList.ts`）
-        // 🔴 **入る分だけ送る**（未ログインの間に押した分を足して上限を超えたとき、古い場所を押し出さない）。
-        // 残りは端末に残り、どこかを外すと次の同期で送る
+        // **1本ずつ送る。** サーバーは1行を CAS で書くので、並べて飛ばすと競合して 503 になる（`userList.ts`）🔴 **入る
+        // 分だけ送る**（未ログインの間に押した分を足して上限を超えたとき、古い場所を押し出さない）。残りは端末に残り、
+        // どこかを外すと次の同期で送る
         var room = WishlistStore.limit - Set(slugs).count
         for key in toSend {
             guard room > 0 else { break }

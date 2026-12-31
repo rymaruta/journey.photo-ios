@@ -3,7 +3,7 @@ import Foundation
 /// 意見箱の1件（書いたもの）。**id は端末が作る UUID**——圏外で下書きに残して後で送っても、
 /// 押し直しても、サーバーでは1件のまま（`feedback.ts` の冪等の鍵）
 struct FeedbackDraft: Codable, Equatable, Identifiable {
-    let id: String
+    var id: String = UUID().uuidString.lowercased()
     let text: String
     /// どの画面から（英数字の短い名前。例 `settings`・`photo-detail`）
     let screen: String
@@ -11,37 +11,21 @@ struct FeedbackDraft: Codable, Equatable, Identifiable {
     let wantsReply: Bool
     /// 書いた人（ログインしていなければ nil）。送るときにいまの人と比べる（`FeedbackOutbox.flush`）
     let userId: String?
-    let createdAt: Date
+    var createdAt: Date = Date()
     /// この時刻までは送らない（その日の上限に当たった下書き・次の JST の0時）。無ければいつでも送る
     var notBefore: Date?
     /// 利用者が欄に書いた字そのもの（添えた記録を含まない）。**端末の中だけ**で、送る本文（`text`）には入れない。
     /// 断られた下書きをシートに戻すときに使う（`FeedbackSheet`）
     var typed: String?
-    /// 送り直しても届かない理由で断られたときの、画面に出した理由（2026-11-14 判断・1.1.91）。
-    /// これがある下書きは**自動の送り直しに乗せない**（同じ理由で断られ続ける）。次にシートを開いたら欄に戻し、
-    /// 利用者が「もう一度送る」を押したときだけ送る
+    /// 送り直しても届かない理由で断られたときの、画面に出した理由（1.1.91）。これがある下書きは**自動の送り直しに
+    /// 乗せない**（同じ理由で断られ続ける）。次にシートを開いたら欄に戻し、利用者が「もう一度送る」を押したときだけ送る
     var rejectedReason: String?
-
-    init(id: String = UUID().uuidString.lowercased(), text: String, screen: String,
-         wantsReply: Bool, userId: String?, createdAt: Date = Date(), notBefore: Date? = nil,
-         typed: String? = nil, rejectedReason: String? = nil) {
-        self.id = id
-        self.text = text
-        self.screen = screen
-        self.wantsReply = wantsReply
-        self.userId = userId
-        self.createdAt = createdAt
-        self.notBefore = notBefore
-        self.typed = typed
-        self.rejectedReason = rejectedReason
-    }
 }
 
 /// 意見箱の**送れていない下書き**（圏外で送れなかった分を、つながったら送る）。
 ///
-/// 2026-11-11 判断（札 #546）: 置き場は Application Support の `feedback-outbox/`（`<id>.json` と添えた写真の
-/// `<id>.jpg`）。UserDefaults に写真を入れない。送る前に**必ず先に書いてから**送る——送っている間に
-/// アプリが閉じても書いたものが消えない。
+/// 置き場は Application Support の `feedback-outbox/`（`<id>.json` と添えた写真の`<id>.jpg`）。UserDefaults に写真を
+/// 入れない。送る前に**必ず先に書いてから**送る——送っている間にアプリが閉じても書いたものが消えない。
 ///
 /// 送り直すのは「起動してログインの確かめが済んだとき」「前面に戻ったとき」「電波が戻ったとき」（`JourneyPhotoApp`）。
 /// 古すぎる・多すぎる下書きは送らずに捨てる（`maxAge`・`maxCount`）。
@@ -154,9 +138,8 @@ struct FeedbackOutbox {
         }
     }
 
-    /// 送るときの口。**書いた人がいまもログインしているときだけ**ログインした人の口で送る。
-    /// 人が替わった・ログアウトした回は、ログインしていない人の口で送る（返事は約束しない。
-    /// 別の人のアカウントで前の人の意見を送らない）
+    /// 送るときの口。**書いた人がいまもログインしているときだけ**ログインした人の口で送る。人が替わった・ログアウトした
+    /// 回は、ログインしていない人の口で送る（返事は約束しない。別の人のアカウントで前の人の意見を送らない）
     static func signedIn(_ draft: FeedbackDraft, currentUserId: String?) -> Bool {
         guard let author = draft.userId, let current = currentUserId else { return false }
         return author == current
@@ -177,8 +160,8 @@ struct FeedbackOutbox {
         case serverBusy
         /// その日の上限。下書きに残し、次の JST の0時まで送らない
         case tomorrow
-        /// 送り直しても届かない理由で断られた。**下書きは理由を付けて残した**（自動では送り直さない。
-        /// シートに理由を出し、利用者が「もう一度送る」を押したときだけ送る・2026-11-14 判断）
+        /// 送り直しても届かない理由で断られた。**下書きは理由を付けて残した**（自動では送り直さない。シートに理由を
+        /// 出し、利用者が「もう一度送る」を押したときだけ送る）
         case held(String)
 
         /// 下書きに残し、**残りの送り直しもここで止める**か（圏外・混雑・その日の上限）。

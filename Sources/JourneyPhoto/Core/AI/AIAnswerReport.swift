@@ -1,8 +1,8 @@
 import Foundation
 import Combine
 
-/// AI の答えの報告（2026-11-26 判断・審査 1.2 と 4.7）。AI の答え（「AI に頼む」）と AI の旅行プランの理由に、
-/// 「この答えを報告」の道を置く。
+/// AI の答えの報告（審査 1.2 と 4.7）。AI の答え（「AI に頼む」）と AI の旅行プランの理由に、「この答えを報告」の道を
+/// 置く。
 ///
 /// - **送り先は今ある「意見を送る」の口**（`FeedbackService`・`POST /user/feedback`）。サーバーの DB は変えない。
 ///   どの答えの報告かは `screen`（`ai-ask-report`・`ai-trip-report`）と本文の頭の印で分ける

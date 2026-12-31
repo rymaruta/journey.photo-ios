@@ -1,7 +1,7 @@
 import Foundation
 import Combine
 
-/// 自分の手で貼る画面の「置き直しの保存」（回した・動かした置き場を、ラベルごとに送る・2026-10-17 の見直し）。
+/// 自分の手で貼る画面の「置き直しの保存」（回した・動かした置き場を、ラベルごとに送る）。
 ///
 /// 画面から分けたのは、送る順序・失敗の数え方を振る舞いでテストするため。
 /// - 予定はラベルごと（別のラベルを回しても前の保存は消えない）
@@ -131,7 +131,7 @@ final class TrunkPlaceCommitter: ObservableObject {
         pending = TrunkPendingPlaces()
     }
 
-    /// 1枚の溜まった置き場を送らない（**はがせたあと**・2026-10-19）。待っている頼みも取り下げる。ほかのラベルの分は残す
+    /// 1枚の溜まった置き場を送らない（**はがせたあと**）。待っている頼みも取り下げる。ほかのラベルの分は残す
     func discard(_ id: String) {
         tasks.removeValue(forKey: id)?.cancel()
         completions[id] = nil

@@ -1,15 +1,11 @@
 import SwiftUI
 
-/// 乗車券（旧: 名刺の一枚。2026-10-17 owner が呼び名を「わたしの乗車券」に替えた）を選ぶ（板 PassCardPick）。すれちがった人の手元に、カードになって届く一枚。
+/// 乗車券の一枚を選ぶ。すれちがった人の手元に、カードになって届く。
 ///
-/// - 選べるのは**全体に公開している自分の写真だけ**（公開範囲を絞った写真は相手の端末で引けない・
-///   `PassExchange.isPublicCard`）。公開一覧（`photos.json`）に載っているものから選ぶ
-/// - 上の見本は、相手に届くカードと同じ回る部品（`PassSpinCard` → `PassSpinTicket`）。指で回して裏も見られる。**番号は出さない**
-///   （番号は受け取った側の帳の順で決まり、自分の側では決まらない・2026-10-16 判断）
-/// - 主ボタンは白（写真のある画面の主ボタン・CLAUDE.md の owner の好み。板は真鍮の塗りだが owner の決まりを取った）
-/// - **券面**（2026-10-17・Pro）: 見本の下に券面を選ぶ欄。Pro でない人にも見本は見せ、押すと Pro の案内（`PaywallView`）。
-///   選んだ券面は設定（`PassSettings.faceStyle`）に保存し、電波で相手に届く。Pro をやめたら見本はマルス券に戻る
-///   （選んだ値は残す・`PassTicketFaceStyle.own`）
+/// - 選べるのは**全体に公開している自分の写真だけ**（公開範囲を絞った写真は相手の端末で引けない・`PassExchange.isPublicCard`）
+/// - 上の見本は、相手に届くカードと同じ回る部品（`PassSpinCard`）。**番号は出さない**（受け取った側の帳の順で決まる）
+/// - **券面**（Pro）: Pro でない人にも見本は見せ、押すと Pro の案内。選んだ券面は `PassSettings.faceStyle` に保存する。
+///   Pro をやめたら見本はマルス券に戻る（選んだ値は残す・`PassTicketFaceStyle.own`）
 struct PassCardPickView: View {
 
     @EnvironmentObject private var pass: PassStore
@@ -22,14 +18,14 @@ struct PassCardPickView: View {
 
     @State private var photos: [Photo] = []
     @State private var isLoading = true
-    /// 公開一覧を読めなかった（2026-10-21）。0枚とは分けて出し、読み直せるようにする
+    /// 公開一覧を読めなかった。0枚とは分けて出し、読み直せるようにする
     @State private var loadFailed = false
     @State private var isRetrying = false
-    /// 券面の「読めませんでした」の「もう一度試す」を押して、読み直している間（2026-12-12）
+    /// 券面の「読めませんでした」の「もう一度試す」を押して、読み直している間
     @State private var profileRetrying = false
     @State private var selected: String?
     @State private var note = ""
-    /// 乗車券の区間（2026-10-16 判断・owner「発・着を自分で決めたい」）
+    /// 乗車券の区間
     @State private var originChoice: PassSettings.Origin = .home
     @State private var originText = ""
     @State private var destinationCustom = false
@@ -38,7 +34,7 @@ struct PassCardPickView: View {
     /// 自分の**公開**プロフィールに `passFace` があるか（読めなければ nil・Pro マークの注記を出すかだけに使う）
     @State private var publicHasPassFace: Bool?
     @State private var didLoad = false
-    /// 選んだ券面（Pro をやめても残す値・2026-10-17）
+    /// 選んだ券面（Pro をやめても残す値）
     @State private var faceChoice: PassTicketFaceStyle = .mars
     @State private var showPaywall = false
     @State private var deliveredAtPaywall = 0
@@ -90,10 +86,10 @@ struct PassCardPickView: View {
                     .lineSpacing(5)
                     .foregroundStyle(WebTheme.text2)
                     .fixedSize(horizontal: false, vertical: true)
-                // 相手に届くきっぷ（束の画面と同じ回る部品 `PassSpinTicket`・同じ手つき・2026-10-16 owner の頼み）。
+                // 相手に届くきっぷ（束の画面と同じ回る部品 `PassSpinTicket`・同じ手つき）。
                 // 区間の右・経由は会ってから決まるので、見本では「旅先」とする。番号は受け取った側の帳の順
-                // なので出さない。日付・区間（km）・回数も会ってから決まるので、表・裏とも「—」（2026-10-17 マルス券）
-                // **縮めない**（縮めると字が 12pt を割る・2026-10-16 の読み直し）。束の画面と同じ 300 幅で出す
+                // なので出さない。日付・区間（km）・回数も会ってから決まるので、表・裏とも「—」
+                // **縮めない**（縮めると字が 12pt を割る）。束の画面と同じ 300 幅で出す
                 PassSpinCard(front: previewFace, back: previewBack,
                              spokenName: L("相手に届く乗車券", "the ticket others receive"), active: !showPaywall)
                     .frame(maxWidth: .infinity)
@@ -112,7 +108,7 @@ struct PassCardPickView: View {
             .padding(.bottom, JPSpace.emptyTop)
         }
         .scrollDismissesKeyboard(.interactively)
-        // 2026-12-27: 主ボタンを画面の下に固定する。前は写真、ひとこと、区間のさらに下で、投稿が多い人ほど遠かった
+        // 主ボタンを画面の下に固定する。
         .safeAreaInset(edge: .bottom) {
             if PassCardLoad.showsSaveBar(selected: selected, hasPhotos: !photos.isEmpty) { saveBar.viewTypeBoundary() }
         }
@@ -208,7 +204,7 @@ struct PassCardPickView: View {
         if isLoading {
             JPLoadingState(kind: .grid)
         } else if loadFailed {
-            // 🔴 **読めなかったのを「公開している写真がありません」と言わない**（2026-10-21）。
+            // 🔴 **読めなかったのを「公開している写真がありません」と言わない**。
             // 前に選んだ写真はそのまま（保存しても乗車券は変わらない）。読めた分があれば下に並べる
             ErrorBanner(title: L("写真を読み込めませんでした", "Couldn\u{2019}t load your photos"),
                         message: L("通信できる所で、もう一度お試しください。前に選んだ写真はそのままです",
@@ -239,7 +235,7 @@ struct PassCardPickView: View {
                         .overlay {
                             if on {
                                 // 写真の上の真鍮は読めないので、**内側に黒の縁**を足して写真から切り離す
-                                // （2026-10-16 の読み直し・件数バッジの黒い縁と同じ考え方）
+                                // （件数バッジの黒い縁と同じ考え方）
                                 ZStack {
                                     Rectangle().strokeBorder(WebTheme.accent, lineWidth: JPStroke.emphasis)
                                     Rectangle().strokeBorder(Color.black, lineWidth: JPStroke.hairline)
@@ -337,7 +333,7 @@ struct PassCardPickView: View {
                            placeholder: L("例: 北陸ひとり旅", "e.g. Hokuriku"), text: $destinationText,
                            id: "pass.pick.destination.text")
             }
-            // 2026-12-10 判断（長い説明の移し先・owner「過剰な説明は…移設したい」）: 署名が無いことと「経由」の入り方は
+            // 署名が無いことと「経由」の入り方は
             // 使い方「すれちがい乗車券の使い方」（`/help/pass`）へ移した
             VStack(alignment: .leading, spacing: 0) {
                 Text(L("書いた言葉は、そのまま相手に届きます。", "What you write reaches them as is."))
@@ -388,7 +384,7 @@ struct PassCardPickView: View {
             JPEyebrowLine(L("券面", "Ticket design"))
             if !isLoading, profile == nil {
                 // 読めなかった: 鍵はかけず、押しても買う案内は開かない（`PassTicketFaceStyle.option` の .unknown）
-                // 文が「もう一度お試しください」と言うので、その場で読み直せるボタンを隣に置く（2026-12-12）
+                // 文が「もう一度お試しください」と言うので、その場で読み直せるボタンを隣に置く
                 HStack(alignment: .center, spacing: JPSpace.s) {
                     Text(PassTicketFaceStyle.profileUnreadable)
                         .font(JPFont.caption)
@@ -417,8 +413,7 @@ struct PassCardPickView: View {
             if let notice = PassTicketFaceStyle.proMarkNotice(isPro: profile?.isPro,
                                                               markRemoved: profile?.proMarkRemoved ?? false,
                                                               publicHasPassFace: publicHasPassFace) {
-                // 暫定（2026-10-17）: Pro マークを外すと公開プロフィールの Pro の印が落ち、相手にはマルス券で届く。
-                // 黒い地の上の合図なので真鍮・12pt
+                // 暫定: Pro マークを外すと公開プロフィールの Pro の印が落ち、相手にはマルス券で届く。黒い地の上の合図なので真鍮・12pt
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "info.circle")
                         .font(JPFont.caption.weight(.medium))
@@ -495,7 +490,7 @@ struct PassCardPickView: View {
                     .font(JPFont.caption)
                     .foregroundStyle(on ? WebTheme.text : WebTheme.text2)
                     .multilineTextAlignment(.center)
-                    // 幅は見本の幅で決まっているので、アクセシビリティの大きさでは行を増やす（2026-10-21）
+                    // 幅は見本の幅で決まっているので、アクセシビリティの大きさでは行を増やす
                     .lineLimit(typeSize.isAccessibilitySize ? 5 : 2)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(width: PassFaceSwatch.size.width + 12)
@@ -521,7 +516,7 @@ struct PassCardPickView: View {
         let isPro = profile?.isPro == true
         let face = faceChoice
         pass.update { settings in
-            // 券面は Pro のときだけ変える（Pro でないときは前に選んだ値を残す・2026-10-17）
+            // 券面は Pro のときだけ変える（Pro でないときは前に選んだ値を残す）
             if isPro { settings.faceStyle = face == .mars ? nil : face.rawValue }
             settings.cardPhotoId = selected
             // 公開一覧にある写真を選び直したら、止めていた分もまた配る（一覧を読めなかった回は止めたまま）
@@ -537,11 +532,11 @@ struct PassCardPickView: View {
     }
 }
 
-/// 乗車券の写真の読み方（2026-10-21）。**読めなかった回と0枚の回を分ける**——前は読めないと空の一覧になり、
+/// 乗車券の写真の読み方。**読めなかった回と0枚の回を分ける**——前は読めないと空の一覧になり、
 /// 「公開している写真がありません」と出て、前に選んだ写真まで外れていた（保存すると乗車券が変わった）
 enum PassCardLoad {
     /// 主ボタンの帯を出すか。選べる写真も前に選んだ写真も無い間（読み込み中・失敗・0枚）は出さない
-    /// （2026-12-27 判断: 押せないボタンが出てから、0枚と分かって消えるのが見えた）
+    /// （0枚と分かって消えるのが見えた）
     static func showsSaveBar(selected: String?, hasPhotos: Bool) -> Bool { selected != nil || hasPhotos }
 
     /// 主ボタンを押せない訳（1つだけ）。選べる写真がまだ読めていない間は言わない

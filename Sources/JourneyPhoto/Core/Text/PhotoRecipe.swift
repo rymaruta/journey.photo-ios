@@ -1,32 +1,21 @@
 import Foundation
 
-/// 写真の編集レシピ（**非破壊**）。元の画素には手を付けず、「どう補正するか」だけを持つ。
-/// 描くのは `PhotoRenderer`、Core Image のフィルターの並びに直すのは `PhotoRecipePlan`。
-///
-/// owner の指示（2026-10-02）: Core Image 中心の写真編集。
-/// 2026-12-14（ひゃんさん「写真の編集機能を Lightroom ぐらいにして、保存する時もね」）: 項目を足した。
+/// 写真の編集レシピ（**非破壊**）。元の画素には手を付けず、「どう補正するか」だけを持つ。描くのは `PhotoRenderer`、Core Image の
+/// フィルターの並びに直すのは `PhotoRecipePlan`。
 ///
 /// 項目と幅（**0 が無変更**）:
 /// - `exposure`: 露出（EV）。−2…+2
-/// - `contrast` / `saturation` / `temperature` / `highlights` / `shadows` / `whites` / `blacks` /
-///   `tint` / `vibrance` / `clarity` / `dehaze` / `vignette`: −1…+1 の正規化値。
-///   フィルターの引数への直し方は `PhotoRecipePlan` に1か所だけ置く（ここは「つまみの位置」）
-/// - `temperature` は＋で暖かく（黄）、−で冷たく（青）。`tint` は＋でマゼンタ、−でグリーン
-/// - `vignette` は−で四隅を暗く、＋で明るく（Lightroom と同じ向き）
-/// - `grain` / `sharpness` / `noiseReduction`: 0…1（片側だけ）
-/// - `colorNoise`: 0…1。2026-12-29 に足した（くわしくの「細かい所」）
-/// - `vignetteSpread` / `grainSize` / `sharpenRadius`（−1…+1）と `sharpenMasking`（0…1）: 親の項目
-///   （周辺光量、粒子、シャープ）の効き方。**0 で前と同じ絵**、親が 0 なら絵は変わらない（`helperKeys`）
-/// - `grading`: 影、中間、明るい所に足す色（`PhotoColorGrading`）
-/// - `regions`: 一部分だけ直す範囲（`PhotoRegion`・4つまで）
-/// - `curves`（トーンカーブ）・`mixer`（カラーミキサー）・`geometry`（切り抜きと回転）: `PhotoRecipeParts`
-/// - `preset`: フィルムの id と強さ（0…1）。「おまかせ」と「自分のフィルム」は見た目（`PhotoLook`）も持つ。
-///   つまみの値はフィルムの上に**足す**
+/// - `contrast` / `saturation` / `temperature` / `highlights` / `shadows` / `whites` / `blacks` / `tint` / `vibrance` /
+///   `clarity` / `dehaze` / `vignette`: −1…+1（つまみの位置。引数への直し方は `PhotoRecipePlan` に1か所だけ置く）
+/// - `temperature` は＋で暖かく（黄）、`tint` は＋でマゼンタ、`vignette` は−で四隅を暗く
+/// - `grain` / `sharpness` / `noiseReduction` / `colorNoise`: 0…1（片側だけ）
+/// - `vignetteSpread` / `grainSize` / `sharpenRadius`（−1…+1）と `sharpenMasking`（0…1）: 親の項目の効き方。親が 0 なら絵は変わらない（`helperKeys`）
+/// - `grading`: 影、中間、明るい所に足す色（`PhotoColorGrading`）。`regions`: 一部分だけ直す範囲（`PhotoRegion`・4つまで）
+/// - `curves`、`mixer`、`geometry`: `PhotoRecipeParts`
+/// - `preset`: フィルムの id と強さ（0…1）。つまみの値はフィルムの上に**足す**
 ///
-/// **版番号 `v`** を書き出す。版を上げるのは**既存の鍵の意味が変わるとき**だけ
-/// （鍵を足すだけなら上げない——古いアプリは知らない鍵を読み飛ばす）。
-/// 読めない新しい版は「無編集」として読む（意味の変わった値で、違う見た目に焼かない）。
-/// 壊れた値・欠けた鍵・知らない鍵で**落ちない**（`PhotoFraming` と同じ作り）
+/// 🔴 **版番号 `v` を上げるのは、既存の鍵の意味が変わるときだけ**（鍵を足すだけなら上げない）。読めない新しい版は「無編集」として読む。
+/// 壊れた値、欠けた鍵、知らない鍵で**落ちない**
 struct PhotoRecipe: Equatable, Codable {
 
     /// 今の版。鍵の意味を変えたら上げ、`init(from:)` に読み替えを足す
@@ -67,8 +56,8 @@ struct PhotoRecipe: Equatable, Codable {
 
     /// 選んだフィルム。`id` は `PhotoPresets` の id（画面の名前ではない・変えない）。
     ///
-    /// `look` が入っていれば、台帳ではなく**その見た目で描く**（2026-12-29）。「おまかせ」（写真ごとに決まる）と
-    /// 「自分のフィルム」に使う。レシピが見た目を持つので、自分のフィルムを後で消しても、使った下書きの色は変わらない
+    /// `look` が入っていれば、台帳ではなく**その見た目で描く**。「おまかせ」（写真ごとに決まる）と「自分のフィルム」に
+    /// 使う。レシピが見た目を持つので、自分のフィルムを後で消しても、使った下書きの色は変わらない
     struct PresetChoice: Equatable, Codable {
         var id: String
         var strength: Double = 1
@@ -78,12 +67,6 @@ struct PhotoRecipe: Equatable, Codable {
         static let autoId = "auto"
         /// 「自分のフィルム」の id の頭（`own-<UUID>`・`OwnPhotoFilm`）
         static let ownPrefix = "own-"
-
-        init(id: String, strength: Double = 1, look: PhotoLook? = nil) {
-            self.id = id
-            self.strength = strength
-            self.look = look
-        }
 
         /// 描く見た目（強さ 1 のとき）。台帳に無い id で `look` も無ければ nil
         var resolvedLook: PhotoLook? { look ?? PhotoPresets.preset(id: id)?.look }
@@ -102,14 +85,6 @@ struct PhotoRecipe: Equatable, Codable {
         }
 
         private enum CodingKeys: String, CodingKey { case id, strength, look }
-
-        /// 投げない。壊れた `look` は無かったことにする（台帳の id なら台帳の色で、それ以外は `sanitized` が外す）
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? ""
-            strength = (try? c.decodeIfPresent(Double.self, forKey: .strength)) ?? 1
-            look = (try? c.decodeIfPresent(PhotoLook.self, forKey: .look)) ?? nil
-        }
     }
 
     static let identity = PhotoRecipe()
@@ -120,45 +95,6 @@ struct PhotoRecipe: Equatable, Codable {
     static let unitRange: ClosedRange<Double> = -1...1
     /// 片側だけの項目（粒子・シャープ・ノイズ軽減）とプリセットの強さの幅
     static let strengthRange: ClosedRange<Double> = 0...1
-
-    init(exposure: Double = 0, contrast: Double = 0, saturation: Double = 0,
-         temperature: Double = 0, highlights: Double = 0, shadows: Double = 0,
-         preset: PresetChoice? = nil,
-         whites: Double = 0, blacks: Double = 0, tint: Double = 0, vibrance: Double = 0,
-         clarity: Double = 0, dehaze: Double = 0, vignette: Double = 0,
-         grain: Double = 0, sharpness: Double = 0, noiseReduction: Double = 0,
-         curves: PhotoCurves = .identity, mixer: PhotoColorMixer = .identity,
-         geometry: PhotoGeometry = .identity, grading: PhotoColorGrading = .identity,
-         vignetteSpread: Double = 0, grainSize: Double = 0, sharpenRadius: Double = 0,
-         sharpenMasking: Double = 0, colorNoise: Double = 0, regions: [PhotoRegion] = []) {
-        self.exposure = exposure
-        self.contrast = contrast
-        self.saturation = saturation
-        self.temperature = temperature
-        self.highlights = highlights
-        self.shadows = shadows
-        self.preset = preset
-        self.whites = whites
-        self.blacks = blacks
-        self.tint = tint
-        self.vibrance = vibrance
-        self.clarity = clarity
-        self.dehaze = dehaze
-        self.vignette = vignette
-        self.grain = grain
-        self.sharpness = sharpness
-        self.noiseReduction = noiseReduction
-        self.curves = curves
-        self.mixer = mixer
-        self.geometry = geometry
-        self.grading = grading
-        self.vignetteSpread = vignetteSpread
-        self.grainSize = grainSize
-        self.sharpenRadius = sharpenRadius
-        self.sharpenMasking = sharpenMasking
-        self.colorNoise = colorNoise
-        self.regions = regions
-    }
 
     /// 両側（−1…+1）の項目。読み書き・無編集の判定・幅の収め方を1か所で回す
     static var unitKeys: [WritableKeyPath<PhotoRecipe, Double>] { [
@@ -292,7 +228,9 @@ struct PhotoRecipe: Equatable, Codable {
         if !s.regions.isEmpty { try c.encode(s.regions, forKey: .regions) }
         if !s.savedDials.isEmpty { try c.encode(s.savedDials, forKey: .savedDials) }
     }
+}
 
+extension PhotoRecipe {
     /// **投げない。** 鍵が無い・型が違う値は 0（無変更）。`v` が無ければ 1 として読む。
     /// 読めない新しい版は無編集にする（上の注記）
     init(from decoder: Decoder) throws {
@@ -317,5 +255,15 @@ struct PhotoRecipe: Equatable, Codable {
         next.regions = (try? c.decodeIfPresent(PhotoRegion.List.self, forKey: .regions))?.regions ?? []
         next.savedDials = ((try? c.decodeIfPresent([String: PhotoRecipe].self, forKey: .savedDials)) ?? nil) ?? [:]
         self = next.sanitized
+    }
+}
+
+extension PhotoRecipe.PresetChoice {
+    /// 投げない。壊れた `look` は無かったことにする（台帳の id なら台帳の色で、それ以外は `sanitized` が外す）
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? ""
+        strength = (try? c.decodeIfPresent(Double.self, forKey: .strength)) ?? 1
+        look = (try? c.decodeIfPresent(PhotoLook.self, forKey: .look)) ?? nil
     }
 }

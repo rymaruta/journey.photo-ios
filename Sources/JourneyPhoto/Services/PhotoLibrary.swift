@@ -7,13 +7,11 @@ import CoreLocation
 
 /// 端末の写真ライブラリ（PhotoKit）を読む口。「旅の写真からまとめて」で使う。
 ///
-/// **写真はどこにも送らない。** 旅を探すのは端末の中だけ（`LibraryTrips`）。
-/// 外へ出るのは、地名を引くためのおおよその位置（約1km・Apple の地図）だけで、
-/// 本体は本人が選んで「旅の記録に入れる」を押した写真だけを読む。
+/// **写真はどこにも送らない。** 旅を探すのは端末の中だけ（`LibraryTrips`）。外へ出るのは、地名を引くためのおおよその
+/// 位置（約1km・Apple の地図）だけで、本体は本人が選んで「旅の記録に入れる」を押した写真だけを読む。
 ///
-/// 普段の投稿の写真選び（`PhotosPicker`）は許可が要らない。こちらはライブラリを
-/// 自分で見て回るので許可が要る——**一部だけの許可（`.limited`）でも動かす**
-/// （許された写真の中から探すだけ）。
+/// 普段の投稿の写真選び（`PhotosPicker`）は許可が要らない。こちらはライブラリを自分で見て回るので許可が
+/// 要る——**一部だけの許可（`.limited`）でも動かす**（許された写真の中から探すだけ）。
 enum PhotoLibrary {
 
     /// 遡る年数。全部を見ると数万枚になり、古い旅はもう投稿したか忘れている
@@ -31,9 +29,9 @@ enum PhotoLibrary {
         await PHPhotoLibrary.requestAuthorization(for: .readWrite)
     }
 
-    /// あとで本体を読める写真の id（`imageData` が読める）。全部の許可なら全部、一部だけの許可なら
-    /// `fetchAssets` で見つかる分（許した写真）だけ、許可が無ければ空。
-    /// 投稿の下書きに残す読めなかった写真を、読み直せる分だけに絞るのに使う（札 #793・2026-12-06）
+    /// あとで本体を読める写真の id（`imageData` が読める）。全部の許可なら全部、一部だけの許可なら`fetchAssets` で
+    /// 見つかる分（許した写真）だけ、許可が無ければ空。投稿の下書きに残す読めなかった写真を、読み直せる分だけに絞るのに
+    /// 使う
     static func reachableIds(_ ids: [String]) -> [String] {
         guard !ids.isEmpty else { return [] }
         if status == .authorized { return ids }
@@ -43,9 +41,10 @@ enum PhotoLibrary {
         return ids.filter(present.contains)
     }
 
-    /// 写真の寸法（画素・鍵は id）。開いた端末の一冊で、縦長の2枚を横に並べるかを決める（札 #859・`TripBookReading.item(width:height:)`）。
-    /// 端末に覚える要約（`DeviceTrips.Index`）には寸法を持たせない（5万枚で要約が膨らむ）。一冊を開いたときに、その旅の分だけ引く。
-    /// **画面の処理（MainActor）の外で**引く。見つからない写真は入らない
+    /// 写真の寸法（画素・鍵は id）。開いた端末の一冊で、縦長の2枚を横に並べるかを決める
+    /// （`TripBookReading.item(width:height:)`）。端末に覚える要約（`DeviceTrips.Index`）には寸法を持たせない（5万枚で
+    /// 要約が膨らむ）。一冊を開いたときに、その旅の分だけ引く。**画面の処理（MainActor）の外で**引く。見つからない
+    /// 写真は入らない
     static func sizes(for ids: [String]) async -> [String: TripBookReading.PixelSize] {
         guard !ids.isEmpty else { return [:] }
         return await Task.detached(priority: .userInitiated) {
@@ -64,9 +63,8 @@ enum PhotoLibrary {
         status == .authorized || status == .limited
     }
 
-    /// 一部だけ許可した人が、許可する写真を選び足す画面を出す（閉じるまで待つ）。
-    /// 起動ごとの iOS の案内は止めている（Info.plist の
-    /// `PHPhotoLibraryPreventAutomaticLimitedAccessAlert`）ので、選び足す口はここだけ
+    /// 一部だけ許可した人が、許可する写真を選び足す画面を出す（閉じるまで待つ）。起動ごとの iOS の案内は止めている
+    /// （Info.plist の`PHPhotoLibraryPreventAutomaticLimitedAccessAlert`）ので、選び足す口はここだけ
     /// - Returns: 選び足す画面を出せたか。**出せなかったら false**（呼び手は探し直さない）
     @MainActor
     static func presentLimitedPicker() async -> Bool {
@@ -77,7 +75,7 @@ enum PhotoLibrary {
 
     /// いちばん上に出ている画面（全画面の流れの上に出す）
     @MainActor
-    private static func topController() -> UIViewController? {
+    static func topController() -> UIViewController? {
         for scene in UIApplication.shared.connectedScenes {
             guard let windowScene = scene as? UIWindowScene else { continue }
             for window in windowScene.windows where window.isKeyWindow {
@@ -100,9 +98,8 @@ enum PhotoLibrary {
     private static func fetchShots(now: Date) -> [LibraryShot] {
         let since = Calendar(identifier: .gregorian).date(byAdding: .year, value: -lookbackYears, to: now) ?? now
         let options = PHFetchOptions()
-        // 絞り込みと並べ替えは PhotoKit に任せる。Linux の Foundation では
-        // キー文字列の並べ替えが作れないので、模型の型検査からは外す
-        // （下の `since` の見張りは両方で効く）
+        // 絞り込みと並べ替えは PhotoKit に任せる。Linux の Foundation ではキー文字列の並べ替えが作れないので、模型の
+        // 型検査からは外す（下の `since` の見張りは両方で効く）
         #if canImport(Darwin)
         options.predicate = NSPredicate(format: "creationDate >= %@", since as NSDate)
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
@@ -124,8 +121,8 @@ enum PhotoLibrary {
         return shots
     }
 
-    /// `date` に居た所を、位置のある写真から決める（前後90分、または同じ日の前と後ろが同じ所。`PhotoPlaceHints.placeAt`）。
-    /// 位置の無い写真（位置を記録しないカメラの写真など）の撮影地の候補を探すのに使う（2026-12-14）。
+    /// `date` に居た所を、位置のある写真から決める（前後90分、または同じ日の前と後ろが同じ所。
+    /// `PhotoPlaceHints.placeAt`）。位置の無い写真（位置を記録しないカメラの写真など）の撮影地の候補を探すのに使う。
     ///
     /// **許可が無ければ読まない**（ここで許可を尋ねない）。読むのは撮影日時と位置だけで、画像は読まない。
     /// 位置は**端末の中だけ**で使う（サーバーへは送らない。Apple の地図に渡すのは呼び手が約1kmに丸めた位置）。
@@ -161,9 +158,9 @@ enum PhotoLibrary {
         }
     }
 
-    /// `date` の前後24時間に撮った写真の位置と時刻（2026-12-26・AI の答えの並べ直し）。決まりは `coords(takenNear:)` と同じ
-    /// （許可が無ければ読まない、位置だけ、端末の中だけ、画面の処理の外）。
-    /// 重くしない: 前と後ろの、時刻の近い方から100枚ずつまで
+    /// `date` の前後24時間に撮った写真の位置と時刻（AI の答えの並べ直し）。決まりは `coords(takenNear:)` と同じ（許可が
+    /// 無ければ読まない、位置だけ、端末の中だけ、画面の処理の外）。重くしない: 前と後ろの、時刻の近い方から
+    /// 100枚ずつまで
     static func sightings(onDayOf date: Date) async -> [PhotoPlaceHints.Sighting] {
         guard canRead(status) else { return [] }
         return await Task.detached(priority: .utility) {
@@ -210,8 +207,8 @@ enum PhotoLibrary {
     /// 写真の本体（元のファイルの中身）。**iCloud にしか無い写真も落とす。**
     /// 落とせなかった（通信が無い・消された）ときは nil
     ///
-    /// - Parameter onDownload: iCloud から落とし始めたときに呼ぶ（PhotoKit の進み具合の口から・別の糸。何度か呼ばれる）。
-    ///   投稿の画面が「iCloud から写真を読み込んでいます」と遅い理由を出すのに使う（2026-12-01）
+    /// - Parameter onDownload: iCloud から落とし始めたときに呼ぶ（PhotoKit の進み具合の口から・別の糸。何度か
+    ///   呼ばれる）。投稿の画面が「iCloud から写真を読み込んでいます」と遅い理由を出すのに使う
     /// - Parameter onDeviceOriginal: 端末に在る、直す前の元のファイルだけを読む（iCloud からは落とさない・`TripNowPhotoReader`）
     static func imageData(for id: String, onDeviceOriginal: Bool = false,
                           onDownload: (@Sendable () -> Void)? = nil) async -> Data? {
@@ -226,10 +223,9 @@ enum PhotoLibrary {
         if let onDownload {
             options.progressHandler = { _, _, _, _ in onDownload() }
         }
-        // **取り消せるようにする**（「やめる」・画面を離れた）。iCloud から落とす読み込みには
-        // 時間の上限が無いので、取り消しで PhotoKit の要求も止める。
-        // 続きは箱が**一度だけ**再開する——取り消しの口からも nil で再開するので、PhotoKit が
-        // 結果の口を呼ばなくても仕事が残らない（結果の口があとで呼ばれても二度目は捨てる）
+        // **取り消せるようにする**（「やめる」・画面を離れた）。iCloud から落とす読み込みには時間の上限が無いので、取り
+        // 消しで PhotoKit の要求も止める。続きは箱が**一度だけ**再開する——取り消しの口からも nil で再開するので、
+        // PhotoKit が結果の口を呼ばなくても仕事が残らない（結果の口があとで呼ばれても二度目は捨てる）
         let manager = PHImageManager.default()
         let request = ImageRequestBox()
         return await withTaskCancellationHandler {
@@ -245,8 +241,7 @@ enum PhotoLibrary {
         }
     }
 
-    /// 要求の続き・番号・「取り消された」印を、取り消しの口（別の糸で走る）と分け合う箱。
-    /// **続きは一度だけ再開する**
+    /// 要求の続き・番号・「取り消された」印を、取り消しの口（別の糸で走る）と分け合う箱。**続きは一度だけ再開する**
     private final class ImageRequestBox: @unchecked Sendable {
         private let lock = NSLock()
         private var continuation: CheckedContinuation<Data?, Never>?
@@ -295,8 +290,8 @@ enum PhotoLibrary {
         }
     }
 
-    /// 地名（市区町村、無ければ都道府県）と、その土地の時間帯。地名は旅の名前と日ごとの見出しに、
-    /// 時間帯は旅の日を撮った土地の暦で切るのに使う（`LibraryTrips.recut`・2026-10-07）。
+    /// 地名（市区町村、無ければ都道府県）と、その土地の時間帯。地名は旅の名前と日ごとの見出しに、時間帯は旅の日を撮った
+    /// 土地の暦で切るのに使う（`LibraryTrips.recut`）。
     ///
     /// **座標は約1km に丸めてから渡す**（`LibraryTrips.roundedForLookup`）——Apple の地図に
     /// 細かい位置を渡さない。引けなければどちらも nil（画面は日付だけを出す）。
@@ -327,8 +322,7 @@ extension StoryCameraRules {
     }
 }
 
-/// 写真ライブラリのサムネイル。**1つの管理役を使い回す**（`PHCachingImageManager` は
-/// 作るたびに縮小の控えが空になる）
+/// 写真ライブラリのサムネイル。**1つの管理役を使い回す**（`PHCachingImageManager` は作るたびに縮小の控えが空になる）
 @MainActor
 final class LibraryThumbnails {
 
@@ -338,8 +332,8 @@ final class LibraryThumbnails {
     /// id から引いた写真（毎回引き直さない）
     private var assets: [String: PHAsset] = [:]
 
-    /// `pixels` は一辺のピクセル数。`allowsNetwork` が偽なら、iCloud にしか無い写真は落とさない（端末に在る分だけ・
-    /// 本棚の背の細い絵。落とすのは開くときの表紙だけ・2026-12-09）
+    /// `pixels` は一辺のピクセル数。`allowsNetwork` が偽なら、iCloud にしか無い写真は落とさない（端末に在る
+    /// 分だけ・本棚の背の細い絵。落とすのは開くときの表紙だけ）
     func image(for id: String, pixels: CGFloat, allowsNetwork: Bool = true) async -> UIImage? {
         guard let asset = asset(for: id) else { return nil }
         let options = PHImageRequestOptions()
@@ -370,8 +364,7 @@ final class LibraryThumbnails {
     }
 }
 
-/// 写真ライブラリの1枚のサムネイル。読めるまでは面の色。**大きさは置く側が決める**
-/// （`side` は読み込む縮小の一辺・pt）
+/// 写真ライブラリの1枚のサムネイル。読めるまでは面の色。**大きさは置く側が決める**（`side` は読み込む縮小の一辺・pt）
 struct LibraryThumbView: View {
 
     let id: String

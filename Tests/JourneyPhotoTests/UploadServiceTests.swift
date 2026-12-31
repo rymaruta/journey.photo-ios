@@ -11,29 +11,10 @@ import FoundationNetworking
 /// 投稿の3手（presign → S3 に PUT → save）。
 ///
 /// **2手目と3手目の間で落ちたら S3 に迷子が残る。** そこを実際に走らせて見る。
-final class UploadServiceTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        session = URLSession(configuration: config)
-        ScriptedProtocol.reset()
-    }
-
-    override func tearDown() {
-        ScriptedProtocol.reset()
-        super.tearDown()
-    }
+final class UploadServiceTests: ScriptedTestCase {
 
     private func service() -> UploadService {
-        let api = APIClient(
-            baseURL: URL(string: "https://api.example.test")!,
-            tokenProvider: StubTokenProvider(token: "t"),
-            session: session
-        )
+        let api = APIClient.stub(session)
         return UploadService(api: api, session: session)
     }
 
@@ -44,9 +25,8 @@ final class UploadServiceTests: XCTestCase {
      "photoId":"p1","contentType":"image/jpeg"}
     """
 
-    /// 3手が順番どおり呼ばれ、**PUT の Content-Type は presign が返した値**。
-    /// presigner が content-type を署名対象に入れているので、違う値で送ると
-    /// 署名が合わない（`api-user/src/uploadPolicy.ts` の経緯）。
+    /// 3手が順番どおり呼ばれ、**PUT の Content-Type は presign が返した値**。presigner が content-type を署名対象に
+    /// 入れているので、違う値で送ると署名が合わない（`api-user/src/uploadPolicy.ts` の経緯）。
     func testHappyPathSendsSignedContentType() async throws {
         ScriptedProtocol.script = [
             .init(match: "/upload/presigned-url", status: 200, body: presignBody),
@@ -59,7 +39,7 @@ final class UploadServiceTests: XCTestCase {
         )
         let saved = try await service().save(PhotoDraft(), presigned: presigned)
         XCTAssertEqual(saved.photo?.id, "p1")
-        // 旅のトランク（2026-10-17）: 保存の応答のラベルを受け取る
+        // 旅のトランク: 保存の応答のラベルを受け取る
         XCTAssertEqual(saved.label?.place.name, "パリ")
         XCTAssertNil(saved.labelSkipped)
         XCTAssertEqual(ScriptedProtocol.calls.map(\.path),
@@ -92,8 +72,7 @@ final class UploadServiceTests: XCTestCase {
                       "S3 に迷子が残ったまま")
     }
 
-    /// スポットの画面から開いた投稿は、**保存の本文に `spotId` が入る**（配線まで見る）。
-    /// スポットを外したら入らない
+    /// スポットの画面から開いた投稿は、**保存の本文に `spotId` が入る**（配線まで見る）。スポットを外したら入らない
     @MainActor
     func testSpotUploadSendsSpotIdInTheSaveBody() async throws {
         for removed in [false, true] {
@@ -103,8 +82,7 @@ final class UploadServiceTests: XCTestCase {
                 .init(match: "/put", status: 200, body: ""),
                 .init(match: "/upload/save", status: 200, body: #"{"success":true,"photo":{"id":"p1","src":"https://x/p1.jpg"}}"#),
             ]
-            let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                tokenProvider: StubTokenProvider(token: "t"), session: session)
+            let api = APIClient.stub(session)
             let model = UploadViewModel(uploads: service(), albums: AlbumService(api: api),
                                         photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
             model.spot = UploadSpotTarget(spotId: "sp_0123456789ab", name: "高屋神社", coords: nil)
@@ -133,8 +111,7 @@ final class UploadServiceTests: XCTestCase {
     /// 戻るたびに呼ばれる——印が無いと、利用者が空にしたタグがまた入っていた
     @MainActor
     func testThemeTagIsAppliedOnlyOnce() async {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let model = UploadViewModel(uploads: service(), albums: AlbumService(api: api),
                                     photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
         model.initialTag = "夕焼け"
@@ -145,8 +122,8 @@ final class UploadServiceTests: XCTestCase {
         XCTAssertEqual(model.tagsText, "", "空にしたタグを戻ってきたときに入れ直している")
     }
 
-    /// 旅のトランク（2026-10-17）: 全部上がった投稿で届いたラベルは、届いた画面の待ち（`TrunkArrivals`）へ。
-    /// 手持ちがいっぱいで届かなかった回は「手持ちへ案内する一言」の合図だけ
+    /// 旅のトランク: 全部上がった投稿で届いたラベルは、届いた画面の待ち（`TrunkArrivals`）へ。手持ちがいっぱいで
+    /// 届かなかった回は「手持ちへ案内する一言」の合図だけ
     @MainActor
     func testDealtLabelIsHandedToTheArrivalScreen() async {
         // nil は届いた回、それ以外は届かなかった理由（"mystery" は知らない値＝黙る）
@@ -161,8 +138,7 @@ final class UploadServiceTests: XCTestCase {
                 .init(match: "/put", status: 200, body: ""),
                 .init(match: "/upload/save", status: 200, body: save),
             ]
-            let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                tokenProvider: StubTokenProvider(token: "t"), session: session)
+            let api = APIClient.stub(session)
             let model = UploadViewModel(uploads: service(), albums: AlbumService(api: api),
                                         photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
             var item = PendingPhoto(prepared: ImagePreparer.Prepared(
@@ -209,8 +185,7 @@ final class UploadServiceTests: XCTestCase {
                   once: true),
             .init(match: "/upload/save", status: 500, body: #"{"error":"処理に失敗しました"}"#),
         ]
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let model = UploadViewModel(uploads: service(), albums: AlbumService(api: api),
                                     photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
         model.items = (0..<2).map { _ in PendingPhoto(prepared: ImagePreparer.Prepared(
@@ -223,8 +198,8 @@ final class UploadServiceTests: XCTestCase {
         XCTAssertEqual(TrunkArrivals.shared.consume()?.first.label.id, "p1", "一部だけ上がった回に届いたラベルを捨てた")
     }
 
-    /// 束の印の頭（2026-10-02 判断）: 旅の写真の流れから来た投稿は必ず `trip-` で始まり、
-    /// ふだんのまとめ投稿には付かない（旅の記録の一冊になるのは前者だけ）
+    /// 束の印の頭: 旅の写真の流れから来た投稿は必ず `trip-` で始まり、ふだんのまとめ投稿には付かない（旅の記録の
+    /// 一冊になるのは前者だけ）
     @MainActor
     func testTripGroupIdOnlyFromTheTripFlow() async throws {
         for fromTrip in [true, false] {
@@ -234,8 +209,7 @@ final class UploadServiceTests: XCTestCase {
                 .init(match: "/put", status: 200, body: ""),
                 .init(match: "/upload/save", status: 200, body: #"{"success":true,"photo":{"id":"p1","src":"https://x/p1.jpg"}}"#),
             ]
-            let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                tokenProvider: StubTokenProvider(token: "t"), session: session)
+            let api = APIClient.stub(session)
             let model = UploadViewModel(uploads: service(), albums: AlbumService(api: api),
                                         photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
             if fromTrip {
@@ -274,8 +248,7 @@ final class UploadServiceTests: XCTestCase {
             .init(match: "/put", status: 200, body: ""),
             .init(match: "/upload/save", status: 200, body: #"{"success":true,"photo":{"id":"p1","src":"https://x/p1.jpg"}}"#),
         ]
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let model = UploadViewModel(uploads: service(), albums: AlbumService(api: api),
                                     photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
         model.applyInitialPhotos([], startPrivate: true)
@@ -303,8 +276,7 @@ final class UploadServiceTests: XCTestCase {
             .init(match: "/upload/save", status: 200, body: #"{"success":true,"photo":{"id":"p1","src":"https://x/p1.jpg"}}"#),
             // 曲を付ける `PUT /photos/p1` は台本に無い＝404 で落ちる
         ]
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let model = UploadViewModel(uploads: service(), albums: AlbumService(api: api),
                                     photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
         model.initialTag = "夕焼け"
@@ -323,8 +295,8 @@ final class UploadServiceTests: XCTestCase {
         XCTAssertEqual(model.tagsText, "夕焼け", "片付けたあとテーマのタグが空のまま")
     }
 
-    /// 🔴 **通信が切れたら、次の写真へ進まずに止める**（2026-12-21）。進むと、落ちた1枚があとから最後に入り、
-    /// 投稿の順番と表紙が入れ替わる。やり直すと、残りが元の順で上がる
+    /// 🔴 **通信が切れたら、次の写真へ進まずに止める**。進むと、落ちた1枚があとから最後に入り、投稿の順番と表紙が入れ
+    /// 替わる。やり直すと、残りが元の順で上がる
     @MainActor
     func testStopsAtTheFirstNetworkFailureAndKeepsTheOrder() async throws {
         let ok: [ScriptedProtocol.Step] = [
@@ -338,8 +310,7 @@ final class UploadServiceTests: XCTestCase {
             .init(match: "/upload/save", status: 0, body: "", once: true, offline: true),
         ]
         ScriptedProtocol.script = first + ok
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let model = UploadViewModel(uploads: service(), albums: AlbumService(api: api),
                                     photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
         // 送った順を題で見る（写真ごとに書いた投稿）
@@ -390,11 +361,7 @@ final class UploadServiceTests: XCTestCase {
             .init(match: "/put", status: 200, body: ""),
             .init(match: "/upload/save", status: 404, body: #"{"error":"アルバムが見つかりません"}"#),
         ]
-        let api = APIClient(
-            baseURL: URL(string: "https://api.example.test")!,
-            tokenProvider: StubTokenProvider(token: "t"),
-            session: session
-        )
+        let api = APIClient.stub(session)
         let model = UploadViewModel(uploads: service(), albums: AlbumService(api: api),
                                     photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
         await model.loadAlbums(joined: [JoinedAlbumsStore.Entry(id: "gone", title: "消されたアルバム", token: "t1")])
@@ -439,8 +406,7 @@ final class UploadServiceTests: XCTestCase {
                 if request.url?.path == "/upload/save" { await gate.wait() }
             }
         )
-        let model = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                    photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let model = UploadViewModel(stub: session, api: api)
         await model.loadAlbums(joined: [JoinedAlbumsStore.Entry(id: "gone", title: "消されたアルバム", token: "t1"),
                                         JoinedAlbumsStore.Entry(id: "live", title: "生きているアルバム", token: "t2")])
         var forgotten: [String] = []
@@ -470,11 +436,7 @@ final class UploadServiceTests: XCTestCase {
             .init(match: "/upload/presigned-url", status: 200, body: presignBody),
             .init(match: "/put", status: 404, body: ""),
         ]
-        let api = APIClient(
-            baseURL: URL(string: "https://api.example.test")!,
-            tokenProvider: StubTokenProvider(token: "t"),
-            session: session
-        )
+        let api = APIClient.stub(session)
         let model = UploadViewModel(uploads: service(), albums: AlbumService(api: api),
                                     photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
         await model.loadAlbums(joined: [JoinedAlbumsStore.Entry(id: "alb", title: "旅", token: "t1")])
@@ -505,10 +467,9 @@ final class UploadServiceTests: XCTestCase {
         XCTAssertTrue(done(), "置き場所の鍵を片付けられなかった")
     }
 
-    /// 🔴 **保存のやり直しは同じ鍵で送る。** 保存が「落ちた」ときも、サーバーには
-    /// 行ができていることがある（応答だけ失われた）。やり直しで presign から
-    /// 通すと新しい鍵になり、サーバーの「鍵から ID を導く」重複よけが効かず、
-    /// 同じ写真が2枚になっていた。片付け（discard）もしない——やり直す鍵の本体が消える
+    /// 🔴 **保存のやり直しは同じ鍵で送る。** 保存が「落ちた」ときも、サーバーには行ができていることがある（応答だけ
+    /// 失われた）。やり直しで presign から通すと新しい鍵になり、サーバーの「鍵から ID を導く」重複よけが効かず、同じ
+    /// 写真が2枚になっていた。片付け（discard）もしない——やり直す鍵の本体が消える
     @MainActor
     func testRetryAfterFailedSaveReusesTheSameKey() async throws {
         ScriptedProtocol.script = [
@@ -517,11 +478,7 @@ final class UploadServiceTests: XCTestCase {
             .init(match: "/upload/save", status: 500, body: #"{"error":"保存に失敗しました"}"#),
             .init(match: "/upload/discard", status: 200, body: #"{"success":true}"#),
         ]
-        let api = APIClient(
-            baseURL: URL(string: "https://api.example.test")!,
-            tokenProvider: StubTokenProvider(token: "t"),
-            session: session
-        )
+        let api = APIClient.stub(session)
         let model = UploadViewModel(uploads: service(), albums: AlbumService(api: api),
                                     photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
         model.items = [PendingPhoto(prepared: ImagePreparer.Prepared(
@@ -555,11 +512,7 @@ final class UploadServiceTests: XCTestCase {
             .init(match: "/upload/save", status: 500, body: #"{"error":"保存に失敗しました"}"#),
             .init(match: "/upload/discard", status: 200, body: #"{"success":true}"#),
         ]
-        let api = APIClient(
-            baseURL: URL(string: "https://api.example.test")!,
-            tokenProvider: StubTokenProvider(token: "t"),
-            session: session
-        )
+        let api = APIClient.stub(session)
         let model = UploadViewModel(uploads: service(), albums: AlbumService(api: api),
                                     photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
         model.items = [PendingPhoto(prepared: ImagePreparer.Prepared(
@@ -578,11 +531,7 @@ final class UploadServiceTests: XCTestCase {
     /// （押すと、その1枚が待ち行列に入る前に送信が始まる）。整えられなければ知らせる
     @MainActor
     func testCapturedPhotoIsPreparedInTheBackgroundAndBlocksSubmitMeanwhile() async throws {
-        let api = APIClient(
-            baseURL: URL(string: "https://api.example.test")!,
-            tokenProvider: StubTokenProvider(token: "t"),
-            session: session
-        )
+        let api = APIClient.stub(session)
         let model = UploadViewModel(uploads: service(), albums: AlbumService(api: api),
                                     photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
         model.items = [PendingPhoto(prepared: ImagePreparer.Prepared(
@@ -603,11 +552,7 @@ final class UploadServiceTests: XCTestCase {
     /// 残すと、次に撮った写真が前の（一部だけ上がった）投稿の束に入る
     @MainActor
     func testRemovingTheLastCameraPhotoDropsTheGroup() async throws {
-        let api = APIClient(
-            baseURL: URL(string: "https://api.example.test")!,
-            tokenProvider: StubTokenProvider(token: "t"),
-            session: session
-        )
+        let api = APIClient.stub(session)
         let model = UploadViewModel(uploads: service(), albums: AlbumService(api: api),
                                     photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
         // どちらも手前で弾かれる形（通信しない）。印は送り始めに作られる
@@ -631,11 +576,7 @@ final class UploadServiceTests: XCTestCase {
     /// 一時的な失敗が直らないまま知らせが消え、1枚少ないまま投稿できる
     @MainActor
     func testAddingPhotosRetriesThoseThatCouldNotBeLoaded() async throws {
-        let api = APIClient(
-            baseURL: URL(string: "https://api.example.test")!,
-            tokenProvider: StubTokenProvider(token: "t"),
-            session: session
-        )
+        let api = APIClient.stub(session)
         let model = UploadViewModel(uploads: service(), albums: AlbumService(api: api),
                                     photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
         // 読めない写真を決まった形で作る（シミュレータの本物の写真ライブラリに問い合わせない）
@@ -667,12 +608,10 @@ final class UploadServiceTests: XCTestCase {
         }
     }
 
-    /// 🔴 **一部だけ上がった回に、投稿済みの写真を選択から外す**——そして
-    /// **その直しで読み直しを起こさない。**
+    /// 🔴 **一部だけ上がった回に、投稿済みの写真を選択から外す**——そして**その直しで読み直しを起こさない。**
     ///
-    /// 外さないと、残った1枚を外す・「追加」で選び足すたびに、投稿済みの写真が
-    /// 新しく選ばれた分として読み直され、もう一度上がる。外すときに読み直しを
-    /// 起こすと、前に読めなかった写真を読み直して「残りは投稿できていません」を消す
+    /// 外さないと、残った1枚を外す・「追加」で選び足すたびに、投稿済みの写真が新しく選ばれた分として読み直され、もう
+    /// 一度上がる。外すときに読み直しを起こすと、前に読めなかった写真を読み直して「残りは投稿できていません」を消す
     @MainActor
     func testPartialPostDropsPostedItemsFromTheSelectionAndKeepsTheError() async throws {
         ScriptedProtocol.script = [
@@ -680,11 +619,7 @@ final class UploadServiceTests: XCTestCase {
             .init(match: "/put", status: 200, body: ""),
             .init(match: "/upload/save", status: 200, body: #"{"success":true,"photo":{"id":"p1","src":"https://x/p1.jpg"}}"#),
         ]
-        let api = APIClient(
-            baseURL: URL(string: "https://api.example.test")!,
-            tokenProvider: StubTokenProvider(token: "t"),
-            session: session
-        )
+        let api = APIClient.stub(session)
         let model = UploadViewModel(uploads: service(), albums: AlbumService(api: api),
                                     photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
         // 読めない写真を決まった形で作る（シミュレータの本物の写真ライブラリに問い合わせない）
@@ -703,8 +638,7 @@ final class UploadServiceTests: XCTestCase {
         // b は手前で弾かれる形にして、a だけが上がる回を作る
         model.items = [pending(a, type: "image/jpeg"), pending(b, type: "image/svg+xml")]
         model.pickerItems = [a, b, c]
-        // c の読み込み（読めずに終わる）を待つ。**時間で待たない**——本物の
-        // PhotosUI では 100ms で返る保証が無い
+        // c の読み込み（読めずに終わる）を待つ。**時間で待たない**——本物のPhotosUI では 100ms で返る保証が無い
         try await waitUntil { !model.isLoadingPicked && model.errorMessage != nil }
 
         await model.submit()
@@ -762,8 +696,7 @@ final class UploadServiceTests: XCTestCase {
     /// 🔴 **差し替えで撮影日を載せなかった回は、そうと返す**（画面が「撮影日は前のまま」と知らせる）。
     /// 載せた回・元から撮影日の無い写真は false
     func testReplaceTellsWhenTheDateWasLeftOut() async throws {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let photos = PhotoService(api: api)
         for (takenOn, keptOld) in [("1980-01-01", true), ("2024-11-01", false), (nil, false)] as [(String?, Bool)] {
             ScriptedProtocol.reset()
@@ -782,8 +715,8 @@ final class UploadServiceTests: XCTestCase {
             XCTAssertEqual(replace["date"] as? String, keptOld ? nil : takenOn)
         }
     }
-    /// S3 への PUT の前に取り消された処理は、取り消しのまま返る（「通信できません」にしない・#378）。
-    /// 通信も出さない（`RequestCancellation`）
+    /// S3 への PUT の前に取り消された処理は、取り消しのまま返る（「通信できません」にしない）。通信も出さない
+    /// （`RequestCancellation`）
     func testPutPreservesTaskCancellation() async {
         let upload = service()
         let presigned = UploadService.PresignResponse(
@@ -830,16 +763,16 @@ final class ScriptedProtocol: URLProtocol {
         let contentType: String?
         /// 送った本文（読めたときだけ）。URLProtocol には `httpBody` ではなく流れで届く
         var body: Data? = nil
-        /// 送った先の host。控えはすべての試験で共有なので、前の試験が残した通信と分けたい試験は、
-        /// 試験ごとに別の host を使ってこれで絞る（2026-12-06・PR #846 の検証で `TrunkEntryTests` が他の試験の読みを数えた）
+        /// 送った先の host。控えはすべての試験で共有なので、前の試験が残した通信と分けたい試験は、試験ごとに別の host
+        /// を使ってこれで絞る（PR #846 の検証で `TrunkEntryTests` が他の試験の読みを数えた）
         var host: String? = nil
-        /// 送った URL の問い（`?before=…` など。グループの写真の続きの位置を確かめる・2026-12-11）
+        /// 送った URL の問い（`?before=…` など。グループの写真の続きの位置を確かめる）
         var query: String? = nil
     }
 
-    /// 🔴 **控えは錠を掛けて読み書きする**（2026-10-18）。`startLoading` は URL の読み込みのスレッドで走るので、
-    /// 試験の `reset()`・`script =`（主スレッド）と同時に配列を書くと壊れうる（Mac の run 502 で単体テストの途中に
-    /// 落ちた。その候補）。外から見た形（`script`・`calls` の読み書き）は変えない
+    /// 🔴 **控えは錠を掛けて読み書きする**。`startLoading` は URL の読み込みのスレッドで走るので、試験の
+    /// `reset()`・`script =`（主スレッド）と同時に配列を書くと壊れうる（Mac の run 502 で単体テストの途中に落ちた。その
+    /// 候補）。外から見た形（`script`・`calls` の読み書き）は変えない
     private static let lock = NSLock()
     nonisolated(unsafe) private static var storedScript: [Step] = []
     nonisolated(unsafe) private static var storedCalls: [Call] = []
@@ -881,7 +814,7 @@ final class ScriptedProtocol: URLProtocol {
             path: path,
             method: request.httpMethod ?? "",
             contentType: request.value(forHTTPHeaderField: "Content-Type"),
-            body: request.httpBody ?? Self.read(request.httpBodyStream),
+            body: request.httpBody ?? readAll(request.httpBodyStream),
             host: request.url?.host,
             query: request.url?.query
         ), path: path)
@@ -901,18 +834,4 @@ final class ScriptedProtocol: URLProtocol {
     }
 
     override func stopLoading() {}
-
-    private static func read(_ stream: InputStream?) -> Data? {
-        guard let stream else { return nil }
-        stream.open()
-        defer { stream.close() }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 4096)
-        while stream.hasBytesAvailable {
-            let n = stream.read(&buffer, maxLength: buffer.count)
-            if n <= 0 { break }
-            data.append(buffer, count: n)
-        }
-        return data
-    }
 }

@@ -2,7 +2,6 @@ import Foundation
 
 /// ストーリーを作る画面の「24時間後も自分用に残す」（`StoryAudienceSheet`）を端末に覚える。
 ///
-/// **2026-11-11 判断（owner「最初からオンでいい」）:**
 /// - **最初の値はオン。** 前は毎回オフから始まり、残したい人は毎回「誰に見せる？」を開いて入れる必要があった
 ///   （ハイライトに入れられるのは残したものだけ・`api-user/src/highlights.ts`）
 /// - **最後に選んだ値を人ごとに覚える。** 一度オフにした人は次もオフで始まる（毎回オンに戻すと、
@@ -13,7 +12,7 @@ import Foundation
 /// 画面が開くたびに読み、切り替えたときに書くだけなので `ObservableObject` にしない（`UploadLocationPreference` と同じ）
 struct StoryArchivePreference {
 
-    /// 覚えが無いときの値（2026-11-11 判断: オン）
+    /// 覚えが無いときの値（オン）
     static let defaultValue = true
 
     static let baseKey = "journey-photo-story-keep-in-archive"

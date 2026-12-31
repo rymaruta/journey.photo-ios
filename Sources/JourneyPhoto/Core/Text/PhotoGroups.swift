@@ -2,10 +2,9 @@ import Foundation
 
 /// 同じ投稿としてまとめて出す束（モック6 の「1/10」・モック8 の「1〜10枚」）。
 ///
-/// **サーバーの行は1枚ずつのまま。** 束ねるのは見せ方だけで、
-/// 個別ページもサイトマップも変わらない——写真1枚＝1ページが
-/// このサイトの検索での面積（`photo-gallery/CLAUDE.md`）なので、
-/// 1行にまとめると**出せるページが減る**。
+/// **サーバーの行は1枚ずつのまま。** 束ねるのは見せ方だけで、個別ページもサイトマップも
+/// 変わらない——写真1枚＝1ページがこのサイトの検索での面積（`photo-gallery/CLAUDE.md`）なので、1行にまとめると**出せる
+/// ページが減る**。
 ///
 /// だから `groupId` は「同じときに出した写真」の印にすぎない。
 enum PhotoGroups {
@@ -49,13 +48,11 @@ enum PhotoGroups {
         }
     }
 
-    /// 束ねる鍵。**`groupId` と持ち主の組**。
-    /// どちらかが無ければ、その写真だけの束にする
-    /// **1つの投稿に2枚以上入っている写真の id**（モック2-7 の格子の印）。
+    /// 束ねる鍵。**`groupId` と持ち主の組**。どちらかが無ければ、その写真だけの束にする。**1つの投稿に2枚以上入っている
+    /// 写真の id**（モック2-7 の格子の印）。
     ///
-    /// 印は「束ねた印を持っている」だけでは出せない——**兄弟が同じ並びに
-    /// 居るときだけ**。1枚しか見えていないのに「複数枚」と出すと、
-    /// 押しても1枚しか出てこない。
+    /// 印は「束ねた印を持っている」だけでは出せない——**兄弟が同じ並びに居るときだけ**。1枚しか見えていないのに
+    /// 「複数枚」と出すと、押しても1枚しか出てこない。
     static func multiPhotoIds(_ photos: [Photo]) -> Set<String> {
         var byKey: [String: [String]] = [:]
         for photo in photos {
@@ -78,12 +75,11 @@ enum PhotoGroups {
     /// 「同じときに出した写真」の印を持つか（1枚だけ残っていても true・兄弟が居るかは `siblings`）
     static func isGrouped(_ photo: Photo) -> Bool { groupKey(of: photo).hasPrefix("group#") }
 
-    /// ページで読んだ並びの**末尾の束を、続きが届くまで出さない**（2026-10-09）。
+    /// ページで読んだ並びの**末尾の束を、続きが届くまで出さない**。
     ///
-    /// 🔴 複数枚の投稿がページの境目（30枚）をまたぐと、前半だけの束が出ていた。続きが届くと
-    /// 表紙と枚数が変わり、届く前に開くと一部の写真しか送れなかった。続きがある間（`hasMore`）は、
-    /// 最後の写真と同じ束（`groupKey`）の写真を外す。束ねていない写真（`single#`）は外さない。
-    /// 続きが届けば束は末尾でなくなるので、そろった形で出る
+    /// 🔴 複数枚の投稿がページの境目（30枚）をまたぐと、前半だけの束が出ていた。続きが届くと表紙と枚数が変わり、届く
+    /// 前に開くと一部の写真しか送れなかった。続きがある間（`hasMore`）は、最後の写真と同じ束（`groupKey`）の写真を
+    /// 外す。束ねていない写真（`single#`）は外さない。続きが届けば束は末尾でなくなるので、そろった形で出る
     static func holdingBackTrailingGroup(_ photos: [Photo], hasMore: Bool) -> [Photo] {
         guard hasMore, let last = photos.last else { return photos }
         guard isGrouped(last) else { return photos }
@@ -91,17 +87,15 @@ enum PhotoGroups {
         return photos.filter { groupKey(of: $0) != key }
     }
 
-    /// その写真と同じ束の写真（選んだ順・`inPostOrder`）。
-    /// **1枚しか無ければその1枚だけ**
+    /// その写真と同じ束の写真（選んだ順・`inPostOrder`）。**1枚しか無ければその1枚だけ**
     static func siblings(of photo: Photo, in photos: [Photo]) -> [Photo] {
         let key = groupKey(of: photo)
         let found = inPostOrder(photos.filter { groupKey(of: $0) == key })
         return found.isEmpty ? [photo] : found
     }
 
-    /// 開いた並びに兄弟が居ないとき（お知らせ・保存・検索・リンクから1枚だけ開いた）に、一覧から足す写真
-    /// （投稿の順・この写真は除く・2026-12-21）。
-    /// 下書き（非公開）は足さない——自分の一覧から引くと混ざるため。この写真も下書きなら足す
+    /// 開いた並びに兄弟が居ないとき（お知らせ・保存・検索・リンクから1枚だけ開いた）に、一覧から足す写真（投稿の
+    /// 順・この写真は除く）。下書き（非公開）は足さない——自分の一覧から引くと混ざるため。この写真も下書きなら足す
     static func missingMates(of photo: Photo, in all: [Photo]) -> [Photo] {
         siblings(of: photo, in: all).filter {
             $0.id != photo.id && ($0.published != false || photo.published == false)
@@ -120,9 +114,8 @@ enum PhotoGroups {
         return result
     }
 
-    /// 一覧の並びはそのまま、**束の写真どうしだけ選んだ順に入れ替える**。
-    /// 束の写真が居た場所（何番目か）は変えない——束ねていない写真は動かない。
-    /// 詳細の上の束（`siblings`）と大きく見る画面で、送る向きをそろえるため
+    /// 一覧の並びはそのまま、**束の写真どうしだけ選んだ順に入れ替える**。束の写真が居た場所（何番目か）は
+    /// 変えない——束ねていない写真は動かない。詳細の上の束（`siblings`）と大きく見る画面で、送る向きをそろえるため
     static func inPostOrderWithinGroups(_ photos: [Photo]) -> [Photo] {
         var slots: [String: [Int]] = [:]
         for (i, photo) in photos.enumerated() {

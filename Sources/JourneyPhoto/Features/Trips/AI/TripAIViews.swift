@@ -2,13 +2,12 @@ import SwiftUI
 
 // MARK: - 自分で頼む
 
-/// 行き先・日数・好みの3つの札（埋まった形で開く）＋足したいときだけの1行。読めなかった札は真鍮で光らせ、1回で選べる。
-/// 2026-11-23 owner 判断（「めんどいから行き先指定なしでも作れるようにして」）: 行き先は既定で「おまかせ」。選ばずに押したら
+/// 行き先・日数・好みの3つの札（埋まった形で開く）＋足したいときだけの1行。読めなかった札は真鍮で光らせ、1回で選べる。行き先は既定で「おまかせ」。選ばずに押したら
 /// アプリが決める（`TripAIAutoPlace`・AI は使わない）。変えたいときだけ行き先の札から選ぶ
 struct TripAIAskSheet: View {
     @State var ask: TripAIAsk
     let placeChoices: [TripAIPlaceChoice]
-    /// 行き先の候補をまだ作っている（行き先の列の終わりに読み込み中の印を出す・札 #840）
+    /// 行き先の候補をまだ作っている（行き先の列の終わりに読み込み中の印を出す）
     var placeChoicesLoading = false
     let start: (TripAIAsk) -> Void
     let index: [OfficialSpot]
@@ -45,8 +44,8 @@ struct TripAIAskSheet: View {
                             .accessibilityIdentifier("tripAI.extra")
                     }
                     .jpFieldBox()
-                    // 2026-11-22 判断: 「どこで組むか」の1行（iPhone・雲の印、置き場の地域）はやめた。
-                    // 2026-11-23 owner 判断: サーバーへ送る知らせも出さない（送る前の同意の画面 `AIServerConsentSheet` で知らせる）
+                    // 「どこで組むか」の1行（iPhone・雲の印、置き場の地域）はやめた。
+                    // サーバーへ送る知らせも出さない（送る前の同意の画面 `AIServerConsentSheet` で知らせる）
                 }
                 .padding(.horizontal, JPSpace.gutter)
                 .padding(.top, JPSpace.xs)
@@ -284,7 +283,7 @@ struct TripAIBuildingView: View {
                             .foregroundStyle(WebTheme.text2)
                             .accessibilityIdentifier("tripAI.status")
                     }
-                    // 行き先を選ばずに作った: アプリが決めた行き先を1行で言う（2026-11-23 owner）
+                    // 行き先を選ばずに作った: アプリが決めた行き先を1行で言う
                     if job.ask.autoPlaced {
                         TripAIAutoPlaceLine(place: job.ask.place)
                     }
@@ -396,8 +395,7 @@ struct TripAIBuildingView: View {
     }
 }
 
-/// 保存できた直後のプランを一覧から読む。読み直しが落ちた回と、書いた直後でまだ一覧に入っていない回があるので、
-/// 少し間を空けて読み直す（2026-12-30）
+/// 保存できた直後のプランを一覧から読む。読み直しが落ちた回と、書いた直後でまだ一覧に入っていない回があるので、少し間を空けて読み直す
 enum TripAISavedPlan {
     static let tries = 3
 
@@ -429,7 +427,7 @@ struct TripAIBannerView: View {
         if let b = jobs.banner {
             Button { jobs.tapBanner() } label: {
                 HStack(spacing: JPSpace.xs) {
-                    // ガラスの地の上なので白（真鍮は黒地の上だけ・2026-10-02 の地図の札と同じ決まり）。失敗は危険の色
+                    // ガラスの地の上なので白（真鍮は黒地の上だけ）。失敗は危険の色
                     Circle().fill(b.failed ? WebTheme.danger : WebTheme.foreground).frame(width: 8, height: 8)
                         .accessibilityHidden(true)
                     Text(b.text)

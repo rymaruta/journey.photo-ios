@@ -1,29 +1,13 @@
 import Foundation
 
-/// 撮影地の突き合わせ。**Web と同じ規則・同じ向き**。
+/// 撮影地の突き合わせ。**Web と同じ規則、同じ向き**（`lib/utils/related.ts` の `photoIsInLocation`）。
 ///
-/// 🔴 **向きが要る。** アプリは対称に見ていた
-/// （`location.contains(needle) || needle.contains(location)`）が、
-/// Web は 2026 年に**その対称版を名指しで捨てている**
-/// （`lib/utils/related.ts` の `photoIsInLocation`）:
+/// 🔴 **向きが要る。** 対称に見ると、広い場所の写真が狭いページに載る（「フランス ヴェルサイユ」に、撮影地が「フランス」の写真が混ざる）:
 ///
 ///     ページ「フィンランド」            ← 写真「ヘルシンキ, フィンランド」  ○
 ///     ページ「ヘルシンキ, フィンランド」← 写真「フィンランド」              ✗
 ///
-/// 対称のままだと**広い場所の写真が狭いページに載る**。Web の実測では
-/// `/location/ロヴァニエミ,-フィンランド` が7枚を並べていた（実際に
-/// ロヴァニエミで撮ったのは1枚）。
-///
-/// アプリでも run 55 の実機の絵に出ていた:
-///
-///  - 「フランス ヴェルサイユ」のスポットが **3枚**（実際は2枚＋
-///    撮影地が「フランス」の1枚）
-///  - その「フランス」が **1km 以内の近くのスポット**として並んでいた
-///  - 「探す」の札は **2枚**、開いた先は **3枚**（数が食い違う）
-///
-/// **集めるときは向きを見る**（`photoIsIn`）。写真ページの回遊のような
-/// 「近くの写真を出す」用途だけが対称でよい（`same`）——Web の
-/// `sameLocation` と同じ住み分け。
+/// **集めるときは向きを見る**（`photoIsIn`）。「近くの写真を出す」用途だけが対称でよい（`same`・Web の `sameLocation`）
 enum LocationMatch {
 
     /// Web の `normalizeLocation`: 前後を落とし・小文字にし・**空白を全部抜く**
@@ -35,11 +19,9 @@ enum LocationMatch {
             .joined()
     }
 
-    /// **その写真は、この見出しのページに載るか。**
-    /// 条件は「写真の撮影地が、見出しと同じか**より細かい**」。
+    /// **その写真は、この見出しのページに載るか。**条件は「写真の撮影地が、見出しと同じか**より細かい**」。
     ///
-    /// 1文字は通さない（Web と同じ）——`「都」`のような欠片が
-    /// 全部の地名に当たってしまう。
+    /// 1文字は通さない（Web と同じ）——`「都」`のような欠片が全部の地名に当たってしまう。
     static func photoIsIn(_ photoLocation: String?, _ pageLabel: String?) -> Bool {
         let photo = normalized(photoLocation)
         let page = normalized(pageLabel)
@@ -47,8 +29,7 @@ enum LocationMatch {
         return photo == page || contains(photoLocation, pageLabel)
     }
 
-    /// **同じ場所とみなせるか**（向きを見ない）。回遊の導線用。
-    /// 集約には使わない——`photoIsIn` を使う
+    /// **同じ場所とみなせるか**（向きを見ない）。回遊の導線用。集約には使わない——`photoIsIn` を使う
     static func same(_ a: String?, _ b: String?) -> Bool {
         let na = normalized(a)
         let nb = normalized(b)
@@ -58,11 +39,10 @@ enum LocationMatch {
 
     // MARK: - 「名前として含む」（2026-09-30・Web の `locationContains` と同じ規則）
     //
-    // 🔴 以前は字の包含（`photo.contains(page)`）だった。蔵王キツネ村の撮影地は
-    // 「蔵王キツネ村, 南蔵王七ヶ宿線, **福岡**八宮, 白石市, 宮城県, …」で、
-    // 宮城県白石市の大字「福岡八宮」の中の「福岡」に当たり、**「福岡」の撮影地に
-    // 載っていた**。語（「,」「、」空白・括弧で区切った欠片）の中で、前後が
-    // 語の端か行政区分の字（都道府県市区町村郡）のときだけ「名前として含む」とする:
+    // 🔴 以前は字の包含（`photo.contains(page)`）だった。蔵王キツネ村の撮影地は「蔵王キツネ村, 南蔵王七ヶ宿線,
+    // **福岡**八宮, 白石市, 宮城県, …」で、宮城県白石市の大字「福岡八宮」の中の「福岡」に当たり、**「福岡」の撮影地に
+    // 載っていた**。語（「,」「、」空白・括弧で区切った欠片）の中で、前後が語の端か行政区分の字（都道府県市区町村郡）
+    // のときだけ「名前として含む」とする:
     //
     //     「宮城県」の中の「宮城」   ○   「東京都 渋谷区」の中の「東京」 ○
     //     「福岡八宮」の中の「福岡」 ✗   「東京都」の中の「京都」       ✗
@@ -90,9 +70,8 @@ enum LocationMatch {
         return false
     }
 
-    /// 字 `text` の中に `name` が**名前として**入っているか（前後が端か行政区分の字）。
-    /// 「東京都」の中の「京都」は ✗、「京都府」の中の「京都」は ○。
-    /// `boundaries` は行政区分の字に加えて切れ目とみなす字（海外の「州」「地方」など）。
+    /// 字 `text` の中に `name` が**名前として**入っているか（前後が端か行政区分の字）。「東京都」の中の「京都」は ✗、
+    /// 「京都府」の中の「京都」は ○。`boundaries` は行政区分の字に加えて切れ目とみなす字（海外の「州」「地方」など）。
     /// 揃え方（小文字・空白など）は呼び手がそろえてから渡す
     static func nameIn(_ text: String, _ name: String, boundaries: [String] = []) -> Bool {
         guard !boundaries.isEmpty else { return nameInToken(Array(text), Array(name)) }
@@ -115,9 +94,9 @@ enum LocationMatch {
         return false
     }
 
-    /// **地図・撮影地の検索の当て方**（2026-10-07 判断）。字の部分一致（打ちかけの「Toky」・
-    /// 「東京駅」の中の「東京」も当たる。Web の地図 `mapFilter.ts` の `matchesMapQuery` と同じ）だが、
-    /// **行政区分の字で終わる長い名前の途中**に当たったものだけは数えない:
+    /// **地図・撮影地の検索の当て方**。字の部分一致（打ちかけの「Toky」・「東京駅」の中の「東京」も当たる。Web の地図
+    /// `mapFilter.ts` の `matchesMapQuery` と同じ）だが、**行政区分の字で終わる長い名前の途中**に当たったものだけは
+    /// 数えない:
     ///
     ///     「東京都中央区」の中の「京都」 ✗（前に「東」があり、語は「区」で終わる）
     ///     「東京駅」の中の「東京」       ○   「富士山」の中の「富士」 ○
@@ -175,10 +154,9 @@ enum LocationMatch {
 
 // MARK: - 画面に出す撮影地（2026-10-11 判断）
 //
-// 撮影地は場所の検索（Nominatim の `display_name`）をそのまま保存しているので、
-// 「蔵王キツネ村, 南蔵王七ヶ宿線, 福岡八宮, 白石市, 宮城県, 989-0733, 日本」のように
-// 郵便番号・通り・国まで入る。写真の詳細の1行と「撮影スポット」の見出しで切れていた
-// （画面写真 20-写真の詳細・20b-写真から撮影地へ）。
+// 撮影地は場所の検索（Nominatim の `display_name`）をそのまま保存しているので、「蔵王キツネ村, 南蔵王七ヶ宿線,
+// 福岡八宮, 白石市, 宮城県, 989-0733, 日本」のように郵便番号・通り・国まで入る。写真の詳細の1行と「撮影スポット」の
+// 見出しで切れていた（画面写真 20-写真の詳細・20b-写真から撮影地へ）。
 //
 // **出すときだけ縮める。** 保存した値・サーバーへ送る値・突き合わせ（`photoIsIn`・
 // スラッグ・地図の検索）は元の文字のまま——縮めた名前で引くと別の場所に当たる。
@@ -186,20 +164,15 @@ extension LocationMatch {
 
     /// 画面に出す撮影地。
     ///
-    ///     「蔵王キツネ村, 南蔵王七ヶ宿線, 福岡八宮, 白石市, 宮城県, 989-0733, 日本」
-    ///         → 「蔵王キツネ村（宮城県白石市）」
-    ///     「Tokyo Tower, 4, Shibakoen 4-chome, Shibakoen, Minato, Tokyo, 105-0011, Japan」
-    ///         → 「Tokyo Tower (Minato, Tokyo)」
+    ///     「蔵王キツネ村, 南蔵王七ヶ宿線, 福岡八宮, 白石市, 宮城県, 989-0733, 日本」→「蔵王キツネ村（宮城県白石市）」
+    ///     「Tokyo Tower, 4, Shibakoen 4-chome, Shibakoen, Minato, Tokyo, 105-0011, Japan」→「Tokyo Tower (Minato, Tokyo)」
     ///     「Louvre, Paris, France」→「Louvre (Paris, France)」
     ///     「金沢」「パリ, フランス」→ そのまま（人が打った短い地名は触らない）
     ///
-    /// - 先頭の欠片（場所の名前）は必ず残す
-    /// - 日本: 都道府県と、その手前でいちばん近い市区町村（郡は飛ばす）。国（日本）は出さない
-    /// - 海外: 名前と国。欠片が「名前・街・国」の3つだけなら街も残す。
-    ///   **長い住所から街は当てない**——Nominatim の並びは国ごとに違い（区・郡・州・地方…）、
-    ///   当て推量で州や通りを「街」として出すより、国だけの方が嘘が無い
-    /// - 郵便番号・番地（数字だけの欠片）は落とす
-    /// - 「名前（市 県）」と短く保存した字も、同じ書き方（「名前（県市）」）で出す。前に長い住所で保存した写真と並んでも字が割れない
+    /// - 先頭の欠片（場所の名前）は必ず残す。郵便番号と番地は落とす
+    /// - 日本: 都道府県と、その手前でいちばん近い市区町村（郡は飛ばす）。国は出さない
+    /// - 海外: 名前と国。欠片が「名前・街・国」の3つだけなら街も残す。**長い住所から街は当てない**（並びが国ごとに違う）
+    /// - 「名前（市 県）」と短く保存した字も、同じ書き方（「名前（県市）」）で出す（長い住所の写真と並んでも字が割れない）
     static func display(_ raw: String?) -> String {
         guard let (name, area) = bracketed(raw) ?? address(raw) else { return (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
         guard let region = regionLine(area.filter { !isJapan($0) }) else { return name }
@@ -282,10 +255,9 @@ extension LocationMatch {
         guard let last = parts.last, parts.count >= 2 else { return nil }
         let hasPostal = parts.contains(where: isPostalOrNumber)
         let endsInJapan = isJapan(last)
-        // 人が打った「パリ, フランス」「金沢, 石川」「宮城県, 白石市, 蔵王キツネ村」は触らない。
-        // **場所の検索の答えの形のときだけ縮める**（2026-10-11 レビュー）: 郵便番号がある・
-        // 国（日本）で終わる・3つ以上で**先頭が行政区分ではない**（検索の答えは小さい順で、
-        // 先頭が場所の名前。大きい順に打った文字は先頭が県や市になる）
+        // 人が打った「パリ, フランス」「金沢, 石川」「宮城県, 白石市, 蔵王キツネ村」は触らない。**場所の検索の答えの
+        // 形のときだけ縮める**: 郵便番号がある・国（日本）で終わる・3つ以上で**先頭が行政区分ではない**（検索の答えは
+        // 小さい順で、先頭が場所の名前。大きい順に打った文字は先頭が県や市になる）
         let startsWithName = !isAdministrative(parts[0])
         guard hasPostal || endsInJapan || (parts.count >= 3 && startsWithName) else { return nil }
         let kept = parts.filter { !isPostalOrNumber($0) }
@@ -313,7 +285,7 @@ extension LocationMatch {
             }
             let pref = shortEnglishPrefecture(body[prefIndex])
             let city = body[body.startIndex..<prefIndex].reversed().first { !isEnglishDistrict($0) }
-            // **街と県が同じ名前なら1度だけ**（"Kyoto, Kyoto Prefecture" →「Kyoto」・2026-10-11 レビュー）
+            // **街と県が同じ名前なら1度だけ**（"Kyoto, Kyoto Prefecture" →「Kyoto」）
             var region: [String] = []
             for part in [city.map(shortEnglishPrefecture), pref].compactMap({ $0 })
             where part != name && !region.contains(part) {
@@ -328,9 +300,9 @@ extension LocationMatch {
         return (name, region.filter { $0 != name })
     }
 
-    /// SNS共有カード専用。日本の検索住所ではスポット名・番地・通りを表示せず、
-    /// 「神奈川県（横浜市）」のように行政区分だけを残す。
-    /// 海外や自由入力など確実に判定できない場合は既存の表示用短縮処理を使う。
+
+    /// SNS共有カード専用。日本の検索住所ではスポット名・番地・通りを表示せず、「神奈川県（横浜市）」のように
+    /// 行政区分だけを残す。海外や自由入力など確実に判定できない場合は既存の表示用短縮処理を使う。
     static func shareCardDisplay(_ raw: String?) -> String {
         let trimmed = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let parts = pieces(raw)
@@ -352,8 +324,8 @@ extension LocationMatch {
         let primary: String
         let secondary: String?
 
-        /// 描く行。2行目は括弧で包む: 日本語の字（かな・漢字）が入れば全角「（ヴェルサイユ）」、
-        /// ラテン文字などだけなら半角「(Versailles)」（括弧と中身の間に空白は入れない・2026-11-04 判断）
+        /// 描く行。2行目は括弧で包む: 日本語の字（かな・漢字）が入れば全角「（ヴェルサイユ）」、ラテン文字などだけなら
+        /// 半角「(Versailles)」（括弧と中身の間に空白は入れない）
         var lines: [String] {
             guard let secondary else { return [primary] }
             return [primary, ShareCardPlace.bracketed(secondary)]
@@ -364,24 +336,13 @@ extension LocationMatch {
         }
     }
 
-    /// SNS 共有カードの撮影地を「大きい単位／（小さい単位）」の2行に分ける（2026-11-04 owner）。
+    /// SNS 共有カードの撮影地を「大きい単位／（小さい単位）」の2行に分ける。文字の出どころは、場所の検索（Nominatim・小さい順→国）、
+    /// 座標からの自動入力（「市区町村, 県・州, 国」）、人が打った文字の3つ。
     ///
-    /// 撮影地の文字の出どころは3つ（実データ: Web の photos.json の 30 件・サーバーの geocodeSearch.ts）:
-    /// - 場所の検索で選んだ Nominatim の `display_name`。小さい順→国（「蔵王キツネ村, …, 白石市, 宮城県, 989-0733, 日本」
-    ///   「ヴェルサイユ, Versailles, Yvelines, イル＝ド＝フランス地域圏, フランス・メトロポリテーヌ, 78000, フランス」）
-    /// - 座標からの自動入力（`placeNameFromReverse`）。「市区町村, 県・州, 国」の3つ（「山中湖村, 山梨県, 日本」）
-    /// - 人が打った文字（「山中湖」「パリ, フランス」「香川県 観音寺市 高屋神社」「オペラ・ガルニエ（パリ）」）
-    ///
-    /// 決め方:
-    /// - 日本: 1行目＝都道府県、2行目＝市区町村（`shareCardDisplay` と同じ選び方。郡は飛ばす）。
-    ///   県より手前（小さい順）に無ければ後ろ（人が大きい順に打った形）から。空白で区切って打った
-    ///   「香川県 観音寺市 高屋神社」も同じ。英文（"…, Shiroishi, Miyagi Prefecture, …, Japan"）は県名を短くして同じ形
-    /// - 海外: 1行目＝国（郵便番号・番地を除いた最後の欠片）、2行目＝いちばん小さい地名（最初の欠片）。
-    ///   **文字だけでは「都市か施設か」を見分けられない**（Nominatim の種類は保存していない）。
-    ///   施設を選んだ住所（「エッフェル塔, 5, …, パリ, …, フランス」）では2行目が施設の名前になる。
-    ///   州・地方・「フランス本土」のような区分を都市として当てる方がずっと外れやすいので、最初の欠片にした
-    /// - 1行だけ: 欠片が1つ（「山中湖」「Paris」「オペラ・ガルニエ（パリ）」「フランス ヴェルサイユ」）、
-    ///   先頭が行政区分の英文など大きい順に打った形、県の無い「…, 日本」（「富士山」）
+    /// - 日本: 1行目＝都道府県、2行目＝市区町村（郡は飛ばす）。県より手前に無ければ後ろ（大きい順に打った形）から。空白で区切った形も英文も同じ
+    /// - 海外: 1行目＝国（郵便番号と番地を除いた最後の欠片）、2行目＝いちばん小さい地名（最初の欠片）。
+    ///   都市か施設かは文字では見分けられない。途中の区分を都市として当てる方が外れやすいので、最初の欠片にする
+    /// - 1行だけ: 欠片が1つ、大きい順に打った形、県の無い「…, 日本」（「富士山」）
     static func shareCardPlace(_ raw: String?) -> ShareCardPlace? {
         let trimmed = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }

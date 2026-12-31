@@ -3,14 +3,12 @@ import UserNotifications
 
 /// UIKit を繋ぐのはここ1本だけ。
 ///
-/// **APNs のトークンは `UIApplicationDelegate` にしか返ってこない。**
-/// SwiftUI の `App` には受け口が無いので、`@UIApplicationDelegateAdaptor` で
-/// この1つだけ繋ぐ（画面まわりは全部 SwiftUI のまま）。
+/// **APNs のトークンは `UIApplicationDelegate` にしか返ってこない。** SwiftUI の `App` には受け口が無いので、
+/// `@UIApplicationDelegateAdaptor` でこの1つだけ繋ぐ（画面まわりは全部 SwiftUI のまま）。
 final class AppDelegate: NSObject, UIApplicationDelegate {
 
-    /// アプリ本体が持っている受け口。**`AppDelegate` は SwiftUI の
-    /// `@StateObject` を作れない**ので、起動後に本体から渡してもらう。
-    /// 渡る前に APNs が返ってきた回のために、トークンは取っておく。
+    /// アプリ本体が持っている受け口。**`AppDelegate` は SwiftUI の`@StateObject` を作れない**ので、起動後に本体から
+    /// 渡してもらう。渡る前に APNs が返ってきた回のために、トークンは取っておく。
     nonisolated(unsafe) static var push: PushCenter? {
         didSet {
             guard let pending = pendingToken, let push else { return }
@@ -25,24 +23,24 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // **押したときの行き先のために、自分を受け手にしておく。**
         // 許可を取るのは設定画面（`PushCenter.enable`）——起動時に聞かない
         UNUserNotificationCenter.current().delegate = self
-        // 知らせを押さえたときのボタン（返信、フォローを返すなど・2026-12-21・最高の案 21b・`NotificationActions`）。
-        // 許可を聞くことはしない（許可が無ければ知らせ自体が来ない）
+        // 知らせを押さえたときのボタン（返信、フォローを返すなど・最高の案 21b・`NotificationActions`）。許可を
+        // 聞くことはしない（許可が無ければ知らせ自体が来ない）
         UNUserNotificationCenter.current().setNotificationCategories(NotificationActions.categories())
-        // **クラッシュ・ハング・起動時間の診断を受け取って端末のログに出す**（2026-11-07・`MetricKitReceiver`）。
-        // OS は起動の早い時期に登録した購読者へ届けるので、ここで登録する。サーバーには送らない
+        // **クラッシュ・ハング・起動時間の診断を受け取って端末のログに出す**（`MetricKitReceiver`）。OS は起動の早い
+        // 時期に登録した購読者へ届けるので、ここで登録する。サーバーには送らない
         MetricKitReceiver.shared.start()
-        // **前回、前に居るまま終わったか**を見て、その最後の段を残す（札 #596・2026-11-14・`ExitTrail`）。
-        // OS に起こされた起動（画面を作らない Bluetooth の復元）でも、前回の足跡は「背面」なので残さない
+        // **前回、前に居るまま終わったか**を見て、その最後の段を残す（`ExitTrail`）。OS に起こされた起動（画面を
+        // 作らない Bluetooth の復元）でも、前回の足跡は「背面」なので残さない
         ExitTrail.launched()
         // 起動の時刻を固定する（アイコン長押しの受け口が「起動直後の約2秒は待つ」ために使う・`StoryCameraRules.settleWait`）
         _ = StoryCameraRules.launchedAt
         // **前の起動の写真の転送を繋ぎ直す**（`BackgroundTransfer.reconnect`）。待つ人の
         // 居ない転送は止め、その鍵はログインしているときに片付ける
         BackgroundTransfer.shared.reconnect()
-        // **すれちがいの電波を戻す**（オンにしていた人だけ・2026-10-16）。Bluetooth の知らせで OS に
-        // 起こされた起動（画面は作られない）でも、ここで同じ復元の識別子の管理者を作り直すと続きを受け取れる
+        // **すれちがいの電波を戻す**（オンにしていた人だけ）。Bluetooth の知らせで OS に起こされた起動（画面は
+        // 作られない）でも、ここで同じ復元の識別子の管理者を作り直すと続きを受け取れる
         MainActor.assumeIsolated { PassCoordinator.shared.launch() }
-        // 登録の確認の控えの鍵を、メールアドレスそのまま（前の形）からハッシュへ移す（2026-10-16）
+        // 登録の確認の控えの鍵を、メールアドレスそのまま（前の形）からハッシュへ移す
         PendingVerificationStore().migrateLegacyKeys()
         // 期限（24時間）を過ぎた登録の続きを、ログインの画面を開かなくても端末から消す
         MainActor.assumeIsolated { _ = SignUpResumeStore.shared.current() }
@@ -55,8 +53,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     #if canImport(Darwin)
-    /// アイコン長押しの「ストーリーを撮る」（札 #500）。**場面の係を指定する**——起動のときに選ばれた項目は
-    /// ここ（`options.shortcutItem`）に来て、起動中に選ばれた項目は `StorySceneDelegate` に来る
+    /// アイコン長押しの「ストーリーを撮る」。**場面の係を指定する**——起動のときに選ばれた項目はここ
+    /// （`options.shortcutItem`）に来て、起動中に選ばれた項目は `StorySceneDelegate` に来る
     func application(_ application: UIApplication,
                      configurationForConnecting connectingSceneSession: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
@@ -69,9 +67,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
     #endif
 
-    /// 写真の本体の転送（背景の URLSession）が終わって、OS に起こされた。
-    /// **預かった `completionHandler` は、渡し終えたら呼ぶ**（`urlSessionDidFinishEvents`）
-    /// ——呼ばないと OS は次から起こすのを渋る
+    /// 写真の本体の転送（背景の URLSession）が終わって、OS に起こされた。**預かった `completionHandler` は、渡し
+    /// 終えたら呼ぶ**（`urlSessionDidFinishEvents`）——呼ばないと OS は次から起こすのを渋る
     func application(_ application: UIApplication,
                      handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
@@ -107,8 +104,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         // 前面に戻るかお知らせを開くまで届いたことが数に出なかった。
         // 見頃のお知らせ・ストーリーが消える前の知らせ（端末の中の予約）はお知らせの出来事ではないので数え直さない
         let kind = notification.request.content.userInfo["kind"] as? String
-        // メッセージ（2026-11-10 札 #505）: **その会話を開いている間は帯を出さず**、会話がすぐ読み直す。
-        // ほかの画面にいるときは帯を出す（受信箱の点・アイコンの数字は `noteArrival` の読み直しで合う）
+        // メッセージ: **その会話を開いている間は帯を出さず**、会話がすぐ読み直す。ほかの画面にいるときは帯を出す
+        // （受信箱の点・アイコンの数字は `noteArrival` の読み直しで合う）
         if let conversationId = NotificationRouter.dmConversationId(notification.request.content.userInfo) {
             let showing = await MainActor.run { () -> Bool in
                 NotificationRouter.shared.noteArrival()
@@ -128,17 +125,15 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         return [.banner, .list, .sound, .badge]
     }
 
-    /// 通知を押した。**お知らせ画面を開き、その上にその写真・その人を積む**（2026-09-30）。
+    /// 通知を押した。**お知らせ画面を開き、その上にその写真・その人を積む**。
     ///
-    /// 写真の個別画面へ直接飛ばすには写真そのものを引く必要があり、
-    /// 圏外や削除済みだと**押しても何も起きない**に落ちる。だから着く先は
-    /// 今までどおりお知らせ画面で、そこが読み終えてから、**一覧の行を押したのと
-    /// 同じ決まり**（`NotificationsViewModel.route(for:)`）で行き先を積む。
-    /// 引けない写真・ストーリーの返信は一覧に留まる（空振りを作らない）。戻れば一覧
+    /// 写真の個別画面へ直接飛ばすには写真そのものを引く必要があり、圏外や削除済みだと**押しても何も起きない**に落ちる。
+    /// だから着く先は今までどおりお知らせ画面で、そこが読み終えてから、**一覧の行を押したのと同じ決まり**
+    /// （`NotificationsViewModel.route(for:)`）で行き先を積む。引けない写真・ストーリーの返信は一覧に留まる（空振りを
+    /// 作らない）。戻れば一覧
     ///
-    /// 🔴 **終わりの合図（`completionHandler`）は主スレッドで呼ぶ**（2026-12-22）。前は `async` の形で受けていて、合図が
-    /// 主スレッドの外で返っていた。UIKit はそこで画面の控えを撮り直すので「Call must be made on main thread」で落ちる
-    /// 報告がある（Apple の開発者フォーラム 709563）。知らせのボタンは毎回ここを通る
+    /// 🔴 **終わりの合図（`completionHandler`）は主スレッドで呼ぶ**。UIKit はそこで画面の控えを撮り直すので「Call must
+    /// be made on main thread」で落ちる報告がある（Apple の開発者フォーラム 709563）。知らせのボタンは毎回ここを通る
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
@@ -165,8 +160,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     @MainActor
     private static func handle(_ received: ReceivedResponse) async {
         let userInfo = received.userInfo
-        // 知らせを押さえて出したボタン（返信、コメントにいいね、フォローを返す・2026-12-21・最高の案 21b）。
-        // アプリを開かずに送り、送れなければ端末の中の知らせで伝える（押すと元の知らせと同じ所が開く）
+        // 知らせを押さえて出したボタン（返信、コメントにいいね、フォローを返す・最高の案 21b）。アプリを開かずに送り、
+        // 送れなければ端末の中の知らせで伝える（押すと元の知らせと同じ所が開く）
         let step = NotificationActions.step(actionIdentifier: received.actionIdentifier, userInfo: userInfo,
                                             text: received.typed)
         switch step {
@@ -232,28 +227,24 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
 @MainActor
 final class NotificationRouter: ObservableObject {
     static let shared = NotificationRouter()
-    /// 押されるたびに増える。**真偽値にしない**——2回続けて押したときに
-    /// 「変わっていない」と見なされて2回目が効かなくなる
+    /// 押されるたびに増える。**真偽値にしない**——2回続けて押したときに「変わっていない」と見なされて2回目が効かなくなる
     @Published private(set) var openActivityRequests = 0
     /// 押されたが、まだ画面が受け取っていない。
     ///
-    /// **数の変化だけに頼らない。** 起動の途中（冷えた状態から押した回）や
-    /// 規約の同意画面が出ている間は、数を見ている画面がまだ居ないので、
-    /// 変化を見逃して押したことが落ちていた。画面が出てきたときに取りに来る
+    /// **数の変化だけに頼らない。** 起動の途中（冷えた状態から押した回）や規約の同意画面が出ている間は、数を見ている
+    /// 画面がまだ居ないので、変化を見逃して押したことが落ちていた。画面が出てきたときに取りに来る
     private(set) var hasPendingActivity = false
     /// アプリを開いている間に届いた通知の数（ベルの数え直しの合図）
     @Published private(set) var arrivals = 0
 
-    /// 押された通知の行き先（お知らせ画面が取りに来る）。
-    /// **最後に押したものだけ**を持つ——続けて2つ押したら後の方へ行く
+    /// 押された通知の行き先（お知らせ画面が取りに来る）。**最後に押したものだけ**を持つ——続けて2つ押したら後の方へ行く
     private(set) var pendingTarget: AppNotification?
     /// 押した時刻。**古い行き先は使わない**（`targetLifetime`）
     private var pendingTargetAt: Date?
-    /// 押してから、お知らせ画面が行き先を受け取るまでに待てる長さ。
-    /// 🔴 これを過ぎた行き先・待つのをやめた回の行き先を残すと、何時間も後にベルから
-    /// 開いたお知らせが、その写真・その人の画面を勝手に積んでいた（88a8e7e の回帰）。
-    /// 開くのをあきらめた回は捨てている（`dropPendingTarget`）ので、ここは念のための上限。
-    /// 冷えた起動で規約の同意を読む時間を含めて10分（2分では落ちていた）
+    /// 押してから、お知らせ画面が行き先を受け取るまでに待てる長さ。🔴 これを過ぎた行き先・待つのをやめた回の行き先を
+    /// 残すと、何時間も後にベルから開いたお知らせが、その写真・その人の画面を勝手に積んでいた（88a8e7e の回帰）。
+    /// 開くのをあきらめた回は捨てている（`dropPendingTarget`）ので、ここは念のための上限。冷えた起動で規約の同意を読む
+    /// 時間を含めて10分（2分では落ちていた）
     static let targetLifetime: TimeInterval = 600
 
     func openActivity(target: AppNotification? = nil, now: Date = Date()) {
@@ -312,7 +303,7 @@ final class NotificationRouter: ObservableObject {
         showing ? [] : [.banner, .list, .sound, .badge]
     }
 
-    /// 「サインインの方法」の知らせを押した回数（`RootView` がその画面を出す・札 #601）
+    /// 「サインインの方法」の知らせを押した回数（`RootView` がその画面を出す）
     @Published private(set) var signinMethodsRequests = 0
     /// 押したがまだ画面が受け取っていない（冷えた起動で押した回）
     private(set) var hasPendingSigninMethods = false
@@ -356,13 +347,13 @@ final class NotificationRouter: ObservableObject {
     }
 
     /// メッセージの通知の中身から会話 id を読む（`notify.ts` の `pushDmMessage`: `{type: "dm", convId, byId}`）。
-    /// **ストーリーへの文字の返信が受信箱に入った通知**（`{type: "storyreply", convId}`・2026-11-10）も会話へ。
-    /// 会話 id の形でなければ nil（パスに入れない値は受け取らない・`PathID`）
+    /// **ストーリーへの文字の返信が受信箱に入った通知**（`{type: "storyreply", convId}`）も会話へ。会話 id の
+    /// 形でなければ nil（パスに入れない値は受け取らない・`PathID`）
     nonisolated static func dmConversationId(_ userInfo: [AnyHashable: Any]) -> String? {
         let type = userInfo["type"] as? String
-        // 旅行プランの会話・共有の知らせ（`{type: "tripchat"|"tripshare", planId}`・2026-11-12）は `trip_<planId>`
+        // 旅行プランの会話・共有の知らせ（`{type: "tripchat"|"tripshare", planId}`）は `trip_<planId>`
         if let trip = TripShareText.conversationId(push: userInfo) { return trip }
-        // グループの会話の知らせ（`{type: "group", groupId}`・束は `aps.thread-id`・2026-11-20 札 #582）は `group_<groupId>`
+        // グループの会話の知らせ（`{type: "group", groupId}`・束は `aps.thread-id`）は `group_<groupId>`
         if let group = GroupText.conversationId(push: userInfo) { return group }
         guard type == "dm" || type == "storyreply", let id = userInfo["convId"] as? String,
               id.contains("_"), PathID.isSafe(id) else { return nil }
@@ -382,10 +373,9 @@ final class NotificationRouter: ObservableObject {
 
 /// いま何かが画面の上に出ているか（シート・確認の枠）。
 ///
-/// **SwiftUI はシートを1つずつしか出せない。** 出ている間にお知らせを
-/// 出そうとしても黙って無視されるので、閉じられたかをここで確かめる。
-/// **読むだけで、閉じはしない**——書きかけを抱えたシート（投稿・ストーリー・
-/// 写真の編集）を勝手に閉じると、書いたものが消える
+/// **SwiftUI はシートを1つずつしか出せない。** 出ている間にお知らせを出そうとしても黙って無視されるので、
+/// 閉じられたかをここで確かめる。**読むだけで、閉じはしない**——書きかけを抱えたシート（投稿・ストーリー・写真の編集）を
+/// 勝手に閉じると、書いたものが消える
 @MainActor
 enum ModalProbe {
     static func isPresenting() -> Bool {
@@ -400,8 +390,8 @@ enum ModalProbe {
         return false
     }
 
-    /// 出ている画面（シート）の上に、さらに画面が出ているか（お知らせから開いた写真の編集など）。
-    /// 下のシートを閉じると上の書きかけごと消えるので、閉じる前に見る（2026-12-21）
+    /// 出ている画面（シート）の上に、さらに画面が出ているか（お知らせから開いた写真の編集など）。下のシートを閉じると
+    /// 上の書きかけごと消えるので、閉じる前に見る
     static func isStacked() -> Bool {
         for scene in UIApplication.shared.connectedScenes {
             guard let windowScene = scene as? UIWindowScene else { continue }
@@ -413,7 +403,7 @@ enum ModalProbe {
     }
 
     /// 画面の上に重なっている数（シート、確認の枠、共有の画面）。シートの中の画面が「自分の上に何か出たか」を知るには、
-    /// `isPresenting`（自分のシートも数える）ではなく、ふだんの数と比べる（2026-12-28）
+    /// `isPresenting`（自分のシートも数える）ではなく、ふだんの数と比べる
     static func depth() -> Int {
         var deepest = 0
         for scene in UIApplication.shared.connectedScenes {

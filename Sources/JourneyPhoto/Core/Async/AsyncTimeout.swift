@@ -41,10 +41,10 @@ enum AsyncTimeout {
                 gate.timer = Task {
                     // 止められた（答えが先に来た）なら何もしない
                     guard (try? await sleep(nanos)) != nil, !Task.isCancelled else { return }
-                    // 🔴 **先に「時間切れ」で門を閉めてから止める**（2026-10-09）。逆の順だと、取り消しに
-                    // すぐ応えて答えを返す処理（`try? await Task.sleep` のあとで値を返すもの）が、止めた
-                    // 直後に別の糸で `finish(答え)` を先に通し、時間切れなのに答えが返ることがあった
-                    // （手元の `swift test` を並べて流したときに `PlaceCoordsRuleTests` が時々落ちた）
+                    // 🔴 **先に「時間切れ」で門を閉めてから止める**。逆の順だと、取り消しにすぐ応えて答えを返す処理
+                    // （`try? await Task.sleep` のあとで値を返すもの）が、止めた直後に別の糸で `finish(答え)` を先に
+                    // 通し、時間切れなのに答えが返ることがあった（手元の `swift test` を並べて流したときに
+                    // `PlaceCoordsRuleTests` が時々落ちた）
                     gate.finish(nil)
                     betweenTimeoutSteps?()
                     work.cancel()

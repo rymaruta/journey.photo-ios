@@ -1,8 +1,8 @@
 import Foundation
 import CoreImage
 
-/// 1つのフィルターでは描けない段（2026-12-29・くわしくの「細かい所」）: 色のノイズと、平らな所を避けるシャープ。
-/// 並びと数値は `PhotoRecipePlan` が決める。
+/// 1つのフィルターでは描けない段（くわしくの「細かい所」）: 色のノイズと、平らな所を避けるシャープ。並びと数値は
+/// `PhotoRecipePlan` が決める。
 ///
 /// **半径はどれも写真の長い辺に対する割合**（`PhotoRecipePlan.pixelScale`）。見本と書き出しで同じ所に同じだけ効く
 extension PhotoRenderer {

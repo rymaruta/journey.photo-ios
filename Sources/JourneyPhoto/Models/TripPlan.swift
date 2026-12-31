@@ -2,12 +2,11 @@ import Foundation
 
 /// 旅行プラン（`GET/POST/PUT/DELETE /user/trips`）。
 ///
-/// **Web の `lib/hooks/useTripPlans.ts` と同じ形。** 行きたい場所を
-/// 「いつ・どの順で回るか」に並べるだけのもので、移動時間・費用・経路・
-/// AI・予約は**作らない**（Web の計画書 §12。計算していない数字を出さない）。
+/// **Web の `lib/hooks/useTripPlans.ts` と同じ形。** 行きたい場所を「いつ・どの順で回るか」に並べるだけのもので、
+/// 移動時間・費用・経路・AI・予約は**作らない**（Web の計画書 §12。計算していない数字を出さない）。
 ///
-/// 2026-11-21 判断（札 #677・owner「旅行プランも何時に〇〇みたいなのあるといいね」）: 着く時刻だけは、
-/// **端末で計算する目安として出す**（`TripTimes`・画面に「時刻は目安です」と書く）。プランの形・サーバーは変えない（保存しない）。
+/// 着く時刻だけは、**端末で計算する目安として出す**（`TripTimes`・画面に「時刻は目安です」と書く）。プランの
+/// 形・サーバーは変えない（保存しない）。
 ///
 /// 読むときは**読めた分だけ採る**（Web の `usableTripPlan` と同じ判断）。
 /// 1件の壊れた項目のせいで、プランごと・一覧ごと見えなくならないように。
@@ -15,35 +14,21 @@ struct TripPlan: Decodable, Identifiable, Equatable {
     let planId: String
     let title: String
     /// `YYYY-MM-DD`。**無ければ nil**（作り話をしない）
-    let startDate: String?
-    let endDate: String?
-    let days: [TripDay]
-    let createdAt: String?
-    let updatedAt: String?
-    /// 仲間と共有したプラン（2026-11-12・サーバーの `trip#<planId>`）。**共有していなければ nil**
-    let share: TripShare?
+    var startDate: String?
+    var endDate: String?
+    var days: [TripDay] = []
+    var createdAt: String?
+    var updatedAt: String?
+    /// 仲間と共有したプラン（サーバーの `trip#<planId>`）。**共有していなければ nil**
+    var share: TripShare?
     /// 場所を足した人（`TripShareText.itemKey` → 利用者 ID）。共有したプランで、ほかの仲間が足した項目だけ持つ。
     /// `TripItem` には持たせない（日程の直しは今までどおり項目だけを送り、足した人はサーバーが前の日程から決める）
-    let addedBy: [String: String]
+    var addedBy: [String: String] = [:]
 
     var id: String { planId }
 
     /// 何か所ぶん置いてあるか（日をまたいで数える）。**数えた値**
     var itemCount: Int { days.reduce(0) { $0 + $1.items.count } }
-
-    init(planId: String, title: String, startDate: String? = nil, endDate: String? = nil,
-         days: [TripDay] = [], createdAt: String? = nil, updatedAt: String? = nil,
-         share: TripShare? = nil, addedBy: [String: String] = [:]) {
-        self.planId = planId
-        self.title = title
-        self.startDate = startDate
-        self.endDate = endDate
-        self.days = days
-        self.createdAt = createdAt
-        self.updatedAt = updatedAt
-        self.share = share
-        self.addedBy = addedBy
-    }
 
     private enum CodingKeys: String, CodingKey {
         case planId, title, startDate, endDate, days, createdAt, updatedAt, shared, ownerId, memberIds, rev
@@ -52,7 +37,9 @@ struct TripPlan: Decodable, Identifiable, Equatable {
     /// 足した人だけを読む軽い形（項目の `by`）
     private struct ByDay: Decodable { let items: [Lenient<ByItem>]? }
     private struct ByItem: Decodable { let kind: String; let spotId: String?; let slug: String?; let by: String? }
+}
 
+extension TripPlan {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         // **ID の無い行は読まない**（開いても直せない・消せない）
@@ -172,7 +159,7 @@ struct Lenient<T: Decodable>: Decodable {
     }
 }
 
-/// 写真の行（`Photo`）に入れるため（`spotAuto`・`geoApprox`・2026-10-31）
+/// 写真の行（`Photo`）に入れるため（`spotAuto`・`geoApprox`）
 extension Lenient: Equatable where T: Equatable {}
 
 extension Lenient {
@@ -207,7 +194,7 @@ struct TripPlanList: Decodable {
 }
 
 extension TripPlan {
-    /// 画面に出す題。空なら「無題のプラン」（2026-12-12 判断: ホーム、共有、端末に保存の画面で「旅行プラン」と割れていたのを1つにした）
+    /// 画面に出す題。空なら「無題のプラン」（ホーム、共有、端末に保存の画面で「旅行プラン」と割れていたのを1つにした）
     var displayTitle: String { TripPlan.displayTitle(title) }
 
     static func displayTitle(_ raw: String) -> String {

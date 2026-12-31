@@ -1,6 +1,6 @@
 import Foundation
 
-/// 行きたい場所の一覧の「旅行プランに入れる」の決まり（2026-12-11 札 #875 の3、2026-12-30 owner 承認・`WishlistTripEntry`）。
+/// 行きたい場所の一覧の「旅行プランに入れる」の決まり（札 #875 の3、2026-12-30 owner 承認・`WishlistTripEntry`）。
 /// 並びと名前は作る流れの①の「行きたい場所」のタブと同じ（`TripPlanText.choices` → `TripDraft.place`）
 enum WishlistTripStart {
 

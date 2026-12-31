@@ -2,12 +2,10 @@ import SwiftUI
 
 /// 入力と確定の部品（板 41〜47「はじめる・安全・設定」の列）。
 ///
-/// **板は7画面とも同じ3つの形を使っている**——見出し付きの 48pt の欄、
-/// カプセル（v2 で塗り 50・線 44）、下に固定したぼかしの帯。以前は画面ごとに書き分けて
-/// いて、同じ「パスワードの欄」でもログインは枠付き・変更は素の行、と割れていた。
+/// **板は7画面とも同じ3つの形を使っている**——見出し付きの 48pt の欄、カプセル（v2 で塗り 50・線 44）、下に
+/// 固定したぼかしの帯。
 
-/// 見出し付きの入力欄（板: 12px・medium・白72% の見出し ＋ 48pt・角丸12・
-/// 地6% の欄）。複数行（通報の補足）は 88pt。
+/// 見出し付きの入力欄（板: 12px・medium・白72% の見出し ＋ 48pt・角丸12・地6% の欄）。複数行（通報の補足）は 88pt。
 ///
 /// **縁は `WebTheme.outline`（#666666・2026-10-17 判断）。** 画面の板は縁 12% で描いてあるが、
 /// 黒の上で 1.27 しかなく、地も 6% なので欄の在りかが見えなかった（完成度レビュー P2）。
@@ -19,7 +17,7 @@ struct JPField<Content: View>: View {
 
     let title: String
     var multiline = false
-    /// 1行の欄の高さ（既定は板の 48。ログイン画面は画面の大きさで 44 / 50・2026-11-23 判断・`SignInLayout.Metrics`）
+    /// 1行の欄の高さ（既定は板の 48。ログイン画面は画面の大きさで 44 / 50・`SignInLayout.Metrics`）
     var height: CGFloat = JPHeight.field
     /// 打った中身が違っていた欄（縁を赤に・`jpFieldBox`）
     var isWrong = false
@@ -46,9 +44,9 @@ struct JPField<Content: View>: View {
 }
 
 extension View {
-    /// 入力欄の枠（`JPField` の中身と同じ形: 地 白 6%・縁・角 12・高さ 48）。
-    /// **欄の名前の見出しを別に置く画面**（投稿の「撮影地」は候補の行が欄の下に続く）でも同じ枠を使う
-    /// （2026-10-21・撮影地の欄だけ枠が無く、押せる欄に見えなかった・全画面の点検 run 609）
+    /// 入力欄の枠（`JPField` の中身と同じ形: 地 白 6%・縁・角 12・高さ 48）。**欄の名前の見出しを別に置く画面**（投稿の
+    /// 「撮影地」は候補の行が欄の下に続く）でも同じ枠を使う（撮影地の欄だけ枠が無く、押せる欄に見えなかった・全画面の
+    /// 点検 run 609）
     ///
     /// - Parameter isWrong: 打った中身が違っていた欄。縁を赤（`danger`）にする。**色だけで伝えない**——
     ///   使う画面が、失敗の文と読み上げも必ず付ける（札 #1055 の行10）
@@ -65,7 +63,7 @@ extension View {
 
 /// `jpForm()` の行の決まり（テストで見張る）
 enum JPFormLayout {
-    /// 行の左右の余白＝画面の端（板 16）。**0 にしない**——0 だと欄が節の端に付き、節の角で欠ける（2026-11-25）
+    /// 行の左右の余白＝画面の端（板 16）。**0 にしない**——0 だと欄が節の端に付き、節の角で欠ける
     static let sideInset: CGFloat = JPSpace.gutter
     /// 行の上下の余白
     static let rowGap: CGFloat = 8
@@ -133,12 +131,10 @@ struct JPFieldTitle: View {
 
 /// 幅いっぱいのカプセル（板の確定ボタン）。
 ///
-/// **v2（2026-10-14・Components 01「高さは 50（主）と 44（副）の2種類だけ」）**:
-/// 塗りのボタン（白・真鍮・赤）は 50・`.callout`（既定 16pt）semibold、
-/// 線のボタン（`.outline`）は 44・15pt semibold・白 14% の縁。以前は全部 52 で、縁は白 28%。
+/// **v2（2026-10-14・Components 01「高さは 50（主）と 44（副）の2種類だけ」）**:塗りのボタン（白・真鍮・赤）は
+/// 50・`.callout`（既定 16pt）semibold、線のボタン（`.outline`）は 44・15pt semibold・白 14% の縁。
 ///
-/// **`webPrimaryButton` は変えない。** そちらは約44pt で、プロフィールの
-/// フォローなど行の中のボタンが使っている
+/// **`webPrimaryButton` は変えない。** そちらは約44pt で、プロフィールのフォローなど行の中のボタンが使っている
 enum JPPillStyle: Equatable {
     /// 白 94% に墨の字（1画面に1つ）
     case primary
@@ -150,9 +146,9 @@ enum JPPillStyle: Equatable {
     /// の accent-fill #B8955A・墨で 7.11:1）。写真のある画面は `.primary`（白）
     case accent
 
-    /// **主ボタンの色はこれで決める**（CLAUDE.md の owner の好み・v2 の板より優先）:
-    /// 写真のある画面は白（ログインなど・写真の上で読める色は白だけ）、写真の無い画面は真鍮の塗り＋墨。
-    /// v2 の板は「写真のある画面も真鍮」の案だったが、owner の決まりを取った（2026-10-14）
+    /// **主ボタンの色はこれで決める**（CLAUDE.md の owner の好み・v2 の板より優先）:写真のある画面は白
+    /// （ログインなど・写真の上で読める色は白だけ）、写真の無い画面は真鍮の塗り＋墨。v2 の板は「写真のある画面も真鍮」
+    /// の案だったが、owner の決まりを取った
     static func main(onPhoto: Bool) -> JPPillStyle {
         onPhoto ? .primary : .accent
     }
@@ -185,9 +181,8 @@ enum JPOutlineSize: Equatable {
     case inline
     /// 削除の確かめの札の2つのボタン（「削除する」と「キャンセル」）: 50・17pt semibold・字は折り返す。
     ///
-    /// 2026-11-21 判断（owner「確認バナーはもう少し大きめに表示していいかも？」・札 #679）: 板の札の中の
-    /// 確かめは副ボタン 44・15pt だったが、消す前の最後の問いなので主ボタンと同じ 50 にし、字は板の
-    /// 系統の確認（Components「確認」・17pt）にそろえた。大きな文字では1行に切らず折り返す
+    /// 板の札の中の確かめは副ボタン 44・15pt だったが、消す前の最後の問いなので主ボタンと同じ 50 にし、字は板の系統の
+    /// 確認（Components「確認」・17pt）にそろえた。大きな文字では1行に切らず折り返す
     case confirm
 
     var height: CGFloat {
@@ -217,12 +212,12 @@ enum JPOutlineSize: Equatable {
 
 /// 小ボタンの色合い（板 Components 01: 線は白 14%）
 ///
-/// **消す操作は赤の塗りに白の太字（2026-11-21 判断・owner「一般的な削除するの色にしたい」「水平展開お願い」・札 #679）。**
-/// 前は危険の線（赤の字・赤 40% の線）と、確かめの「削除する」（白の字・赤 16% の地・赤 50% の線）の2つに割れていて、
-/// どちらも iOS のふつうの「削除」（赤い面に白い字）に見えなかった。塗りは板の `dangerFill`（#C8323A・白で 5.29:1）——
-/// 板では「アカウント削除の確定だけ」の色だったのを、自前の消すボタン全部に広げた。危険の字の色 `danger`（#F0565A）の
-/// 塗りは白で 3.39:1 しかなく、15pt の副ボタンの字（大きな字ではない）では 4.5:1 に届かないので使わない。
-/// 系統の部品（確認のダイアログ・メニュー・スワイプ）は今のまま赤の字（`DestructiveButtonFillTests` が見張る）
+/// **消す操作は赤の塗りに白の太字（owner「一般的な削除するの色にしたい」「水平展開お願い」）。**前は危険の線（赤の
+/// 字・赤 40% の線）と、確かめの「削除する」（白の字・赤 16% の地・赤 50% の線）の2つに割れていて、どちらも iOS
+/// のふつうの「削除」（赤い面に白い字）に見えなかった。塗りは板の `dangerFill`（#C8323A・白で 5.29:1）——板では
+/// 「アカウント削除の確定だけ」の色だったのを、自前の消すボタン全部に広げた。危険の字の色 `danger`（#F0565A）の塗りは
+/// 白で 3.39:1 しかなく、15pt の副ボタンの字（大きな字ではない）では 4.5:1 に届かないので使わない。系統の部品（確認の
+/// ダイアログ・メニュー・スワイプ）は今のまま赤の字（`DestructiveButtonFillTests` が見張る）
 enum JPOutlineTone: Equatable {
     /// 白の字・白 14% の線（`WebTheme.line`）
     case plain
@@ -263,14 +258,13 @@ extension View {
 
     /// JPField を並べる `Form` の形（`jpFormRow` と組で使う）。**角の丸い札の形（insetGrouped）にしない。**
     ///
-    /// 2026-11-25 判断（owner の実機の画面写真・パスワードを変える）: `Form` の既定は角の丸い札の形で、
-    /// 節の最初の行の上の角と、最後の行の下の角を、**地を透かしていても丸く切り抜く**。
-    /// 行の左右の余白を 0 にして欄を節の端まで出していたので、節の最初の欄の名前の頭
-    /// （「いまのパスワード」の「い」の左の画）と、節の最後の欄の下の縁の両端が角で欠けていた。
-    /// 角の無い形（grouped）にして、左右の端 16 は行の余白で取る（`JPFormLayout.sideInset`）。
+    /// `Form` の既定は角の丸い札の形で、節の最初の行の上の角と、最後の行の下の角を、**地を透かしていても丸く切り
+    /// 抜く**。行の左右の余白を 0 にして欄を節の端まで出していたので、節の最初の欄の名前の頭（「いまのパスワード」の
+    /// 「い」の左の画）と、節の最後の欄の下の縁の両端が角で欠けていた。角の無い形（grouped）にして、左右の端 16 は行の
+    /// 余白で取る（`JPFormLayout.sideInset`）。
     ///
-    /// **一覧の左右の余白は 0 にする。** grouped でも一覧は端末の余白（大きい iPhone で 20）を左右に取り、
-    /// 行の余白 16 と足して欄が端から 36 に寄った（Mac run 1802・440 幅で欄の字の左が 50 ＝ 20＋16＋欄の内側 14）
+    /// **一覧の左右の余白は 0 にする。** grouped でも一覧は端末の余白（大きい iPhone で 20）を左右に取り、行の余白 16
+    /// と足して欄が端から 36 に寄った（440 幅で欄の字の左が 50 ＝ 20＋16＋欄の内側 14）
     func jpForm() -> some View {
         self
             .listStyle(.grouped)
@@ -289,9 +283,8 @@ extension View {
             .listSectionSeparator(.hidden)
     }
 
-    /// - Parameter height: 高さを揃えたいときだけ渡す。**同じ場所で主ボタンと線のボタンが
-    ///   入れ替わる**所（読み込み中に「やめる」へ替わる帯）は `JPHeight.primaryButton` を渡し、
-    ///   入れ替わりで帯が 6pt 跳ねないようにする
+    /// - Parameter height: 高さを揃えたいときだけ渡す。**同じ場所で主ボタンと線のボタンが入れ替わる**所（読み込み中に
+    ///   「やめる」へ替わる帯）は `JPHeight.primaryButton` を渡し、入れ替わりで帯が 6pt 跳ねないようにする
     func jpPillButton(_ style: JPPillStyle = .primary, height: CGFloat? = nil) -> some View {
         self
             .jpCapsuleFace(font: style == .outline ? JPOutlineSize.regular.font : .callout.weight(.semibold),
@@ -301,7 +294,7 @@ extension View {
                            fullWidth: true,
                            minHeight: height ?? style.height,
                            textInset: nil)
-            // 当たり: 44（下の高さのシートは 46・`webTappable`・札 #768）。見た目の高さは変えない
+            // 当たり: 44（下の高さのシートは 46・`webTappable`）。見た目の高さは変えない
             .webTappable(width: false)
     }
 
@@ -309,9 +302,9 @@ extension View {
     /// （`fullWidth` で札の幅いっぱい）。字は1行・左右 16 の内側。
     ///
     /// 旅（`TripOutlineButton`）・人のページ（`ProfileOutlinePill`）がそれぞれ同じ形を書いていたのを、
-    /// `jpPillButton(.outline)` と同じ面（`jpCapsuleFace`）に寄せた（2026-10-14 判断）。
-    /// `.inline` は見た目 36・**当たりは 44**（枠を広げて四角で押せるようにする・`webTappable`）。
-    /// 下の高さのシートの中は、どの大きさも当たりを 46 にする（縮んで描かれても 44 を割らない・札 #768）
+    /// `jpPillButton(.outline)` と同じ面（`jpCapsuleFace`）に寄せた。`.inline` は見た目 36・**当たりは 44**（枠を広げて
+    /// 四角で押せるようにする・`webTappable`）。下の高さのシートの中は、どの大きさも当たりを 46 にする（縮んで
+    /// 描かれても 44 を割らない）
     func jpOutlineButton(_ size: JPOutlineSize = .regular, tone: JPOutlineTone = .plain,
                          fullWidth: Bool = false) -> some View {
         self.jpCapsuleFace(font: size.font, text: tone.text, fill: tone.fill, border: tone.border,
@@ -320,8 +313,8 @@ extension View {
             .webTappable(width: false)
     }
 
-    /// 丸いボタンの面（字・地・縁・高さ）。**丸いボタンの値はここ1つを通る**——幅いっぱいのカプセル
-    /// （`jpPillButton`）も線の小ボタン（`jpOutlineButton`）も同じ並びで組む（2026-10-14 判断）。
+    /// 丸いボタンの面（字・地・縁・高さ）。**丸いボタンの値はここ1つを通る**——幅いっぱいのカプセル（`jpPillButton`）も
+    /// 線の小ボタン（`jpOutlineButton`）も同じ並びで組む。
     ///
     /// - Parameter textInset: 字の左右の内側。nil なら内側なし・行も切らない（幅いっぱいのカプセルの元の形）。
     ///   値があれば字は1行（`wraps` のときだけ折り返して、上下にも内側を取る）
@@ -339,13 +332,12 @@ extension View {
             .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: minHeight)
             .background(fill, in: Capsule())
             .overlay(Capsule().strokeBorder(border, lineWidth: JPStroke.hairline))
-            // 丸いボタンは全部の画面にあり、この鎖だけで型が 10 段深くなる。ここで切る（札 #1068・`viewTypeBoundary`）
+            // 丸いボタンは全部の画面にあり、この鎖だけで型が 10 段深くなる。ここで切る（`viewTypeBoundary`）
             .viewTypeBoundary()
     }
 
-    /// 下に固定する帯（板: 黒55%＋ぼかし＋上に白8% の線・余白 12/16/下）。
-    /// `safeAreaInset(edge: .bottom)` の中身に付ける。下の余白は安全域の上に
-    /// 足す分（板の 34 は家のバーの分なので、ここでは入れない）
+    /// 下に固定する帯（板: 黒55%＋ぼかし＋上に白8% の線・余白 12/16/下）。`safeAreaInset(edge: .bottom)` の中身に
+    /// 付ける。下の余白は安全域の上に足す分（板の 34 は家のバーの分なので、ここでは入れない）
     func jpBottomBar() -> some View {
         self
             .padding(.horizontal, 16)
@@ -365,10 +357,10 @@ extension View {
 
 /// 行を束ねる札（板: 角丸16・縁 白8%）。行の間の線は `JPCardDivider`。
 ///
-/// **v2（2026-10-14）: 地を白 7%（≒#121212）から surface-1 の #0E0E0F に沈めた**（`WebTheme.card`）。
+/// **v2: 地を白 7%（≒#121212）から surface-1 の #0E0E0F に沈めた**（`WebTheme.card`）。
 ///
-/// - **黒地の画面の上だけ既定の地。** シート（#161617）の上では沈んで札に見えないので、
-///   `fill: WebTheme.surface`（白 7%・シートの上で一段明るい）を渡す（通報のシート）
+/// - **黒地の画面の上だけ既定の地。** シートの上では沈んで札に見えないので、`fill: WebTheme.surface`（白 7%・シートの
+///   上で一段明るい）を渡す（通報のシート）
 /// - 同じ画面に白 7% の札（`WebTheme.surface` を直に塗った所）がまだ残っている。次の段でそろえる
 struct JPCard<Content: View>: View {
 
@@ -392,9 +384,9 @@ extension View {
 
     /// **札の地**（板 Components の `.card`: surface-1・白 8% の縁・角 16）。`JPCard` と同じ値。
     ///
-    /// 札を `VStack` で組めない所（旅行プラン・電波なしの札・今日のテーマ・ホームの上の札・バッジの棚・
-    /// 撮影スポットの数え札など）が「面＋縁＋角 16」を画面ごとに直に書いていた。ここ1つに寄せる
-    /// （2026-10-14 判断）。切り抜き（`clipShape`）・押せる形は札ごとに違うので呼ぶ側が足す。
+    /// 札を `VStack` で組めない所（旅行プラン・電波なしの札・今日のテーマ・ホームの上の札・バッジの棚・撮影スポットの
+    /// 数え札など）が「面＋縁＋角 16」を画面ごとに直に書いていた。ここ1つに寄せる。切り抜き（`clipShape`）・押せる形は
+    /// 札ごとに違うので呼ぶ側が足す。
     ///
     /// - Parameter fill: 地。無ければ `WebTheme.card`。シートの上・黒地に溶かす札は地だけ替える
     func jpCardFace(fill: Color? = nil) -> some View {
@@ -404,19 +396,18 @@ extension View {
     }
 }
 
-/// **札の中に開く削除の確かめ**（「〜を削除しますか？」と「キャンセル｜削除する」）。
-/// 使うのは、札の中で開くと板 OfflineSaveStates 5 が決めている「端末から削除」だけ（保存し直せる）。
-/// ふつうの「消す」は中央の警告で聞く（`View.deleteConfirmation`・2026-12-28 判断、札 #1108）。
+/// **札の中に開く削除の確かめ**（「〜を削除しますか？」と「キャンセル｜削除する」）。使うのは、札の中で開くと板
+/// OfflineSaveStates 5 が決めている「端末から削除」だけ（保存し直せる）。ふつうの「消す」は中央の警告で聞く
+/// （`View.deleteConfirmation`）。
 ///
-/// 2026-11-21 判断（owner「削除する。キャンセルする。の確認バナーはもう少し大きめに」「一般的な削除するの色にしたい」・札 #679）:
 /// - 問いは 17pt semibold の白（板 Components「確認」の題と同じ。前は 13pt の灰色で、何を聞かれているか目に入りにくかった）
 /// - ボタンは 50・17pt semibold（`JPOutlineSize.confirm`）。「削除する」は赤の塗りに白の字（`JPOutlineTone.danger`）、
 ///   キャンセルは白 14% の線に白の字
 /// - 並びは iOS の確認と板の系統の確認と同じ「キャンセル｜削除する」（消す側が右）。横に入らない大きな文字では縦に積み、
 ///   消す側を上に置く（系統の確認の縦の並びと同じ）
 ///
-/// 2026-12-22 判断（owner「旅行プラン削除するとき見切れてる」）: 開いたら札ぜんたいが見える所まで自分で送り
-/// （`jpRevealsWhenShown`）、読み上げの焦点を問いへ移す。使う側の用意は要らない
+/// 開いたら札ぜんたいが見える所まで自分で送り（`jpRevealsWhenShown`）、読み上げの焦点を問いへ移す。使う側の用意は
+/// 要らない
 struct JPDeleteConfirm: View {
     let question: String
     /// 問いの下の補足（消えるものの大きさなど）
@@ -561,11 +552,10 @@ struct JPRadioRow: View {
     }
 }
 
-/// 札の中の行の字の決まり（2026-12-10 判断・設定の案 A「説明は1行で、字を一段大きく明るく」）。
+/// 札の中の行の字の決まり（設定の案 A「説明は1行で、字を一段大きく明るく」）。
 ///
-/// 説明は 13pt（Footnote）の text-2（#B8B8B8）。前は 12pt の白 60%（札の上でおよそ #9F9F9F）で、題の 15pt と差が大きく、
-/// 2〜4行の灰色の塊に見えた。板の「副文」は 13pt の text-2。右の値も説明と同じ灰。題と説明の間は 3 にそろえる
-/// （前は `JPRowLabel` が 3、`JPToggleRow` が 4）。矢印は 13pt の白 35%。テストで見張る（`SettingsOutlineTests`）
+/// 説明は 13pt（Footnote）の text-2（#B8B8B8）。板の「副文」は 13pt の text-2。右の値も説明と同じ灰。題と説明の間は 3
+/// にそろえる。矢印は 13pt の白 35%。テストで見張る（`SettingsOutlineTests`）
 enum JPRowStyle {
     /// 説明の字の大きさ（Footnote）
     nonisolated static let detailSize: Double = 13
@@ -574,8 +564,8 @@ enum JPRowStyle {
     /// 矢印（› と ↗）の大きさと濃さ
     nonisolated static let chevronSize: CGFloat = 13
     nonisolated static let chevronOpacity = 0.35
-    /// 行の右端の印。入切はスイッチ、下の画面へ進む行は ›、アプリの外（Web・メール）が開く行は ↗、
-    /// その場で効く行は印なし（2026-12-10 判断: 押す前に何が起きるか分かるように）
+    /// 行の右端の印。入切はスイッチ、下の画面へ進む行は ›、アプリの外（Web・メール）が開く行は ↗、その場で効く行は
+    /// 印なし（押す前に何が起きるか分かるように）
     enum Trailing: Equatable {
         case chevron, external, none
 
@@ -646,8 +636,8 @@ struct JPRowText: View {
     }
 }
 
-/// 説明付きの入切の行（題 15・説明 13 の text-2・軌道は暗い真鍮・`JPRowStyle`）。
-/// `pro` は題の横の PRO の札（Pro の機能の入切・2026-12-10）
+/// 説明付きの入切の行（題 15・説明 13 の text-2・軌道は暗い真鍮・`JPRowStyle`）。`pro` は題の横の PRO の札（Pro の
+/// 機能の入切）
 struct JPToggleRow: View {
 
     let title: String
@@ -664,7 +654,7 @@ struct JPToggleRow: View {
 
     @Environment(\.isEnabled) private var isEnabled
 
-    /// 🔴 **行のどこを押しても入切が変わる**（2026-12-10・Mac run 2283 と 2289）。
+    /// 🔴 **行のどこを押しても入切が変わる**（Mac run 2283 と 2289）。
     ///
     /// iOS の SwiftUI の `Toggle` は、題の字の側を押しても入切しない。UI テストで測ると、入切の要素の枠は
     /// 字の高さ（題と1行の説明で 36.67pt）で、余白や最小の高さを題の側へ移しても1つも変わらなかった。
@@ -691,10 +681,8 @@ struct JPToggleRow: View {
         .onTapGesture {
             if let next = JPRowStyle.tappedToggle(isOn: isOn, isEnabled: isEnabled) { isOn = next }
         }
-        // 2026-12-10（Mac run 2292・すれちがいの設定で主の糸が戻らなかった）: 表す入切は字だけの軽い形にする。
-        // 前は見た目と同じ `JPRowText`（中に `.accessibilityElement(children: .combine)` と PRO の札）を入れ子にしていて、
-        // 読み上げの木を作るたびに、見た目の行とは別の部品の木（字の組み、札）をもう1つ組んでいた。
-        // 読み上げで言う中身（題、説明、PRO）は `JPRowStyle.spokenLabel` で1つの文にする
+        // 2026-12-10（すれちがいの設定で主の糸が戻らなかった）: 表す入切は字だけの軽い形にする。読み上げで言う中身
+        // （題、説明、PRO）は `JPRowStyle.spokenLabel` で1つの文にする
         .accessibilityRepresentation {
             Toggle(JPRowStyle.spokenLabel(title: title, detail: detail, pro: pro), isOn: $isOn)
         }
@@ -706,10 +694,9 @@ struct JPToggleRow: View {
 /// 13px の text-2 の説明・右に値（等幅・説明と同じ灰）と矢印・`JPRowStyle`）。押す口は呼ぶ側（NavigationLink・Link・
 /// Button）が包む——包むときは `.buttonStyle(JPRowButtonStyle())`
 ///
-/// 2026-12-10 判断: **アクセシビリティの大きな文字では、値を題の下へ移す**（`JPRowStyle.valueBelowTitle`）。
-/// 題が細く折れず、値も切れない。ふつうの大きさでは右のまま1行で切る（前の形）。
-/// 前は `ViewThatFits` で決めていたが、ふつうの文字でも長い値（投稿のアルバム、曲、カテゴリ、公式の人のバッジ）が
-/// 題の下へ落ちた（確かめ役の指摘）
+/// **アクセシビリティの大きな文字では、値を題の下へ移す**（`JPRowStyle.valueBelowTitle`）。題が細く折れず、値も
+/// 切れない。ふつうの大きさでは右のまま1行で切る（前の形）。前は `ViewThatFits` で決めていたが、ふつうの文字でも長い値
+/// （投稿のアルバム、曲、カテゴリ、公式の人のバッジ）が題の下へ落ちた（確かめ役の指摘）
 struct JPRowLabel: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -722,9 +709,9 @@ struct JPRowLabel: View {
     /// 矢印。行き先がある行に出す（押すとその場で効く行には出さない）。
     /// 例外はアカウントの削除——板は行き先があっても矢印を出さない
     var chevron = true
-    /// アプリの外（Web・メール）が開く行。矢印の代わりに ↗（2026-12-10）
+    /// アプリの外（Web・メール）が開く行。矢印の代わりに ↗
     var external = false
-    /// 題の横の PRO の札（Pro の機能の行・2026-12-10）
+    /// 題の横の PRO の札（Pro の機能の行）
     var pro = false
     /// 危ない行（アカウントの削除）はアイコンだけ赤（板どおり、名前は白のまま）
     var iconColor: Color = WebTheme.muted2
@@ -732,7 +719,7 @@ struct JPRowLabel: View {
     var icon: AnyView?
     /// 右の件数バッジ（真鍮・`CountBadge`）。無ければ出さない（メニューの旅のトランクの行・2026-11-23 札 #709。2026-12-11 にマイページの荷札から移した）
     var badge: Int?
-    /// 右の小さな絵（矢印の手前・旅のスタンプ帳の最近の3つ・2026-11-23 札 #712）。無ければ出さない
+    /// 右の小さな絵（矢印の手前・旅のスタンプ帳の最近の3つ）。無ければ出さない
     var accessory: AnyView?
 
     /// 右端の印（`JPRowStyle.Trailing`）
@@ -796,9 +783,9 @@ struct JPRowButtonStyle: ButtonStyle {
 }
 
 
-/// 写真選び（`PhotosPicker`）の見出しに置く丸いボタンの字（2026-11-25 判断・Swift 6）。
-/// Xcode 27 の `PhotosPicker` は見出しの閉包をメインアクタの外で作るので、そこでは画面の部品の修飾
-/// （`jpPillButton`・メインアクタ）を呼べない。見た目は `Label(...).jpPillButton(style)` と同じで、組むのを body（メインアクタ）に移しただけ
+/// 写真選び（`PhotosPicker`）の見出しに置く丸いボタンの字（Swift 6）。Xcode 27 の `PhotosPicker` は見出しの閉包を
+/// メインアクタの外で作るので、そこでは画面の部品の修飾（`jpPillButton`・メインアクタ）を呼べない。見た目は
+/// `Label(...).jpPillButton(style)` と同じで、組むのを body（メインアクタ）に移しただけ
 struct JPPillPickerLabel: View {
     let title: String
     let systemImage: String

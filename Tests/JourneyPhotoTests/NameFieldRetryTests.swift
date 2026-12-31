@@ -4,31 +4,21 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// アルバムとグループの名前が、通信の失敗で消えない（1.6.30・2026-12-28）
+/// アルバムとグループの名前が、通信の失敗で消えない（1.6.30）
 @MainActor
 final class NameFieldRetryTests: XCTestCase {
 
     private var session: URLSession!
 
     private func environment() -> AppEnvironment {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
+        session = StubProtocol.session()
         StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
         return AppEnvironment(tokenProvider: StubTokenProvider(token: "t"),
                               gallery: PublicGalleryService(url: URL(string: "https://site.example.test/app/data/photos.json")!,
                                                             session: session,
                                                             snapshot: PhotoSnapshotStore(fileName: UUID().uuidString)),
-                              api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                             tokenProvider: StubTokenProvider(token: "t"), session: session))
+                              api: .stub(session))
     }
 
     private func loaded(_ env: AppEnvironment, _ body: String) async -> AlbumsViewModel {

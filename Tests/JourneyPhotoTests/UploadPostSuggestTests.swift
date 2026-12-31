@@ -4,8 +4,8 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 投稿の画面の題・説明・タグの候補（札 #622・2026-11-15）を、画面の持ち主（`UploadViewModel`）で見る。
-/// AI は呼ばない（`runPostSuggest` を差し替える）
+/// 投稿の画面の題・説明・タグの候補を、画面の持ち主（`UploadViewModel`）で見る。AI は呼ばない（`runPostSuggest` を差し
+/// 替える）
 @MainActor
 final class UploadPostSuggestTests: XCTestCase {
 
@@ -23,11 +23,7 @@ final class UploadPostSuggestTests: XCTestCase {
     }
 
     private func model() -> UploadViewModel {
-        let session = URLSession(configuration: .ephemeral)
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
-        return UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                               photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        UploadViewModel(stub: URLSession(configuration: .ephemeral))
     }
 
     /// 候補は札に出すだけで、欄（題・説明・タグ）は書き換えない

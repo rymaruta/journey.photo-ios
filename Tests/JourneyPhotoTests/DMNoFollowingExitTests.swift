@@ -24,7 +24,7 @@ final class DMNoFollowingExitTests: XCTestCase {
     /// 0人の空に一手があり、押すとホームへ（いいね・保存の空と同じ言葉と道）
     func testEmptyStateHasTheBrowseAction() throws {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMNewMessageView.swift")
-        let empty = slice(view, from: "if candidates.isEmpty && !hasMoreThanShown {", to: "} else {")
+        let empty = sectionAfter(view, from: "if candidates.isEmpty && !hasMoreThanShown {", to: "} else {")
         XCTAssertTrue(empty.contains("EmptyState("), "0人の空の部品が見つからない")
         XCTAssertTrue(empty.contains("GroupPick.offersBrowseWhenNoFollowing(mode)"), "形で一手を出し分けていない")
         XCTAssertTrue(empty.contains("actionTitle: browse ? MyPageEmpty.browseTitle : nil"), "一手の言葉が無い")
@@ -36,16 +36,9 @@ final class DMNoFollowingExitTests: XCTestCase {
     /// 下ろさないので、先に閉じてから移る（2026-12-21）
     func testGoingHomeClosesTheInboxSheet() throws {
         let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
-        let home = slice(root, from: ".onChange(of: tabRouter.homeRequests)", to: "select(.home")
+        let home = sectionAfter(root, from: ".onChange(of: tabRouter.homeRequests)", to: "select(.home")
         XCTAssertTrue(home.contains("closeHeaderSheetsIfAlone()"), "ホームへ移っても受信箱のシートが残る")
     }
 
     // MARK: - 下ごしらえ
-
-    private func slice(_ text: String, from start: String, to end: String) -> String {
-        guard let a = text.range(of: start) else { return "" }
-        let rest = text[a.upperBound...]
-        guard let b = rest.range(of: end) else { return String(rest) }
-        return String(rest[..<b.lowerBound])
-    }
 }

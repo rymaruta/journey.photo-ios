@@ -2,8 +2,7 @@ import Foundation
 
 /// 探すの欄の字を、いつ結果に渡すか（画面を持たない層・`SearchSubmitTests`）。
 ///
-/// 2026-11-21 判断（札 #675・owner「検索窓は基本的に、観光スポットやユーザが投稿した写真に機能したら嬉しくて、
-/// AIに頼むは完全に独立して」）: **探すの欄は探すだけに戻す。** 打つたびに結果を出し（人は 0.3 秒待ってから・`SearchViewModel.search`）、
+/// **探すの欄は探すだけに戻す。** 打つたびに結果を出し（人は 0.3 秒待ってから・`SearchViewModel.search`）、
 /// AI は呼ばない。AI に頼むは別の画面（`AskScreen`）。#662 の「送信を押すまで結果を出さない」は AI の回数を守るための決まりで、
 /// 探すが AI を呼ばなくなったので要らない。
 /// - 頼みの形（`AskQuery.form == .ask`）を打ったときは、結果のいちばん上に「✦ AI に頼む」の1行（押すと AI の画面へ字を持って移る。
@@ -27,8 +26,8 @@ enum SearchSubmit {
         var searched: String?
         /// 言葉の表で読む（「こう読みました」・AI は呼ばない）
         var readsSentence = false
-        /// 最近の検索に覚える。**キーボードの「検索」と最近の語を押したときだけ**（2026-12-25 判断）。打つたびに探すように
-        /// なってから（札 #675）、欄を離れただけで打ちかけの「きょ」まで残っていた。候補から頁を開いた回も、打ちかけの字は覚えない
+        /// 最近の検索に覚える。**キーボードの「検索」と最近の語を押したときだけ**。打つたびに探すように
+        /// なってから、欄を離れただけで打ちかけの「きょ」まで残っていた。候補から頁を開いた回も、打ちかけの字は覚えない
         var remembers = false
 
         static let none = Plan()
@@ -38,7 +37,7 @@ enum SearchSubmit {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch trigger {
         case .typed:
-            // 打つたびに探す（2026-11-21 判断）
+            // 打つたびに探す
             return text == searched ? .none : Plan(searched: text)
         case .cleared:
             return Plan(searched: "")
@@ -58,7 +57,7 @@ enum SearchSubmit {
     }
 }
 
-/// 「AI に頼む」の入口と画面の言葉と決まり（札 #675・2026-11-21 判断・画面を持たない層・`AskEntryTests`）
+/// 「AI に頼む」の入口と画面の言葉と決まり（画面を持たない層・`AskEntryTests`）
 enum AskEntry {
 
     static var title: String { L("AI に頼む", "Ask AI") }
@@ -71,9 +70,9 @@ enum AskEntry {
     static var planSignIn: String { L("旅行プランを作るにはログインしてください", "Sign in to make a trip plan") }
     static var planSignUp: String { L("登録すると、旅行プランを作れます", "Sign up to make trip plans") }
     static var startersLead: String { L("旅のことを、何でも頼めます", "Ask anything about your trip") }
-    /// 上の帯の「新しく頼む」（鉛筆と紙の印・札 #678）
+    /// 上の帯の「新しく頼む」（鉛筆と紙の印）
     static var newLabel: String { L("新しく頼む", "New request") }
-    /// 会話の一覧（Pro・札 #678）。「スレッド」という語は画面に出さない（2026-11-21 owner）
+    /// 会話の一覧（Pro）。「スレッド」という語は画面に出さない
     static var conversationsTitle: String { L("前の会話", "Earlier conversations") }
     /// 無料の「新しく頼む」の確かめ（取り消せない操作なので1回だけ聞く）
     static var freeNewConfirm: String {

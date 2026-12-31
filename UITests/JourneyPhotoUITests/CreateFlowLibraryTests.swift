@@ -1,6 +1,6 @@
 import XCTest
 
-/// **「投稿」を押したらすぐ写真の一覧**（2026-11-18 owner 採用・案 B1「投稿の入口」）。
+/// **「投稿」を押したらすぐ写真の一覧**（案 B1「投稿の入口」）。
 ///
 /// 下の「投稿」から開き、
 /// 1. 許可の前（埋め込みの写真選びと「すべての写真をここに並べる」の1行・下に「投稿 | ストーリー」）
@@ -13,14 +13,11 @@ import XCTest
 /// 🔴 **写真の許可は終わったら元に戻す**（`resetAuthorizationStatus`・`StoryLibraryFirstTests` と同じ理由）
 final class CreateFlowLibraryTests: JPUITestCase {
 
-    /// 巡回（`ScreenshotTests`）と同じ、鍵を持たないログインの利用者
-    private static let previewUserId = "67d49a68-80f1-7083-b0e0-c767886ef868"
-
     override func setUp() {
         continueAfterFailure = true
-        // `setUp` は XCTestCase のとおりアクタに属さない。XCTest はメインスレッドで呼ぶので、そこで XCUIApplication を触る（2026-11-25 Swift 6）
-        // 許可を戻すだけなので `jp()` を使わない（`jp()` は後始末を足す。後始末の中で呼ぶと
-        // 「後始末を取り出した後に足した」で落ちる・run 1857）
+        // `setUp` は XCTestCase のとおりアクタに属さない。XCTest はメインスレッドで呼ぶので、そこで XCUIApplication を
+        // 触る（2026-11-25 Swift 6）。許可を戻すだけなので `jp()` を使わない（`jp()` は後始末を足す。後始末の中で呼ぶと
+        // 「後始末を取り出した後に足した」で落ちる）
         MainActor.assumeIsolated { XCUIApplication().resetAuthorizationStatus(for: .photos) }
         addTeardownBlock {
             XCUIApplication().resetAuthorizationStatus(for: .photos)
@@ -28,21 +25,13 @@ final class CreateFlowLibraryTests: JPUITestCase {
     }
 
     func testPostTabOpensLibraryFirst() {
-        let app = XCUIApplication.jp()
-        app.launchArguments += ["-legal.consent.version", "0"]
-        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
-        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        let app = XCUIApplication.jpPreview()
         app.launchArguments += ["-JPPreviewLocalBackend", "YES", "-JPPreviewDrafts", "YES"]
         // 切り替えの段と「一覧を見ているか」の知らせの順（`createflow.probe`・2026-11-18 確かめ役の指摘の事実取り）
         app.launchArguments += ["-JPCreateFlowProbe", "YES"]
         app.launchArguments += ["-story.captionHintShown", "YES"]
         app.launchArguments += ["-library.order", "saved"]
-        app.launch()
-        let agree = app.buttons["legal.agree"]
-        if agree.waitForExistence(timeout: 30) { agree.tap() }
+        launchAndAgree(app)
         let tabBar = app.tabBars.firstMatch
         guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 2 else { return unreached(app, "タブが出ない") }
 
@@ -59,7 +48,8 @@ final class CreateFlowLibraryTests: JPUITestCase {
         shoot(app, "40d-投稿の入口（許可の前）")
 
         // 2. 許す → 一覧（4列・正方形・先頭がカメラ）
-        // 組み込みの写真選びの「写真へのプライベートアクセス」の札が出ていたら先に閉じる（`StoryLibraryFirstTests` と同じ・run 1861）
+        // 組み込みの写真選びの「写真へのプライベートアクセス」の札が出ていたら先に閉じる（`StoryLibraryFirstTests` と
+        // 同じ）
         dismissPrivateAccessNotice(app, note: note)
         allow.tap()
         guard allowFullPhotoAccess(app, allow: allow, note: note) else { return unreached(app, "写真の許可の札に答えられない") }
@@ -84,7 +74,7 @@ final class CreateFlowLibraryTests: JPUITestCase {
         XCTAssertGreaterThan(toPost.frame.minY, screen.height * 0.85, "切り替えが下に無い")
         XCTAssertGreaterThanOrEqual(toPost.frame.height, 39, "切り替えの的が小さすぎる")
 
-        // 2b. 並び順（2026-12-24 owner の要望）。はじめは「保存した順」。「撮った日順」に替えても写真が並んだまま
+        // 2b. 並び順（owner の要望）。はじめは「保存した順」。「撮った日順」に替えても写真が並んだまま
         let order = app.buttons["post.library.order"].firstMatch
         XCTAssertTrue(order.exists && order.label.contains("保存した順"), "並び順のメニューが「保存した順」で始まらない（\(order.label)）")
         order.tap()
@@ -236,19 +226,9 @@ final class CreateFlowLibraryTests: JPUITestCase {
 
     // MARK: - 記録
 
-    private func shoot(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
-
     private func note(_ name: String, _ text: String) {
         print("CREATEFLOW \(name): \(text)")
-        let attachment = XCTAttachment(string: text)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
+        attach(text, as: name)
     }
 
     /// 届かなかったら落とす（黙って緑にしない）。その時の画面と要素の木を残す

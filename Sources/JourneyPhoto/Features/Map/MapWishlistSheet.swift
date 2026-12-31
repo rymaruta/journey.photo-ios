@@ -1,26 +1,14 @@
 import SwiftUI
 
-/// マップの札（`MapWishlistBar`）を押すと、地図の上に半分の高さで開くシート（板「journey.photo 最高の案」18c）。
+/// マップの札（`MapWishlistBar`）を押すと、地図の上に半分の高さで開くシート（地図は上に見えたまま）。
 ///
-///     ╭────────────────────────────────╮
-///     │            ───                 │
-///     │ ［行きたい場所 12］［旅行プラン 1］│
-///     │ 今日の日の入りと天気   旅行プランに入れる │
-///     │ ▢ 伏見稲荷大社  日の入り 16:46、晴れ  ○ │
-///     │ ▢ 高屋神社      日の入り 17:05、くもり ○ │
-///     ╰────────────────────────────────╯
-///
-/// 2026-12-21 判断（ひゃんさんの許可「最高の案作業していいよ！」）:
-/// - 地図は上に見えたまま（半分の高さ。上に引けば全部の高さ）。地図の見える所を減らす帯は足さない（札を押したときだけ開く）
-/// - 行きたい場所の側: 場所ごとに今日の日の入り（端末で計算）と、Pro の人には夕方の天気（光と天気の知らせと同じ口）。
-///   写真と名前を押すとその場所のページ、右の丸を押すと選ぶ／外す（2026-12-28。前は行のどこを押しても選ぶだけで、
-///   ページまで4回かかった → 2回。選ぶのは1回のまま）。「旅行プランに入れる」は、何も選んでいなければ全部、選んだらその場所（`WishlistTripEntry`・2026-12-30）。
-///   押す回数: 行きたい場所から旅行プランに入れる画面まで 3 → 2（札、旅行プランに入れる）
-/// - 2026-12-26: マップがもう現在地を知っていれば、行を**近い順**に並べて距離を添える（`SavedSpotsNearest`）。眉は「現在地から近い順」。
-///   並びは開いたときの位置で決め、開いている間は動かさない（離れて戻った回に古ければ、1回だけ決め直す）。分からない回は今までのまま（ここでは位置を取らない・尋ねない）
+/// - 行きたい場所の側: 場所ごとに今日の日の入り（端末で計算）と、Pro の人には夕方の天気。写真と名前を押すとその場所のページ、
+///   右の丸を押すと選ぶ／外す。「旅行プランに入れる」は、何も選んでいなければ全部、選んだらその場所（`WishlistTripEntry`）
+/// - 地図がもう現在地を知っていれば、行を**近い順**に並べて距離を添える（`SavedSpotsNearest`）。並びは開いたときの位置で決め、
+///   開いている間は動かさない。ここでは位置を取らない・尋ねない
 /// - 旅行プランの側: プランの一覧。押すとそのプランの日程を開く
-/// - 今までの行き先（ピンを選ぶ地図・旅行プランの一覧）は、それぞれの側のいちばん下の行から開く
-/// - 天気を出すときは Apple Weather の印と法的な出典を添える（WeatherKit の表示の決まり・`AppleWeatherAttributionRow`）
+/// - ピンを選ぶ地図・旅行プランの一覧は、それぞれの側のいちばん下の行から開く
+/// - 天気を出すときは Apple Weather の印と法的な出典を添える（`AppleWeatherAttributionRow`）
 struct MapWishlistSheet: View {
 
     let initialTab: MapWishlistSheetText.Tab
@@ -46,7 +34,7 @@ struct MapWishlistSheet: View {
 
     @State private var tab: MapWishlistSheetText.Tab
     @State private var detent: PresentationDetent = .medium
-    /// 観光スポットの索引。地図が読んである分から始め、足りなければここで読む（札 #1108）
+    /// 観光スポットの索引。地図が読んである分から始め、足りなければここで読む
     @State private var spotIndex: WishSpotIndex
     /// 「もう一度」を押した回数（索引を読み直す合図）
     @State private var spotAttempt = 0
@@ -328,9 +316,7 @@ struct MapWishlistSheet: View {
             selectButton(item).viewTypeBoundary()
         }
         .fixedSize(horizontal: false, vertical: true)   // 大きな文字で行が伸びても、丸の当たりは行の高さいっぱい
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
     }
 
     private func placeButton(_ item: SavedSpotsMap.Item, forecast: LightForecast.Place?) -> some View {
@@ -477,10 +463,7 @@ struct MapWishlistSheet: View {
                     .font(.subheadline)
                     .foregroundStyle(WebTheme.text)
                 Spacer(minLength: JPSpace.xs)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: .caption.weight(.semibold))
             }
             .webTappable(width: false)
             .padding(.vertical, JPSpace.xxs)
@@ -546,18 +529,13 @@ struct MapWishlistSheet: View {
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: .caption.weight(.semibold))
             }
             .frame(minHeight: MapWishlistSheet.rowHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
         .accessibilityIdentifier("map.wishSheet.plan")
     }
 

@@ -1,6 +1,6 @@
 import Foundation
 
-/// 本を開く動き（2026-12-08 owner 承認・案の頁「旅の本棚の写真集」）。
+/// 本を開く動き（案の頁「旅の本棚の写真集」）。
 ///
 /// 離すと、背の所から表紙が手前に大きくなり（0.2 秒）、最初の見開きに替わる（0.2 秒）。そこから一冊の頁へ広がる
 /// （iOS 18 の拡大の移り変わり）。**動かすのは位置・大きさ・透明度だけ**。前の引き出し・回転・めくり・はずみ（約 0.55 秒）はやめた。
@@ -22,7 +22,6 @@ enum TripBookMotion {
     /// 閉じる: 見開きが表紙に替わる長さ、表紙が背の所へ小さくなる長さ
     static let spreadBackDuration = 0.16
     static let coverShrinkDuration = 0.2
-    static var closeTotal: Double { spreadBackDuration + coverShrinkDuration }
     /// 表紙（縦 4:3）と見開き（2頁）の大きさ
     static let coverWidth: Double = 150
     static let coverHeight: Double = 200

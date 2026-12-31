@@ -1,6 +1,6 @@
 import Foundation
 
-/// UI テストで経路の画面を撮るための見本（Debug のときだけ・2026-12-23）。`-JPSpotRouteFixture car`。
+/// UI テストで経路の画面を撮るための見本（Debug のときだけ）。`-JPSpotRouteFixture car`。
 ///
 /// 地図の係への問い合わせも、位置の許可の窓も通らずに、決まった時間と道すじで画面を描く。
 /// アプリの代わりに観光スポットの地図の画面が開き、「経路」から実際の入口で経路の画面へ進む（`RootView`）。
@@ -15,13 +15,7 @@ enum SpotRouteFixture {
         case car, transit, nolocation, offline
     }
 
-    static var current: Kind? {
-        #if DEBUG
-        return UserDefaults.standard.string(forKey: key).flatMap(Kind.init(rawValue:))
-        #else
-        return nil
-        #endif
-    }
+    static var current: Kind? { PreviewSession.text(key).flatMap(Kind.init(rawValue:)) }
 
     /// 画面に渡す中身
     struct Sample {

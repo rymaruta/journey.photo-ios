@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 下書きを複数持つ（2026-10-29・#400・`DraftLibrary`・`UploadDraftStore.Slot.entry`・`StoryDraftStore.Slot.entry`）。
+/// 下書きを複数持つ（`DraftLibrary`・`UploadDraftStore.Slot.entry`・`StoryDraftStore.Slot.entry`）。
 ///
 /// owner の決定: 投稿＋ストーリー合わせて20件・投稿は期限なし・ストーリーは保存から7日（2日前から「あと n 日」）・
 /// いっぱいなら「下書きを整理する」（黙って古いものを消さない）・下書きから開いて閉じるときは「この下書きを更新」が先頭・
@@ -174,8 +174,7 @@ final class MultiDraftsTests: XCTestCase {
 
     // MARK: - 読めない写真
 
-    /// 🔴 **写真が1枚読めなくても、下書きごと黙って消さない**（前は消えていた）。一覧が知らせ、
-    /// 「読めた分で続ける」で残りが戻る
+    /// 🔴 **写真が1枚読めなくても、下書きごと黙って消さない**。一覧が知らせ、「読めた分で続ける」で残りが戻る
     func testMissingPhotoKeepsTheDraftAndRestoresTheRest() async throws {
         let id = savePost("雲海", photos: 2)
         let store = uploads(.entry(id))
@@ -673,12 +672,7 @@ final class MultiDraftsTests: XCTestCase {
     // MARK: - 道具
 
     private func makeModel(owner: String, entry: String? = nil) -> UploadViewModel {
-        let config = URLSessionConfiguration.ephemeral
-        let session = URLSession(configuration: config)
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
-        let model = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                    photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let model = UploadViewModel(stub: URLSession(configuration: .ephemeral))
         model.drafts = uploads(.entry(entry ?? UUID().uuidString))
         model.draftOwner = owner
         model.makeDraftThumbnail = { _ in nil }

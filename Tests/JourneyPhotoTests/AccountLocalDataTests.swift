@@ -12,9 +12,8 @@ final class AccountSwitchTests: XCTestCase {
         UserDefaults(suiteName: UUID().uuidString)!
     }
 
-    /// 🔴 **取りに行った人と、返ってきたときの人が違えば書かない。**
-    /// 書くと、前の人のいいね・保存・ブロックが次の人の控えに入る
-    /// （起動の同期は `try? await` のあと無条件に入れ替えていた）
+    /// 🔴 **取りに行った人と、返ってきたときの人が違えば書かない。**書くと、前の人のいいね・保存・ブロックが次の人の
+    /// 控えに入る（起動の同期は `try? await` のあと無条件に入れ替えていた）
     func testLateServerListIsNotWrittenToTheNextPerson() async {
         let store = defaults()
         let likes = FavoritesStore(defaults: store)
@@ -140,9 +139,9 @@ final class AccountLocalDataTests: XCTestCase {
         XCTAssertEqual(images.count, 1, "退会した人の書きかけの画像が端末に残っている: \(images)")
     }
 
-    /// 🔴 初期ユーザー章の全画面の控え(出した回数・終えた印)も、退会した人の分だけ消える
-    /// (`FoundingGiftGate.shownKey` / `doneKey`・2026-11-07)。消す行を外すと、ここで残って落ちる
-    /// 🔴 退会したら、スタンプ帳の道の駅の段の台帳と切り抜きと「もう聞かない駅」も、その人の分だけ消える（札 #829）
+    /// 🔴 初期ユーザー章の全画面の控え(出した回数・終えた印)も、退会した人の分だけ消える(`FoundingGiftGate.shownKey` /
+    /// `doneKey`・2026-11-07)。消す行を外すと、ここで残って落ちる。🔴 退会したら、スタンプ帳の道の駅の段の台帳と切り
+    /// 抜きと「もう聞かない駅」も、その人の分だけ消える
     func testRemovesMichiStampsOfThatPersonOnly() async throws {
         let defaults = suite()
         let dir = try directory()
@@ -178,8 +177,8 @@ final class AccountLocalDataTests: XCTestCase {
         XCTAssertNotNil(defaults.object(forKey: FoundingGiftGate.doneKey("stays")))
     }
 
-    /// 🔴 友達の行きたい場所の札の印と、「行きたい場所に行けました」を知らせた鍵も、退会した人の分だけ消える
-    /// （札 #710・2026-11-23 確かめ役の指摘）。消す行を外すと、ここで残って落ちる
+    /// 🔴 友達の行きたい場所の札の印と、「行きたい場所に行けました」を知らせた鍵も、退会した人の分だけ消える。消す行を
+    /// 外すと、ここで残って落ちる
     func testRemovesFriendWishAndWishVisitMarksOfThatPersonOnly() async throws {
         let defaults = suite()
         let dir = try directory()
@@ -196,7 +195,8 @@ final class AccountLocalDataTests: XCTestCase {
         XCTAssertEqual(visits.announced(for: "stays"), ["SPOT-hogonin"])
     }
 
-    /// 🔴 写真の無い観光スポットへの誘いで、押した・出さないを選んだ印も、退会した人の分だけ消える（2026-11-29・`FirstPhotoInvite`）
+    /// 🔴 写真の無い観光スポットへの誘いで、押した・出さないを選んだ印も、退会した人の分だけ消える
+    /// （`FirstPhotoInvite`）
     func testRemovesFirstPhotoInviteMarksOfThatPersonOnly() async throws {
         let defaults = suite()
         let dir = try directory()
@@ -267,20 +267,15 @@ final class PushReleaseTests: XCTestCase {
         XCTAssertEqual(released, 0, "外し損ねていないのに端末ごと外している")
     }
 
-    /// 🔴 **ふつうのログアウトが、前の人の印を消さない。** 次の人（b）の認証で
-    /// 外せるのは b の宛先だけ——前の人（a）の宛先はサーバーに残っているので、
-    /// 印を残してログアウトのあとの `use` に端末ごと外させる
+    /// 🔴 **ふつうのログアウトが、前の人の印を消さない。** 次の人（b）の認証で外せるのは b の宛先だけ——前の人（a）の
+    /// 宛先はサーバーに残っているので、印を残してログアウトのあとの `use` に端末ごと外させる
     func testSignOutKeepsSomeoneElsesMark() async {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = StubProtocol.session()
         StubProtocol.reset()
         StubProtocol.respond(status: 200, body: #"{"ok":true}"#)
         let defaults = suite()
         var released = 0
-        let push = PushCenter(service: { PushService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                                                    tokenProvider: StubTokenProvider(token: "t"),
-                                                                    session: session)) },
+        let push = PushCenter(service: { PushService(api: .stub(session)) },
                               defaults: defaults, releaseDevice: { released += 1 })
         await push.use(userId: "b")
         // b の預け直しが落ちて、a の印が残っている
@@ -293,9 +288,8 @@ final class PushReleaseTests: XCTestCase {
         XCTAssertEqual(released, 1)
     }
 
-    /// 🔴 **次の人（受け取る・許可あり）の預け直しが落ちたら、前の人の宛先を
-    /// 端末ごと外す。** 印を残したまま落ち続けると、次の人がログインしている
-    /// 間ずっと前の人あてに届く。同じ人の印なら外さない
+    /// 🔴 **次の人（受け取る・許可あり）の預け直しが落ちたら、前の人の宛先を端末ごと外す。** 印を残したまま落ち
+    /// 続けると、次の人がログインしている間ずっと前の人あてに届く。同じ人の印なら外さない
     func testFailedReRegistrationReleasesSomeoneElsesLeftover() async {
         let defaults = suite()
         defaults.set(true, forKey: "photo-gallery-push-enabled.b")
@@ -336,9 +330,8 @@ final class PushReleaseTests: XCTestCase {
                    defaults: defaults, releaseDevice: released, readAuthorization: { true })
     }
 
-    /// 🔴 **呼んでいる間に前の人の登録が遅れて成功し（印が a になる）、そのあと
-    /// b の登録が落ちたら、a の宛先を外す。** 呼ぶ前の印（無し）と比べていた形では
-    /// 外さず、b がログインしている間ずっと a あてに届いた
+    /// 🔴 **呼んでいる間に前の人の登録が遅れて成功し（印が a になる）、そのあとb の登録が落ちたら、a の宛先を外す。**
+    /// 呼ぶ前の印（無し）と比べていた形では外さず、b がログインしている間ずっと a あてに届いた
     func testLateForeignSuccessThenOwnFailureReleases() async {
         let defaults = suite()
         defaults.set(true, forKey: "photo-gallery-push-enabled.b")

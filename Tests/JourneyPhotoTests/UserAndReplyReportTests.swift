@@ -4,40 +4,22 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 人（プロフィール）とストーリーへの返信の通報（2026-12-07・札 #782・審査ガイドライン 1.2）。
+/// 人（プロフィール）とストーリーへの返信の通報（審査ガイドライン 1.2）。
 ///
-/// 前はどちらもメールのアプリを開いていた。写真の通報と同じアプリの中のシート（`ReportSheet`）で送る。
-/// 見張ること:
+/// 写真の通報と同じアプリの中のシート（`ReportSheet`）で送る。見張ること:
 ///  - 人の通報は `POST /users/{id}/report`、返信の通報は `POST /stories/{id}/replies/{replyId}/report` に
 ///    写真の通報と同じ `{reason, note}` で送る
 ///  - 返信の「…」の通報は、送り先（ストーリーと返信の id）が分かる、本文のある、ほかの人の返信にだけ出す
 ///  - 新しい口がまだ本番に無い間（道の無い 404）は、相手が消えたように言わず、「もう一度試す」を出す
 ///  - メールへ飛ぶ道（`mailto:`）が残っていない
-final class UserAndReplyReportTests: XCTestCase {
+final class UserAndReplyReportTests: StubbedTestCase {
 
     private static let userId = "99999999-8888-4777-8666-555555555555"
     private static let storyId = "story-11111111"
     private static let replyId = "aaaaaaaa-0000-4000-8000-000000000001"
 
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
-
     private func service() -> ModerationService {
-        ModerationService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                         tokenProvider: StubTokenProvider(token: "t"), session: session,
-                                         retryPause: { _ in }))
+        ModerationService(api: APIClient.stub(session, retryPause: { _ in }))
     }
 
     private func lastJSON() throws -> [String: Any] {

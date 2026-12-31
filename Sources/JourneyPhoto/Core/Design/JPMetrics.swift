@@ -82,9 +82,8 @@ enum JPHeight {
 
 /// 字の段（板 02）。**見出しは明朝、本文はシステム、数字は SF の等幅数字。**
 ///
-/// 本文系の最小は 12（`WebTheme.minBodyText`）、11 は眉ラベルだけ。明朝の最小は 18
-/// （黒地の上の細い横画が潰れる）——空の状態の見出しだけ板の 20 を使う。
-/// `JPFont` はここの大きさから `Font` を作る
+/// 本文系の最小は 12（`WebTheme.minBodyText`）、11 は眉ラベルだけ。明朝の最小は 18（黒地の上の細い横画が潰れる）——空の
+/// 状態の見出しだけ板の 20 を使う。`JPFont` はここの大きさから `Font` を作る
 enum JPTypeScale {
     // 明朝（Shippori Mincho B1）
     /// 旅の一冊の表紙・写真の詳細の題（Display）
@@ -111,9 +110,9 @@ enum JPTypeScale {
     static let eyebrow: Double = 11
     /// 眉ラベルの字間（0.14em）。**英字の大文字の眉（TODAY'S THEME・FOLLOWING）の字間**
     static let eyebrowTracking: Double = eyebrow * 0.14
-    /// 和文の入った眉ラベルの字間（0.04em・2026-11-23 判断）。板の 0.14em は英字の大文字の眉の値で、
-    /// 和文（「1日目　2026年12月23日」）にかけると一字ずつ離れて間延びした（ストアの画面写真）。
-    /// 和文は字の枠が正方形で、もともと字の間が空いているので詰める
+    /// 和文の入った眉ラベルの字間（0.04em）。板の 0.14em は英字の大文字の眉の値で、和文（「1日目　2026年12月23日」）
+    /// にかけると一字ずつ離れて間延びした（ストアの画面写真）。和文は字の枠が正方形で、もともと字の間が空いているので
+    /// 詰める
     static let eyebrowTrackingJapanese: Double = eyebrow * 0.04
 
     /// 眉ラベルの字に合う字間（かな・漢字が入れば和文の字間、英字だけなら 0.14em）
@@ -121,7 +120,7 @@ enum JPTypeScale {
         LocationMatch.hasJapaneseScript(text) ? eyebrowTrackingJapanese : eyebrowTracking
     }
 
-    /// 眉ラベルを字間ごとの切れ目に分ける（`Text(eyebrow:)` が切れ目ごとに字間を付けてつなぐ・2026-11-23 判断）。
+    /// 眉ラベルを字間ごとの切れ目に分ける（`Text(eyebrow:)` が切れ目ごとに字間を付けてつなぐ）。
     ///
     /// 英字と和文が混ざった眉（「SHARED ALBUM　招待されています」「LIKED　3枚」）は、**英字の語を 0.14em、
     /// 和文の語を 0.04em**。全体に1つの字間だと、英字が詰まるか和文が間延びした。
@@ -154,9 +153,8 @@ enum JPTypeScale {
     }
 
     // 数字（SF の等幅数字）
-    /// 旅の記録の距離（SF 300）。**板は 30 だが 28 で出す**——数字は文字の種類の標準の大きさで
-    /// 出して Dynamic Type に追従させる決まり（`JPFont.mono` の注記・最大 2pt のずれを許す）で、
-    /// 30 にいちばん近いのは `.title` の 28（2026-10-14 判断）
+    /// 旅の記録の距離（SF 300）。**板は 30 だが 28 で出す**——数字は文字の種類の標準の大きさで出して Dynamic Type に
+    /// 追従させる決まり（`JPFont.mono` の注記・最大 2pt のずれを許す）で、30 にいちばん近いのは `.title` の 28
     static let figureLarge: Double = 28
     /// 投稿・フォロワー・フォロー中（SF 400）
     static let figureMedium: Double = 20

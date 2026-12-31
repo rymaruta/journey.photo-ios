@@ -19,13 +19,10 @@ enum AlbumText {
     }
 }
 
-/// アルバムの中身（板 v2 Invite）: 上半分に写真の組み絵（大1・小2）、黒地に眉と明朝の題・人数と枚数、
-/// 「このアルバムの写真」の4列の格子。招待の画面（`InviteView`）と自分のアルバム（`OwnAlbumView`）で同じ1つ。
-/// 流す箱（`ScrollView`）と下の帯は、置く画面が持つ。
+/// アルバムの中身: 上半分に写真の組み絵、題・人数と枚数、「このアルバムの写真」の4列の格子。
+/// 招待の画面（`InviteView`）と自分のアルバム（`OwnAlbumView`）で同じ1つ。流す箱（`ScrollView`）と下の帯は、置く画面が持つ。
 ///
-/// 2026-10-14 判断: 板は格子を4枚目で「＋83」に畳むが、**全部の写真を4列で並べる**——畳むと
-/// 5枚目からを開く口が無くなる（以前の一覧は全部の行を開けた）。参加している人の顔の重ねは
-/// 応答に人の一覧が無いので出さない
+/// **全部の写真を並べる**（畳むと5枚目からを開く口が無くなる）。参加している人の顔は、応答に人の一覧が無いので出さない
 struct AlbumPhotosContent: View {
 
     /// 見ている人とアルバムの間柄。題の上の眉に出す
@@ -182,44 +179,5 @@ struct AlbumPhotosContent: View {
             ("grid", D.type { (v: V) in v.grid }),
             ("mosaic", D.type { (v: V) in v.mosaic }),
         ]
-    }
-}
-
-/// 🔴 ブロック・通報した写真を落とすための控えを、**画面に戻ったときに取り直す**
-/// ——その場で絞ると、詳細でブロックした瞬間に押した元の行が消えて詳細が閉じる。
-/// 戻るスワイプ途中の `onAppear` では取り直さない（`FrontConfirm`）
-private struct AlbumModeration: ViewModifier {
-    @Binding var dropped: ModerationSnapshot
-    @EnvironmentObject private var hidden: ModerationStore
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
-
-    func body(content: Content) -> some View {
-        content
-            .onAppear {
-                switch front.appear() {
-                case .first:
-                    dropped = hidden.snapshot
-                case .returning:
-                    frontSettle?.cancel()
-                    frontSettle = Task {
-                        try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                        guard !Task.isCancelled, front.confirm() else { return }
-                        dropped = hidden.snapshot
-                    }
-                }
-            }
-            .onDisappear {
-                frontSettle?.cancel()
-                frontSettle = nil
-                front.disappear()
-            }
-    }
-}
-
-extension View {
-    /// アルバムの写真の画面（招待・自分のアルバム）で、見せない写真の控えを持つ
-    func albumModeration(_ dropped: Binding<ModerationSnapshot>) -> some View {
-        modifier(AlbumModeration(dropped: dropped))
     }
 }

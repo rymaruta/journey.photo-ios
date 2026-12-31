@@ -2,12 +2,10 @@ import Foundation
 
 /// 公開範囲。**ストーリーと写真で同じものを使う。**
 ///
-/// 元は `StoryService` の中に在った。写真にも同じ三択が要るので出した
-/// ——二か所に書くと、片方に選択肢を足したときに静かにずれる
-/// （`Tools/check-swift-refs.js` が型の重複を見張っている）。
+/// 元は `StoryService` の中に在った。写真にも同じ三択が要るので出した——二か所に書くと、片方に選択肢を足したときに
+/// 静かにずれる（`Tools/check-swift-refs.js` が型の重複を見張っている）。
 ///
-/// **「全体に公開」は送らない**——サーバーも属性を書かない形で
-/// 持つので、既にある行と同じ形に揃える。
+/// **「全体に公開」は送らない**——サーバーも属性を書かない形で持つので、既にある行と同じ形に揃える。
 enum Audience: String, CaseIterable, Identifiable {
     case everyone
     case followers
@@ -43,14 +41,12 @@ enum Audience: String, CaseIterable, Identifiable {
         }
     }
 
-    /// サーバーへ送る値。**全体に公開は送らない**
-    /// （サーバーも属性を書かない形で持つ）
+    /// サーバーへ送る値。**全体に公開は送らない**（サーバーも属性を書かない形で持つ）
     var wireValue: String? { self == .everyone ? nil : rawValue }
 }
 extension Audience {
-    /// `PUT /photos/{id}` に送る値。**「全体に公開」は空文字**
-    /// （`wireValue` の `nil` だと本文からキーごと消え、サーバーは
-    /// 既にある印をそのまま残す＝**絞りを外せなくなる**）。
+    /// `PUT /photos/{id}` に送る値。**「全体に公開」は空文字**（`wireValue` の `nil` だと本文からキーごと消え、
+    /// サーバーは既にある印をそのまま残す＝**絞りを外せなくなる**）。
     var patchValue: String { wireValue ?? "" }
 
 
@@ -67,10 +63,8 @@ extension Audience {
 
     /// 写真に付けたときの但し書き。**ストーリーとは効き方が違う。**
     ///
-    /// 絞った写真は静的サイト（`app/data/photos.json`）に載らない
-    /// ＝**個別ページもサイトマップも作られない**。つまり検索から
-    /// 辿り着けなくなる。アプリの中だけで見えるものになるので、
-    /// 選ぶ前にそう言う。
+    /// 絞った写真は静的サイト（`app/data/photos.json`）に載らない＝**個別ページもサイトマップも作られない**。つまり
+    /// 検索から辿り着けなくなる。アプリの中だけで見えるものになるので、選ぶ前にそう言う。
     var photoNote: String {
         switch self {
         case .everyone:

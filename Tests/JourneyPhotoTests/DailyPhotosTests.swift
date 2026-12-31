@@ -9,13 +9,11 @@ import FoundationNetworking
 final class DailyPhotosTests: XCTestCase {
 
     override func setUp() async throws {
-        try await super.setUp()
         ScriptedProtocol.reset()
     }
 
     override func tearDown() async throws {
         ScriptedProtocol.reset()
-        try await super.tearDown()
     }
 
     private func api() -> APIClient {

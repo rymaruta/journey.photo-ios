@@ -6,9 +6,8 @@ import FoundationNetworking
 
 /// 写真の詳細の**いいねの宛先**と、取り消された読み込み（2026-10-03 の品質点検）。
 ///
-/// 束を払うと画面の1枚（`current`）はすぐ替わるが、`PhotoDetailViewModel.show(photoId:)` が
-/// 走るのは `.task(id:)` が組み直された後。その間に下のハートを押すと、**見えていない前の1枚に**
-/// いいね（や取り消し）が飛んでいた。
+/// 束を払うと画面の1枚（`current`）はすぐ替わるが、`PhotoDetailViewModel.show(photoId:)` が走るのは `.task(id:)` が組み
+/// 直された後。その間に下のハートを押すと、**見えていない前の1枚に**いいね（や取り消し）が飛んでいた。
 @MainActor
 final class DetailLikeTargetTests: XCTestCase {
 
@@ -17,14 +16,11 @@ final class DetailLikeTargetTests: XCTestCase {
         TypingDrafts.session.value = TypingDrafts()
     }
 
-
     private var session: URLSession!
 
     /// `setUp` はメインアクタではないので、用意は各テストの頭で行う（`ViewModelTests` と同じ）
     private func prepare() {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
+        session = StubProtocol.session()
         StubProtocol.reset()
     }
 

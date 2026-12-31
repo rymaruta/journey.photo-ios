@@ -1,16 +1,11 @@
 import SwiftUI
 
-// 乗車券の裏の特別な券面（Pro・**2026-10-18 札 #306**・owner「裏面デザイン変わってなくて悲しいね」→「まかせる」）。
 //
-// 見本は Artifact「すれちがい乗車券の裏面」（https://claude.ai/artifact/BgPadmCAZRPVjoicuTWyJ7）。
-// - **並び・寸法・字の大きさはマルス券の裏（`PassCardBack`）と同じ**: 帯 44（「ご案内」と No.）・作品名（明朝 18）・
-//   ひとこと（15）と届いた文の注記（12）・欄4つ（ラベル 12・値 14 の等幅数字）・破線・裾の一行（12）
-// - 変えるのは地・字の色・飾りだけで、どれも**表の券面と同じ素材の View と色**を使う（`PassBrassMaterial` など）。
-//   画像は使わない
-// - 飾り（06 の弧・10 の空押しの番号・21 の平目地）は、作品名・ひとことと欄の間の**空いた所にだけ**描く
-//   （`PassBackOrnamentSpace`）。狭ければ出さない＝字の下には決して敷かない
-// - 裏には写真が無いので、写真を加工する層はどこにも無い
-// - 文字と地の比は `PassFacePalette.pairs`（裏で新しく出る地は「裏 …」の組）を `PassFaceContrastTests` で測る
+// 乗車券の裏の特別な券面（Pro）。
+// - **並び・寸法・字の大きさはマルス券の裏（`PassCardBack`）と同じ**
+// - 変えるのは地・字の色・飾りだけで、どれも**表の券面と同じ素材の View と色**を使う（`PassBrassMaterial` など）。画像は使わない
+// - 飾りは、作品名・ひとことと欄の間の**空いた所にだけ**描く（`PassBackOrnamentSpace`）。狭ければ出さない＝字の下には敷かない
+// - 文字と地の比は `PassFacePalette.pairs`（「裏 …」の組）を `PassFaceContrastTests` で測る
 
 /// 特別な券面の裏の入れ物: 表と同じく、裏が見えている間だけ傾き（`PassTiltMotion`）を読み、光の位置を決めて描く
 struct PassSpecialBack: View {
@@ -593,8 +588,7 @@ struct PassFoilHardBack: View {
 // MARK: - 21 漆と蒔絵
 
 /// 21 の裏: 表と同じ黒漆（裾の金粉は敷かない）。表で写真を囲んでいた金の覆輪を札の縁いっぱいに回し、帯の下も同じ金。
-/// 空きの右下の隅に金粉の散らし（平目地・`PassHirame`）。
-/// 2026-10-18 owner: 前の案のすやり霞（2筋）は「好きではない」、その次のすすきは「余計」→ 平目地だけ
+/// 空きの右下の隅に金粉の散らし（平目地・`PassHirame`）。前の案のすやり霞（2筋）は「好きではない」、その次のすすきは「余計」→ 平目地だけ
 struct PassUrushiBack: View {
     let face: PassTicketBackFace
     let light: PassFaceLight.Point
@@ -631,7 +625,7 @@ struct PassUrushiBack: View {
 }
 
 /// 21 の裏の蒔絵: 右下の隅に金粉の散らし（平目地・`PassFaceTextures.hirame`・隅ほど濃い）だけ。
-/// 2026-10-18 owner: すやり霞（横に長い2筋）は「好きではない」、金のすすきは「余計」→ 平目地だけを残した。
+/// すやり霞（横に長い2筋）は「好きではない」、金のすすきは「余計」→ 平目地だけを残した。
 /// 空きの右下に寄せて置く（`PassBackOrnamentSpace`・空きが 64 より低ければ出さない）
 struct PassHirame: View {
     nonisolated static let size = CGSize(width: 140, height: 64)

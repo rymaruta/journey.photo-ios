@@ -1,16 +1,13 @@
 import SwiftUI
 import UIKit
 
-/// スタンプ帳の「道の駅」の段（札 #829・2026-12-06 owner 承認の案の頁 v6・案 C）。
+/// スタンプ帳の「道の駅」の段。
 ///
-/// - 入口: スタンプ帳の表紙の下の紙の段（`MichiStampCoverBlock`）。押した数と県の数、最近の4つの枠と「撮る」
-/// - 頁: 1つの県が1頁で、その県の全部の駅の枠が先に並ぶ（`MichiPrefecturePage`）。押した所が埋まる。
-///   横に送る・見出しの左右の矢印・右上の「全国」でめくる。全国の頁は日本の形に寄せた県のタイル（`MichiNationalPage`）
-/// - 色: 紙はスタンプ帳と同じクリームの紙と墨の字（`StampPaper`・`StampInk`）。国の帳面の色や体裁は使わない。
-///   真鍮は黒い地の上だけ（全国の頁のタイル、ボタン、知らせの点）。新しく押した枠は、紙の上に真鍮を置かず枠の中を少し明るくする
-/// - 本人だけ。共有・保存（書き出し）の道は置かない
-/// - 2026-12-13（ひゃんさん「最高で最強にして」）: まだの駅の枠を押すと場所と経路の札（`MichiStationSheet`）。
-///   県の駅をすべて押すと見出しに朱の「制覇」の判（`MichiCompleteSeal`）。押した直後の知らせに節目（`MichiMilestone`）
+/// - 入口: スタンプ帳の表紙の下の紙の段（`MichiStampCoverBlock`）
+/// - 頁: 1つの県が1頁で、その県の全部の駅の枠が先に並ぶ（`MichiPrefecturePage`）。全国の頁は県のタイル（`MichiNationalPage`）
+/// - 色: クリームの紙と墨の字（`StampPaper`・`StampInk`）。国の帳面の色や体裁は使わない。真鍮は黒い地の上だけ
+/// - **本人だけ。共有・保存（書き出し）の道は置かない**
+/// - まだの駅の枠を押すと場所と経路の札（`MichiStationSheet`）。県の駅をすべて押すと「制覇」の判（`MichiCompleteSeal`）
 enum MichiBookStart: Hashable, Identifiable {
     case national
     case prefecture(String)
@@ -49,10 +46,7 @@ struct MichiStampCoverBlock: View {
                             MichiCounts(stations: store.ledger.known(stations).count,
                                         prefectures: store.ledger.prefectures(stations: stations).count)
                         }
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(StampInk.swiftUIColor(StampInk.sumiSoft))
-                            .accessibilityHidden(true)
+                        RowChevron(color: StampInk.swiftUIColor(StampInk.sumiSoft))
                     }
                     .padding(.horizontal, JPSpace.xxs)
                     .frame(minHeight: JPHeight.secondaryButton)
@@ -171,7 +165,7 @@ struct MichiFrameCell: View {
     @State private var sink = false
     @State private var wobble = 0.0
     /// インクの見える割合。**初めの値は `landingDelay` から決める**（動かす枠は 0 から始め、出た一瞬に全部が見えてから消える
-    /// ちらつきを出さない・2026-12-06 確かめ役の指摘）
+    /// ちらつきを出さない）
     @State private var reveal: CGFloat
 
     init(station: MichiStation, record: MichiStampRecord?, showsNumber: Bool = true, fresh: Bool = false,
@@ -371,7 +365,7 @@ struct MichiStampBookView: View {
     var landing: [String] = []
     /// 上に出す知らせ（「2つのスタンプを押しました」）
     var notice: String?
-    /// 知らせの2行目に出す節目（「山梨県の21駅をすべて押しました」・2026-12-13）
+    /// 知らせの2行目に出す節目（「山梨県の21駅をすべて押しました」）
     var milestone: MichiMilestone?
     /// 聞く画面（シート）の中で開いたときの閉じ方（左上に「閉じる」を置き、シートごと閉じる）
     var close: (() -> Void)?
@@ -569,7 +563,7 @@ struct MichiStampBookView: View {
         .padding(.top, JPSpace.s)
         .padding(.bottom, JPSpace.xs)
         .background(WebTheme.background)
-        // 2026-12-16（頁28 案4）: 押したあとの知らせ（いつもは下から 116）が「スタンプを撮る」に重なっていた。帯の上に出す
+        // 押したあとの知らせ（いつもは下から 116）が「スタンプを撮る」に重なっていた。帯の上に出す
         .keepsToastsAbove()
     }
 }
@@ -624,7 +618,7 @@ struct MichiPrefecturePage: View {
     var sealLanding = false
     let flip: (Int) -> Void
     let open: (MichiStation) -> Void
-    /// まだの駅の札を開く（2026-12-13。それまで空の枠は押しても何も起きなかった）
+    /// まだの駅の札を開く（それまで空の枠は押しても何も起きなかった）
     let peek: (MichiStation) -> Void
     let landed: (String) -> Void
 

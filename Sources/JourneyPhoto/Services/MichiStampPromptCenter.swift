@@ -1,7 +1,7 @@
 import Foundation
 import Combine
 
-/// 写真を読んで「スタンプが写っています」を出すもの（札 #829・2026-12-06 判断）。
+/// 写真を読んで「スタンプが写っています」を出すもの。
 ///
 /// - 投稿のあと（`scanPosted`）: 上がった写真を端末の中で読み、聞くものがあれば `RootView` が投稿の画面が閉じてから
 ///   1回だけ出す（`MichiStampPromptHost`）。投稿の前には聞かない（ふだんの投稿は今と同じ手数）
@@ -113,8 +113,8 @@ final class MichiStampPromptCenter: ObservableObject {
         let pressed = Set(store.ledger.records.map(\.stationId))
         let notAsked = posted ? pressed.union(store.skipped) : pressed
         let picked = Array(sources.prefix(Self.maxPhotos))
-        // 画面の処理とも並行処理の共有の糸とも別の列で、時間を区切って読む（`MichiReadRunner`・Mac run 2196）。
-        // 投稿のあとは誰も待っていないので、いちばん低い優先度で
+        // 画面の処理とも並行処理の共有の糸とも別の列で、時間を区切って読む（`MichiReadRunner`）。投稿のあとは誰も
+        // 待っていないので、いちばん低い優先度で
         let limit = posted ? MichiReadRunner.postedLimit : MichiReadRunner.captureLimit
         let items = await MichiReadRunner.run(limit: limit, qos: posted ? .background : .userInitiated) { deadline -> [Item]? in
             let stations = MichiStations.bundled

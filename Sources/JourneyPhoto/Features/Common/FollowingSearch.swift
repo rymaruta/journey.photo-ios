@@ -10,7 +10,7 @@ final class FollowingSearch: ObservableObject {
     /// 50人の外で、語に当たったフォロー中の人
     @Published private(set) var beyond: [FollowUser] = []
     @Published private(set) var searching = false
-    /// 50人の外を探せなかった（「見つかりませんでした」と混ぜない・2026-12-12 判断）
+    /// 50人の外を探せなかった（「見つかりませんでした」と混ぜない）
     @Published private(set) var failed = false
     /// 同じ語でもう一度探す（`task(id:)` は語が同じだと走り直さないので、回数を鍵に足す）
     @Published private(set) var attempt = 0

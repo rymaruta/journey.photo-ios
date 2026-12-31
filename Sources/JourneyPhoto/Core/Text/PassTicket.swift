@@ -1,22 +1,12 @@
 import Foundation
 
-/// すれちがいのカードを「硬券のきっぷ」にする決まり（案C・**2026-10-16 判断（owner が案C を選んだ）**）。
+/// すれちがいのカードを「マルス券」（日本のきっぷ）の形にする決まり。
+/// 表: 写真、種類の名と No.、「東京発 → フランス着」、「経由 〇〇」、日付／区間／回数、名前。裏: 「ご案内」と No.、作品名、ひとこと、
+/// 発行／有効／区間／回数、由来の一行。
 ///
-/// 見本は Artifact のすれちがいカードの板 `AltC.dc.html`（表: 写真・「すれちがい乗車券」と No.・明朝の
-/// 「札幌 → 京都」・名前と距離と日時・真鍮の破線・「〇〇のあたり 下車」と改札の穴／裏: 真鍮寄りの帯・
-/// 「ご案内」・作品名・ひとこと・発行／有効／区間／回数）。種類の見分けは同じ板の `CardKinds.dc.html` の考え
-/// （縁と眉ラベルの言葉）をきっぷに当てはめ、「回数」の欄にも出す。
-///
-/// **2026-10-17 判断（owner「マルス券いいね」）: 表と裏を「マルス券」（日本のきっぷ）の形にした**。見本は Artifact の
-/// 候補の板 `Plain.dc.html` の「1. マルス券」と「裏」。表: 写真・種類の名（「乗車券」）と No.・「東京発 → フランス着」・
-/// 「経由 〇〇」・日付／区間／回数の3つの欄・名前と「すれちがいの日から ずっと有効」。裏: 真鍮寄りの帯に「ご案内」と
-/// No.・作品名・ひとこと・発行／有効／区間／回数・破線・由来の一行。
-///
-/// **欠けたときの形**（2026-10-16 判断・2026-10-17 にマルス券へ合わせて直した）:
-/// - 出身が無い（相手が出さない・居住地が無い）→ 区間の左は「どこか」（「発」を添えるので「どこかから」は
-///   「どこかから発」と重なる・2026-10-17 判断）
-/// - 場所が取れなかった → 区間の右は「どこか」、「経由」の行は出さない
-/// - 距離・日付・回数が出せない → その欄は「—」（欄の並びは崩さない）
+/// **欠けたときの形**（欄の並びは崩さない）:
+/// - 出身が無い → 区間の左は「どこか」。場所が取れなかった → 右は「どこか」、「経由」の行は出さない
+/// - 距離、日付、回数が出せない → その欄は「—」
 /// - 持ち主が分からない → 回数は数えず、種類は「ふつう」
 enum PassTicket {
 
@@ -35,8 +25,8 @@ enum PassTicket {
     /// 「遠くから」の線（板 CardKinds「住まいから 500 km 以上」）
     static let farKm = 500
 
-    /// 種類を決める。**また会えた > 遠くから > はじめて > ふつう**（2026-10-16 判断: 同じ人とまた会えたことを
-    /// いちばん先に言う。初めての人の多くは「はじめて」なので、遠いときだけ「遠くから」に上げる）
+    /// 種類を決める。**また会えた > 遠くから > はじめて > ふつう**（同じ人とまた会えたことをいちばん先に言う。初めての
+    /// 人の多くは「はじめて」なので、遠いときだけ「遠くから」に上げる）
     static func kind(meetingCount: Int?, km: Int?) -> Kind {
         guard let count = meetingCount else { return .plain }
         if count >= 2 { return .again(count) }
@@ -44,15 +34,15 @@ enum PassTicket {
         return .first
     }
 
-    /// 機能の呼び名（設定の行・節・画面の題・オンにする説明の眉ラベル）。**2026-10-18 に「すれちがい乗車券」へそろえた**
-    /// （前は「すれちがい」だけ）。英語は前から使っていた「Pass ticket」の複数形。識別子（`settings.pass` など）と
-    /// サーバーの欄は変えない。古い呼び名が文に残っていないかは `PassBackFaceTests.testFeatureNameIsUnified` が見張る
+    /// 機能の呼び名（設定の行・節・画面の題・オンにする説明の眉ラベル）。**2026-10-18 に「すれちがい乗車券」
+    /// へそろえた**。英語は前から使っていた「Pass ticket」の複数形。識別子（`settings.pass` など）とサーバーの欄は
+    /// 変えない。古い呼び名が文に残っていないかは `PassBackFaceTests.testFeatureNameIsUnified` が見張る
     static var featureName: String { L("すれちがい乗車券", "Pass tickets") }
 
-    /// ≡ の「すれちがい乗車券」の行の下の一言（`SiteMenuView`）。**押すと何ができるか**で言う
-    /// （資料「説明なしで分かるアプリ」項目16・1.1.85 束H）。前は「すれちがい帳と入り切り」で、「入り切り」が伝わらなかった。
-    /// 2026-11-12 判断: 資料の「届いたカードを見る、オンにする」を、オンの人には「オフにする」と今の向きの逆で言う
-    /// （オンの人に「オンにする」と出すと、押すと何が起きるか取り違える）。右の値（今の入り切り）はそのまま
+    /// ≡ の「すれちがい乗車券」の行の下の一言（`SiteMenuView`）。**押すと何ができるか**で言う（資料「説明なしで分かる
+    /// アプリ」項目16・1.1.85 束H）。2026-11-12 判断: 資料の「届いたカードを見る、オンにする」を、オンの人には
+    /// 「オフにする」と今の向きの逆で言う（オンの人に「オンにする」と出すと、押すと何が起きるか取り違える）。右の値
+    /// （今の入り切り）はそのまま
     static func menuNote(enabled: Bool) -> String {
         enabled ? L("届いた乗車券を見る、オフにする", "See tickets you got, or turn off")
                 : L("届いた乗車券を見る、オンにする", "See tickets you got, or turn on")
@@ -63,14 +53,14 @@ enum PassTicket {
         switch kind {
         case .plain: return L("すれちがい乗車券", "PASS TICKET")
         case .first: return L("はじめての乗車券", "FIRST PASS")
-        // 英語は「PASS」＋番号の形だと右上の番号「No.0002」と数字が並んで紛れるので、回数の言い方にする（2026-10-17 判断）
+        // 英語は「PASS」＋番号の形だと右上の番号「No.0002」と数字が並んで紛れるので、回数の言い方にする
         case .again(let n): return L("\(n) 度目の乗車券", "AGAIN ×\(n)")
         case .far: return L("遠くからの乗車券", "FROM AFAR")
         }
     }
 
-    /// 小さなきっぷ（帳の札）の名前の行の右に添える種類の言葉（2026-10-17 判断）。小さな札の頭は「乗車券」だけで
-    /// 種類の名（`headline`）は入らないので、**色や縁だけで種類を伝えない**ためにここで言う。ふつうは nil（何も添えない）
+    /// 小さなきっぷ（帳の札）の名前の行の右に添える種類の言葉。小さな札の頭は「乗車券」だけで種類の名（`headline`）は
+    /// 入らないので、**色や縁だけで種類を伝えない**ためにここで言う。ふつうは nil（何も添えない）
     static func miniKind(_ kind: Kind) -> String? {
         switch kind {
         case .plain: return nil
@@ -117,9 +107,9 @@ enum PassTicket {
                 Field(label: countTitle, value: filled(count))]
     }
 
-    /// **描く欄**: 値の無い欄（「—」だけ）は出さない（2026-10-21 判断・run 609 の 81・86 で「区間 —」が
-    /// 作りかけに見えた）。`frontFields`・`backFields` は欄を抜かないまま（番号で欄を引く券面がある・
-    /// `PassTicketFace.fieldValue`）、マルス券の格子だけがこれを通して描く
+    /// **描く欄**: 値の無い欄（「—」だけ）は出さない（run 609 の 81・86 で「区間 —」が作りかけに見えた）。
+    /// `frontFields`・`backFields` は欄を抜かないまま（番号で欄を引く券面がある・`PassTicketFace.fieldValue`）、
+    /// マルス券の格子だけがこれを通して描く
     static func shown(_ fields: [Field]) -> [Field] {
         fields.filter { $0.value != blank }
     }
@@ -148,7 +138,7 @@ enum PassTicket {
     /// 表の右下（板「すれちがいの日から ずっと有効」）
     static var frontValidity: String { L("すれちがいの日から ずっと有効", "Valid forever") }
 
-    /// 特別な券面の右下（モック「ずっと有効」・2026-10-17）
+    /// 特別な券面の右下（モック「ずっと有効」）
     static var shortValidity: String { L("ずっと有効", "Valid forever") }
 
     /// 06 大圏航路の左上（モック「航路乗車券」）。ふつう以外は種類の名（`headline` と同じく種類を言葉で伝える）
@@ -187,13 +177,13 @@ enum PassTicket {
         }
     }
 
-    /// 区間の左（出身）。無ければ「どこか」（「発」を添える・2026-10-17 判断）
+    /// 区間の左（出身）。無ければ「どこか」（「発」を添える）
     static func origin(_ prefecture: String?) -> String {
         guard let prefecture, !prefecture.isEmpty else { return L("どこか", "Somewhere") }
         return shortPlace(prefecture)
     }
 
-    /// 区間の左。**相手が自分で書いた字があればそのまま**（縮めない・2026-10-16 判断）、無ければ自動の形
+    /// 区間の左。**相手が自分で書いた字があればそのまま**（縮めない）、無ければ自動の形
     static func origin(_ prefecture: String?, written: String?) -> String {
         if let written, !written.isEmpty { return written }
         return origin(prefecture)
@@ -270,16 +260,14 @@ enum PassTicket {
     /// 裏の「有効」
     static var validity: String { L(validityJa, validityEn) }
     /// 裏の「有効」の値（日本語・英語）。**欄に1行では入らない長さ**なので、この欄だけ2行まで許す
-    /// （`PassCardStyle.backValueLines`・字は縮めない・2026-10-18）。2つとも書き出すのは、言語を切り替えずに
-    /// 幅を見積もって見張るため（`PassBackFaceTests`）。
-    /// 日本語は**折れ目を自分で決める**（「ずっと」と「（帳に残る）」の間）。任せると改行の無い1語として見積もられ、
-    /// 欄に入らない（`wrappedLines` が nil）。
-    /// **2026-11-10 owner: 「綴じる」は使わない**（「受け取ったカード」「残る」など）。
-    /// 英語は語の切れ目で折れる（「Forever, in」/「your book」）
+    /// （`PassCardStyle.backValueLines`・字は縮めない）。2つとも書き出すのは、言語を切り替えずに幅を見積もって
+    /// 見張るため（`PassBackFaceTests`）。日本語は**折れ目を自分で決める**（「ずっと」と「（帳に残る）」の間）。
+    /// 任せると改行の無い1語として見積もられ、欄に入らない（`wrappedLines` が nil）。**2026-11-10 owner: 「綴じる」は
+    /// 使わない**（「受け取ったカード」「残る」など）。英語は語の切れ目で折れる（「Forever, in」/「your book」）
     static let validityJa = "ずっと\n（帳に残る）"
     static let validityEn = "Forever, in your book"
 
-    /// 読み上げ: 表の区間（2026-10-17 判断: 札の字と同じく「東京発、フランス着」と読む）
+    /// 読み上げ: 表の区間（札の字と同じく「東京発、フランス着」と読む）
     static func spokenRoute(origin: String, destination: String) -> String {
         L("\(origin)発、\(destination)着", "From \(origin) to \(destination)")
     }

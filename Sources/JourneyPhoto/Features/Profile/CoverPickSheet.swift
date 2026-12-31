@@ -1,12 +1,7 @@
 import SwiftUI
 import PhotosUI
 
-/// プロフィールの編集で、上の見本のカバーを押したときに下から出るシート（2026-12-15 判断）。
-///
-/// 前はカバーの候補（`CoverPickRow`）が編集画面の上にいつも並び、帯の上にも「ほかの写真から」「位置を調整」の
-/// ガラスの札が2つ乗っていた。変えるのはたまにだけなのに、開くたびに画面の上半分を使い、名前や紹介文が下へ押されていた
-/// （owner「編集ボタン押した後の画面もっとシンプルかつわかりやすく」）。
-/// 選び方はここに1つにまとめた。押す回数は 1 → 2（見本の帯を押す → 写真を選ぶ）。
+/// プロフィールの編集で、上の見本のカバーを押したときに下から出るシート（候補を編集画面に並べ続けない）。
 ///
 /// 選んだら閉じ、閉じ終わってから編集の側が位置を合わせる画面を開く（`ProfileEditView` の `.sheet(onDismiss:)`）。
 /// シートが閉じる途中に全画面の画面を重ねると、出ないことがあるため
@@ -99,15 +94,10 @@ private struct CoverSheetRow: View {
                 .font(JPFont.body)
                 .foregroundStyle(WebTheme.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.35))
-                .accessibilityHidden(true)
+            RowChevron(font: .system(size: 13, weight: .semibold), color: Color.white.opacity(0.35))
         }
         .frame(minHeight: JPHeight.row)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
         .contentShape(Rectangle())
     }
 }

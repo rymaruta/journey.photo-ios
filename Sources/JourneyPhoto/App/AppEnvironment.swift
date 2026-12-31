@@ -21,24 +21,25 @@ final class AppEnvironment: ObservableObject {
     let savedSpots: SavedSpotService
     /// 旅の一冊の「その日のことば」（`/user/day-words`・本人だけ・デザインの頁24 案4）
     let dayWords: DayWordsService
-    /// Web のトップの大きな写真の設定（管理者だけ・2026-12-16）
+    /// Web のトップの大きな写真の設定（管理者だけ）
     let siteHero: SiteHeroService
-    /// 管理画面の写真の口（管理者だけ・管理 API・2026-12-18）
+    /// 管理画面の写真の口（管理者だけ・管理 API）
     let adminPhotos: AdminPhotoService
-    /// 管理画面の「意見箱」と「通報」の口（管理者だけ・読むだけ・ユーザー API の `GET /user/admin/feedback` と `/reports`・2026-12-18）
+    /// 管理画面の「意見箱」と「通報」の口（管理者だけ・読むだけ・ユーザー API の `GET /user/admin/feedback` と
+    /// `/reports`）
     let adminInbox: AdminInboxService
-    /// 管理画面の「AI の使用量」の口（管理者だけ・読むだけ・ユーザー API の `GET /user/admin/ai-usage`・2026-12-18）
+    /// 管理画面の「AI の使用量」の口（管理者だけ・読むだけ・ユーザー API の `GET /user/admin/ai-usage`）
     let adminAiUsage: AdminAiUsageService
-    /// 管理画面の「AI の回数と金額」の口（管理者だけ・ユーザー API の `GET/PUT /user/admin/ai-config`・2026-12-21）
+    /// 管理画面の「AI の回数と金額」の口（管理者だけ・ユーザー API の `GET/PUT /user/admin/ai-config`）
     let adminAiConfig: AdminAiConfigService
     let notifications: NotificationService
     let moderation: ModerationService
     let account: AccountService
-    /// 「Apple でサインイン」（`/auth/apple`・札 #601）
+    /// 「Apple でサインイン」（`/auth/apple`）
     let appleSignIn: AppleSignInService
-    /// 「Google でログイン」（`/auth/google`・札 #715）
+    /// 「Google でログイン」（`/auth/google`）
     let googleSignIn: GoogleSignInService
-    /// 「サインインの方法」（`/user/signin-methods`・札 #601・2026-11-23 owner）
+    /// 「サインインの方法」（`/user/signin-methods`）
     let signinMethods: SigninMethodsService
     let albums: AlbumService
     let stories: StoryService
@@ -46,53 +47,51 @@ final class AppEnvironment: ObservableObject {
     let highlights: HighlightService
     let search: UserSearchService
     let discovery: DiscoveryService
-    /// 撮影スポットの索引（静的サイトの `app/data/spots.json`）。
-    /// 写真の一覧と同じく API ではない
+    /// 撮影スポットの索引（静的サイトの `app/data/spots.json`）。写真の一覧と同じく API ではない
     let spots: OfficialSpotService
     /// 今日の一問（静的サイトの `app/data/quiz/<日付>.json`）。Web の `/q` と同じファイル
     let quiz: DailyQuizService
     /// 旅行プラン（`/user/trips`・本人だけ）
     let trips: TripPlanService
-    /// AI で旅行プランを作る（`POST /user/trip-ai`・札 #621）
+    /// AI で旅行プランを作る（`POST /user/trip-ai`）
     let tripAI: TripAIService
-    /// AI に頼む（探すの欄・`POST /user/trip-ai` の `reserve` と `ask`・札 #652）
+    /// AI に頼む（探すの欄・`POST /user/trip-ai` の `reserve` と `ask`）
     let ask: AskService
-    /// 公開写真のページ（`GET /feed`・認証なし）。ホームの「新着」が読む（2026-10-03）
+    /// 公開写真のページ（`GET /feed`・認証なし）。ホームの「新着」が読む
     let publicFeed: PublicFeedService
     /// 日常の写真（`/feed/daily`、`/user/daily/{id}`・2026-12-31）
     let daily: DailyService
     /// Pro の購入をサーバーへ渡す口（`POST /user/purchases`・第2段階）
     let purchases: PurchaseService
-    /// 旅のトランク（`/user/trunk`・本人だけ・2026-10-17）
+    /// 旅のトランク（`/user/trunk`・本人だけ）
     let trunk: TrunkService
-    /// メッセージ（`/dm`・1対1・文字だけ・2026-11-10 札 #505）
+    /// メッセージ（`/dm`・1対1・文字だけ）
     let dm: DMService
-    /// 写真の「一緒に行った人」（2026-12-21・最高の案 21h）
+    /// 写真の「一緒に行った人」（最高の案 21h）
     let companions: CompanionService
-    /// グループの DM（`/groups`・2026-11-20 札 #582）。本番に口が出るまでは一覧が読めず、入口は出ない
+    /// グループの DM（`/groups`）。本番に口が出るまでは一覧が読めず、入口は出ない
     let groups: GroupService
-    /// 旅行プランを仲間と使う口（`/trip-share`・2026-11-12 札 #553）
+    /// 旅行プランを仲間と使う口（`/trip-share`）
     let tripShare: TripShareService
-    /// みんなの「行きたい」（2026-11-11・撮影スポットを払うの②）
+    /// みんなの「行きたい」（撮影スポットを払うの②）
     let spotWants: SpotWantsService
-    /// 意見箱（`/user/feedback`・`/feedback`・2026-11-11 札 #546）
+    /// 意見箱（`/user/feedback`・`/feedback`）
     let feedback: FeedbackService
 
-    /// - Parameter gallery: 公開一覧の出どころ。**テストで差し替えるため**に
-    ///   開けてある（既定のままだと本物のサイトを叩きにいくので、
-    ///   画面の頭を動かすテストが書けなかった）。
+    /// - Parameter gallery: 公開一覧の出どころ。**テストで差し替えるため**に開けてある（既定のままだと本物のサイトを
+    ///   叩きにいくので、画面の頭を動かすテストが書けなかった）。
     /// - Parameter spots: 撮影スポットの索引の出どころ。同じ理由で開けてある
     /// - Parameter trips: 旅行プランの口。同じ理由で開けてある（一覧の状態の試験）
     /// - Parameter api: API の口。同じ理由で開けてある（人のページの読み込みの試験）
-    /// UI テストの見本の通信（`-JPPreviewLocalBackend`・Debug のみ・2026-10-22）のときだけ、鍵と URLSession を
-    /// 端末の中の答え手（`PreviewBackend`）に向ける。ふだんは `PreviewBackend` が nil を返し、今までどおり
+    /// UI テストの見本の通信（`-JPPreviewLocalBackend`・Debug のみ）のときだけ、鍵と URLSession を端末の中の答え手
+    /// （`PreviewBackend`）に向ける。ふだんは `PreviewBackend` が nil を返し、今までどおり
     init(tokenProvider: TokenProviding = PreviewBackend.tokenProvider ?? CognitoTokenProvider(),
          gallery: PublicGalleryService = PublicGalleryService(liveURL: AppConfig.livePhotosURL),
          spots: OfficialSpotService = OfficialSpotService(),
          quiz: DailyQuizService = DailyQuizService(),
          trips: TripPlanService? = nil,
          api: APIClient? = nil) {
-        // 起動直後の停止の切り分け（UI テストのときだけ・`PerfRecorder.event`・2026-11-07 札 #435 / #429）
+        // 起動直後の停止の切り分け（UI テストのときだけ・`PerfRecorder.event`）
         defer { PerfRecorder.shared.event("AppEnvironment.init") }   // 作り終えた時刻（始めは1つ前の出来事から読む）
         let api = api ?? APIClient.app(tokenProvider: tokenProvider)
         self.api = api

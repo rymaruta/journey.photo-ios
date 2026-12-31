@@ -1,7 +1,7 @@
 import Foundation
 import MapKit
 
-/// AI が並べた日程の**移動が無理な日**を、Apple の地図の目安（`MKDirections.calculateETA`・車）で測って直す（札 #621）。
+/// AI が並べた日程の**移動が無理な日**を、Apple の地図の目安（`MKDirections.calculateETA`・車）で測って直す。
 ///
 /// 1日の移動の合計が `TripAILimits.maxTravelMinutesPerDay`（4時間）を超えたら、その日の中で
 /// **ほかの場所からいちばん遠い所**から外し、外した場所は「外しました　戻す」で残す（案「AI が間違えそうなとき」）。
@@ -19,7 +19,7 @@ enum TripAIRouteCheck {
     }
 
     /// 区間の移動の分。測れなければ nil
-    // 測る関数は別の糸から呼ばれるので @Sendable（2026-11-25 Swift 6）
+    // 測る関数は別の糸から呼ばれるので @Sendable
     typealias ETA = @Sendable (Photo.Coords, Photo.Coords) async -> Int?
 
     static func trim(_ days: [[OfficialSpot]], limit: Int = TripAILimits.maxTravelMinutesPerDay,

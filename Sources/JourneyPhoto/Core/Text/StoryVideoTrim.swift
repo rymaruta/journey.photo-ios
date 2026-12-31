@@ -67,7 +67,7 @@ struct StoryVideoTrim: Equatable {
     mutating func nudgeStart(by delta: Double) { setStart(start + delta) }
     mutating func nudgeEnd(by delta: Double) { setEnd(end + delta) }
 
-    /// 範囲ごと動かす（選んだ枠を掴んで左右へ・2026-11-12 判断・設計の案 02）。**長さは変えず**、動画の頭と終わりで止める
+    /// 範囲ごと動かす（選んだ枠を掴んで左右へ・設計の案 02）。**長さは変えず**、動画の頭と終わりで止める
     mutating func shift(toStart seconds: Double) {
         guard total > 0, seconds.isFinite else { return }
         let keep = length
@@ -79,7 +79,7 @@ struct StoryVideoTrim: Equatable {
     /// 60 秒の枠いっぱいか（反対のつまみがついてくる所・「60秒まで」の札と光の縁を出す）
     var atLimit: Bool { length >= Self.maxLength - 0.001 }
 
-    /// 長さの横の注記（「全体 2:24」・2026-11-12 判断・設計の案 02）。以前は毎回2行の説明を出していた
+    /// 長さの横の注記（「全体 2:24」・設計の案 02）。
     var totalNote: String { L("全体 \(Self.label(total))", "Total \(Self.label(total))") }
 
     /// **60 秒を超える動画のときだけ**添える「60秒まで」。2026-11-12 owner「・」「·」で区切らない:
@@ -101,9 +101,9 @@ struct StoryVideoTrim: Equatable {
         return "\(minutes):" + (whole < 10 ? "0" : "") + "\(whole).\(rest % 10)"
     }
 
-    /// 動画を開けないか（2026-11-12 判断・設計の案 02「動画を開けない」）。以前は窓が黒いまま何も言わなかった。
-    /// **長さが読めない**、または**帯を取り終えて1コマも絵が取れなかった**とき（iCloud から読み込めない・形式に対応していない）。
-    /// 帯を取り終えるまでは決めない（骨組みのまま）
+    /// 動画を開けないか（設計の案 02「動画を開けない」）。以前は窓が黒いまま何も言わなかった。**長さが読めない**、
+    /// または**帯を取り終えて1コマも絵が取れなかった**とき（iCloud から読み込めない・形式に対応していない）。帯を取り
+    /// 終えるまでは決めない（骨組みのまま）
     static func cannotOpen(total: Double, framesRead: Int, framesAsked: Int, stripLoaded: Bool) -> Bool {
         if !(total.isFinite && total > 0) { return true }
         return stripLoaded && framesAsked > 0 && framesRead == 0

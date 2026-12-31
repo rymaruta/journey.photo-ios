@@ -4,8 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 人が替わったとき（ログアウト → 別の人でログイン）に、前の人あての
-/// 限定写真を残さない（バグ探し 2026-09-27 #1・#10）。
+/// 人が替わったとき（ログアウト → 別の人でログイン）に、前の人あての限定写真を残さない（バグ探し 2026-09-27 #1）。
 @MainActor
 final class ModerationUserChangeTests: XCTestCase {
 
@@ -50,8 +49,7 @@ final class ModerationUserChangeTests: XCTestCase {
     }
 }
 
-/// 限定写真の口を差し替える**前に**出た要求が、差し替えた**後に**戻っても
-/// 次の人に前の人あての写真を見せない。
+/// 限定写真の口を差し替える**前に**出た要求が、差し替えた**後に**戻っても次の人に前の人あての写真を見せない。
 final class RestrictedLoaderSwapTests: XCTestCase {
 
     /// 先に出た要求を止めておく戸。開くまで答えを返さない
@@ -88,13 +86,11 @@ final class RestrictedLoaderSwapTests: XCTestCase {
     }
 
     func testAnswerFromBeforeTheSwapIsDropped() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         StubProtocol.reset()
         StubProtocol.respond(status: 200, body: #"[{"id":"p","src":"https://x/p.jpg","userId":"u1"}]"#)
         let gallery = PublicGalleryService(
             url: URL(string: "https://site.example.test/app/data/photos.json")!,
-            session: URLSession(configuration: config),
+            session: StubProtocol.session(),
             snapshot: PhotoSnapshotStore(fileName: UUID().uuidString)
         )
         let gate = Gate()

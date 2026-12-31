@@ -35,13 +35,6 @@ final class SavedScreenUITests: JPUITestCase {
         return app
     }
 
-    private func shoot(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
-
     private func flag(_ name: String, _ app: XCUIApplication) -> XCUIElement {
         app.buttons["\(name)を行きたい場所から外す"].firstMatch
     }

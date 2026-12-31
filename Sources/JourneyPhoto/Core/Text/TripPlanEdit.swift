@@ -1,6 +1,6 @@
 import Foundation
 
-/// 旅行プランの日程を**並べ替える・別の日へ移す・ひとことを添える**ときの決まり（2026-09-30）。
+/// 旅行プランの日程を**並べ替える・別の日へ移す・ひとことを添える**ときの決まり。
 ///
 /// 以前の画面は項目を「外す（×）」ことしかできず、順番も日も変えられなかった
 /// ——「いつ・どの順で回るか」に並べる道具（`TripPlan` の注記）なのに、並びが動かせない。
@@ -17,13 +17,13 @@ enum TripPlanEdit {
         days.reduce(0) { $0 + $1.items.count } >= 2
     }
 
-    /// 行の右に持ち手 ≡ を出すか。**「並べ替え」を押している間だけ**（前はどの行にも出ていて、行の右が混んでいた）。
-    /// 並べ替えの途中で項目が1つ以下になったら出さない。並べ替えないときの上へ・下へ・別の日へは「…」と読み上げの操作から
+    /// 行の右に持ち手 ≡ を出すか。**「並べ替え」を押している間だけ**。並べ替えの途中で項目が1つ以下になったら出さない。
+    /// 並べ替えないときの上へ・下へ・別の日へは「…」と読み上げの操作から
     static func showsHandles(reordering: Bool, days: [TripDay]) -> Bool {
         reordering && canReorder(days)
     }
 
-    /// 日程が変わったあとも「並べ替え」を続けるか。動かせる項目が1つ以下になったら終える（「完了」だけが残らない・2026-12-11）
+    /// 日程が変わったあとも「並べ替え」を続けるか。動かせる項目が1つ以下になったら終える（「完了」だけが残らない）
     static func keepsReordering(_ reordering: Bool, days: [TripDay]) -> Bool {
         reordering && canReorder(days)
     }
@@ -35,7 +35,6 @@ enum TripPlanEdit {
 
     // MARK: - 日付と日の数（2026-12-21 判断）
     //
-    // 前は日付を変えても日の数が変わらず、2日の旅を4日に延ばしても2日目までしか出なかった（「日を追加」を2回押していた）。
     // 帰着日を越える日に日付を出さない決まり（`TripPlanText.dayHeading`）は変えない
 
     /// 日付を変えたあとの日程。出発と帰着から決まる日数に合わせる。
@@ -56,8 +55,8 @@ enum TripPlanEdit {
         return out
     }
 
-    /// 「日を追加」。後ろに空の日を1日足す。出発と帰着のあるプランで、足した日が帰着を越えるなら帰着も1日延ばす
-    /// （前は、足した日に日付が付かなかった）。上限（`TripPlanService.daysMax`）なら nil
+    /// 「日を追加」。後ろに空の日を1日足す。出発と帰着のあるプランで、足した日が帰着を越えるなら帰着も1日延ばす。上限
+    /// （`TripPlanService.daysMax`）なら nil
     static func addingDay(_ days: [TripDay], start: String?, end: String?) -> (days: [TripDay], end: String?)? {
         guard days.count < TripPlanService.daysMax else { return nil }
         let out = days + [TripDay()]
@@ -74,9 +73,8 @@ enum TripPlanEdit {
 
     // MARK: - 日を消す
 
-    /// 日を消す前に確かめるか。**予定の入った日だけ**（空の日はすぐ消す）。
-    /// 日の見出しの削除は確認が無く、隣の地図のボタンを狙った指のずれで1日分が消えた
-    /// （0755872 のレビュー・2026-09-30 owner の判断「推奨で」）
+    /// 日を消す前に確かめるか。**予定の入った日だけ**（空の日はすぐ消す）。日の見出しの削除は確認が無く、隣の地図の
+    /// ボタンを狙った指のずれで1日分が消えた（0755872 のレビュー・2026-09-30 owner の判断「推奨で」）
     static func confirmsRemoving(_ day: TripDay) -> Bool {
         !day.items.isEmpty
     }
@@ -155,8 +153,8 @@ enum TripPlanEdit {
         let at: Int
         if let toItem {
             guard toItem >= 0, toItem < count else { return nil }
-            // 落とした行の**上**に入れる（落とす先の印＝行の上の真鍮の線と同じ位置・確かめ役の指摘 2026-11-10）。
-            // 同じ日で下へ運ぶときは、取り除いたぶん位置が1つ前に詰まる
+            // 落とした行の**上**に入れる（落とす先の印＝行の上の真鍮の線と同じ位置）。同じ日で下へ運ぶときは、取り
+            // 除いたぶん位置が1つ前に詰まる
             at = sameDay && toItem > from ? toItem - 1 : toItem
         } else {
             at = sameDay ? count - 1 : count
@@ -182,8 +180,8 @@ enum TripPlanEdit {
         return out
     }
 
-    /// 何か所かをまとめて入れる（行きたい場所の一覧から・2026-12-30）。その日にもう入っている場所は飛ばす。
-    /// 入れる場所が1つも残らない・その日に入りきらない・無い日・60日を越える日は nil（一部だけは入れない）
+    /// 何か所かをまとめて入れる（行きたい場所の一覧から）。その日にもう入っている場所は飛ばす。入れる場所が1つも
+    /// 残らない・その日に入りきらない・無い日・60日を越える日は nil（一部だけは入れない）
     static func adding(_ items: [TripItem], to days: [TripDay], day: Int?) -> [TripDay]? {
         let fresh = day.map { d in items.filter { !contains($0, in: days, day: d) } } ?? items
         guard let first = fresh.first, var out = adding(first, to: days, day: day) else { return nil }
@@ -254,9 +252,8 @@ enum TripPlanEdit {
             }?.element
     }
 
-    /// 旅の最中に、今日より後の日を先に選んでよい近さ（km・まっすぐの距離）。
-    /// 10km は街の中なら車で 20〜30 分（`TripTimes.roughMoveMinutes` の見積もりで 25 分）で、
-    /// その日の予定を大きく変えずに寄れる目安
+    /// 旅の最中に、今日より後の日を先に選んでよい近さ（km・まっすぐの距離）。10km は街の中なら車で 20〜30 分
+    /// （`TripTimes.roughMoveMinutes` の見積もりで 25 分）で、その日の予定を大きく変えずに寄れる目安
     static let nearbyKm = 10.0
 
     /// 「旅行プランに入れる」で先に選ぶ日（nil は新しい日）。いっぱいの日と、もう入っている日は選ばない。
@@ -311,8 +308,8 @@ enum TripPlanEdit {
         return best?.day ?? open.last
     }
 
-    /// 「この日程から外す」（「…」の中・2026-11-11）。**押した時点の日程で同じ項目を探し直す**（`locate`）。
-    /// 見つからなければ nil（何もしない・呼ぶ側が知らせる）
+    /// 「この日程から外す」（「…」の中）。**押した時点の日程で同じ項目を探し直す**（`locate`）。見つからなければ nil
+    /// （何もしない・呼ぶ側が知らせる）
     static func removing(_ days: [TripDay], day: Int, item: Int, original: TripItem) -> [TripDay]? {
         guard let at = locate(days, day: day, item: item, original: original) else { return nil }
         var out = days
@@ -392,12 +389,11 @@ enum TripPlanEdit {
         return out
     }
 
-    /// ひとことを書き始めたときの項目が、**いま**どこにあるか（2026-09-30）。
+    /// ひとことを書き始めたときの項目が、**いま**どこにあるか。
     ///
-    /// 書く欄を開いている間に日程が差し替わる（前に送った保存の応答が届き、サーバーの
-    /// 姿に合わせ直す）ことがある。位置だけで書くと、同じ位置にある**別の項目**に書いて
-    /// しまう。まず同じ位置が同じ項目かを見て、違えば同じ日の中で同じ項目を探す。
-    /// 見つからなければ `nil`（書かない・呼ぶ側が知らせる）
+    /// 書く欄を開いている間に日程が差し替わる（前に送った保存の応答が届き、サーバーの姿に合わせ直す）ことがある。
+    /// 位置だけで書くと、同じ位置にある**別の項目**に書いてしまう。まず同じ位置が同じ項目かを見て、違えば同じ日の中で
+    /// 同じ項目を探す。見つからなければ `nil`（書かない・呼ぶ側が知らせる）
     static func locate(_ days: [TripDay], day: Int, item: Int, original: TripItem) -> Int? {
         guard days.indices.contains(day) else { return nil }
         let items = days[day].items

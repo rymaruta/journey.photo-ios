@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// アプリのアイコン長押しの「ストーリーを撮る」（札 #500）を、画面（`RootView`）へ渡す口。
+/// アプリのアイコン長押しの「ストーリーを撮る」を、画面（`RootView`）へ渡す口。
 ///
-/// 起動の途中で届くので**持ち越す**（`pending`）。受けてよいときだけ開く（`StoryCameraRules.canOpenCamera`）。
-/// **タブの選択（`selection`）には触らない**（#435: 起動直後に選択が戻される不具合の原因が未特定のため、
-/// 起動直後の画面の切り替えと競わせない）。
+/// 起動の途中で届くので**持ち越す**（`pending`）。受けてよいときだけ開く（`StoryCameraRules.canOpenCamera`）。**タブの
+/// 選択（`selection`）には触らない**（起動直後に選択が戻される不具合の原因が未特定のため、起動直後の画面の切り替えと
+/// 競わせない）。
 @MainActor
 final class StoryShortcutCenter: ObservableObject {
     static let shared = StoryShortcutCenter()

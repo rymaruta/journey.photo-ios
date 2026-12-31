@@ -6,10 +6,9 @@ import Foundation
 /// 画面は `Features/Spots/ComposeGuideView.swift`（撮る画面）・`CompositionOverlay.swift`（線を描く）・
 /// `CompositionPicker.swift`（構図のシート）。覚えておく値は `Core/Storage/CompositionPreferences.swift`。
 ///
-/// **座標**: 撮れる範囲（撮る画面の 3:4 の枠）の左上を (0,0)・右下を (1,1) にした自前の座標
-/// （`GuidePoint`）。y は下向き。`aspect` は枠の**幅÷高さ**（縦持ちの 3:4 なら 0.75）。
-/// 「ピクセルの上で 45°」「正方形」のように縦横比で形が変わるものは、幅 `aspect`・高さ 1 の
-/// 面で計算してから 0〜1 に戻す。
+/// **座標**: 撮れる範囲（撮る画面の 3:4 の枠）の左上を (0,0)・右下を (1,1) にした自前の座標（`GuidePoint`）。y は
+/// 下向き。`aspect` は枠の**幅÷高さ**（縦持ちの 3:4 なら 0.75）。「ピクセルの上で 45°」「正方形」のように縦横比で形が
+/// 変わるものは、幅 `aspect`・高さ 1 の面で計算してから 0〜1 に戻す。
 ///
 /// **線は写真に焼き込まない**（撮る画面の重ねだけ。撮った写真には何も入らない・`ComposeCamera` の注記）。
 enum CompositionGuide {
@@ -155,21 +154,14 @@ enum CompositionGuide {
         }
     }
 
-    /// 画面に描く線。横持ちのときは**写真の向き**（縦横比も写真のもの）で線を作ってから、画面へ 90° 単位で回す。
-    /// 水平線・比率の枠・「左上」などの向きの名前・水準器の目盛りが、撮れる写真と合う
+    /// 画面に描く線。横持ちのときは**写真の向き**で線を作ってから、画面へ 90° 単位で回す（向きの名前や水準器の目盛りが、撮れる写真と合う）。
+    /// 順番は「構図の形 → 向き（反転・`variant`）→ 人の回転 → 持った向き」。反転が先、回転が後。
+    ///
+    /// 90°/270° は、線を引き伸ばすのではなく、**回した後の枠の比率で構図を作り直してから回す**（引き伸ばすと正方形が潰れる）
     /// - Parameters:
     ///   - aspect: 画面の上の枠の幅÷高さ（縦の 3:4 なら 0.75）
     ///   - levelDegrees: 水準器の角度（画面の上・`levelAngle`）
-    ///   - rotationQuarters: 人が回した回数（時計回りの 90° 単位・2026-10-16）。水準器には効かせない
-    ///
-    /// **2026-10-16 判断（回転と反転の順）**: 線は「構図の形 → 向き（反転・`variant`）→ 人の回転 →
-    /// 持った向き」の順に作る。**反転が先・回転が後**。画面で見えている形がそのまま回る（回してから
-    /// 「向き」を押すと、回った後の枠の中で反転して見える）。
-    ///
-    /// **90°/270° の描き方**: 線を画面の比率に引き伸ばして回すのではなく、**回した後の枠の比率
-    /// （縦横を入れ替えた比率）で構図を作り直してから 90° 回す**。3:4 の枠を 90° 回すと構図は 4:3 の
-    /// 枠の形で作られ、回った結果がちょうど 3:4 の写真に収まる——三分割は三分割のまま、正方形は正方形の
-    /// まま、16:9 の枠は 9:16 の枠になる（構図として正しい形。引き伸ばすと正方形が長方形に潰れる）
+    ///   - rotationQuarters: 人が回した回数（時計回りの 90° 単位）。水準器には効かせない
     static func screenMarks(_ kind: CompositionKind, variant: Int, aspect: Double, quarterTurns: Int,
                             levelDegrees: Double, rotationQuarters: Int = 0) -> [GuideMark] {
         let q = ((quarterTurns % 4) + 4) % 4
@@ -390,8 +382,8 @@ enum CompositionGuide {
             let shape = v == 0 ? pts : pts.map { ($0.0, 1 - $0.1) }
             return [closed(shape)] + shape.map { point($0.0, $0.1) }
         case .radial:
-            // 型を書き、1/3・2/3 を先に名前に置く。型の無い組の配列のままだと、Xcode 27.2（Swift 6.4.2）が
-            // 「型の確かめが時間内に終わらない」で止まった（#647・run 1574）。値は前と同じ
+            // 型を書き、1/3・2/3 を先に名前に置く。型の無い組の配列のままだと、Xcode 27.2（Swift 6.4.2）が「型の
+            // 確かめが時間内に終わらない」で止まった。値は前と同じ
             let third = 1.0 / 3, twoThirds = 2.0 / 3
             let origins: [(Double, Double)] = [(0.5, 0.5), (third, third), (twoThirds, third),
                                                (third, twoThirds), (twoThirds, twoThirds)]
@@ -410,7 +402,7 @@ enum CompositionGuide {
             return [GuideMark(.roundedRect(GuideRect(x: inset, y: inset, width: 1 - inset * 2, height: 1 - inset * 2),
                                            corner: 0.05))]
         case .negativeSpace:
-            // 上の `.radial` と同じ理由で、型を書いて分ける（#647）。値は前と同じ
+            // 上の `.radial` と同じ理由で、型を書いて分ける。値は前と同じ
             let third = 1.0 / 3, twoThirds = 2.0 / 3
             let spots: [(Double, Double)] = [(twoThirds, twoThirds), (third, twoThirds),
                                              (twoThirds, third), (third, third)]

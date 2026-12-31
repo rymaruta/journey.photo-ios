@@ -8,7 +8,7 @@ import PhotosUI
 import FoundationNetworking
 #endif
 
-/// 完成度レビューの「データ消失・表示のずれ」（2026-10-16）。
+/// 完成度レビューの「データ消失・表示のずれ」。
 ///
 /// 1. 送信中にアプリが終了されると、送れていない写真が知らせも無く消えた（送信の控え）
 /// 2. 投稿・ストーリーの書きかけが自動で残らなかった（裏に回ったときの自動の書きかけ）
@@ -43,13 +43,7 @@ final class NoDataLossTests: XCTestCase {
     }
 
     private func model(owner: String?) -> UploadViewModel {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        let session = URLSession(configuration: config)
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
-        let model = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                    photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let model = UploadViewModel(stub: ScriptedProtocol.session())
         model.drafts = saved()
         model.autoDrafts = auto()
         model.draftOwner = owner
@@ -96,12 +90,10 @@ final class NoDataLossTests: XCTestCase {
             .init(match: "/put", status: 200, body: ""),
             .init(match: "/upload/save", status: 200, body: Self.saveOK),
         ]
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = ScriptedProtocol.session()
         let log = MarkLog()
-        // UserDefaults は Apple の文書で複数のスレッドから使ってよい。Sendable と書かれていないので、
-        // 要求の手前（別の糸）で読むために nonisolated(unsafe) で渡す（2026-11-25 判断・試験だけ）
+        // UserDefaults は Apple の文書で複数のスレッドから使ってよい。Sendable と書かれていないので、要求の手前（別の
+        // 糸）で読むために nonisolated(unsafe) で渡す（試験だけ）
         nonisolated(unsafe) let defaults = self.defaults
         let directory = self.directory
         let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
@@ -115,8 +107,7 @@ final class NoDataLossTests: XCTestCase {
             }
             if path.contains("/upload/save") { log.save(mark) } else { log.presign(mark) }
         })
-        let model = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                    photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let model = UploadViewModel(stub: session, api: api)
         model.drafts = saved()
         model.autoDrafts = auto()
         model.draftOwner = "a"
@@ -414,15 +405,13 @@ final class NoDataLossTests: XCTestCase {
 
     /// 🔴 **一覧の控え（60秒）の間でも、閉じた投稿画面の写真が公開の一覧に出る**。期限を過ぎたら重ねない
     func testPublicGalleryShowsJustPostedPhoto() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
         ScriptedProtocol.script = [
             .init(match: "photos.json", status: 200,
                   body: #"[{"id":"o1","src":"https://x/o1.jpg","published":true,"createdAt":"2026-10-01T00:00:00Z","userId":"b"}]"#),
         ]
         let ledger = PostedPhotos.Ledger()
         let service = PublicGalleryService(url: URL(string: "https://site.example.test/app/data/photos.json")!,
-                                           session: URLSession(configuration: config),
+                                           session: ScriptedProtocol.session(),
                                            snapshot: PhotoSnapshotStore(fileName: UUID().uuidString),
                                            posted: ledger)
         let before = try await service.fetchPhotos()
@@ -988,7 +977,7 @@ final class NoDataLossTests: XCTestCase {
     /// 投稿の × の配線: 確かめずに閉じる道で片づける
     func testUploadCloseWithoutDraftIsWired() async throws {
         let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
-        // 2026-11-14（#188）: 「キャンセル」と下へ払うは同じ手（`attemptClose`）を通る。確かめない道（`.now`）で片づける
+        // 「キャンセル」と下へ払うは同じ手（`attemptClose`）を通る。確かめない道（`.now`）で片づける
         let cancel = try XCTUnwrap(upload.range(of: "private func attemptClose() {"))
         let now = try XCTUnwrap(upload[cancel.upperBound...].range(of: "case .now:"))
         XCTAssertTrue(upload[now.upperBound...].prefix(300).contains("model.closeWithoutDraft()"),

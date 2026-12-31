@@ -1,14 +1,13 @@
 import SwiftUI
 import UIKit
 
-/// 本棚（札 #714・2026-11-23 owner 決定）。マイページの札「本棚」の中身。
-/// **見られるのは本人だけ**（2026-12-31 owner「本棚は自分しか見えないようにね」）
+/// 本棚。マイページの札「本棚」の中身。**見られるのは本人だけ**
 ///
-/// **年ごとの段に写真集を並べる本棚**（2026-12-08 owner 承認・案の頁「旅の本棚の写真集」・数と決まりは `TripBookshelf`）。
+/// **年ごとの段に写真集を並べる本棚**（案の頁「旅の本棚の写真集」・数と決まりは `TripBookshelf`）。
 /// 投稿した旅と端末の旅を同じ棚に並べ、端末の旅は背に iPhone の印、自分だけの旅は鍵の印を付ける。
 /// 背を押さえると浮き、離すと表紙が手前に大きくなって最初の見開きに替わり、一冊の頁が開く（`BookStageModel`）。
 ///
-/// **説明の文は旅が無いときの1行だけ**（2026-11-23 owner 判断: 画面を説明文で埋めず、形と言葉の短さで分からせる）
+/// **説明の文は旅が無いときの1行だけ**（形と言葉の短さで分からせる）
 struct TripShelfList: View {
 
     let trips: [TripBook.Trip]
@@ -30,17 +29,16 @@ struct TripShelfList: View {
     /// 地図の県から選んだ一冊（棚が開く）
     @State private var requested: TripBookshelf.Book?
 
-    /// 0冊のときの次の一手の題（下の「投稿」の行と同じ語・2026-10-16）
+    /// 0冊のときの次の一手の題（下の「投稿」の行と同じ語）
     nonisolated static var startTripTitle: String { L("旅の写真からまとめて", "From a trip in your photos") }
 
-    /// 旅が無いときの1行（2026-11-23 owner「日本語として自然なのにして」・札 #714 のコメント）。
-    /// アプリは近い日に撮った写真を1つの旅にまとめるので「同じ場所」ではなく「同じ旅」
+    /// 旅が無いときの1行。アプリは近い日に撮った写真を1つの旅にまとめるので「同じ場所」ではなく「同じ旅」
     nonisolated static var explanation: String {
         L("同じ旅で撮った写真を2枚以上載せると、旅の記録が一冊できます",
           "Post two or more photos from the same trip to make a travel book")
     }
 
-    /// 本のある棚の下の1行（2026-12-10 owner「本棚は2枚以上写真ないとできない。その旨の注記を、ユーザがわかりやすいように」）。
+    /// 本のある棚の下の1行。
     /// 1枚だけ載せた旅が棚に無い理由を、棚を見たその場で分かるようにする。11-23 の「旅があるときは出さない」を改めた。
     /// 枚数は `TripBook.minPhotos` から
     nonisolated static var footnote: String {
@@ -49,7 +47,7 @@ struct TripShelfList: View {
     }
 
     /// 一冊の控え（背の県を旅が変わったときだけ引く・`TripBookshelf.BookMemo`）。
-    /// 本を開く・閉じるたびにマイページが描き直されても、ここでは県を引き直さない（2026-11-24 判断）
+    /// 本を開く・閉じるたびにマイページが描き直されても、ここでは県を引き直さない
     @State private var memo = TripBookshelf.BookMemo()
     /// 先に作っておいた控え（マイページの自分の棚は `BookMemo.mine`）。nil なら、この棚だけの控え
     var sharedMemo: TripBookshelf.BookMemo? = nil
@@ -70,8 +68,7 @@ struct TripShelfList: View {
         let books: [TripBookshelf.Book]
     }
 
-    /// 一冊を作る（背の県と国を引く）。**主の糸の外で作る**（2026-12-10 判断・札 #857）。
-    /// 前は棚の `body` で作り、本棚が出る直前に主の糸が 126〜168ms 塞がっていた（Mac run 2242・2243 の `books`）
+    /// 一冊を作る（背の県と国を引く）。**主の糸の外で作る**。
     /// - Parameter make: 作り方（試験が、主の糸の外で走ったかを見るために差し替える）
     nonisolated static func makeBooks(
         _ input: ShelfInput, memo: TripBookshelf.BookMemo,
@@ -96,7 +93,7 @@ struct TripShelfList: View {
             case .empty:
                 emptyShelf
             case .shelf(let books):
-                // 2026-12-10 判断（確かめ役の指摘）: 控えから出す棚と、作り直している間の前の棚を**同じ1つの枝**にする。
+                // 控えから出す棚と、作り直している間の前の棚を**同じ1つの枝**にする。
                 // 枝を分けると、旅が変わるたびに本棚（`TripBookshelfView`）が組み直され、開いていた一冊が閉じる
                 shelf(books)
             case .loading:
@@ -120,7 +117,7 @@ struct TripShelfList: View {
             let start = ProcessInfo.processInfo.systemUptime
             let books = await Self.makeBooks(input, memo: memo)
             guard !Task.isCancelled else { return }
-            // UI テストの事実取り: 一冊を作るのにかかった ms（主の糸の外・Mac run 2239）
+            // UI テストの事実取り: 一冊を作るのにかかった ms（主の糸の外）
             if PreviewSession.pullProbe { ShelfBuildProbe.shared.noteBooks(ProcessInfo.processInfo.systemUptime - start) }
             built = Built(input: input, books: books)
         }
@@ -232,13 +229,13 @@ struct TripBookshelfView<Opened: View>: View {
     @State private var presented: TripBookshelf.Book?
     /// 開いている旅行プラン（白い本の「旅行プランを開く」）
     @State private var openedPlan: OpenedPlan?
-    /// 一冊の終わりの所で選んだ前と次の一冊。今の一冊が棚へ閉じ切り、頁が画面から外れてから開く（札 #859・`NeighborHandoff`）
+    /// 一冊の終わりの所で選んだ前と次の一冊。今の一冊が棚へ閉じ切り、頁が画面から外れてから開く（`NeighborHandoff`）
     @State private var handoff = TripBookReading.NeighborHandoff()
     /// 表紙と見開きの段取り。**棚はこれを見張らない**（動くたびに棚を作り直さない）
     @StateObject private var stage = BookStageModel()
-    /// 押さえて浮かせている背（2026-11-25 判断・案 3）。**棚は見張らない**（見張るのは背の枠と振動の子だけ）
+    /// 押さえて浮かせている背（案 3）。**棚は見張らない**（見張るのは背の枠と振動の子だけ）
     @StateObject private var lifter = SpineLifter()
-    /// 年ごとの段（`shelfLines`）の控え。一冊か棚の幅が変わったときだけ並べ直す（2026-12-10 判断・本を開く・閉じる・押さえるたびに
+    /// 年ごとの段（`shelfLines`）の控え。一冊か棚の幅が変わったときだけ並べ直す（本を開く・閉じる・押さえるたびに
     /// 全冊を年で分けて並べ替えていた）
     @State private var lineMemo = DerivedMemo<LinesKey, [TripBookshelf.ShelfLine]>()
 
@@ -263,8 +260,8 @@ struct TripBookshelfView<Opened: View>: View {
         // 注: `LazyVStack` は、一度組んだ背を画面から出ても持ち続けることがある。背は大きな絵を持たず、絵は上限つきの控え
         // （`BookCoverCache.memos`・背の絵 60冊）にだけあるので、送り続けてもメモリは控えの上限で止まる
         //
-        // 2026-12-09 判断（Mac run 2224）: 一冊を開く `navigationDestination`・表紙と見開きの層・事実取りは、外側の `VStack` に付ける。
-        // 根を `LazyVStack` にした回（b2f29fc）で、背を押しても一冊が開かなくなった（変えたのは根の型だけ）。
+        // 一冊を開く `navigationDestination`・表紙と見開きの層・事実取りは、外側の `VStack` に付ける。
+        // 根を `LazyVStack` にした回で、背を押しても一冊が開かなくなった（変えたのは根の型だけ）。
         // Apple の文書は `navigationDestination` を lazy な入れ物の中に置かないよう求めているので、修飾子は lazy でない入れ物に載せる
         let lines = Self.shelfLines(books, width: Double(width), memo: lineMemo)
         VStack(alignment: .leading, spacing: 0) {
@@ -300,7 +297,7 @@ struct TripBookshelfView<Opened: View>: View {
         .navigationDestination(item: $presented) { book in
             open(book)
                 .modifier(TripBookOpening(book: book, namespace: bookSpace, animated: !reduceMotion))
-                // 終わりの所の前と次の一冊・棚に戻る（札 #859）
+                // 終わりの所の前と次の一冊・棚に戻る
                 .environment(\.tripBookShelfLinks, links(for: book))
                 // 頁が画面から外れた（戻る動きが終わった）。前と次の一冊を選んでいたら、ここまで待ってから開く
                 .onDisappear { pageDisappeared() }
@@ -308,8 +305,7 @@ struct TripBookshelfView<Opened: View>: View {
         .navigationDestination(item: $openedPlan) { plan in
             TripPlanOpenView(planId: plan.planId, opensToday: plan.opensToday)
         }
-        // 一冊の頁が閉じた（「戻る」・下へ引いた）: 見開き → 表紙 → 背の所へ戻す。
-        // 2026-11-25 判断（案 3）: 帰り着いた時の振動はやめた（振動はずらして替わった時と開き切った時だけ）
+        // 一冊の頁が閉じた（「戻る」・下へ引いた）: 見開き → 表紙 → 背の所へ戻す。帰り着いた時の振動はやめた（振動はずらして替わった時と開き切った時だけ）
         .onChange(of: presented) { old, new in
             if let new {
                 SpineSlideProbe.note { $0.presented = new.id }
@@ -319,7 +315,7 @@ struct TripBookshelfView<Opened: View>: View {
             }
             guard old != nil, new == nil else { return }
             stage.close {
-                // 前と次の一冊へ: 今の一冊が背の所へ閉じ切り、頁も外れてから、選んだ一冊を開く（閉じる・開く動きは今のまま・札 #859）
+                // 前と次の一冊へ: 今の一冊が背の所へ閉じ切り、頁も外れてから、選んだ一冊を開く（閉じる・開く動きは今のまま）
                 let next = handoff.stageClosed()
                 noteHandoff()
                 if let next { openNeighbor(next) }
@@ -330,11 +326,11 @@ struct TripBookshelfView<Opened: View>: View {
             requested = nil
             if presented == nil, openedPlan == nil, !stage.isBusy, stage.stage == nil { presented = book }
         }
-        // UI テストの事実取り: 本棚が出てから2秒の、主の糸のいちばん長い塞がり（`ShelfBuildProbe.watchStalls`・Mac run 2236）
+        // UI テストの事実取り: 本棚が出てから2秒の、主の糸のいちばん長い塞がり（`ShelfBuildProbe.watchStalls`）
         .onAppear { if PreviewSession.pullProbe { ShelfBuildProbe.shared.watchStalls() } }
         .onDisappear { leaveShelf() }
         // 🔴 札を替えても棚は捨てられずに残る（`ProfileTabPager`）ので、`onDisappear` は来ない。見開きを出したまま別の札へ
-        // 移ると、見開きが止めた縦の送り（`AncestorScrollLock`）が止まったままで、移った先が送れなくなっていた（2026-12-25）
+        // 移ると、見開きが止めた縦の送り（`AncestorScrollLock`）が止まったままで、移った先が送れなくなっていた
         .onChange(of: isShownTabPage) { _, shown in if !shown { leaveShelf() } }
         // ずらして別の背に替わった時の軽い振動（見張るのはこの子だけ）
         // UI テストの事実取りは画面の根に1つだけ置く（`ShelfProbeView`・`RootView`）
@@ -451,7 +447,7 @@ struct TripBookshelfView<Opened: View>: View {
                         spine(book)
                     }
                 }
-                // 押して・ずらして・離して開く（2026-11-25 判断・人間工学の案 3・`SpineSlideCatcher`）。
+                // 押して・ずらして・離して開く（人間工学の案 3・`SpineSlideCatcher`）。
                 // 押せる幅は背の幅＋間（`hitWidth`）で、並びと同じ順に左から数える
                 .background {
                     SpineSlideCatcher(
@@ -506,7 +502,7 @@ struct TripBookshelfView<Opened: View>: View {
         } preview: {
             BookCoverFace(book: book, image: BookCoverCache.image(for: book), focusX: BookCoverCache.focusX(for: book))
                 .frame(width: BookCoverFace.size.width, height: BookCoverFace.size.height)
-                // UI テストの事実取り: 長押しのメニュー（表紙）が出た時刻（Mac run 2239）
+                // UI テストの事実取り: 長押しのメニュー（表紙）が出た時刻
                 .onAppear { SpineSlideProbe.note { $0.menuAt = ProcessInfo.processInfo.systemUptime - $0.down } }
         }
         .accessibilityElement(children: .ignore)
@@ -523,7 +519,7 @@ struct TripBookshelfView<Opened: View>: View {
 struct BookSpineSlot: View {
     let book: TripBookshelf.Book
     @ObservedObject var hider: BookSpineHider
-    /// 押さえて浮かせている背（2026-11-25 判断・案 3・見た目は `SpineLiftLook`）
+    /// 押さえて浮かせている背（案 3・見た目は `SpineLiftLook`）
     @ObservedObject var lifter: SpineLifter
     var reduceMotion = false
 
@@ -543,7 +539,7 @@ struct BookSpineSlot: View {
 }
 
 /// UI テストの事実取りだけ（`-JPPreviewPullProbe YES`）: いま組まれている背の数、組んだ回数の合計、控えに持つ背の絵の数
-/// （2026-12-09 確かめ役の指摘・Mac run 2222）。画面の根の見えない要素 `trips.slide.probe`（`ShelfProbeView`）の値に、押す道の値と並べて出す。UI テストは、開いた直後に組んだ背が
+/// 。画面の根の見えない要素 `trips.slide.probe`（`ShelfProbeView`）の値に、押す道の値と並べて出す。UI テストは、開いた直後に組んだ背が
 /// 全冊より十分少ないことと、送り続けても控えの背の絵が上限を超えないことを値で見る（`LazyVStack` は組んだ背を持ち続けうるので、
 /// 送ったあとの「組まれている数」は見えている数の上限にしない）
 @MainActor
@@ -554,12 +550,12 @@ final class ShelfBuildProbe: ObservableObject {
     /// 本棚が出てから2秒のあいだに、主の糸がいちばん長く塞がった ms（`watchStalls`）
     @Published private(set) var stall = 0
     private(set) var built = 0
-    /// 一冊を作るのにかかった ms のいちばん長い1回（主の糸の外・札 #857）。知らせない（ほかの値が変わるときに一緒に出る）
+    /// 一冊を作るのにかかった ms のいちばん長い1回（主の糸の外）。知らせない（ほかの値が変わるときに一緒に出る）
     private(set) var booksMs = 0
 
     func noteBooks(_ seconds: Double) { booksMs = max(booksMs, Int((seconds * 1000).rounded())) }
     private var watching: Task<Void, Never>?
-    /// 本棚が出てから2秒のあいだの、50ms 以上の塞がりと背の絵が届いた時刻（`TripBookshelf.trailEntry`・札 #857）。
+    /// 本棚が出てから2秒のあいだの、50ms 以上の塞がりと背の絵が届いた時刻（`TripBookshelf.trailEntry`）。
     /// どの塞がりが、出た直後の組み立てか、背の絵が届いたときかを見分ける
     @Published private(set) var trail: [String] = []
     private var watchStart: Double?
@@ -614,9 +610,8 @@ final class ShelfBuildProbe: ObservableObject {
     func disappeared() { alive = max(0, alive - 1) }
 }
 
-/// 押さえて浮かせた背（2026-12-08 owner 承認）: 8pt 浮き、白の細い縁で「いま離せばこれが開く」を形でも見せ、接地の影が薄くなる。
-/// 縁は前は墨（明るい壁の上）。暗い木の上では墨が見えないので白にした（2026-12-10・板の「白＝選択」）。
-/// **動かすのは位置だけ。縁と接地の影は透明度だけ**（描き置きの背の明るさは動かさない）。
+/// 押さえて浮かせた背: 8pt 浮き、白の細い縁が出て、接地の影が薄くなる。
+/// **動かすのは位置だけ。縁と接地の影は透明度だけ**（描き置きの背は描き直さない）。
 /// 動きを減らす設定では浮かせず、縁だけ出す（`TripBookshelf.lift`・`footShown`）
 struct SpineLiftLook: ViewModifier {
     let width: Double
@@ -647,18 +642,15 @@ struct SpineLiftLook: ViewModifier {
     }
 }
 
-/// 写真集の背（2026-12-08 owner 承認・案の頁「旅の本棚の写真集」）。背いっぱいに旅の代表の写真を、主役を真ん中に寄せて切り出す。
-/// 上と下に字の下の影の帯（濃さは写真の明るさ・`TripBookshelf.scrimOpacity`）、縦に白の明朝の県名、下に縦の漢数字の月。
-/// つや（光の筋1本と左右の陰、上下の端の反射）、背と表紙の境の溝、本の頭の紙の厚み、角の丸み 2pt。写真の無い旅は撮った月の色の無地。
+/// 写真集の背。背いっぱいに旅の代表の写真を、主役を真ん中に寄せて切り出し、字の下に影の帯（`TripBookshelf.scrimOpacity`）を敷く。
+/// 写真の無い旅は撮った月の色の無地。
 ///
-/// **質感は描き置き**（背1冊を `drawingGroup` で1枚の絵に）。描くのは控えの細い絵（`BookCoverCache.spineArt`・約 0.4MB）と、
+/// **質感は描き置き**（背1冊を `drawingGroup` で1枚の絵に）。描くのは控えの細い絵（`BookCoverCache.spineArt`）と、
 /// 表紙を読んだときに1回だけ測った値だけ。**背は絵を `@State` に持たない**（持つのは「控えに入った」の合図の数だけ。
-/// 冊数が増えても、背の絵は控えの上限 `spineArtLimit` で止まる）
+/// 冊数が増えても、控えの上限 `spineArtLimit` で止まる）。
 ///
-/// 2026-12-10 判断（札 #857）: 背の絵が届いたときの 0.15 秒の現れ方は、**描き置きの外で**重ねる（`TripBookshelf.spineLayers`）。
-/// 前は描き置きの中の写真の透明度を動かしていたので、動きの1コマごとに背1冊ぶんの描き置きを描き直しうる形だった。
-/// いまは無地の背と絵の背をそれぞれ1回だけ描き置き、絵の背の透明度だけを動かす。動き終えたら無地の背を外す
-/// （止まった絵は前と同じ1枚・Mac run 2317・2319 の画面写真で棚の画素が同じ）。塞がりが減ったかは、ぶれが大きく数では確かめていない
+/// 背の絵の現れ方は、**描き置きの外で**重ねる（`TripBookshelf.spineLayers`）。中で写真の透明度を動かすと、
+/// 動きの1コマごとに背1冊ぶんを描き直す
 struct BookSpine: View {
 
     let book: TripBookshelf.Book
@@ -727,7 +719,7 @@ struct BookSpineFace: View {
 }
 
 extension BookSpine: Equatable {
-    /// 背の見た目を決める値が同じなら描き直さない（2026-11-24 判断・開く・閉じるたびに棚の背をすべて組み直していた）
+    /// 背の見た目を決める値が同じなら描き直さない（開く・閉じるたびに棚の背をすべて組み直していた）
     nonisolated static func == (lhs: BookSpine, rhs: BookSpine) -> Bool {
         TripBookshelf.SpineLook(lhs.book) == TripBookshelf.SpineLook(rhs.book)
     }
@@ -820,7 +812,7 @@ struct SpineShading: View {
     }
 }
 
-/// 背の字（2026-12-10 owner・案A）: 上に印（iPhone・鍵）と縦の県名、下に縦の月。県名も月も白の明朝で、縦書きの背を1つの書体にそろえる。
+/// 背の字（案A）: 上に印（iPhone・鍵）と縦の県名、下に縦の月。県名も月も白の明朝で、縦書きの背を1つの書体にそろえる。
 /// 県名は 15pt・字の間 0.3 字、月は 12pt の漢数字（「十一月」）・字の間 0.12 字。月の上の線は置かない（漢数字の「一」と紛れる）。
 /// 同梱の明朝に無い字を含む題は、語ぜんぶを端末の明朝にする（`JPFont.fixedMincho`）。英語の表示の月は数字だけ（SF の等幅の数字）
 struct SpineLettering: View {
@@ -911,7 +903,7 @@ struct UploadDateChip: View {
 }
 
 extension View {
-    /// 本棚の描き置き（`drawingGroup`）。UI テストで重さを測るときだけ外せる（`-JPPreviewShelfCost nogroup`・Mac run 2239）
+    /// 本棚の描き置き（`drawingGroup`）。UI テストで重さを測るときだけ外せる（`-JPPreviewShelfCost nogroup`）
     @ViewBuilder
     func shelfDrawingGroup() -> some View {
         if PreviewSession.shelfSkipsDrawingGroup {

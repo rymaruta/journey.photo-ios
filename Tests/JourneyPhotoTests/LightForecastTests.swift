@@ -5,7 +5,7 @@ import SwiftUI
 import FoundationNetworking
 #endif
 
-/// 光と天気の知らせ（Pro・板 LightAlert・2026-10-09）。
+/// 光と天気の知らせ（Pro・板 LightAlert）。
 ///
 /// 固定したいのは:
 ///  1. 応答（`api-user/src/lightForecast.ts`）の読み取り。壊れた1か所で全体を落とさない・出典は必ず出る
@@ -103,8 +103,8 @@ final class LightForecastTests: XCTestCase {
         XCTAssertEqual(try decode(#"{"places":[],"attribution":{"serviceName":"X","legalUrl":"http://evil.test"}}"#).attribution,
                        .appleWeather)
         XCTAssertEqual(try decode(#"{"places":[],"attribution":"Apple"}"#).attribution, .appleWeather)
-        // 注記は Apple Weather のデータに手を加えた旨（2026-10-11・WeatherKit の決まり）を言う。
-        // 2026-12-10: 2文に縮めたアプリの文をいつも出す（サーバーの注記は読まない）
+        // 注記は Apple Weather のデータに手を加えた旨（WeatherKit の決まり）を言う。2026-12-10: 2文に縮めたアプリの
+        // 文をいつも出す（サーバーの注記は読まない）
         XCTAssertEqual(LightForecastText.note, "Apple Weather のデータから計算した見込みです。外れることがあります。")
         XCTAssertTrue(LightForecastText.note.contains("Apple Weather"), "出典の名前が注記から消えた")
     }
@@ -164,8 +164,7 @@ final class LightForecastTests: XCTestCase {
         XCTAssertEqual(c.tone, .night)
     }
 
-    /// 並びは「いつ」の早い順（同じならサーバーの順）、予報の無い場所は後ろ。
-    /// 真鍮の縁は「高」のうちいちばん早い1枚だけ
+    /// 並びは「いつ」の早い順（同じならサーバーの順）、予報の無い場所は後ろ。真鍮の縁は「高」のうちいちばん早い1枚だけ
     func testOrderAndBrassEdge() async {
         let f = LightForecast(places: [
             place(1, [day("2026-10-12", morning: high)]),
@@ -275,7 +274,7 @@ final class LightForecastTests: XCTestCase {
         XCTAssertEqual(LightForecastText.empty(wishlist: ["kyoto"]), .noSpots)
         XCTAssertEqual(LightForecastText.emptyTitle(.noWishes), "行きたい場所はまだありません")
         XCTAssertEqual(LightForecastText.emptyTitle(.noSpots), "予報を出せる観光スポットがありません")
-        // 2026-12-21 owner: 画面の「光の時刻」は「おすすめの時間」に
+        // 画面の「光の時刻」は「おすすめの時間」に
         XCTAssertTrue(LightForecastText.emptyBody(.noSpots).contains("おすすめの時間を出せません"))
         XCTAssertFalse(LightForecastText.emptyBody(.noSpots).contains("光の時刻"))
     }
@@ -385,26 +384,10 @@ final class LightForecastTests: XCTestCase {
 }
 
 /// 通信の形（`GET /user/light-forecast`・ログイン必須）と、403 / 503 / 圏外の振り分け
-final class LightForecastServiceTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
+final class LightForecastServiceTests: StubbedTestCase {
 
     private func service() -> LightForecastService {
-        LightForecastService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                            tokenProvider: StubTokenProvider(token: "ID"), session: session))
+        LightForecastService(api: .stub(session, token: "ID"))
     }
 
     func testCallsTheEndpointWithAuth() async throws {

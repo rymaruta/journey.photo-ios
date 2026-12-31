@@ -1,6 +1,6 @@
 import Foundation
 
-/// 「自分のフィルム」1つ（**純**・2026-12-29）。「くわしく」の「今の色を残す」で作る
+/// 「自分のフィルム」1つ（**純**）。「くわしく」の「今の色を残す」で作る
 struct OwnPhotoFilm: Equatable, Identifiable, Codable {
     /// `own-<UUID>`。レシピ（`PhotoRecipe.PresetChoice.id`）にもこれを残す
     let id: String

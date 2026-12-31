@@ -6,7 +6,7 @@ import UIKit
 import FoundationNetworking
 #endif
 
-/// 自分の投稿の写真を、アイコン・カバーに使う（#304・2026-10-18）。
+/// 自分の投稿の写真を、アイコン・カバーに使う。
 ///
 /// 写真の中身を取り直し、端末から選ぶときと同じ `ImagePreparer` で JPEG にする（位置情報は落ちる）。
 /// 上げるのは `ProfileService.uploadProfileImage`（プロフィールの編集の保存と同じ口）
@@ -56,7 +56,7 @@ enum ProfileImageFromPhoto {
         guard let (_, response) = try? await URLSession.shared.data(for: request),
               let http = response as? HTTPURLResponse else { return nil }
         // 無いキーは 404（CDN が S3 の 403 を 404 のページに振り替える）。403 などそれ以外は「分からない」——
-        // 額縁や「硬貨 3 枚」の約束を、確かめられない答えで決めない（Web の `coverIsMissing` と同じ扱い・2026-10-18 見直し）
+        // 額縁や「硬貨 3 枚」の約束を、確かめられない答えで決めない（Web の `coverIsMissing` と同じ扱い）
         return existence(status: http.statusCode)
     }
 
@@ -95,7 +95,7 @@ enum AvatarCropMath {
     /// 拡大の上限（丸に対して）
     static let maxZoom: Double = 4
 
-    // 2026-10-28: 計算はカバーの帯と同じ `FrameCropMath`（正方形の枠）に寄せた。ここは丸の一辺で呼ぶ口だけ
+    // 計算はカバーの帯と同じ `FrameCropMath`（正方形の枠）に寄せた。ここは丸の一辺で呼ぶ口だけ
 
     /// 丸（一辺 `side`）を埋める最小の倍率で写真を置いたときの、写真の表示の大きさ
     static func fillSize(image: CGSize, side: Double) -> CGSize {

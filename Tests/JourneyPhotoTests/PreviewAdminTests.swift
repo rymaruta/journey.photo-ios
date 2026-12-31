@@ -62,7 +62,7 @@ final class PreviewAdminTests: XCTestCase {
 
     // MARK: - 画面の model まで（UI テストと同じ起動の引数で）
 
-    private static let args = [PreviewSession.defaultsKey: "me", PreviewSession.localBackendKey: "YES", PreviewSession.adminKey: "YES",
+    private static let args = [PreviewSession.defaultsKey: "me", PreviewSession.localBackendKey: "YES", "JPPreviewAdmin": "YES",
                                "admin.inbox.v1.reports.me": "", "admin.inbox.v1.feedback.me": ""]
 
     /// 見本の答えを通信に置いて、本物の口（`APIClient`）を作る。日付は今から作る（画面の「前に見た所」は今日から数える）
@@ -77,10 +77,7 @@ final class PreviewAdminTests: XCTestCase {
             StubProtocol.respond(path: "/" + route.joined(separator: "/"), status: answer.status,
                                  body: String(decoding: answer.body, as: UTF8.self))
         }
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        return APIClient(baseURL: URL(string: "https://api.example.test")!, tokenProvider: StubTokenProvider(token: "t"),
-                         session: URLSession(configuration: config))
+        return .stub(StubProtocol.session())
     }
 
     private func setArgs() {

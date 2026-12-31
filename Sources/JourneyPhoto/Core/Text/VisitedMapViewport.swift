@@ -1,14 +1,14 @@
 import Foundation
 
-/// 行った県マップの**拡大と移動**の計算（札 #503）。画面（ピンチ・ドラッグ）は結果を受け取るだけにして、
-/// 数は Linux の `swift test` で確かめる。
+/// 行った県マップの**拡大と移動**の計算。画面（ピンチ・ドラッグ）は結果を受け取るだけにして、数は Linux の `swift test`
+/// で確かめる。
 ///
 /// 地図は「単位の空間」（幅 1000・`PrefectureMapGeometry`）の絵で、画面の枠（`container`）の真ん中に
 /// 収まる大きさ（`fit`）で置く。画面の点 = 枠の中心 + (単位の点 − 絵の中心) × fit × zoom + pan
 ///
-/// 2026-11-08 判断: 拡大は 1〜6 倍（3 倍でも埼玉・神奈川・滋賀・大阪などの小さな県は 44pt に届かない
-/// ——提案書の計算——ので、押した点の近くの県を `PrefectureMapGeometry.prefecture(at:tolerance:)` で拾う）。
-/// 絵が枠から出ないよう移動を止める。ピンチは指の下の点を動かさない
+/// 拡大は 1〜6 倍（3 倍でも埼玉・神奈川・滋賀・大阪などの小さな県は 44pt に届かない——提案書の計算——ので、押した点の
+/// 近くの県を `PrefectureMapGeometry.prefecture(at:tolerance:)` で拾う）。絵が枠から出ないよう移動を止める。ピンチは
+/// 指の下の点を動かさない
 struct VisitedMapViewport: Equatable {
 
     nonisolated static let minZoom: CGFloat = 1
@@ -96,11 +96,11 @@ struct VisitedMapViewport: Equatable {
     nonisolated static let countsFromZoom: CGFloat = 1.6
 }
 
-/// 地図の指の判定（札 #510）。画面（`VisitedMapCanvasView`）の指の状態から「札を開く・何もしない」を
-/// 決める所だけを切り出し、Linux の `swift test` で縛る（動かした・ピンチした指で札を開かないことを本物の動きの手前で守る）。
+/// 地図の指の判定。画面（`VisitedMapCanvasView`）の指の状態から「札を開く・何もしない」を決める所だけを切り出し、Linux
+/// の `swift test` で縛る（動かした・ピンチした指で札を開かないことを本物の動きの手前で守る）。
 ///
-/// 2026-11-29 判断（札 #763）: 県を押すと札が開く（回数は札の「＋1 回」で足す）。長押しも同じく札を開く
-/// （0.5 秒に届いたら指を離す前に開く）。前の「押す＝1 回足す・長押し＝足さずに帯」はやめた
+/// 県を押すと札が開く（回数は札の「＋1 回」で足す）。長押しも同じく札を開く（0.5 秒に届いたら指を離す前に開く）。前の
+/// 「押す＝1 回足す・長押し＝足さずに帯」はやめた
 enum VisitedMapTouch {
 
     enum Outcome: Equatable {
@@ -115,9 +115,9 @@ enum VisitedMapTouch {
     /// これより動いたら移動・スクロール（札を開かない）
     nonisolated static let moveTolerance: Double = 10
 
-    /// 0.5 秒たったときに長押しを出すか。同じ指で、**まだ指が地図に乗っていて**（ScrollView に指を取られて
-    /// 取り消されていない）、動かしてもピンチしてもいないときだけ
-    /// （2026-11-10 レビュー: 地図の上から縦にスクロールした指で、0.5 秒後に札と触覚が出ないように）
+    /// 0.5 秒たったときに長押しを出すか。同じ指で、**まだ指が地図に乗っていて**（ScrollView に指を取られて取り
+    /// 消されていない）、動かしてもピンチしてもいないときだけ（レビュー: 地図の上から縦にスクロールした指で、0.5 秒後に
+    /// 札と触覚が出ないように）
     static func firesLongPress(sameTouch: Bool, fingerDown: Bool, moved: Bool, pinched: Bool) -> Bool {
         sameTouch && fingerDown && !moved && !pinched
     }

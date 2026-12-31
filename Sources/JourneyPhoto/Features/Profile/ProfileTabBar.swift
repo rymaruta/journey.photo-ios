@@ -1,29 +1,13 @@
 import SwiftUI
 
-/// プロフィールの下線の札（板 v2 MyPage・UserProfile の「棚」のタブ）。マイページと人のページで同じ見た目。
+/// 下線の札。**アプリ全体でこの1つ**（区分の型 `PagedTab` で受ける。画面ごとに見た目と手ざわりを割らない）。
+/// 画面ごとの違いは、名前の右の数（`detail`）・真鍮の点（`dot`）・読み上げ（`spokenLabel`）・左右の余白（`gutter`）だけ。
+/// 寸法と色は `ProfileTabStyle`、動きは `ProfileTabMotion`（「視差効果を減らす」では滑らせずに置く）。
 ///
-/// **既定の `segmented` を使わない**——黒地の上で帯だけ明るく浮く。
-///
-/// **2026-10-30 owner 採用（#418・板「マイページ」の区分の札の案A）**: 字と線を磨いた（値は `ProfileTabStyle`）。
-/// - 字 15。選んだ札は真鍮の 600（semibold）、ほかは text-3 の 500（medium）。札の間 24・左右 16・高さ 48（当たり 48）
-/// - 真鍮の下線は 2pt・角丸 1・長さは字の幅＋左右 2（`ProfileTabStyle.underlineWidth`）・札の下端。下に白 8% の線
-/// - 押している間は字を白 95%、離すと 0.15 秒で戻す（`ProfileTabPressStyle`）
-/// - 切り替えは下線が 0.28 秒のばね（減衰 0.85）で次の札の幅に伸び縮みしながら滑る。字の色は 0.15 秒。
-///   「視差効果を減らす」では滑らせずに置く（`ProfileTabMotion`）
-/// - 送って上に留まったとき（`stuck`・マイページの `pinnedTabRow`）は地を黒 100%・下の線を白 12% に濃くする
-/// - **押せる範囲は札の間の半分（12）まで左右に広げる**（2026-10-30 確かめ役の見直し: 字の幅＋2 だけだと「投稿」「保存」が
-///   約 34pt で 44 に足りなかった）。並びは「札ごとに左右 12 の余白・端は 16−12＝4」で、見た目は札の間 24・左右 16 のまま。
-///   広げた並び（`fill`）では割り当ての幅いっぱいが押せる
-///
-/// 色だけで言わない——下線と太さと読み上げの「選択中」でも言う。
-///
-/// **入らなければ（大きい文字・狭い端末）幅いっぱいに割って縮める**（`TabRowLayout`・中身の幅＋余りの等分）。
-/// 下線はそのときも字の幅＋左右 2（割り当てた幅いっぱいにしない）
-///
-/// **2026-10-31 判断（#426）: アプリ全体の下線の札。** 区分の型（`PagedTab`）で受け、ホームのフィード・
-/// フォロー一覧・ストーリーの分析・すれちがい帳・着想の棚・写真の編集・地図の見せ方も
-/// この1つで描く（画面ごとに見た目と手ざわりを割らない）。画面ごとの違いは、名前の右の数（`detail`）・
-/// 真鍮の点（`dot`）・読み上げ（`spokenLabel`）・左右の余白（`gutter`）だけ
+/// - 既定の `segmented` を使わない（黒地の上で帯だけ明るく浮く）
+/// - **押せる範囲は札の間の半分まで左右に広げる**。広げた並び（`fill`）では割り当ての幅いっぱいが押せる
+/// - 色だけで言わない（下線と太さと読み上げの「選択中」でも言う）
+/// - 入らなければ幅いっぱいに割って縮める（`TabRowLayout`）。下線はそのときも字の幅＋左右 2
 struct ProfileTabBar<Tab: PagedTab>: View {
 
     let tabs: [Tab]
@@ -39,11 +23,11 @@ struct ProfileTabBar<Tab: PagedTab>: View {
     var dot: (Tab) -> Bool = { _ in false }
     /// 読み上げの名前（点があるときに「新しい写真あり」を足す画面など）。nil なら名前と数
     var spokenLabel: ((Tab) -> String)? = nil
-    /// 選び替えで中身も動かすか（2026-10-31 #426 確かめ役の見直し）。既定は動かす——横にめくる中身
+    /// 選び替えで中身も動かすか。既定は動かす——横にめくる中身
     /// （`ProfileTabPager`）は札と同じばねで滑る。**札だけの画面（地図・写真の編集）は false**: 下線だけを
     /// ばねで滑らせ、中身は前と同じく一瞬で替える（地図や編集の道具まで、ばねの取引で入れ替えない）
     var movesContent: Bool = true
-    /// 札の行「絵と字」で描くか（2026-11-13 owner 承認 #187・案 B）。**プロフィール（マイページ・人のページ）だけ**。
+    /// 札の行「絵と字」で描くか（案 B）。**プロフィール（マイページ・人のページ）だけ**。
     /// 幅を等しく割り、印（`PagedTab.tabSymbol`）の下に名前、高さ 56（`ProfileTabColumnRow`）。
     /// ホーム・フォロー一覧などは印を持たない区分なので、今の字の札のまま
     var iconColumns: Bool = false
@@ -51,8 +35,7 @@ struct ProfileTabBar<Tab: PagedTab>: View {
     var follow: ProfileTabDrag? = nil
     /// 名前の字の大きさ（`.subheadline` と同じだけ伸びる。既定 15）。縮める下限の計算に使う
     @ScaledMetric(relativeTo: .subheadline) private var labelSize: CGFloat = ProfileTabStyle.labelSize
-    /// 下線を選んだ札へ滑らせる目印（2026-10-24 判断・owner「切り替えスムーズに」）。
-    /// 以前は札ごとに「選んでいれば真鍮・でなければ透明」で描き、切り替えで瞬時に入れ替わっていた
+    /// 下線を選んだ札へ滑らせる目印。
     @Namespace private var underline
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -78,7 +61,7 @@ struct ProfileTabBar<Tab: PagedTab>: View {
         }
     }
 
-    /// 字の札の行（2026-10-30 owner 採用 #418・案A）。ホーム・フォロー一覧・地図の見せ方などの画面
+    /// 字の札の行（案A）。ホーム・フォロー一覧・地図の見せ方などの画面
     private var textRow: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 0) {
@@ -93,7 +76,7 @@ struct ProfileTabBar<Tab: PagedTab>: View {
         .modifier(ProfileTabRowMotion(selection: selection, animation: movesContent ? nil
                                       : ProfileTabMotion.animation(reduceMotion: reduceMotion)))
         // 読み上げ: 札の並びを1つのまとまりにし、札ごとに「3つのうち2つ目」を値で言う（`ProfileTabStyle.position`）。
-        // 🔴 **`.isTabBar` の印は付けない**（2026-10-31 #426 2回目の確かめ）: XCUITest はこの印の付いたものを
+        // 🔴 **`.isTabBar` の印は付けない**: XCUITest はこの印の付いたものを
         // `app.tabBars` として数え、ホームの札の行が画面の下のタブより先に `tabBars.firstMatch` で掴まれる
         // （`SmokeTests`・`CriticalFlowTests`・`ScreenshotTests` の下のタブの探し方が崩れる）。
         // まとまり（`.contain`）は札のボタンをそのまま中に見せるので、`app.buttons["…"]` の探し方は変わらない
@@ -102,7 +85,7 @@ struct ProfileTabBar<Tab: PagedTab>: View {
         .padding(.horizontal, ProfileTabStyle.rowInset(gutter: gutter))
     }
 
-    /// 札が6つ以上（写真の編集の「くわしく」・2026-12-29）。ふつうの余白では幅 390 でも入らず、短い「色」の字が切れるので、
+    /// 札が6つ以上（写真の編集の「くわしく」）。ふつうの余白では幅 390 でも入らず、短い「色」の字が切れるので、
     /// 左右に割る並びでは余白を詰め、残りの幅を当たりの小さい札から広げる
     private var isCrowded: Bool { tabs.count > 5 }
 
@@ -184,7 +167,7 @@ struct ProfileTabBar<Tab: PagedTab>: View {
     }
 }
 
-/// 縦の送りの外に重ねた札の行（ホームの留まった札）の横の払い（2026-10-31 #426）。
+/// 縦の送りの外に重ねた札の行（ホームの留まった札）の横の払い。
 ///
 /// 重ねた札は縦の送り（`UIScrollView`）の外なので、縦の送りに足すパン（`ProfileTabSwipe`）が届かない。
 /// ここは縦の送りが無い所なので、SwiftUI の指の操作で受けても縦の送りとぶつからない（`ProfileTabSwipe` の注記の
@@ -269,7 +252,7 @@ struct ProfileTabDot: View {
     }
 }
 
-/// 区分の札の値（2026-10-30 owner 採用 #418・板「マイページ」の区分の札の案A）。
+/// 区分の札の値（板「マイページ」の区分の札の案A）。
 /// Linux のテストで見張るため `nonisolated static` で持つ（`ProfileTabBarStyleTests`）
 enum ProfileTabStyle {
     /// 字の大きさ（`.subheadline` ＝ 15）
@@ -319,7 +302,7 @@ enum ProfileTabStyle {
     }
 
     /// 札の並びの何番目か（読み上げの値「3つのうち2つ目」）。並びに無ければ nil。
-    /// 「2/3」は日本語の VoiceOver で分数（3分の2）と読まれるおそれがあるので、言葉で言う（2026-10-31 #426）
+    /// 「2/3」は日本語の VoiceOver で分数（3分の2）と読まれるおそれがあるので、言葉で言う
     nonisolated static func position<T: Equatable>(of tab: T, in tabs: [T]) -> String? {
         guard let index = tabs.firstIndex(of: tab) else { return nil }
         return L("\(tabs.count)つのうち\(index + 1)つ目", "\(index + 1) of \(tabs.count)")

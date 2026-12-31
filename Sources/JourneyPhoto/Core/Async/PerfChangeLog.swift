@@ -4,7 +4,7 @@ import SwiftUI
 import Darwin
 #endif
 
-/// **画面の body が「なぜ」評価し直されたか**を数える（2026-11-14・札 #594 の下調べ。直しではなく、直す前の事実取り）。
+/// **画面の body が「なぜ」評価し直されたか**を数える（札 #594 の下調べ。直しではなく、直す前の事実取り）。
 ///
 /// run 1231（`testUsageSurveyProbe`）で、ホームにいない段（地図・DM・投稿）でもホームの格子（`home.tile.body`）が
 /// 60〜135 回、ホームの body が数回評価し直されていた。どの状態（`@EnvironmentObject`・`@State`・親から渡された値）
@@ -26,8 +26,8 @@ enum PerfChangeLog {
     }
 
     /// `.equatable()` の `==` が「違う」と答えたとき、**渡された値のどれが違ったか**を `chg.<画面>.neq.<値>` で数える
-    /// （2026-11-28・札 #594 の2回目の事実取り。`_printChanges` は `@self` としか言わない）。
-    /// 写真のような値は1段だけ中まで見る（`chg.HomeFeedTile.neq.photo.likes`）。**UI テストのときだけ**動く。本番は何もしない
+    /// （札 #594 の2回目の事実取り。`_printChanges` は `@self` としか言わない）。写真のような値は1段だけ中まで見る
+    /// （`chg.HomeFeedTile.neq.photo.likes`）。**UI テストのときだけ**動く。本番は何もしない
     nonisolated static func noteDifferences<T>(_ view: String, _ lhs: T, _ rhs: T) {
         guard PerfRecorder.shared.isEnabled else { return }
         for key in differences(lhs, rhs, depth: 1) { PerfTimeline.shared.count("chg.\(view).neq.\(key)") }

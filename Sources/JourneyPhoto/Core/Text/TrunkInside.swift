@@ -6,10 +6,9 @@ import Foundation
 // InsideEmpty（空のトランク）・InsideModels（型ごとの中）・Linings（内張りの布）。
 // **SwiftUI を読まない層**（Linux でテストする）。画面は `Features/Trunk/TrunkOpenView.swift`・`TrunkInsideView.swift`。
 //
-// ふたは**前開き**（2026-10-18 決定）: 下の辺が蝶番で、ふたは手前へ倒れる。開けた姿は胴が上
-// （内ポケットに会員証・仕切りに乗車券）・倒れたふたが下（ふたの裏にメダルの台 8 枠）。
-// 中に入れるのは本物の持ち物だけ——メダル＝持っているバッジ（`BadgeCatalog.owned`）、会員証＝サポーター証
-// （**Pro のときだけ**）、乗車券＝すれちがい帳に綴じたカード。
+// ふたは**前開き**: 下の辺が蝶番で、ふたは手前へ倒れる。開けた姿は胴が上（内ポケットに会員証・仕切りに
+// 乗車券）・倒れたふたが下（ふたの裏にメダルの台 8 枠）。中に入れるのは本物の持ち物だけ——メダル＝持っているバッジ
+// （`BadgeCatalog.owned`）、会員証＝サポーター証（**Pro のときだけ**）、乗車券＝すれちがい帳に綴じたカード。
 
 // MARK: - ふたの開き具合
 
@@ -404,7 +403,7 @@ struct TrunkInsideContents: Equatable {
     let showsCard: Bool
     /// すれちがい帳に綴じた乗車券の枚数（人のトランクは「わたしの乗車券」の 0 か 1）
     let ticketCount: Int
-    /// 誰のトランクか（2026-10-18・人のトランク。人のは読むだけで、乗車券はその人の1枚）
+    /// 誰のトランクか（人のトランク。人のは読むだけで、乗車券はその人の1枚）
     let owner: Owner
 
     enum Owner: Equatable {
@@ -464,14 +463,14 @@ struct TrunkInsideContents: Equatable {
     /// 縫い付けの札（ふたの裏）
     var medalTab: String { medals.isEmpty ? L("メダル", "Medals") : L("メダル \(medals.count)", "Medals \(medals.count)") }
 
-    /// 縫い付けの札（仕切り）。**2026-11-14 判断**: 人のトランクの札は「乗車券」だけ。前は板どおり「わたしの乗車券」だったが、
-    /// それは本人の物だけの呼び名。名前を入れると幅 92〜112 の札に収まらず、画面の題が「〇〇さんのトランク」なので名前は要らない
+    /// 縫い付けの札（仕切り）。**2026-11-14 判断**: 人のトランクの札は「乗車券」だけ。名前を入れると幅 92〜112 の札に
+    /// 収まらず、画面の題が「〇〇さんのトランク」なので名前は要らない
     var ticketTab: String {
         if isTheirs { return L("乗車券", "Ticket") }
         return ticketCount > 0 ? L("乗車券 \(ticketCount)", "Tickets \(ticketCount)") : L("乗車券", "Tickets")
     }
 
-    /// 仕切りの札の幅（自分のも人のも 92。人の札を「乗車券」だけにしたので、板の 112 は要らなくなった・2026-11-14）
+    /// 仕切りの札の幅（自分のも人のも 92。人の札を「乗車券」だけにしたので、板の 112 は要らなくなった）
     var ticketTabWidth: Double { 92 }
 
     /// 仕切りに挿す乗車券の傾きと左への寄せ（板: 自分のは3枚を扇に、人のは1枚を真ん中に少し傾けて）
@@ -529,7 +528,7 @@ struct TrunkInsideContents: Equatable {
         switch held {
         case .medal(let badge):
             let turn = L("押すと、表と裏を指で回して見られます", "Open it to turn it over in your fingers")
-            // 季節のメダルは題が「秋 2026」だけなので、何のメダルかを先に言う（2026-12-21）
+            // 季節のメダルは題が「秋 2026」だけなので、何のメダルかを先に言う
             guard let note = BadgeCatalog.seasonNote(badge.key) else { return turn }
             return L("\(note)。\(turn)", "\(note). \(turn)")
         case .more:

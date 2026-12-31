@@ -1,8 +1,8 @@
 import Foundation
 
-/// 「何分前」の書き方はアプリで1つ（2026-11-30 判断）。2026-12-10 判断: お知らせ（`NotificationText`）と
-/// ストーリー（`StoryPlayback`・`StoryInsightsView`）に分かれていた関数を、ここ1か所に集めた。
-/// 数え方は2つあり、違いは残す（画面の文は変えない）:
+/// 「何分前」の書き方はアプリで1つ。2026-12-10 判断: お知らせ（`NotificationText`）とストーリー
+/// （`StoryPlayback`・`StoryInsightsView`）に分かれていた関数を、ここ1か所に集めた。数え方は2つあり、違いは残す（画面の
+/// 文は変えない）:
 ///
 /// - `ago`: **暦の日**で数える。お知らせ、DM の受信箱とリクエスト（`DMText.listTime`）、写真のコメント、
 ///   ホームの大きい札。見出し（`NotificationGroups` の今日／昨日／今週＝7日未満）と食い違わないように
@@ -12,10 +12,8 @@ enum RelativeTime {
     /// 今日は「12分前」「3時間前」、昨日は「昨日」、6日前までは「3日前」、それより前は「9月12日」（今年）か
     /// 「2025年9月12日」（`TakenDay.label`）。
     ///
-    /// Web のコメント（`lib/utils/relativeTime.ts`）も同じ決まり。
-    /// 前はコメントだけ「24時間で昨日」「2026.09.12」、お知らせと DM は「10/9」と、画面ごとに割れていた。
-    /// 端末の時計より先の時刻（サーバーの時計が少し進んでいる）は「たった今」——見出しはその行を
-    /// 「今日」に入れるので、何も出さないと時刻の無い行になっていた（2026-11-12 判断）。
+    /// Web のコメント（`lib/utils/relativeTime.ts`）も同じ決まり。端末の時計より先の時刻（サーバーの時計が少し
+    /// 進んでいる）は「たった今」——見出しはその行を「今日」に入れるので、何も出さないと時刻の無い行になっていた。
     /// 読めない時刻は何も出さない。
     static func ago(_ iso: String?, now: Date = Date(), calendar: Calendar = .current) -> String? {
         guard let iso, let date = ServerDate.parse(iso) else { return nil }

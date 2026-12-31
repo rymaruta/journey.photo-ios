@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// **分けた置き場**（`/app/data/spot-feed/index.json` と `<区分>.json`・2026-10-07）の読み方。
+/// **分けた置き場**（`/app/data/spot-feed/index.json` と `<区分>.json`）の読み方。
 ///
 /// 見るもの:
 ///   1. 索引を先に読み、詳細の和が小さいうちは全区分を重ねる（画面の見え方は今と同じ）
@@ -13,27 +13,15 @@ import FoundationNetworking
 ///   4. 新しい置き場が無い（404）・知らない版なら古い `spots.json` に戻る
 ///   5. 圏外は控え（索引・区分）で出す
 ///   6. 候補選び（季節・写真の有無）は索引の「種類」で答える
-final class SpotFeedShardsTests: XCTestCase {
+final class SpotFeedShardsTests: StubbedTestCase {
 
-    private var session: URLSession!
     private let url = URL(string: "https://site.example.test/app/data/spots.json")!
     private var prefixes: [String] = []
     private var snapshotNames: [String] = []
 
     override func setUp() {
         super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     override func tearDown() {
@@ -307,8 +295,8 @@ final class SpotFeedShardsTests: XCTestCase {
         func next() -> Int { count += 1; return count }
     }
 
-    /// 区分は同時に6つまで。本番の配信は同時に動かせる数が小さく、133 区分を同時に取ると 82 が 503 になった（2026-12-23）。
-    /// 2つの画面が別の区分を頼んでも、合わせて6つ
+    /// 区分は同時に6つまで。本番の配信は同時に動かせる数が小さく、133 区分を同時に取ると 82 が 503 になった。2つの
+    /// 画面が別の区分を頼んでも、合わせて6つ
     func testReadsAtMostSixShardsAtOnce() async throws {
         let keys = (0..<14).map { String(format: "s%02d", $0) }
         func rows(_ key: String) -> String { #"[{"spotId":"sp_\#(key)","slug":"\#(key)","name":"\#(key)","stage":"published","summary":"文。"}]"# }
@@ -547,10 +535,10 @@ final class SpotFeedShardsTests: XCTestCase {
         _ = try? await spots.fetchIndex()
     }
 
-    /// 🔴 **送る前の索引の待ち（`PlaceCoordsRule.index`）は、区分を読んでいる途中でも上限で終わる**
-    /// （2026-10-09 owner「ストーリーで写真を選んだのに投稿できない」）。区分の読み込みは呼んだ側の
-    /// 取り消しを受けない（`loadShard`）ので、以前は区分が届くまで（本番は通信の時間切れまで）
-    /// 待ち続け、ストーリーの「シェアする」は押しても何も起きないままだった
+    /// 🔴 **送る前の索引の待ち（`PlaceCoordsRule.index`）は、区分を読んでいる途中でも上限で終わる**（owner
+    /// 「ストーリーで写真を選んだのに投稿できない」）。区分の読み込みは呼んだ側の取り消しを受けない（`loadShard`）
+    /// ので、以前は区分が届くまで（本番は通信の時間切れまで）待ち続け、ストーリーの「シェアする」は押しても何も
+    /// 起きないままだった
     func testSubmitIndexWaitDoesNotWaitForShardDownloads() async {
         serve()
         let gate = Gate()
@@ -570,9 +558,9 @@ final class SpotFeedShardsTests: XCTestCase {
         XCTAssertTrue(returned, "区分の読み込みを待ち続けて、送る前の索引の待ちが上限で終わらない")
     }
 
-    /// 🔴 **送る前の判断には索引の行だけを返す（区分を待たない）**（2026-10-09 のレビュー）。
-    /// `fetchIndex` は区分を読み終えるまで返らないので、遅い通信では索引が届いているのに2秒を過ぎて
-    /// 「索引なし」に倒れ、近くのスポットを書いた写真の座標を落としていた（編集ではピンを消していた）
+    /// 🔴 **送る前の判断には索引の行だけを返す（区分を待たない）**。`fetchIndex` は区分を読み終えるまで返らないので、
+    /// 遅い通信では索引が届いているのに2秒を過ぎて「索引なし」に倒れ、近くのスポットを書いた写真の座標を落としていた
+    /// （編集ではピンを消していた）
     func testIndexRowsDoNotWaitForShards() async throws {
         serve()
         let gate = Gate()
@@ -674,7 +662,6 @@ final class SpotFeedShardsTests: XCTestCase {
         XCTAssertEqual(TripPicker.deck(from: rows, excluding: [], seed: 1).map(\.slug), ["tokyo-station"])
         XCTAssertEqual(ShootingTime.spots(rows, filter: ShootingTime.Filter(season: .spring, dayPart: nil)).map(\.slug),
                        ["versailles"])
-        XCTAssertTrue(ShootingTime.hasAnything(photos: [], spots: rows))
         let plan = SeasonReminder.plan(now: autumn, spots: rows,
                                        wishlist: [SavedSpotKey.official("versailles")], calendar: SeasonReminder.calendar)
         XCTAssertNil(plan, "冬の案内の無い場所で知らせている")

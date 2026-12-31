@@ -1,7 +1,7 @@
 import SwiftUI
 import MapKit
 
-/// 観光スポットの一覧の「地図で見る」の先（2026-12-22・`SpotListMap`）。見ていた一覧の観光スポットだけをピンで並べる。
+/// 観光スポットの一覧の「地図で見る」の先（`SpotListMap`）。見ていた一覧の観光スポットだけをピンで並べる。
 ///
 /// - 上の帯に「冬に楽しめる　石川県　3件」。戻ると一覧はそのまま
 /// - ピンは地図のタブと同じ印（`SpotMapMarker`）。押すと下にその観光スポットの行（一覧と同じ `PlaceSpotRow` と
@@ -145,9 +145,7 @@ struct SpotListMapView: View {
     }
 
     private static func position(_ frame: MapFraming.Frame) -> MapCameraPosition {
-        .region(MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: frame.latitude, longitude: frame.longitude),
-            span: MKCoordinateSpan(latitudeDelta: frame.latitudeSpan, longitudeDelta: frame.longitudeSpan)))
+        .region(MKCoordinateRegion(frame))
     }
 
     // MARK: - 詳細（ピンと下の行の写真）

@@ -1,20 +1,16 @@
 import SwiftUI
 
-// 「AI に頼む」の答えの見た目 案A（札 #663・2026-11-20 owner 承認「推奨いいね」）。
-// 模型: Artifact「AI に頼む 答えの見た目」（https://claude.ai/artifact/JQU5fnbW8J6RjKqT7P8qpU）の A。
-// 値は模型どおり（板「journey.photo iOS」の黒塗りの真鍮。DesignSystem 01〜05、Components 01〜06）。
-// - 答えの文は本文の字の普通の段落（`AskReply`・2026-12-17 判断。前は明朝 20pt の見出しの形）
-// - 写真の大きな札（幅 268、角 16）を横に送る。写真は切らずに全体を見せる（`SpotWholePhoto`・2026-12-28）。札には名前（明朝 18）、理由（13、text-2。どちらも 2026-12-15 から行数で切らない）、
-//   おすすめの季節と撮影に向く時間帯のチップ（台帳に欄がある所だけ）、「行きたい」（高さ 36、当たり 44）
-// - 札を送ると地図のピンが大きくなり（`SpotMapMarker.selected`）、ピンを押すと札がその場所へ送られる
-// - 札を押すと観光スポットの頁、写真を押すと持ち主の写真の詳細へ（写真の格子は `AskThreadView.photoGrid`）
+//
+// 「AI に頼む」の答えの見た目。
+// - 答えの文は本文の字の普通の段落（`AskReply`）
+// - 写真の大きな札を横に送る。**写真は切らずに全体を見せる**（`SpotWholePhoto`）。名前と理由は行数で切らない。
+//   おすすめの季節と時間帯のチップは、台帳に欄がある所だけ
+// - 札を送ると地図のピンが大きくなり、ピンを押すと札がその場所へ送られる
+// - 札を押すと観光スポットの頁、写真を押すと持ち主の写真の詳細へ
 // - 圏外では地図を出さない。写真を控えていない所は印だけ
 
-/// 答えの文（2026-12-17 判断・owner「書式的なのがきらい」「レイアウトと改善して」）。
-///
-/// 人が話すような文が読みやすく見えるよう、見出しの明朝や枠の箱をやめ、本文の字の普通の段落で出す。
-/// 値はデザインの板 頁24「根拠つきで答える AI」の答えの文どおり（15、行の高さ 1.7、text-1）。段落の間は 10。
-/// 断りの1行、AI を使わない答え（使い方の頁の文、決まり文）も同じ形で出す（答えごとに見た目を割らない）
+/// 答えの文。見出しの明朝や枠の箱にせず、本文の字の普通の段落で出す。
+/// 断りの1行、AI を使わない答えも同じ形で出す（答えごとに見た目を割らない）
 struct AskReply: View {
     let text: String
 
@@ -49,7 +45,7 @@ struct AskReply: View {
             .lineSpacing(7)
             .foregroundStyle(WebTheme.text)
             .fixedSize(horizontal: false, vertical: true)
-            // 2026-12-15 判断（札 #938）: 長く押すと答えの文をコピーできる（AI の答えはアプリの文で、ほかの人の写真ではない）
+            // 長く押すと答えの文をコピーできる（AI の答えはアプリの文で、ほかの人の写真ではない）
             .textSelection(.enabled)
     }
 }
@@ -84,7 +80,7 @@ struct AskOfflineBand: View {
     }
 }
 
-/// 読み込み中の骨格（版3「待ち時間」・2026-11-21 判断 札 #675）。押した直後から出す: 「✦ 答えを用意しています」と頭の文の2行。
+/// 読み込み中の骨格（版3「待ち時間」）。押した直後から出す: 「✦ 答えを用意しています」と頭の文の2行。
 /// 字から答えの種類が分かるときは、その形の骨格を続けて出す（札は写真の札2枚、流れは日の見出しと番号の丸3つ）。
 /// 動きを減らす設定では脈打たない
 struct AskLoadingSkeleton: View {
@@ -246,7 +242,7 @@ struct AskSpotCarousel: View {
     let spots: [OfficialSpot]
     /// AI の理由（`spotId` → 1行）。無い所は台帳の案内の文
     let reasons: [String: String]
-    /// その回の季節（AI の理由が無い札は、この季節の案内を出す・2026-11-23 判断）
+    /// その回の季節（AI の理由が無い札は、この季節の案内を出す）
     var season: ShootingTime.Season? = nil
     let showsMap: Bool
     /// 並べ直しが終わったか（案内の文の詳細を読み終えた）。終わってから1枚目の位置を1回だけそろえる
@@ -361,7 +357,7 @@ struct AskSpotCarousel: View {
                         }
                     }
                     // 回 1619・1626 の絵（答えの絵。今は 11z5 と `CriticalFlowTests.testSearchAskOpensFromHomeAndAnswers` の添付）: contentMargins でも safeAreaPadding でも1枚目の札の左が約 6pt（模型は 16）だった。
-                    // 余白は並びの中に直に付ける（2026-11-20 判断）。止まる位置は `AskCardSnap` が札の幅＋12 ごとにそろえる
+                    // 余白は並びの中に直に付ける。止まる位置は `AskCardSnap` が札の幅＋12 ごとにそろえる
                     .padding(.horizontal, JPSpace.gutter)
                 }
                 .scrollTargetBehavior(AskCardSnap(step: cardWidth + Self.gap))
@@ -488,10 +484,10 @@ struct AskCardSnap: ScrollTargetBehavior {
 struct AskSpotCard: View {
     let spot: OfficialSpot
     let reason: String?
-    /// 並びのほかの札の文（2026-12-15 判断・札 #938）。文は行数で切らずに全部出し、どの札も最も長い文の高さにそろえる
+    /// 並びのほかの札の文。文は行数で切らずに全部出し、どの札も最も長い文の高さにそろえる
     /// （見えない字で場所だけ取る。札の下の季節と「行きたい」の段が札ごとに上下しない）。縦に積むときは空
     var reasonSlots: [String] = []
-    /// 並びのほかの札の名前（同じ日、札 #938）。長い名前も「…」で切らずに折り返し、どの札も最も長い名前の高さにそろえる
+    /// 並びのほかの札の名前（同じ日）。長い名前も「…」で切らずに折り返し、どの札も最も長い名前の高さにそろえる
     var nameSlots: [String] = []
     /// 並びでそろえた写真の高さ（`AskSpotCarousel.photoRowHeight`）。縦に積むときは nil（写真の縦横比どおり）
     var photoRowHeight: CGFloat? = nil
@@ -546,22 +542,13 @@ struct AskSpotCard: View {
                 }
                 // 横に送る並びでは、写真の無い札も1行ぶん空けて、下の「行きたい」の段をそろえる
                 if spot.listHasPhoto || photoRowHeight != nil { SpotCardCreditLine(spot: spot) }
-                HStack(alignment: .center, spacing: 8) {
-                    AskSpotTags(spot: spot)
-                    Spacer(minLength: 0)
-                    AskWishButton(spot: spot)
-                }
-                .padding(.top, 2)
+                AskSpotCardFoot(spot: spot)
             }
             .padding(.horizontal, 12)
             .padding(.top, 10)
             .padding(.bottom, 12)
         }
-        .background(WebTheme.card, in: RoundedRectangle(cornerRadius: AskSpotCarousel.cardRadius))
-        .clipShape(RoundedRectangle(cornerRadius: AskSpotCarousel.cardRadius))
-        .overlay(RoundedRectangle(cornerRadius: AskSpotCarousel.cardRadius).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("search.ask.card")
+        .askSpotCardFace()
     }
 
     /// 札の名前（明朝 18）。行数で切らず、折り返して全部出す
@@ -622,5 +609,31 @@ struct AskWishButton: View {
 
     var body: some View {
         SpotWishButton(spot: spot, identifier: "search.ask.wish") { SmallWishFace(wanted: $0) }
+    }
+}
+
+/// 札のいちばん下の段（季節と時間帯のチップと「行きたい」）
+struct AskSpotCardFoot: View {
+    let spot: OfficialSpot
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            AskSpotTags(spot: spot)
+            Spacer(minLength: 0)
+            AskWishButton(spot: spot)
+        }
+        .padding(.top, 2)
+    }
+}
+
+extension View {
+    /// 答えの観光スポットの札の面（並びの札・1件の札で同じ）
+    func askSpotCardFace() -> some View {
+        let shape = RoundedRectangle(cornerRadius: AskSpotCarousel.cardRadius)
+        return background(WebTheme.card, in: shape)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("search.ask.card")
     }
 }

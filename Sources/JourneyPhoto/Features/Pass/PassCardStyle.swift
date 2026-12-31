@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// カードの見た目の決まり（**2026-10-16 判断（owner が案C を選んだ）**・板 AltC・CardKinds。
-/// **2026-10-17 判断（owner「マルス券いいね」）**: 表と裏を候補の板 `Plain.dc.html` の「1. マルス券」と「裏」の寸法に
+/// カードの見た目の決まり（板 AltC・CardKinds。表と裏を候補の板 `Plain.dc.html` の「1. マルス券」と「裏」の寸法に
 /// した）。テストで見張る
 enum PassCardStyle {
     /// 束を開いた画面のカード（板 300×430・角 14・写真 214）
@@ -30,12 +29,8 @@ enum PassCardStyle {
 
     // MARK: 字組（マルス券の板）
     //
-    // 2026-10-17 判断: きっぷの表と裏の字は**固定の大きさ**で描き、文字を大きくする設定では変わらない（区間の地名と
-    // 同じ考え）。札は寸法の決まった物で、字だけ大きくすると欄の格子や裾の行が札からはみ出す。
-    // **中身は読み上げで全部読める**（区間・欄・空の欄の「なし」・裏のひとことと裾まで）。だから表と裏には
-    // `.dynamicTypeSize` を付けない（固定の字には効かず、効くように見えて紛らわしい）。小さなきっぷも同じ
-    // （2026-10-17 判断: マルス券の縮小版にしたので、帳の札も固定の字にした・読み上げは札のボタンの名前）。
-    // 板の明朝 15・12 は CLAUDE.md の明朝の下限 18 より小さいが、owner が選んだ板の字組を取った（本文系 12 は割らない）
+    // きっぷの表と裏の字は**固定の大きさ**で描き、文字を大きくする設定では変わらない（字だけ大きくすると札からはみ出す）。
+    // **中身は読み上げで全部読める**。だから `.dynamicTypeSize` を付けない（効くように見えて紛らわしい）。小さなきっぷも同じ
 
     /// 内側の余白（板 左右 18・表の上 13・下 12）と、表の行の間（板 9）
     static let inset: CGFloat = 18
@@ -54,12 +49,11 @@ enum PassCardStyle {
     static let fieldLabelSize: CGFloat = 11
     static let fieldValueSize: CGFloat = 13
     static let fieldPadding: CGFloat = 8
-    /// 右下の「ずっと有効」（12・字間 0.04em）。板は 11・0.08em だが、本文系の下限 12 を守る（2026-10-17 判断）。
-    /// 大きくした分、字間を詰めて名前の幅を残す
+    /// 右下の「ずっと有効」（12・字間 0.04em）。板は 11・0.08em だが、本文系の下限 12 を守る。大きくした分、字間を詰めて名前の幅を残す
     static let validitySize: CGFloat = 12
     static let validityTracking: CGFloat = 0.04
     /// 裏: 余白と行の間（板 18・14）・作品名（明朝 18）・欄（ラベル 12・値 14）・裾（12・字間 0.06em）。
-    /// 裾は板の 11 から本文系の下限 12 に上げ（2026-10-17 判断）、その分の縦を上の余白（18 → 16）から取った
+    /// 裾は板の 11 から本文系の下限 12 に上げ、その分の縦を上の余白（18 → 16）から取った
     static let backPadding: CGFloat = 18
     static let backTop: CGFloat = 16
     static let backSpacing: CGFloat = 14
@@ -74,9 +68,8 @@ enum PassCardStyle {
 
     // MARK: 裏の欄の値の行数（2026-10-18）
     //
-    // 「有効」の値（`PassTicket.validity`「ずっと（帳に綴じる）」）は 14pt で幅がおよそ 140 あり、欄（126）に1行では
-    // 入らず末尾が「…」で切れていた。**字は縮めず、この欄だけ2行まで許す**（日本語は折れ目を改行で決めてある）。行は上でそろえる（`HStack(alignment: .top)`）
-    // ので、隣の欄と格子は崩れず、増えた1行ぶんは作品名と欄の間の空き（Spacer）が受け持つ
+    // 「有効」の値は欄に1行では入らないので、**字は縮めず、この欄だけ2行まで許す**。行は上でそろえるので隣の欄と格子は崩れず、
+    // 増えた1行ぶんは作品名と欄の間の空き（Spacer）が受け持つ
 
     /// 欄の値の行数の上限。「有効」だけ2行、ほかは1行（入らなければ末尾を「…」）
     nonisolated static func backValueLines(_ field: PassTicket.Field) -> Int {
@@ -122,7 +115,7 @@ enum PassCardStyle {
         }
     }
 
-    // MARK: 裏の縦の配分（2026-10-18 の見直し・札 #306）
+    // MARK: 裏の縦の配分（2026-10-18 の見直し）
     //
     // 札は 430 で決まっていて、作品名（2行まで）・ひとこと（`PassExchange.noteLimit` 字＝2行）・注記（2行）・
     // 「有効」（2行）・裾（2行）が**全部いちばん長いとき**でも、どれも「…」で切れずに収まるよう縦を配る。
@@ -188,11 +181,11 @@ enum PassCardStyle {
 
     /// 区間の地名（明朝 30）。長い地名は縮める——**明朝 13 まで**。
     ///
-    /// 2026-10-16 判断（読み直し）: 発・着の両方を自分で書く（6 字＋6 字）と、明朝の下限 18（× 0.6）では片側
+    /// 発・着の両方を自分で書く（6 字＋6 字）と、明朝の下限 18（× 0.6）では片側
     /// 5 字ほどしか入らなかった。区間の地名だけ、明朝の下限を下げる（大きな札の中の見出しで、本文系の
     /// 12pt は割らない）。収まるかは `routeFits` で数えて見張る。
     ///
-    /// 2026-10-17 判断（マルス券）: 名の後ろに「発」「着」（明朝 12）を添えるので、片側の欄にその分（`markWidth`）
+    /// 名の後ろに「発」「着」（明朝 12）を添えるので、片側の欄にその分（`markWidth`）
     /// が要る。矢印と欄の幅は板（98・68・98）のまま、下限を 15 から 13 に下げた（6 字＋「発」が 98 に収まる）
     static let routeSize: Double = 30
     static let routeMinSize: Double = 13
@@ -227,13 +220,10 @@ enum PassCardStyle {
         text.reduce(0) { $0 + ($1.isASCII ? latinEm : 1) }
     }
 
-    /// 区間の発・着の並べ方（**2026-10-16 判断**・owner「東京 ──→ フランス で左右の幅も字の大きさもそろわない」）。
+    /// 区間の発・着の並べ方。
     ///
-    /// 前は発・着がそれぞれ `minimumScaleFactor` で別々に縮み、長い方だけ小さくなり、矢印も中央からずれた。
-    /// - 矢印はいつも並びの中央（`arrowCenter` = 並びの幅の半分）
-    /// - 発・着は同じ幅の左右の欄。**発は欄の中で右寄せ・着は左寄せ**（矢印に寄せて「東京発 → フランス着」を
-    ///   一続きに読ませる）
-    /// - 字の大きさは**発・着で同じ**: 長い方が「発」「着」と一緒に欄に収まる大きさ（`routeSize` まで・下限 `routeMinSize`）
+    /// - 矢印はいつも並びの中央（`arrowCenter`）。発・着は同じ幅の左右の欄で、**発は右寄せ・着は左寄せ**
+    /// - 字の大きさは**発・着で同じ**: 長い方が欄に収まる大きさ（`routeSize` まで・下限 `routeMinSize`）
     struct RouteLayout: Equatable {
         /// 発・着の両方の字の大きさ
         let fontSize: Double
@@ -245,8 +235,8 @@ enum PassCardStyle {
         let markWidth: Double
     }
 
-    /// `width` と `maxSize` は特別な券面（2026-10-17・モックの区間は幅 260・明朝 24.5）。マルス券は既定のまま。
-    /// `minSize`・`arrow`・`slack` は小さなきっぷ（`PassMiniTicket`・2026-10-17）。並べ方の決まりは大きい札と同じ。
+    /// `width` と `maxSize` は特別な券面（モックの区間は幅 260・明朝 24.5）。マルス券は既定のまま。
+    /// `minSize`・`arrow`・`slack` は小さなきっぷ（`PassMiniTicket`）。並べ方の決まりは大きい札と同じ。
     /// `slack` は欄に残す余裕（字幅の見積もりが外れても「…」で切れないように）
     nonisolated static func routeLayout(origin: String, destination: String,
                                         marks: (origin: String, destination: String) =
@@ -282,7 +272,7 @@ enum PassCardStyle {
     static let miniRouteMinSize: Double = 12
     /// 区間の矢印（幅 8・左右のすき間 1）。ホームの束（92）でも3字の地名が 12 で、1pt 以上の余裕を持って入る幅を残す
     static let miniArrow: (width: Double, gap: Double) = (8, 1)
-    /// 区間の欄に残す余裕（2026-10-17 の見直し: 束の3字がぴったりで余裕が無かった）
+    /// 区間の欄に残す余裕
     static let miniRouteSlack: Double = 1
     /// 小さなきっぷの角（板の束 9）。特別な券面は表の角の比で（`PassMiniTicket.corner`）
     static let miniCorner: CGFloat = stackCorner

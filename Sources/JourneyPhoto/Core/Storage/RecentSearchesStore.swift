@@ -35,9 +35,9 @@ struct RecentSearchesStore {
     /// 投稿で使った撮影地の鍵の元（`places`）
     static let placesKey = "journey-photo-recent-places"
 
-    /// **最近使った撮影地**（2026-11-16 判断・使い勝手の見直し A11）。投稿を書く画面で、撮影地が入らなかった写真に
-    /// 候補のチップとして出す（`UploadPlaceStatus.chips`）。覚える決まりは探すの言葉と同じ（端末の中だけ・アカウントごと・
-    /// 新しい順に5つ・同じ名前は1つ）。覚えるのは**投稿できた写真の撮影地**だけ（`UploadViewModel` の送り終わり）
+    /// **最近使った撮影地**（使い勝手の見直し A11）。投稿を書く画面で、撮影地が入らなかった写真に候補のチップとして出す
+    /// （`UploadPlaceStatus.chips`）。覚える決まりは探すの言葉と同じ（端末の中だけ・アカウントごと・新しい順に5つ・同じ
+    /// 名前は1つ）。覚えるのは**投稿できた写真の撮影地**だけ（`UploadViewModel` の送り終わり）
     static func places(defaults: UserDefaults = .standard) -> RecentSearchesStore {
         RecentSearchesStore(defaults: defaults, baseKey: placesKey)
     }
@@ -106,9 +106,9 @@ struct RecentSearchesStore {
         return Array(([trimmed] + rest).prefix(limit))
     }
 
-    /// 探すの最近の検索に出す言葉（札 #678・2026-11-21 owner「探すの方にまで AI で頼んだ履歴出てくるのいやだな」）。
-    /// `asked` は AI に頼んだ文（答えの控え `AskHistoryStore.all` の鍵）。**同じ文が控えにあるときだけ**外す。
-    /// 文の形（頼みや質問の形）では見分けない（「しだれ桜」「近くのカフェ」のようなふつうの検索の言葉まで消えた・確かめ役の指摘）
+    /// 探すの最近の検索に出す言葉（owner「探すの方にまで AI で頼んだ履歴出てくるのいやだな」）。`asked` は AI に頼んだ
+    /// 文（答えの控え `AskHistoryStore.all` の鍵）。**同じ文が控えにあるときだけ**外す。文の形（頼みや質問の形）では
+    /// 見分けない（「しだれ桜」「近くのカフェ」のようなふつうの検索の言葉まで消えた・確かめ役の指摘）
     static func searchWords(_ words: [String], asked: Set<String>) -> [String] {
         words.filter { !asked.contains(normalized($0)) }
     }
@@ -122,8 +122,8 @@ struct RecentSearchesStore {
         return Array(kept.prefix(Self.limit))
     }
 
-    /// 探す画面に出すか。**欄が空の間だけ**、言葉があるとき。出すのは欄を押した後の候補の中だけ
-    /// （2026-12-02 札 #797・案A: 最初の画面の上には置かない。場所の札6つまでを欄の上に収める）
+    /// 探す画面に出すか。**欄が空の間だけ**、言葉があるとき。出すのは欄を押した後の候補の中だけ（案A: 最初の画面の
+    /// 上には置かない。場所の札6つまでを欄の上に収める）
     static func shows(query: String, words: [String]) -> Bool {
         query.isEmpty && !words.isEmpty
     }

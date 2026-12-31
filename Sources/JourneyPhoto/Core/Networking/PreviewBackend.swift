@@ -10,23 +10,15 @@ import Amplify
 import AWSCognitoAuthPlugin
 #endif
 
-/// **端末の中だけで答える見本の通信**（UI テストだけ・Debug のみ・2026-10-22）。`-JPPreviewLocalBackend YES`。
+/// **端末の中だけで答える見本の通信**（UI テストだけ・Debug のみ・`-JPPreviewLocalBackend YES`）。CI は資格情報を持たないので、
+/// 鍵の要る口だけを端末の中で答え、「押せる、結果が画面に出る」を確かめられるようにする。
 ///
-/// 鍵を持たない見本の入り方（`PreviewSession`）では、いいね・保存・コメント・投稿が鍵の無いところで止まり、
-/// 「押せる・結果が画面に出る」を UI テストで確かめられなかった。
-///
-/// 2026-10-22 判断: **staging の試験用の利用者は使わない。** CI は資格情報を持たず（`AuthStore.restore` の注記）、
-/// 持たせるのは Actions の秘密に触る変更になる。ここで**鍵の要る口だけ**を端末の中で答える:
-///
-/// - 画面・ViewModel・Service・`APIClient`（JSON の組み立てと読み取り）は**本物の道をそのまま通る**。
-///   入れ替えるのは通信の向こう側だけ（`URLProtocol`）なので、送る口を止める・答えの読み方を壊すと試験が落ちる
-/// - **サーバーには何も書かない。** 答えるのは見本の鍵（`token`）を付けた要求と、見本の置き場（`host`）だけ。
-///   それ以外（公開の一覧・いいね数・画像）は本物を読む
-/// - 知らない口は 503 で断る（401 にしない——401 は「取り直し → ログアウト」に倒れる）
+/// - 画面、ViewModel、Service、`APIClient` は本物の道をそのまま通る。入れ替えるのは通信の向こう側だけ（`URLProtocol`）
+/// - **サーバーには何も書かない。** 答えるのは見本の鍵（`token`）を付けた要求と、見本の置き場（`host`）だけ。公開の一覧や画像は本物を読む
+/// - 知らない口は 503 で断る（401 は「取り直し → ログアウト」に倒れる）
 /// - ログアウト → ログインは見本の認証（`authGateway`）。Amplify には触らない
 ///
-/// 🔴 **Release には中身を入れない**（2026-10-22 確かめ役の指摘）。見本のメール・パスワード・答え手は `#if DEBUG` の内側だけで、
-/// Release の `PreviewBackend` は下の「何も差し替えない」口（どれも nil）だけを持つ
+/// 🔴 **Release には中身を入れない。** 見本のメール、パスワード、答え手は `#if DEBUG` の内側だけ
 enum PreviewBackend {
 #if DEBUG
 
@@ -98,7 +90,7 @@ enum PreviewBackend {
             },
             // 登録は本物へ送らない。見本の ID を返し、見本のコードで確かめられる
             signUp: { _, _ in PreviewBackend.signUpUsername },
-            // 登録の確認（2026-11-23）: 見本のコードだけ通し、ほかは Cognito と同じ「コードが違う」で断る
+            // 登録の確認: 見本のコードだけ通し、ほかは Cognito と同じ「コードが違う」で断る
             confirmSignUp: { username, code in
                 guard username == PreviewBackend.signUpUsername, code == PreviewBackend.verificationCode else {
                     throw AuthError.service("", "", AWSCognitoAuthError.codeMismatch)
@@ -118,11 +110,11 @@ enum PreviewBackend {
 
     /// この要求に答えるか（見本の鍵を付けた要求と、見本の置き場）
     static func handles(_ request: URLRequest) -> Bool {
-        // App Store の画面写真の見本（`StoreDemo`・札 #604）の間は、URLSession の**全部の要求**を引き受ける（外へは出さない）
+        // App Store の画面写真の見本（`StoreDemo`）の間は、URLSession の**全部の要求**を引き受ける（外へは出さない）
         if StoreDemo.isOn, let scheme = request.url?.scheme, scheme == "https" || scheme == "http" { return true }
         if request.url?.host == host { return true }
-        // プロフィールの QR の合図を人に引く口（`GET /qr/{合図}`・ログイン不要なので鍵が付かない・2026-11-12）。
-        // 見本の合図は端末の中にしか無いので、本物の口へは出さずにここで答える
+        // プロフィールの QR の合図を人に引く口（`GET /qr/{合図}`・ログイン不要なので鍵が付かない）。見本の合図は端末の
+        // 中にしか無いので、本物の口へは出さずにここで答える
         if let url = request.url, isPassLookup(url) { return true }
         // 顔写真の無い人の見本（`-JPPreviewFaceSamples`）のユーザー検索も、本物の口へ出さない
         if PreviewSession.faceSamples, let url = request.url, isFaceSampleSearch(url) { return true }
@@ -169,7 +161,7 @@ enum PreviewBackend {
             if on { saved.insert(id, at: 0) }
         }
         fileprivate var savedIds: [String] { saved }
-        /// 送信を取り消した通（`POST /dm/{id}/messages {unsend}`・2026-11-16）。会話を読むときに外す（`dmReply` の `unsent`）
+        /// 送信を取り消した通（`POST /dm/{id}/messages {unsend}`）。会話を読むときに外す（`dmReply` の `unsent`）
         private var unsentDM: Set<String> = []
         fileprivate func unsendDM(_ id: String) { unsentDM.insert(id) }
         fileprivate var unsentDMIds: Set<String> { unsentDM }
@@ -189,7 +181,7 @@ enum PreviewBackend {
             }
             .sorted { ($0["commentId"] as? String ?? "").localizedStandardCompare($1["commentId"] as? String ?? "") == .orderedDescending }
         }
-        /// プロフィールの QR の合図（`GET /user/qr`・`POST /user/qr/rotate`・2026-11-12 札 #545）。更新のたびに数を進める
+        /// プロフィールの QR の合図（`GET /user/qr`・`POST /user/qr/rotate`）。更新のたびに数を進める
         private var qrGeneration = 1
         fileprivate func qrToken() -> String { PreviewBackend.qrToken(qrGeneration) }
         fileprivate func renewQR() -> String { qrGeneration += 1; return PreviewBackend.qrToken(qrGeneration) }
@@ -285,9 +277,9 @@ enum PreviewBackend {
             }
         }
 
-        // メッセージ（`-JPPreviewDM` のときだけ・2026-11-10 札 #505）
+        // メッセージ（`-JPPreviewDM` のときだけ）
         if dm, parts.first == "dm" {
-            // 送信の取り消しを覚える（会話を読み直したときに戻ってこないように・2026-11-16）
+            // 送信の取り消しを覚える（会話を読み直したときに戻ってこないように）
             if method == "POST", parts.count == 3, parts[2] == "messages", let id = json["unsend"] as? String {
                 store.with { $0.unsendDM(id) }
             }
@@ -298,7 +290,7 @@ enum PreviewBackend {
                                 unsent: store.with { $0.unsentDMIds }, tripCards: PreviewSession.dmTripCards) {
             return answer
         }
-        // グループの DM（`-JPPreviewGroups` のときだけ・2026-11-20 札 #582）。名前は見本の相手とフォロー中の人から引く
+        // グループの DM（`-JPPreviewGroups` のときだけ）。名前は見本の相手とフォロー中の人から引く
         if groups, parts.first == "groups" {
             var names: [String: String] = [:]
             for row in dmFollowing(feed: await publicFeed(), me: uid) {
@@ -307,7 +299,7 @@ enum PreviewBackend {
             // グループの写真の見本は公開の一覧の写真（写真の口のときだけ読む）
             var albumSample = parts.count == 3 && parts[2] == "album"
                 ? Array(await publicFeed().filter { $0["id"] is String && $0["src"] is String }.prefix(12)) : []
-            // 端末の見本の旅（`-JPPreviewDevelop`）があるときは、仲間が同じ日に撮った写真にする（`GroupPhotoShare`・2026-12-22）
+            // 端末の見本の旅（`-JPPreviewDevelop`）があるときは、仲間が同じ日に撮った写真にする（`GroupPhotoShare`）
             if PreviewSession.develop { albumSample = groupPhotosOfSampleTrip(albumSample, now: now) }
             if let answer = groupReply(method: method, parts: parts, json: json, me: uid, now: now, names: names,
                                        albumSample: albumSample) {
@@ -315,13 +307,13 @@ enum PreviewBackend {
             }
         }
 
-        // 管理画面の読む口（`-JPPreviewAdmin` のときだけ・2026-12-30）
+        // 管理画面の読む口（`-JPPreviewAdmin` のときだけ）
         if admin, method == "GET", parts.contains("admin") || parts == ["user", "photos"] {
             let feed = parts.last == "photos" ? await publicFeed() : []
             if let answer = adminReply(parts: parts, feed: feed, me: uid, now: now) { return answer }
         }
 
-        // 自分のアルバム（`-JPPreviewGroups` のときだけ・2026-12-27 札 #1099）。中の写真は公開の一覧の写真
+        // 自分のアルバム（`-JPPreviewGroups` のときだけ）。中の写真は公開の一覧の写真
         if groups, parts.first == "albums" {
             let photos = parts.count == 2 ? Array(await publicFeed().filter { $0["id"] is String && $0["src"] is String }.prefix(14)) : []
             if let answer = ownAlbumReply(method: method, parts: parts, photos: photos) { return answer }
@@ -330,7 +322,7 @@ enum PreviewBackend {
         // 自分の写真は無いことにする（上の「仲間と同じ日の写真」の見本のときだけ。載せた写真を外すのに読む）
         if groups, PreviewSession.develop, method == "GET", parts == ["user", "photos"] { return .json([Any]()) }
 
-        // 「サインインの方法」（`-JPPreviewSigninMethods` のときだけ・札 #601）
+        // 「サインインの方法」（`-JPPreviewSigninMethods` のときだけ）
         if let shape = signinMethods, parts.count >= 2, parts[0] == "user", parts[1] == "signin-methods",
            let answer = signinMethodsReply(method: method, parts: parts, shape: shape) {
             return answer
@@ -344,10 +336,10 @@ enum PreviewBackend {
         }
 
         switch (method, parts) {
-        // Apple でサインイン（札 #601）。見本では使えない（ボタンを出さない）
+        // Apple でサインイン。見本では使えない（ボタンを出さない）
         case ("GET", let p) where p == ["auth", "apple", "status"]:
             return .json(["available": false])
-        // Google でログイン（札 #715）。見本では使えない（ボタンを出さない）
+        // Google でログイン。見本では使えない（ボタンを出さない）
         case ("GET", let p) where p == ["auth", "google", "status"]:
             return .json(["available": false])
         // いいね（押す前の公開の数に、押していれば 1 を足す）
@@ -451,11 +443,11 @@ enum PreviewBackend {
         case ("DELETE", let p) where p == ["upload", "discard"]:
             return .json([:])
 
-        // ストーリー（`-JPPreviewStories` のときだけ・2026-10-22）。一覧は公開の新着の作者から作る（`previewStories`）。
+        // ストーリー（`-JPPreviewStories` のときだけ）。一覧は公開の新着の作者から作る（`previewStories`）。
         // 見た・反応・返信は受けたことにするだけ（何も書かない）
         case ("GET", let p) where stories && p == ["stories"]:
-            // この端末で出した分があれば、**自分の束はその分だけ**にする（見本の自分の1本は外す・札 #596）。
-            // 輪を開いた瞬間に描くのが出したばかりの1本になる（owner の報告「開いた瞬間に落ちる」をそのまま通す）
+            // この端末で出した分があれば、**自分の束はその分だけ**にする（見本の自分の1本は外す）。輪を開いた瞬間に
+            // 描くのが出したばかりの1本になる（owner の報告「開いた瞬間に落ちる」をそのまま通す）
             var rows = previewStories(feed: await publicFeed(), me: uid, now: now,
                                       sharedStory: PreviewSession.sharedStory)
             let posted = store.with { $0.postedStories }
@@ -464,8 +456,8 @@ enum PreviewBackend {
                 rows.insert(contentsOf: posted, at: 0)
             }
             return .json(rows)
-        // ストーリーを出す（札 #596・2026-11-13）。**本物の口と同じ形**（`{ story }`）で行を作って覚える。
-        // 画像は見本の置き場に PUT 済みのもの（`publicUrl`）。投稿 → ストーリーに載せる → 見る、を UI テストで通すため
+        // ストーリーを出す。**本物の口と同じ形**（`{ story }`）で行を作って覚える。画像は見本の置き場に PUT 済みのもの
+        // （`publicUrl`）。投稿 → ストーリーに載せる → 見る、を UI テストで通すため
         case ("POST", let p) where stories && p == ["stories"]:
             guard let src = json["publicUrl"] as? String, !src.isEmpty else {
                 return .json(["error": "publicUrl がありません"], status: 400)
@@ -483,7 +475,7 @@ enum PreviewBackend {
                 return row
             }
             return .json(["story": row])
-        // 親しい友達（ストーリーの「誰に見せる？」の人数・札 #1108）。見本は3人
+        // 親しい友達（ストーリーの「誰に見せる？」の人数）。見本は3人
         case ("GET", let p) where stories && p == ["user", "close-friends"]:
             return .json(["userIds": faceSamplePeople.map(\.userId)])
         case ("DELETE", let p) where stories && p.count == 2 && p[0] == "stories":
@@ -514,7 +506,7 @@ enum PreviewBackend {
         // お知らせも0件
         case ("GET", let p) where followNone && p == ["user", "notifications"]:
             return .json(["items": [Any](), "unread": 0])
-        // 自分のフォロワー、フォロー中の一覧も0人（登録したばかりの人の空の画面を撮る・2026-12-26）
+        // 自分のフォロワー、フォロー中の一覧も0人（登録したばかりの人の空の画面を撮る）
         case ("GET", let p) where followNone && p.count == 3 && p[0] == "users" && p[1] == uid
             && (p[2] == "followers" || p[2] == "following"):
             return .json(["users": [[String: Any]](), "total": 0])
@@ -522,7 +514,7 @@ enum PreviewBackend {
             && p.count == 3 && p[0] == "users" && p[2] == "follow":
             return .json(["following": m == "POST", "followers": 1])
 
-        // ブロックは受けたことにする（2026-12-23・ブロックしている人のページを撮る。覚えるのは端末の控え）
+        // ブロックは受けたことにする（ブロックしている人のページを撮る。覚えるのは端末の控え）
         case ("POST", let p) where p.count == 3 && p[0] == "users" && p[2] == "block":
             return .json(["blocked": true])
 
@@ -555,7 +547,7 @@ enum PreviewBackend {
             }
             return .json(["words": store.with { s in s.setDayWords(p[2], text); return s.allDayWords }])
 
-        // プロフィールの QR（2026-11-12 札 #545）。合図は見本の決まった形（本物は 24 バイトの乱数）。更新すると替わる
+        // プロフィールの QR。合図は見本の決まった形（本物は 24 バイトの乱数）。更新すると替わる
         case ("GET", let p) where p == ["user", "qr"]:
             return .json(["token": store.with { $0.qrToken() }, "issuedAt": stamp])
         case ("POST", let p) where p == ["user", "qr", "rotate"]:
@@ -565,7 +557,8 @@ enum PreviewBackend {
             guard p[1] == store.with({ $0.qrToken() }) else { return .json(["error": "この QR コードは使えません"], status: 404) }
             return .json(["userId": uid])
 
-        // 管理画面の「AI の回数と金額」（2026-12-21・`api-user/src/adminAiConfig.ts`）。既定の値を返し、保存は送られた形をそのまま返す
+        // 管理画面の「AI の回数と金額」（`api-user/src/adminAiConfig.ts`）。既定の値を返し、保存は送られた形をそのまま
+        // 返す
         case ("GET", let p) where p == ["user", "admin", "ai-config"]:
             return .json(["config": previewAiConfig, "bounds": previewAiBounds, "defaults": previewAiConfig])
         case ("PUT", let p) where p == ["user", "admin", "ai-config"]:
@@ -588,10 +581,10 @@ enum PreviewBackend {
         ["userCapMaxYen": 100, "globalCapMaxYen": 500, "dayMax": 500, "monthMax": 10_000, "appliesWithinSeconds": 60]
     }
 
-    /// 答え手の1本（`PreviewBackendProtocol.startLoading` が呼ぶ・試験が直に呼ぶ）。
-    /// App Store の見本（`StoreDemo`・札 #604・`demo`）の間は、見本の画像・公開の一覧・索引を `StoreDemo.answer` で答え、
-    /// 知らない置き場は断る（403）。nil の口（鍵の要る口・ストーリー・DM）は `reply` へ回し、公開の新着といいね数も見本から
-    /// （本物を読まない）。`hosts` は見本の間だけ要る（見本でなければ nil）
+    /// 答え手の1本（`PreviewBackendProtocol.startLoading` が呼ぶ・試験が直に呼ぶ）。App Store の見本
+    /// （`StoreDemo`・`demo`）の間は、見本の画像・公開の一覧・索引を `StoreDemo.answer` で答え、知らない置き場は断る
+    /// （403）。nil の口（鍵の要る口・ストーリー・DM）は `reply` へ回し、公開の新着といいね数も見本から（本物を
+    /// 読まない）。`hosts` は見本の間だけ要る（見本でなければ nil）
     static func respond(to request: URLRequest, body: Data?, demo: Bool, userAPIPath: String,
                         hosts: StoreDemo.Hosts?) async -> Reply {
         guard let url = request.url else { return .unsupported }
@@ -657,8 +650,8 @@ enum PreviewBackend {
 
     // MARK: - メッセージの見本（2026-11-10 札 #505）
 
-    /// 見本の相手（uid は UUID の形・名前は見本の名前）
-    /// App Store の見本（`StoreDemo`・札 #604）では、1人目を会話の中身（鳥居、京都）に合う作った名前に替える（`StoreDemo.dmPeer`）
+    /// 見本の相手（uid は UUID の形・名前は見本の名前）。App Store の見本（`StoreDemo`）では、1人目を会話の中身（鳥居、
+    /// 京都）に合う作った名前に替える（`StoreDemo.dmPeer`）
     static var dmPeers: [(id: String, name: String, username: String?)] {
         guard StoreDemo.isOn else { return basePeers }
         var peers = basePeers
@@ -697,7 +690,7 @@ enum PreviewBackend {
         return out
     }
 
-    /// 会話の見本に載せる写真（公開の新着の1枚目・2026-11-11 札 #541）。無ければ nil（写真の通を出さない）
+    /// 会話の見本に載せる写真（公開の新着の1枚目）。無ければ nil（写真の通を出さない）
     static func dmSamplePhoto(_ feed: [[String: Any]]) -> [String: Any]? {
         guard let first = feed.first(where: { ($0["id"] as? String) != nil && ($0["src"] as? String) != nil }),
               let id = first["id"] as? String else { return nil }
@@ -711,14 +704,16 @@ enum PreviewBackend {
 
     /// `/dm` の答え。知らない口は nil（ふだんの 503 へ）
     ///
-    /// `unsent` は取り消した通（2026-11-16・DM の取り消しの UI テスト 86m5b が4回中2回落ちた件）。見本の会話は毎回全部を返す
-    /// （`since` を見ない）ので、前は取り消した通も返し、画面の読み直し（`DMConversationView.refreshSince` の `log.merge`）が
-    /// 消した吹き出しを戻していた（記録: run 1430 の `dm.probe` で `unsent=preview-dm-0-2 readded=1 count=10`）。
-    /// 外したときは本物と同じく `full: true`（差分ではなく全部・画面は置き換える）を付ける
+    /// `unsent` は取り消した通（DM の取り消しの UI テスト 86m5b が4回中2回落ちた件）。見本の会話は毎回全部を返す
+    /// （`since` を見ない）ので、前は取り消した通も返し、画面の読み直し（`DMConversationView.refreshSince` の
+    /// `log.merge`）が消した吹き出しを戻していた（記録: run 1430 の `dm.probe` で
+    /// `unsent=preview-dm-0-2 readded=1 count=10`）。外したときは本物と同じく `full: true`（差分ではなく全部・画面は
+    /// 置き換える）を付ける
     static func dmReply(method: String, parts: [String], json: [String: Any], me: String, now: Date,
                         samplePhoto: [String: Any]? = nil, unsent: Set<String> = [], demo: Bool = StoreDemo.isOn,
                         tripCards: Bool = false) -> Reply? {
-        // App Store の見本（`StoreDemo`・札 #604）: 「夕焼けの人」との会話の文を見本の写真と場所に合わせる（番号は `msg` の番号）
+        // App Store の見本（`StoreDemo`）: 「夕焼けの人」との会話の文を見本の写真と場所に合わせる（番号は `msg` の
+        // 番号）
         func say(_ n: Int, _ text: String) -> String { demo ? (StoreDemo.dmTexts[n] ?? text) : text }
         // App Store の見本の画面は時計が 9:41 なので、会話の時刻もそこから数える（撮った時刻から数えると 9:41 より後になる）
         let base = demo ? StoreDemo.statusBarTime(on: now) : now
@@ -796,7 +791,7 @@ enum PreviewBackend {
                              msg(3, mine: true, say(3, "地図はここに載っています journey-photo.com/spots"), 60 * 25.75),
                              msg(4, mine: false, say(4, "行ってみたい"), 60 * 25.7),
                              msg(5, mine: demo, say(5, "日没の30分前に着くのがおすすめです"), 60 * 25.6)]
-                // 写真の通（2026-11-11 札 #541）: 写真だけの1通（`photoOnly`）と、見られなくなった写真の1通
+                // 写真の通: 写真だけの1通（`photoOnly`）と、見られなくなった写真の1通
                 if let samplePhoto, let pid = samplePhoto["id"] as? String {
                     var photo = msg(6, mine: true, "写真を送りました", 30)
                     photo["photoId"] = pid
@@ -815,7 +810,7 @@ enum PreviewBackend {
                 // 撮影スポットを送った通（1.1.83・資料「SNS をもっと SNS に」⑤）: 頁のリンクだけの1通 → 札（`DMSpotCard`）
                 // App Store の見本（`StoreDemo`）では、同梱の写真と合う見本の観光スポットへ（作例は見本の写真だけ）
                 items.append(msg(9, mine: false, demo ? StoreDemo.dmSpotLink : "https://journey-photo.com/spots/kenrokuen", 11))
-                // 旅行プランの札の通（2026-12-25 札 #877・`-JPPreviewDMTripCards`）: 見られる札と、見られなくなった札
+                // 旅行プランの札の通（`-JPPreviewDMTripCards`）: 見られる札と、見られなくなった札
                 if tripCards {
                     var live = msg(11, mine: false, "旅行プラン「冬の金沢、雪吊りと茶屋街」を共有しました", 11.6)
                     live["tripPlanId"] = "preview-plan-live"
@@ -839,7 +834,7 @@ enum PreviewBackend {
             }
             return Reply.json(answer)
         case ("POST", 3) where parts[2] == "messages" && json["unsend"] != nil:
-            // 送信の取り消し（2026-11-12）。見本では受け付けるだけ（`dm.ts` の `unsendMessage` の応答の形）
+            // 送信の取り消し。見本では受け付けるだけ（`dm.ts` の `unsendMessage` の応答の形）
             return Reply.json(["ok": true])
         case ("POST", 3) where parts[2] == "messages":
             let text = (json["text"] as? String) ?? ""
@@ -848,13 +843,13 @@ enum PreviewBackend {
             }
             var message: [String: Any] = ["id": (json["id"] as? String) ?? "preview-dm-sent", "from": me, "mine": true,
                                           "text": text, "t": ServerDate.string(now, fractionalSeconds: true)]
-            // 会話の「＋」から送った写真（2026-12-11・札 #875）。本物と同じく写真の通として返す（札の絵は無い＝「写真を送りました」）
+            // 会話の「＋」から送った写真。本物と同じく写真の通として返す（札の絵は無い＝「写真を送りました」）
             if let photoId = json["photoId"] as? String, !photoId.isEmpty {
                 message["photoId"] = photoId
                 message["photoOnly"] = text.isEmpty
                 message["photo"] = ["id": photoId, "state": "live"] as [String: Any]
             }
-            // 会話の「＋」から送った旅行プラン（2026-12-25・札 #877）。題は文の「」の中から取る（見本はプランを持たない）
+            // 会話の「＋」から送った旅行プラン。題は文の「」の中から取る（見本はプランを持たない）
             if let planId = json["tripPlanId"] as? String, !planId.isEmpty {
                 let quoted = text.split(separator: "「", maxSplits: 1).last?.split(separator: "」").first.map(String.init)
                 message["tripPlanId"] = planId
@@ -874,7 +869,7 @@ enum PreviewBackend {
     /// 見本のストーリーの一覧（`GET /stories` の形）。**公開の新着の作者ごとに1本**（先頭の人は2本・輪の切れ目を
     /// 見せる）と、自分にも1本。写真は公開の写真の `src` をそのまま使う（新しく画像を置かない）。
     /// 作者の顔の輪・人のページの輪を UI テストで撮るため——どの写真を開いても、その作者に輪が出る
-    /// - Parameter sharedStory: 1人目の2本目に**紹介した写真**（その人の写真）を付ける（札 #541・`-JPPreviewSharedStory`）
+    /// - Parameter sharedStory: 1人目の2本目に**紹介した写真**（その人の写真）を付ける（`-JPPreviewSharedStory`）
     static func previewStories(feed: [[String: Any]], me: String, now: Date, sharedStory: Bool = false) -> [[String: Any]] {
         let created = ServerDate.string(now.addingTimeInterval(-3600))
         let expires = ServerDate.string(now.addingTimeInterval(23 * 3600))
@@ -889,7 +884,7 @@ enum PreviewBackend {
             guard let src = photo["src"] as? String,
                   let user = (photo["userId"] as? String) ?? (photo["uploadedBy"] as? String),
                   user != me, seen.insert(user).inserted, seen.count <= 8 else { continue }
-            // 人のストーリーには曲と「札を焼き込んだ」印を付ける（名前の下の ♪ の行・長い曲名は流れる・2026-10-28）
+            // 人のストーリーには曲と「札を焼き込んだ」印を付ける（名前の下の ♪ の行・長い曲名は流れる）
             var row = story("preview-story-\(seen.count)", src: src, user: user, name: photo["displayName"])
             row["song"] = previewStorySong(demo: StoreDemo.isOn)
             row["songOnPhoto"] = true
@@ -898,7 +893,7 @@ enum PreviewBackend {
                 var second = story("preview-story-\(seen.count)b", src: src, user: user, name: photo["displayName"])
                 if sharedStory, let photoId = photo["id"] as? String {
                     second["sharedPhotoId"] = photoId
-                    // 長い方の秒数にする。既定だと、遅い Mac では「写真を見る」を見つけてから押すまでに次へ送られる（run 52056160280）
+                    // 長い方の秒数にする。既定だと、遅い Mac では「写真を見る」を見つけてから押すまでに次へ送られる
                     second["durationSec"] = 15
                 }
                 out.append(second)
@@ -950,10 +945,9 @@ enum PreviewBackend {
 
     /// 見本の答え手が本物の公開の口（`/feed`・いいね数）を読むときの待ちの上限（秒）。
     ///
-    /// 2026-11-26 判断（run 1859）: 前は既定（60秒）のままで、見本のストーリーの一覧（`GET /stories`）が
-    /// 公開の新着を読み終えるまで答えなかった。staging の口が遅い回は、アプリの待ち（`APIClient.requestTimeout`
-    /// 20秒）が切れるまでホームのストーリーの行が読み込み中のままで（`StoriesRow.lead`）、
-    /// UI テストが自分の輪を 20 秒待って落ちた。見本の答えは本物の公開の口が遅くても早く返す（読めなければ空の一覧）
+    /// staging の口が遅い回は、アプリの待ち（`APIClient.requestTimeout` 20秒）が切れるまでホームのストーリーの行が読み
+    /// 込み中のままで（`StoriesRow.lead`）、UI テストが自分の輪を 20 秒待って落ちた。見本の答えは本物の公開の口が
+    /// 遅くても早く返す（読めなければ空の一覧）
     static let publicReadTimeout: TimeInterval = 6
 
     private static let plainSession: URLSession = {
@@ -999,8 +993,8 @@ final class PreviewBackendProtocol: URLProtocol {
 
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
-    /// 🔴 **`client` は `startLoading` を受けたスレッドからだけ呼ぶ**（2026-10-22 確かめ役の指摘・`URLProtocol` の決まり）。
-    /// 答えを作るのは `Task`（公開のいいね数を読みに行く）なので、できた答えはそのスレッドの run loop へ戻して返す
+    /// 🔴 **`client` は `startLoading` を受けたスレッドからだけ呼ぶ**（`URLProtocol` の決まり）。答えを作るのは `Task`
+    /// （公開のいいね数を読みに行く）なので、できた答えはそのスレッドの run loop へ戻して返す
     override func startLoading() {
         let request = self.request
         let body = PreviewBackend.body(of: request)
@@ -1016,8 +1010,8 @@ final class PreviewBackendProtocol: URLProtocol {
         }
     }
 
-    /// 答えを作る仕事へ自分を弱く渡す箱（2026-11-25 判断・Swift 6）。URLProtocol は Sendable と書かれていないが、
-    /// 箱が持つのは作ったときに入れた弱い参照だけで、中を読むのは `startLoading` を受けた糸（`HomeLoop` で戻した所）だけ。
+    /// 答えを作る仕事へ自分を弱く渡す箱（Swift 6）。URLProtocol は Sendable と書かれていないが、箱が持つのは
+    /// 作ったときに入れた弱い参照だけで、中を読むのは `startLoading` を受けた糸（`HomeLoop` で戻した所）だけ。
     /// `stopped`・`client` もその糸でしか触らない（上の注記）ので @unchecked Sendable
     private final class WeakOwner: @unchecked Sendable {
         weak var value: PreviewBackendProtocol?
@@ -1056,11 +1050,11 @@ final class PreviewBackendProtocol: URLProtocol {
 #endif
 
 extension APIClient {
-    /// アプリの API の口（Cognito の鍵）。`AppEnvironment` を受け取れない所（画面の init・通知）が使う。
-    /// UI テストの見本の通信（`PreviewBackend`・Debug のみ）のときだけ、鍵と URLSession を端末の中の答え手へ向ける
-    /// （2026-10-22 判断: 写真の詳細・投稿・マイページ・通知が各自 `CognitoTokenProvider` で作っていたので、1か所に寄せた）
+    /// アプリの API の口（Cognito の鍵）。`AppEnvironment` を受け取れない所（画面の init・通知）が使う。UI テストの
+    /// 見本の通信（`PreviewBackend`・Debug のみ）のときだけ、鍵と URLSession を端末の中の答え手へ向ける（写真の
+    /// 詳細・投稿・マイページ・通知が各自 `CognitoTokenProvider` で作っていたので、1か所に寄せた）
     ///
-    /// `baseURL` は既定がユーザー API。管理 API の口（`AppEnvironment.adminPhotos`・2026-12-18）は根だけ替えて同じ組み立てを使う。
+    /// `baseURL` は既定がユーザー API。管理 API の口（`AppEnvironment.adminPhotos`）は根だけ替えて同じ組み立てを使う。
     /// `tokenProvider` を渡すのは `AppEnvironment` だけ（試験が差し替えた鍵をそのまま使う）
     static func app(baseURL: URL = AppConfig.userAPIBaseURL, tokenProvider: TokenProviding? = nil) -> APIClient {
         APIClient(baseURL: baseURL,

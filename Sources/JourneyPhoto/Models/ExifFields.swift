@@ -5,11 +5,10 @@ import Foundation
 /// `api-user/src/sanitize.ts` の `sanitizeExif` が通すキーだけを持つ。
 /// **これ以外は送らない**（サーバーも捨てるが、送る理由が無い）。
 ///
-/// **画像の読み書き（ImageIO）から切り離してある。** `UploadService` が
-/// 参照する型なので、ここが ImageIO に依存していると、Foundation だけの層を
-/// Linux 上で型検査できなくなる。
+/// **画像の読み書き（ImageIO）から切り離してある。** `UploadService` が参照する型なので、ここが ImageIO に
+/// 依存していると、Foundation だけの層をLinux 上で型検査できなくなる。
 ///
-/// 読み戻せる（`Codable`）のは、投稿の下書き（`UploadDraftStore`）に残して開き直すため（2026-10-11）
+/// 読み戻せる（`Codable`）のは、投稿の下書き（`UploadDraftStore`）に残して開き直すため
 struct ExifFields: Codable, Equatable {
     var camera: String?
     var lens: String?

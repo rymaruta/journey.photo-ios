@@ -4,34 +4,17 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 会話の旅行プランの札（2026-12-25・札 #877・`DMTripPlanQuote`・`DMTripPlanCardState`）。
+/// 会話の旅行プランの札（`DMTripPlanQuote`・`DMTripPlanCardState`）。
 ///
 /// サーバーとの約束（`POST /dm/{id}/messages` の `tripPlanId`・`GET /dm/{id}` の `items[].tripPlan`）を値で守る:
 /// 欠けた欄・知らない値でも1通は落とさず、`gone` か札なしに倒す。札なしのときは今までの文字の1通のまま出す。
 /// 画面を持たない層だけを見る（画面写真は ScreenshotTests の `-JPPreviewDMTripCards`）
-final class DMTripPlanCardTests: XCTestCase {
+final class DMTripPlanCardTests: StubbedTestCase {
 
     private static let conv = "11111111-1111-4111-8111-111111111111_22222222-2222-4222-8222-222222222222"
 
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
-
     private func service() -> DMService {
-        DMService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                 tokenProvider: StubTokenProvider(token: "t"), session: session,
-                                 retryPause: { _ in }))
+        DMService(api: APIClient.stub(session, retryPause: { _ in }))
     }
 
     /// 会話の1通を、サーバーの形の JSON から読む（`tripPlan` の欄だけ差し替える）

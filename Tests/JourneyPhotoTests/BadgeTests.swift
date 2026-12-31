@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// バッジと Pro マークの受け取り（第1段階・2026-10-09）。
+/// バッジと Pro マークの受け取り（第1段階）。
 ///
 /// **サーバーは並行して作っている途中。** 古いサーバーは項目を返さず、新しい項目は
 /// 型が揺れうる。どちらでもプロフィール全体の復号を落とさないことを見張る。
@@ -482,7 +482,7 @@ final class BadgeCatalogTests: XCTestCase {
         XCTAssertTrue(items.allSatisfy { $0.progress == nil })
     }
 
-    /// 札 #572: 進み具合の行は読めるまでも高さを取る（読めたあとに棚が飛ばない）。戻すと落ちる
+    /// 進み具合の行は読めるまでも高さを取る（読めたあとに棚が飛ばない）。戻すと落ちる
     func testProgressLineReservesItsHeight() {
         XCTAssertFalse(BadgeShelfRules.progressPlaceholder.isEmpty)
         XCTAssertTrue(BadgeShelfRules.reservesProgress(mode: .mine))
@@ -520,7 +520,7 @@ final class BadgeCatalogTests: XCTestCase {
                        L("まもなく次の段", "Next tier soon"))
         // 古いサーバーの3段の一番上（次が無い）も達成
         XCTAssertEqual(BadgeCatalog.progressText("wish", progress: BadgeProgress(count: 40, tier: 3, next: nil), earned: true), L("達成", "Complete"))
-        // 続けた年の数は月数。単位なしの「あと7で次」は何の数か読めない（Web と同じく「か月」・2026-10-11）
+        // 続けた年の数は月数。単位なしの「あと7で次」は何の数か読めない（Web と同じく「か月」）
         XCTAssertEqual(BadgeCatalog.progressText("supporterYear", progress: BadgeProgress(count: 17, tier: 1, next: 24), earned: true),
                        L("あと7か月で次", "7 more months to next"))
         XCTAssertEqual(BadgeCatalog.progressText("supporterYear", progress: BadgeProgress(count: 23, tier: 1, next: 24), earned: true),
@@ -648,7 +648,7 @@ final class BadgeNotificationTests: XCTestCase {
         XCTAssertNil(NotificationText.thumbnailURL(n))
     }
 
-    /// 季節のメダルのお知らせの行（実際に一覧に出る形）。名前に「メダル」が入らないので二重にならない（2026-12-21）
+    /// 季節のメダルのお知らせの行（実際に一覧に出る形）。名前に「メダル」が入らないので二重にならない
     func testSeasonBadgeLineIsNotDoubled() throws {
         let n = try notification(#"{"type":"badge","key":"proAutumn2026","tier":1}"#)
         let line = try XCTUnwrap(NotificationText.badgeLine(n))
@@ -701,27 +701,10 @@ final class BadgeNotificationDestinationTests: XCTestCase {
 
 // MARK: - 読み込み（通信を差し替えて走らせる）
 
-final class BadgeServiceTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
+final class BadgeServiceTests: StubbedTestCase {
 
     private func service() -> ProfileService {
-        ProfileService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                      tokenProvider: StubTokenProvider(token: "ID-TOKEN"),
-                                      session: session))
+        ProfileService(api: APIClient.stub(session, token: "ID-TOKEN"))
     }
 
     /// `GET /user/badges` を鍵つきで叩く
@@ -748,7 +731,7 @@ final class BadgeServiceTests: XCTestCase {
     }
 }
 
-/// Pro の印は公式の封印の**見た目の中央**にそろえる（2026-10-14 owner「中心ズレてる？」・実機の絵で約 0.66pt 上）
+/// Pro の印は公式の封印の**見た目の中央**にそろえる（owner「中心ズレてる？」・実機の絵で約 0.66pt 上）
 final class ProMarkCenterTests: XCTestCase {
     func testProMarkIsNudgedToTheSealCenter() throws {
         XCTAssertEqual(ProMarkFit.sealCenterNudge, 0.03, accuracy: 1e-9)

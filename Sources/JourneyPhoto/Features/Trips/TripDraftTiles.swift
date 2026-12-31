@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// 見直しの画面の写真の並べ方。**写真は切らない**（2026-12-28 owner）: 段の高さをそろえ、幅は写真の形で分ける
-/// （`EditorialLayout.pickRows`）。前は3列の正方形に切っていて、縦長の写真の上下が見えないまま選んでいた
+/// 見直しの画面の写真の並べ方。**写真は切らない**: 段の高さをそろえ、幅は写真の形で分ける（`EditorialLayout.pickRows`）。
 enum TripDraftGrid {
     static let spacing: CGFloat = JPSpace.s
     static let corner: CGFloat = JPRadius.s
@@ -130,7 +129,7 @@ struct TripDraftRows: View {
     }
 }
 
-/// 似た写真の束。後ろに重なった縁（枚数は段の下・`TripDraftRows`。写真の上には選んだ印だけ・2026-12-28 owner「写真に字を重ねない」）。押すと見くらべる画面、右上の印を押すと載せる・外す、
+/// 似た写真の束。後ろに重なった縁（枚数は段の下・`TripDraftRows`。写真の上には選んだ印だけ）。押すと見くらべる画面、右上の印を押すと載せる・外す、
 /// 長押しと読み上げの操作でも同じことができる
 struct TripDraftStackTile: View {
 
@@ -205,7 +204,7 @@ private struct TripDraftPhoto: View {
 }
 
 /// 右上の印: 選んでいれば白の丸に墨のチェック、外していれば白の輪。
-/// 2026-12-12 判断: 写真の上なので真鍮を置かない（板: 写真の上は白だけ）。`InspiredPickerView` の選んだ印と同じ形
+/// 写真の上なので真鍮を置かない（板: 写真の上は白だけ）。`InspiredPickerView` の選んだ印と同じ形
 struct TripDraftMark: View {
     let isOn: Bool
     var side: CGFloat = 20

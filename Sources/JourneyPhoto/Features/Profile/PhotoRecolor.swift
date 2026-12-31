@@ -7,16 +7,12 @@ import ImageIO
 import FoundationNetworking
 #endif
 
-/// 投稿済みの写真の色を編集し直す（段階1・2026-10-03）。
-/// 写真詳細「…」→「編集」（`EditPhotoView`）→「色を編集」。
+/// 投稿済みの写真の色を編集し直す（`EditPhotoView` →「色を編集」）。
 ///
-/// - 元にするのは**公開中の画像**（`Photo.src`・長い辺 1920px・EXIF / GPS はもう無い）。
-///   原本は端末にもサーバーにも残っていないので、**投稿した写真の上に重ねて**編集する（画面にそう出す）
-/// - 編集画面は投稿のときと同じ `PhotoEditView`。レシピは `.identity` から始める
-///   （投稿時のレシピは公開中の画像にもう焼き込まれている）
-/// - 「完了」: 無編集なら何も送らない。変えていれば `PhotoRenderer.exportPrepared` で書き出し
-///   （EXIF の関所 `encodeStripped` を通る）、`PhotoService.replace` で差し替える。
-///   **撮影情報（EXIF・撮影日・座標）は載せない**——公開中の画像には無いので、載せると空で上書きする。
+/// - 元にするのは**公開中の画像**（`Photo.src`）。原本はどこにも残っていないので、**投稿した写真の上に重ねて**編集する（画面にそう出す）
+/// - 編集画面は `PhotoEditView`。レシピは `.identity` から始める（投稿時のレシピはもう焼き込まれている）
+/// - 「完了」: 無編集なら何も送らない。変えていれば `PhotoRenderer.exportPrepared`（EXIF の関所 `encodeStripped` を通る）で
+///   書き出し、`PhotoService.replace` で差し替える。**撮影情報（EXIF・撮影日・座標）は載せない**——載せると空で上書きする。
 ///   サーバーは送られなかった項目を今の値のまま残す（`keepCurrentMetadata`）
 ///
 /// 画面を持たない（Linux で試験する）。画面側は `EditPhotoView.finishRecolor`
@@ -187,7 +183,7 @@ enum PhotoRecolor {
 
     /// 編集の元を読む。**403 なら写真を取り直して、新しい URL で1回だけ読み直す**
     /// （公開画像の URL が期限切れになっている回）。取り直せない・それでも 403 なら `.expired`
-    // 2026-11-25（Swift 6）: 呼んだ側のアクタの上で走る（`isolation`）。渡す閉包（画面の持ち物をつかむ）を別の糸へ送らない
+    // 呼んだ側のアクタの上で走る（`isolation`）。渡す閉包（画面の持ち物をつかむ）を別の糸へ送らない
     static func loadSource(url: URL?, isolation: isolated (any Actor)? = #isolation,
                            refreshURL: () async throws -> URL?,
                            fetch: (URL?) async throws -> Data) async throws -> Data {

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 貼ったラベルの層（胴の座標・360×268）。**正面の胴（`TrunkBoxView`）と背面（`TrunkFaceView`）で同じ描き方**
-/// （2026-12-11 背面にもラベルを貼る）。並びは `TrunkPlacement.layout`（面ごと）で作って渡す。
+/// 。並びは `TrunkPlacement.layout`（面ごと）で作って渡す。
 ///
 /// 古いものが下。ラベルの id で見分ける（何番目かで見分けると、はがした直後に前のラベルが残る・`TrunkSlots.Placed.id`）
 struct TrunkLabelsLayer: View {
@@ -20,7 +20,7 @@ struct TrunkLabelsLayer: View {
                 if p.label.id != hidden {
                     TrunkLabelView(label: p.label, w: p.w, h: p.h, age: p.age, rot: p.rot,
                                    wrinkle: wrinkles[p.label.id] ?? 0)
-                        // 中身が同じラベルは描き直さない（2026-12-11 軽量化・#870）
+                        // 中身が同じラベルは描き直さない
                         .equatable()
                         .scaleEffect(p.label.id == pop ? popScale : 1)
                         .position(x: p.x + p.w / 2, y: p.y + p.h / 2)

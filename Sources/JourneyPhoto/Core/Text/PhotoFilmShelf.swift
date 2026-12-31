@@ -1,6 +1,6 @@
 import Foundation
 
-/// 札「フィルム」の中の、組の札1つ（**純**・2026-12-29）: おすすめ／各組（`PhotoPresets.groups`）／自分の
+/// 札「フィルム」の中の、組の札1つ（**純**）: おすすめ／各組（`PhotoPresets.groups`）／自分の
 enum PhotoFilmShelf: Equatable, Hashable, Identifiable {
     case recommended
     case group(String)

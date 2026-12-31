@@ -1,7 +1,7 @@
 import Foundation
 import UIKit
 
-/// 曲の札の形を描く（2026-10-28・`SongStickerStyle`）。
+/// 曲の札の形を描く（`SongStickerStyle`）。
 ///
 /// 🔴 **焼き込み（`TextOverlayRenderer`）と作る画面（`SongStickerView`）が同じこれで描く。**
 /// 寸法は `SongStickerLayout`、書体と測り方はここ。作る画面は同じ絵を画像にして写真の上に置くので、
@@ -11,7 +11,7 @@ import UIKit
 /// ジャケットは曲の `artwork`（BGM の行と同じ画像・`SongArtwork`）。**読めないときは ♪ の四角**。
 enum SongStickerPainter {
 
-    /// 読んだジャケットと、**どの URL の絵か**（2026-10-28 のレビュー）
+    /// 読んだジャケットと、**どの URL の絵か**
     struct LoadedArtwork {
         /// 読んだ曲の `artwork`（そのままの文字列）
         let url: String
@@ -20,18 +20,13 @@ enum SongStickerPainter {
 
     /// 札に描く曲（曲とジャケットの絵）。
     ///
-    /// 🔴 **ジャケットはこの曲の URL で読んだ絵だけを渡す**（2026-10-28 のレビュー）。以前は絵だけを持ち、
-    /// 曲を変えた直後〜読み直す前の1回の描画で「新しい曲の URL の鍵＋前の曲の絵」が控え（`cache`）に入り、
-    /// 以後ずっと前の曲のジャケットが新しい曲の札に出た。絵と URL を組で持ち、曲の `artwork` と合わなければ
-    /// nil（♪ の四角）。控えの鍵も**絵の側の URL** から作る（二重に守る）
+    /// 🔴 **ジャケットはこの曲の URL で読んだ絵だけを渡す**。以前は絵だけを持ち、曲を変えた直後〜読み直す前の1回の
+    /// 描画で「新しい曲の URL の鍵＋前の曲の絵」が控え（`cache`）に入り、以後ずっと前の曲のジャケットが新しい曲の札に
+    /// 出た。絵と URL を組で持ち、曲の `artwork` と合わなければnil（♪ の四角）。控えの鍵も**絵の側の URL** から作る
+    /// （二重に守る）
     struct Art {
         let song: Photo.Song
         let loaded: LoadedArtwork?
-
-        init(song: Photo.Song, loaded: LoadedArtwork?) {
-            self.song = song
-            self.loaded = loaded
-        }
 
         /// 描くジャケット。読めていない・別の曲の絵なら nil
         var artwork: UIImage? {
@@ -75,11 +70,10 @@ enum SongStickerPainter {
     /// 札を `origin`（札の左上）に描く。`moving` が false なら棒とレコードの盤（作る画面が上に重ねて
     /// 動かす物）を描かない——レコードの影だけは描く（盤を重ねると隠れる）。
     ///
-    /// `shadowScale` は描く先の倍率（画素 ÷ 点）。**影のずれとぼかしは画素で効く**（`CGContext.setShadow` は
-    /// 座標の拡大を受けない）ので、倍率を掛けてそろえる（2026-10-28 のレビュー）。焼き込みは倍率 1、
-    /// 作る画面の絵（`image`）は端末の倍率（3 倍）で描き、掛けないと作る画面の影が焼き込みの 1/3 になっていた。
-    /// **回しの差は残る**——焼き込みは回した座標に描いても影は写真の下へ落ちるが、作る画面は絵ごと回すので
-    /// 影も回る（傾けた札だけ・影の向きが少し違う。見送った）
+    /// `shadowScale` は描く先の倍率（画素 ÷ 点）。**影のずれとぼかしは画素で効く**（`CGContext.setShadow` は座標の
+    /// 拡大を受けない）ので、倍率を掛けてそろえる。焼き込みは倍率 1、作る画面の絵（`image`）は端末の倍率（3 倍）で
+    /// 描き、掛けないと作る画面の影が焼き込みの 1/3 になっていた。**回しの差は残る**——焼き込みは回した座標に描いても
+    /// 影は写真の下へ落ちるが、作る画面は絵ごと回すので影も回る（傾けた札だけ・影の向きが少し違う。見送った）
     static func draw(_ layout: SongStickerLayout, artwork: UIImage?, in cg: CGContext,
                      origin: CGPoint, moving: Bool = true, shadowScale: Double = 1) {
         let ox = Double(origin.x), oy = Double(origin.y)

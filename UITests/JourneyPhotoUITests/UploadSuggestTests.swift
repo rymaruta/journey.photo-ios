@@ -1,6 +1,6 @@
 import XCTest
 
-/// **投稿の題・説明・タグの候補（端末の AI）**（札 #622・2026-11-15）。
+/// **投稿の題・説明・タグの候補（端末の AI）**。
 ///
 /// - 絵: 標準の文字・大きい文字（AX5）。題の欄の下の題の候補、説明の欄の下の説明の候補、先頭に並んだタグの候補
 /// - 札を押すと題に入り、題の候補が消える（押す回数は1回）。欄は押すまで空のまま（勝手に書き換えない）
@@ -12,7 +12,6 @@ import XCTest
 /// 見本の1枚（`-JPPreviewUploadSample`）と端末の中の通信（`-JPPreviewLocalBackend`）で開く。出なければ落とす
 final class UploadSuggestTests: JPUITestCase {
 
-    private static let previewUserId = "67d49a68-80f1-7083-b0e0-c767886ef868"
     private static let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
     /// 決まった候補（`PostSuggest.sample`）の1つ目の題
     private static let firstTitle = "秋の兼六園"
@@ -89,22 +88,12 @@ final class UploadSuggestTests: JPUITestCase {
     // MARK: - 道具
 
     private func openUpload(mode: String, extra: [String]) -> XCUIApplication? {
-        let app = XCUIApplication.jp()
-        app.launchArguments += ["-legal.consent.version", "0"]
-        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
-        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        let app = XCUIApplication.jpPreview()
         app.launchArguments += ["-JPPreviewLocalBackend", "YES", "-JPPreviewUploadSample", "YES"]
         app.launchArguments += ["-JPOnDeviceAI", mode]
         app.launchArguments += extra
-        app.launch()
-        let agree = app.buttons["legal.agree"]
-        if agree.waitForExistence(timeout: 60) { agree.tap() }
-        let tabBar = app.tabBars.firstMatch
-        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 2 else { return nil }
-        tabBar.buttons.element(boundBy: 2).tap()
+        launchAndAgree(app, timeout: 60)
+        guard openTab(app, 2) else { return nil }
         // 2026-11-18（案 B1）: 下の「投稿」で写真の一覧が開き、見本の1枚（`-JPPreviewUploadSample`）はそのまま欄の段に入る
         // （前の選ぶシートの「写真を投稿」を押す手は無くなった）
         guard app.buttons["upload.thumb.0"].firstMatch.waitForExistence(timeout: 60) else { return nil }
@@ -121,14 +110,7 @@ final class UploadSuggestTests: JPUITestCase {
             guard preview.exists, preview.frame.minY > window.midY else { return submit.frame.minY }
             return min(submit.frame.minY, preview.frame.minY)
         }
-        var pushes = 0
-        while element.exists, element.frame.maxY > barTop() - 12, pushes < limit {
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-            from.press(forDuration: 0.05, thenDragTo: to)
-            Thread.sleep(forTimeInterval: 1)
-            pushes += 1
-        }
+        dragUp(app, from: 0.6, to: 0.35, upTo: limit, pause: 1) { !element.exists || element.frame.maxY <= barTop() - 12 }
         // 上へ行きすぎた（見出しの帯の裏）なら少し戻す
         if element.exists, element.frame.minY < window.minY + 120 {
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
@@ -138,20 +120,10 @@ final class UploadSuggestTests: JPUITestCase {
         }
     }
 
-    private func shoot(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
-
     private func fail(_ app: XCUIApplication?, _ step: String, file: StaticString = #filePath, line: UInt = #line) {
         if let app {
             shoot(app, "届かない（\(step)）")
-            let tree = XCTAttachment(string: app.debugDescription)
-            tree.name = "要素の木（\(step)）"
-            tree.lifetime = .keepAlways
-            add(tree)
+            attach(app.debugDescription, as: "要素の木（\(step)）")
         }
         XCTFail(step, file: file, line: line)
     }

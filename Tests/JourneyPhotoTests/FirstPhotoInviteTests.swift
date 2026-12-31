@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 写真の無い観光スポットへの「この観光スポットの最初の1枚に」の誘い（2026-11-29・集客の計画の案3・`FirstPhotoInvite`）
+/// 写真の無い観光スポットへの「この観光スポットの最初の1枚に」の誘い（集客の計画の案3・`FirstPhotoInvite`）
 final class FirstPhotoInviteTests: XCTestCase {
 
     private let tokyo = TimeZone(identifier: "Asia/Tokyo")!
@@ -336,10 +336,7 @@ final class FirstPhotoInviteTests: XCTestCase {
     /// 行き先を写真より先に入れる（`applyOpening`）——後から入れると撮影地が地名のままで、観光スポットの頁に並ばない
     @MainActor
     func testUploadOpensWithSpotSoThePhotoLinksToIt() async {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: URLSession(configuration: config))
+        let api = APIClient.stub(ScriptedProtocol.session())
         let model = UploadViewModel(uploads: UploadService(api: api), albums: AlbumService(api: api),
                                     photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
         let target = UploadSpotTarget(spotId: "kenrokuen", name: "兼六園", coords: Photo.Coords(lat: 36.562, lng: 136.663))

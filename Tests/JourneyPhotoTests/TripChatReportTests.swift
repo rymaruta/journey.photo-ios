@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 旅行プランの会話の1通の通報とブロック（2026-11-14・札 #597・審査ガイドライン 1.2）。
+/// 旅行プランの会話の1通の通報とブロック（審査ガイドライン 1.2）。
 ///
 /// 見張ること:
 ///  - 文の通の長押しは「コピー」が先頭（自分の通にも・DM の吹き出しと同じ）
@@ -12,30 +12,13 @@ import FoundationNetworking
 ///  - 退会した人の通はコピーと通報だけ（ブロックの相手にならない・DM の「…」と同じ）
 ///  - 通報は `POST /trip-share/{planId}/report` に `{messageId, reason, note}` で送る（DM の口 `/dm/{id}/report` ではない）
 ///  - 理由は DM の会話の通報と同じ選び方（なりすましは「その他」＋補足の頭の印）
-final class TripChatReportTests: XCTestCase {
+final class TripChatReportTests: StubbedTestCase {
 
     private static let planId = "11111111-2222-4333-8444-555555555555"
     private static let messageId = "aaaaaaaa-0000-4000-8000-000000000001"
 
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
-
     private func service() -> TripShareService {
-        TripShareService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                        tokenProvider: StubTokenProvider(token: "t"), session: session,
-                                        retryPause: { _ in }))
+        TripShareService(api: APIClient.stub(session, retryPause: { _ in }))
     }
 
     private func message(mine: Bool = false, text: String? = "朝のひがし茶屋街", event: Bool = false) -> TripChatMessage {
@@ -46,8 +29,8 @@ final class TripChatReportTests: XCTestCase {
 
     // MARK: - 会話の並び
 
-    /// 旅行プランの会話の並び（2026-12-29・グループの会話と同じ `GroupRows`）: 日の区切り、名前と顔、時刻。
-    /// 続けて送った通は名前と時刻を省き、場所を足した札と日付の替わり目で続きを切る。時刻の読めない通には何も出さない
+    /// 旅行プランの会話の並び（グループの会話と同じ `GroupRows`）: 日の区切り、名前と顔、時刻。続けて送った通は名前と
+    /// 時刻を省き、場所を足した札と日付の替わり目で続きを切る。時刻の読めない通には何も出さない
     func testChatRowsFollowTheGroupChat() throws {
         func text(_ id: String, _ from: String, _ t: String) -> TripChatMessage {
             TripChatMessage(id: id, from: from, mine: from == "me", t: t, text: "こんにちは", event: nil)

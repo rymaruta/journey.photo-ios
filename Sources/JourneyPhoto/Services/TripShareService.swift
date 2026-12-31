@@ -1,6 +1,6 @@
 import Foundation
 
-/// 旅行プランを仲間と使う口（2026-11-12・資料「SNS をもっと SNS に」2b・サーバーの `api-user/src/tripShare.ts`）。
+/// 旅行プランを仲間と使う口（資料「SNS をもっと SNS に」2b・サーバーの `api-user/src/tripShare.ts`）。
 ///
 /// 日程を直す・消す（抜ける）は今の口（`TripPlanService`）のまま。ここは共有する・仲間・招待リンク・会話・受信箱だけ。
 /// - 仲間でない人には、サーバーはプランの有無も教えない（404）
@@ -14,8 +14,6 @@ struct TripShareService {
         self.api = api
     }
 
-    private func encoded(_ value: String) throws -> String { try PathID.segment(value) }
-
     private struct ShareBody: Encodable { var withUserId: String? }
     private struct Empty: Encodable {}
     private struct SendBody: Encodable { let text: String; let clientId: String }
@@ -23,25 +21,25 @@ struct TripShareService {
     /// 共有する（作った人だけ）。`with` を渡すと、その人をすぐ仲間に入れる（DM の相手）
     func share(planId: String, with userId: String? = nil) async throws -> TripShareDetail {
         if TripPlanFixture.isOn { return await TripShareFixtureStore.shared.share(planId: planId, with: userId) }
-        return try await api.authorized(.post, "/trip-share/\(encoded(planId))", body: ShareBody(withUserId: userId),
+        return try await api.authorized(.post, "/trip-share/\(PathID.segment(planId))", body: ShareBody(withUserId: userId),
                                         as: TripShareDetail.self)
     }
 
     func detail(planId: String) async throws -> TripShareDetail {
         if TripPlanFixture.isOn { return try await TripShareFixtureStore.shared.detail(planId: planId) }
-        return try await api.authorized(.get, "/trip-share/\(encoded(planId))", as: TripShareDetail.self)
+        return try await api.authorized(.get, "/trip-share/\(PathID.segment(planId))", as: TripShareDetail.self)
     }
 
     /// 招待リンク（プランに1本・生きていればそれが返る）
     func invite(planId: String) async throws -> TripInviteLink {
         if TripPlanFixture.isOn { return TripInviteLink(token: "fixture-invite-token-0000000000000", expiresAt: nil) }
-        return try await api.authorized(.post, "/trip-share/\(encoded(planId))/invite", body: Empty(), as: TripInviteLink.self)
+        return try await api.authorized(.post, "/trip-share/\(PathID.segment(planId))/invite", body: Empty(), as: TripInviteLink.self)
     }
 
     /// 抜ける（自分）。作った人が仲間を外すときも同じ口
     func removeMember(planId: String, userId: String) async throws {
         if TripPlanFixture.isOn { return }
-        try await api.authorizedVoid(.delete, "/trip-share/\(encoded(planId))/members/\(encoded(userId))")
+        try await api.authorizedVoid(.delete, "/trip-share/\(PathID.segment(planId))/members/\(PathID.segment(userId))")
     }
 
     // MARK: - みんなの一冊（2026-12-14・頁23の案4・`TripBookTogether`）
@@ -54,13 +52,13 @@ struct TripShareService {
     /// 仲間と、一冊に入れているか、旅の日付に撮った公開の写真
     func book(planId: String) async throws -> TripBookTogether.Book {
         if TripPlanFixture.isOn { return try await TripShareFixtureStore.shared.book(planId: planId) }
-        return try await api.authorized(.get, "/trip-share/\(encoded(planId))/book", as: TripBookTogether.Book.self)
+        return try await api.authorized(.get, "/trip-share/\(PathID.segment(planId))/book", as: TripBookTogether.Book.self)
     }
 
     /// 自分の写真を一冊に入れる・やめる（本人のぶんだけ）。答えは読み直した一冊
     func setBook(planId: String, inBook: Bool) async throws -> TripBookTogether.Book {
         if TripPlanFixture.isOn { return try await TripShareFixtureStore.shared.setBook(planId: planId, inBook: inBook) }
-        return try await api.authorized(.put, "/trip-share/\(encoded(planId))/book", body: BookBody(inBook: inBook),
+        return try await api.authorized(.put, "/trip-share/\(PathID.segment(planId))/book", body: BookBody(inBook: inBook),
                                         as: TripBookTogether.Book.self)
     }
 
@@ -74,7 +72,7 @@ struct TripShareService {
 
     func expenses(planId: String) async throws -> TripMoney.Book {
         if TripPlanFixture.isOn { return await TripShareFixtureStore.shared.money(planId: planId) }
-        return try await api.authorized(.get, "/user/trips/\(encoded(planId))/expenses", as: TripMoney.Book.self)
+        return try await api.authorized(.get, "/user/trips/\(PathID.segment(planId))/expenses", as: TripMoney.Book.self)
     }
 
     /// 足す。`paidBy` を渡さなければ自分が払った
@@ -82,7 +80,7 @@ struct TripShareService {
         if TripPlanFixture.isOn {
             return await TripShareFixtureStore.shared.addMoney(planId: planId, title: title, amount: amount, paidBy: paidBy)
         }
-        return try await api.authorized(.post, "/user/trips/\(encoded(planId))/expenses",
+        return try await api.authorized(.post, "/user/trips/\(PathID.segment(planId))/expenses",
                                         body: ExpenseBody(title: title, amount: amount, paidBy: paidBy),
                                         as: TripMoney.Book.self)
     }
@@ -92,20 +90,20 @@ struct TripShareService {
             return await TripShareFixtureStore.shared.editMoney(planId: planId, expenseId: expenseId, title: title,
                                                                 amount: amount, paidBy: paidBy)
         }
-        return try await api.authorized(.put, "/user/trips/\(encoded(planId))/expenses/\(encoded(expenseId))",
+        return try await api.authorized(.put, "/user/trips/\(PathID.segment(planId))/expenses/\(PathID.segment(expenseId))",
                                         body: ExpenseBody(title: title, amount: amount, paidBy: paidBy),
                                         as: TripMoney.Book.self)
     }
 
     func deleteExpense(planId: String, expenseId: String) async throws -> TripMoney.Book {
         if TripPlanFixture.isOn { return await TripShareFixtureStore.shared.deleteMoney(planId: planId, expenseId: expenseId) }
-        return try await api.authorized(.delete, "/user/trips/\(encoded(planId))/expenses/\(encoded(expenseId))",
+        return try await api.authorized(.delete, "/user/trips/\(PathID.segment(planId))/expenses/\(PathID.segment(expenseId))",
                                         as: TripMoney.Book.self)
     }
 
     func chat(planId: String) async throws -> TripChatPage {
         if TripPlanFixture.isOn { return await TripShareFixtureStore.shared.chat(planId: planId) }
-        return try await api.authorized(.get, "/trip-share/\(encoded(planId))/chat", as: TripChatPage.self)
+        return try await api.authorized(.get, "/trip-share/\(PathID.segment(planId))/chat", as: TripChatPage.self)
     }
 
     /// 会話に送る。同じ文の送り直しは同じ鍵（`clientId`・`SendKeys`）で送る。鍵は届いた通の id になるが、
@@ -113,17 +111,17 @@ struct TripShareService {
     func send(planId: String, text: String, store: Locked<TypingDrafts> = TypingDrafts.session) async throws -> TripChatMessage {
         if TripPlanFixture.isOn { return await TripShareFixtureStore.shared.send(planId: planId, text: text) }
         let key = store.withLock { $0.sendKeys.key(for: .tripChat(planId), text: text) }
-        let sent = try await api.authorized(.post, "/trip-share/\(encoded(planId))/chat", body: SendBody(text: text, clientId: key),
+        let sent = try await api.authorized(.post, "/trip-share/\(PathID.segment(planId))/chat", body: SendBody(text: text, clientId: key),
                                             as: TripChatSent.self).message
         store.withLock { $0.sendKeys.sent(.tripChat(planId), text: text) }
-        // 旅の仲間への連絡も、返事が来る理由（通知の説明の合図・2026-11-15 札 #618）
+        // 旅の仲間への連絡も、返事が来る理由（通知の説明の合図）
         PushPrimerStore.reachedOut()
         return sent
     }
 
-    /// 会話の1通を通報する（2026-11-14・札 #597・審査ガイドライン 1.2）。サーバーの `POST /trip-share/{planId}/report`。
-    /// DM の通報（`DMService.report`）は会話 ID（2人の uid）で引く口なので使えない。理由は DM・写真と同じ許可リスト。
-    /// サーバーは通報時点の直近 20 通と通報した通を写して運営に残す（相手には知らせない）
+    /// 会話の1通を通報する（審査ガイドライン 1.2）。サーバーの `POST /trip-share/{planId}/report`。DM の通報
+    /// （`DMService.report`）は会話 ID（2人の uid）で引く口なので使えない。理由は DM・写真と同じ許可リスト。サーバーは
+    /// 通報時点の直近 20 通と通報した通を写して運営に残す（相手には知らせない）
     func report(planId: String, messageId: String, reason: ModerationService.ReportReason, note: String?) async throws {
         struct Body: Encodable {
             let messageId: String
@@ -131,8 +129,8 @@ struct TripShareService {
             let note: String?
         }
         if TripPlanFixture.isOn { return }
-        try await api.authorizedVoid(.post, "/trip-share/\(encoded(planId))/report",
-                                     body: Body(messageId: try encoded(messageId), reason: reason.rawValue,
+        try await api.authorizedVoid(.post, "/trip-share/\(PathID.segment(planId))/report",
+                                     body: Body(messageId: try PathID.segment(messageId), reason: reason.rawValue,
                                                 note: ModerationService.reportNote(note)))
     }
 

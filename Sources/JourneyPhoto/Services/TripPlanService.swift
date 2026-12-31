@@ -3,14 +3,13 @@ import Foundation
 /// 旅行プラン（`/user/trips`）。**本人だけが読める**
 /// （サーバーは JWT の `sub` からしか行を作らない・`api-user/src/tripPlans.ts`）。
 ///
-/// **書き込みの応答は、書いたあとの一覧。** 画面は自分で足し引きせず、
-/// 返ってきた一覧をそのまま映す（Web の `useTripPlans` と同じ判断——
-/// 断られた回に嘘の状態を残さない）。
+/// **書き込みの応答は、書いたあとの一覧。** 画面は自分で足し引きせず、返ってきた一覧をそのまま映す（Web の
+/// `useTripPlans` と同じ判断——断られた回に嘘の状態を残さない）。
 ///
-/// **読んだ一覧の控えは端末に持たない。** 同じ端末を使う別の人に見えるため（Web も持たない）。
-/// 旅の本棚の白い本のためにメモリにだけ覚え、ログアウトで空にする（`TripPlanMemory`）。
-/// 旅の知らせの予約のためにも、読み書きのたびに一覧を渡す（`LocalReminderCenter`・こちらもメモリだけ）。
-/// 端末に残すのは、まだ送れていない自分の直しだけ（`TripPlanUnsentCenter`・人ごと・2026-12-22）。
+/// **読んだ一覧の控えは端末に持たない。** 同じ端末を使う別の人に見えるため（Web も持たない）。旅の本棚の白い本のために
+/// メモリにだけ覚え、ログアウトで空にする（`TripPlanMemory`）。旅の知らせの予約のためにも、読み書きのたびに一覧を渡す
+/// （`LocalReminderCenter`・こちらもメモリだけ）。端末に残すのは、まだ送れていない自分の直しだけ
+/// （`TripPlanUnsentCenter`・人ごと）。
 struct TripPlanService {
 
     private let api: APIClient
@@ -35,21 +34,15 @@ struct TripPlanService {
     }
     static let daysMax = 60
     static let itemsPerDayMax = 20
-    /// 項目に添えるひとこと（`TRIP_NOTE_MAX`）。入れる画面は `TripPlanDetailView` の項目の「…」
-    /// （2026-09-30・規則は `TripPlanEdit.setNote`）。Web にはまだ無い
+    /// 項目に添えるひとこと（`TRIP_NOTE_MAX`）。入れる画面は `TripPlanDetailView` の項目の「…」（規則は
+    /// `TripPlanEdit.setNote`）。Web にはまだ無い
     static let noteMax = 200
-
-    /// パスに入れる ID。**英数字・`-`・`_` 以外は要求を出さずに失敗にする**（`PathID`）
-    private func encoded(_ value: String) throws -> String {
-        try PathID.segment(value)
-    }
 
     /// 上限で断られた（サーバーの `TripLimitError`）。**言い分をそのまま出す**。
     ///
-    /// サーバーは上限を **403** で返す（50件・1プランの予算・行ぜんぶの予算）。
-    /// 以前は `APIError` が 403 を「権限がありません…お問い合わせください」に
-    /// 置き換えていたので、**本文があるときだけ**ここで包み直していた。今は
-    /// `APIError` も本文を出す（2026-09-27 #2）ので見え方は同じ。型は画面が使うので残す
+    /// サーバーは上限を **403** で返す（50件・1プランの予算・行ぜんぶの予算）。以前は `APIError` が 403 を
+    /// 「権限がありません…お問い合わせください」に置き換えていたので、**本文があるときだけ**ここで包み直していた。今は
+    /// `APIError` も本文を出すので見え方は同じ。型は画面が使うので残す
     ///
     /// ⚠️ **呼ぶ側は `as? APIError` で読まない。** `(error as? LocalizedError)?.errorDescription`
     /// で読む（`APIError` ではないので、`as? APIError` だと断り文が「読み込めませんでした」に化ける）
@@ -80,7 +73,7 @@ struct TripPlanService {
         } catch APIError.server(let status, _) where status == 409 {
             throw Conflict()
         } catch let APIError.server(status, message) where status == 403 && !message.isEmpty {
-            // 英語の画面では日本語の本文を出さない（`APIError.description`・2026-10-21 判断）
+            // 英語の画面では日本語の本文を出さない（`APIError.description`）
             throw Refused(message: APIError.server(status: status, message: message).errorDescription ?? message)
         }
     }
@@ -119,14 +112,14 @@ struct TripPlanService {
         var startDate: String?
         var endDate: String?
         var days: [TripDay]?
-        /// 共有したプランだけ: 直す前の版（2026-11-12）。ほかの仲間が先に変えていたら 409（`Conflict`）
+        /// 共有したプランだけ: 直す前の版。ほかの仲間が先に変えていたら 409（`Conflict`）
         var rev: Int?
     }
 
     func update(planId: String, _ patch: Patch) async throws -> TripPlanList {
         if TripPlanFixture.isOn { return TripPlanList(plans: try await TripPlanFixtureStore.shared.update(planId: planId, patch)) }
         return try await refusing {
-            try await api.authorized(.put, "/user/trips/\(encoded(planId))", body: patch, as: TripPlanList.self)
+            try await api.authorized(.put, "/user/trips/\(PathID.segment(planId))", body: patch, as: TripPlanList.self)
         }
     }
 
@@ -136,9 +129,9 @@ struct TripPlanService {
         if TripPlanFixture.isOn {
             list = TripPlanList(plans: await TripPlanFixtureStore.shared.delete(planId: planId))
         } else {
-            list = try await noting { try await api.authorized(.delete, "/user/trips/\(encoded(planId))", as: TripPlanList.self) }
+            list = try await noting { try await api.authorized(.delete, "/user/trips/\(PathID.segment(planId))", as: TripPlanList.self) }
         }
-        // 消せたら、このプランの出発の時刻の覚えも消す（札 #677）
+        // 消せたら、このプランの出発の時刻の覚えも消す
         await TripStartStore.shared.forget(planId: planId)
         await TripPlanUnsentCenter.shared.forget(planId)
         return list

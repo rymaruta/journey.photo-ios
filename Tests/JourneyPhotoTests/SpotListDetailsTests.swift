@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// **地図の「スポット」「リスト」の札も、出す行の詳細を読む**（分けた置き場・2026-10-08）。
+/// **地図の「スポット」「リスト」の札も、出す行の詳細を読む**（分けた置き場）。
 ///
 /// 詳細の和が予算（`OfficialSpotService.detailPrefetchBudget`）を超えると、索引のあとは全区分を読まない。
 /// そのとき詳細を読んでいたのはピン・ホーム・行きたい場所・旅行の札などだけで、地図の一覧の行は
@@ -13,26 +13,14 @@ import FoundationNetworking
 ///   2. 読んだら行に写真が入り、鍵が空になって通信が止まる
 ///   3. 待っている間に変わった行を古い写しで戻さない
 /// を見る。
-final class SpotListDetailsTests: XCTestCase {
+final class SpotListDetailsTests: StubbedTestCase {
 
-    private var session: URLSession!
     private var prefixes: [String] = []
     private var snapshotNames: [String] = []
 
     override func setUp() {
         super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     override func tearDown() {

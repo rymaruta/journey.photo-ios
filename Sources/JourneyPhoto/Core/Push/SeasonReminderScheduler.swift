@@ -9,8 +9,8 @@ import UserNotifications
 ///  - 予約は識別子1つ。入れ替えるたびに前の予約を消してから入れる
 ///  - 同じ中身なら入れ直さない（画面に戻るたびに予約の出し入れをしない）
 ///
-/// 2026-12-21: 見頃のお知らせの入れ替え（`SeasonReminderScheduler`）をここへ分けた。ストーリーの知らせも
-/// 同じ決まり（1件だけ・許可を求めない・順に入れ替える）なので、写しを作らずに使い回す
+/// 見頃のお知らせの入れ替え（`SeasonReminderScheduler`）をここへ分けた。ストーリーの知らせも同じ決まり（1件だけ・許可を
+/// 求めない・順に入れ替える）なので、写しを作らずに使い回す
 @MainActor
 class LocalReminderScheduler<Plan: Equatable> {
 
@@ -104,8 +104,8 @@ enum LocalReminderSystem {
     }
 
     static func removePending(_ ids: [String]) async {
-        // 🔴 **主スレッドで消さない**（2026-11-19・#647）。iOS 27.2 のシミュレーターで、起動の直後のここが
-        // 主スレッドを 44316.8ms 止めていた（run 1592）。列で消し、消し終わるのを待ってから `add` に進む
+        // 🔴 **主スレッドで消さない**。iOS 27.2 のシミュレーターで、起動の直後のここが主スレッドを 44316.8ms
+        // 止めていた。列で消し、消し終わるのを待ってから `add` に進む
         PendingNotificationRemoval.remove(ids)
         await PendingNotificationRemoval.drained()
     }
@@ -133,7 +133,7 @@ final class SeasonReminderScheduler: LocalReminderScheduler<SeasonReminder.Plan>
     }
 
     nonisolated private static func content(_ wanted: SeasonReminder.Plan) -> LocalReminderContent {
-        // 押した先の綴り（`SeasonReminder.destination`・2026-11-15 札 #618）
+        // 押した先の綴り（`SeasonReminder.destination`）
         LocalReminderContent(title: wanted.title, body: wanted.body,
                              userInfo: ["kind": SeasonReminder.kind, "season": wanted.season,
                                         SeasonReminder.slugsKey: wanted.slugs],

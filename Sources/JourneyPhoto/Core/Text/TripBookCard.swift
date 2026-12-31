@@ -1,6 +1,6 @@
 import Foundation
 
-/// 旅の一冊を**1枚の画像**にして配る（2026-09-30・owner の判断「次」の段）。
+/// 旅の一冊を**1枚の画像**にして配る（owner の判断「次」の段）。
 ///
 /// 今の共有は題と期間の文だけで、受け取った人には旅の姿が見えなかった。表紙の写真の上に
 /// 題・期間・数字を載せた縦長の1枚（4:5・SNS の縦の枠にそのまま入る）を作る。
@@ -9,7 +9,7 @@ import Foundation
 /// 「直線」と書く（道のりではない・`TravelDistance`）。URL は載せない（一冊にはサイトの
 /// ページが無い・`TripBook.shareText`）。載せるのはサイトの名前だけ。
 ///
-/// **表紙の写真が5対4より横長なら、切らずに上に置き、字は下の黒い所へ**（`TripBookCard+Wide.swift`・2026-12-28）。
+/// **表紙の写真が5対4より横長なら、切らずに上に置き、字は下の黒い所へ**（`TripBookCard+Wide.swift`）。
 ///
 /// 描くのは `TripBookCardRenderer`（UIKit）。ここは文字と切り抜きの計算だけで、Linux で試験する。
 enum TripBookCard {
@@ -36,8 +36,7 @@ enum TripBookCard {
         var stats = [
             L("\(trip.photos.count)枚", trip.photos.count == 1 ? "1 photo" : "\(trip.photos.count) photos"),
         ]
-        // 撮影地の分かる写真が無い旅は「撮影地 0」「0 places」と書かずに載せない（2026-10-09）。
-        // 英語は1か所なら単数
+        // 撮影地の分かる写真が無い旅は「撮影地 0」「0 places」と書かずに載せない。英語は1か所なら単数
         let places = TripBook.placeCount(of: trip.photos)
         if places > 0 {
             stats.append(L("撮影地 \(places)", places == 1 ? "1 place" : "\(places) places"))
@@ -59,10 +58,9 @@ enum TripBookCard {
 
     /// 画面に出す撮影地の形（`LocationMatch.display`）を、名前と、末尾の括弧の中の地域に分ける。
     ///
-    /// 🔴 2026-11-26 owner（実機の画面写真）: 題「蔵王キツネ村（宮城県白石市）の旅」が
-    /// 「…（宮城県白」「石市）の旅」と**地名の途中で折れた**。1080 幅の明朝 84 では1行に入らず、
-    /// UIKit は和文を字の間で折る。題は「蔵王キツネ村の旅」、地域は題の下の小さい行にする
-    /// （載せる文字は同じ・足しも作りもしない）。末尾が括弧でない名前はそのまま（地域は空）
+    /// 🔴 2026-11-26 owner（実機の画面写真）: 題「蔵王キツネ村（宮城県白石市）の旅」が「…（宮城県白」「石市）の旅」と
+    /// **地名の途中で折れた**。1080 幅の明朝 84 では1行に入らず、UIKit は和文を字の間で折る。題は「蔵王キツネ村の旅」、
+    /// 地域は題の下の小さい行にする（載せる文字は同じ・足しも作りもしない）。末尾が括弧でない名前はそのまま（地域は空）
     static func splitPlace(_ display: String) -> (name: String, region: String) {
         let text = display.trimmingCharacters(in: .whitespacesAndNewlines)
         for (open, close) in [("（", "）"), (" (", ")")] where text.hasSuffix(close) {
@@ -95,8 +93,8 @@ enum TripBookCard {
 
     /// 左右と下の余白（px）
     static let margin: Double = 72
-    /// 字の大きさ（px・1080 幅の絵の上）。板「TripBookShare」B の表紙カード（216 幅・題は明朝 22）を
-    /// 5 倍した釣り合いに寄せ、行が多い（地域・数字・サイト名）ぶん少し詰めた（2026-11-26 判断）
+    /// 字の大きさ（px・1080 幅の絵の上）。板「TripBookShare」B の表紙カード（216 幅・題は明朝 22）を5 倍した釣り合いに
+    /// 寄せ、行が多い（地域・数字・サイト名）ぶん少し詰めた
     enum Font {
         /// 題（明朝）。**1行に入る大きさまで縮める**（`titleFit`）
         static let title: Double = 104
@@ -162,9 +160,9 @@ enum TripBookCard {
     /// 暗くする**ひと続きのグラデーション**の止め（位置は暗くし始める所から下端までの 0〜1、暗さは黒の濃さ）。
     ///
     /// 🔴 2026-11-26 owner（実機の画面写真）: 下の4割が白→灰→黒の帯になり、**写真が消えていた**（キツネの耳の先しか
-    /// 見えない）。前は 48 段の帯を `UIRectFill` で塗っていた。`UIRectFill` は**置き換え（copy）で塗る**ので、
-    /// 半透明の黒が写真の画素を「半透明の黒」に置き換え、透明を持つ絵を JPEG にすると白の地に重なった色になった。
-    /// いまは写真の上に**重ねて**描く（`TripBookCardRenderer.shade` の `drawLinearGradient`）。
+    /// 見えない）。`UIRectFill` は**置き換え（copy）で塗る**ので、半透明の黒が写真の画素を「半透明の黒」に置き換え、
+    /// 透明を持つ絵を JPEG にすると白の地に重なった色になった。いまは写真の上に**重ねて**描く
+    /// （`TripBookCardRenderer.shade` の `drawLinearGradient`）。
     ///
     /// 形: 上の端は傾き 0 から入り（境目を見せない・smoothstep）、文字の上端で `shadeAlphaAtText`、
     /// そこから下端の `shadeMaxAlpha` まで真っすぐ濃くする

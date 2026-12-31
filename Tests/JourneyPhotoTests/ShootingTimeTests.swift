@@ -1,7 +1,7 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// 探すの「季節・時間帯で絞る」（`ShootingTime`・2026-10-03・戦略の計画6）。
+/// 探すの「季節・時間帯で絞る」（`ShootingTime`・戦略の計画6）。
 final class ShootingTimeTests: XCTestCase {
 
     private func photo(_ fields: [String: Any]) throws -> Photo {
@@ -156,8 +156,8 @@ final class ShootingTimeTests: XCTestCase {
         XCTAssertEqual(ShootingTime.Filter(dayPart: .evening).prefix, L("夕方の", "Evening "))
     }
 
-    /// 2026-10-07: 「冬の撮影スポット」に冬は通行止め・休業のスポットが並び、冬に撮れる所と
-    /// 読めた。絞っているのは案内の有無なので、見出しは「冬の案内がある撮影スポット」
+    /// 「冬の撮影スポット」に冬は通行止め・休業のスポットが並び、冬に撮れる所と読めた。絞っているのは案内の有無なので、
+    /// 見出しは「冬の案内がある撮影スポット」
     func testSpotsHeadingSaysTheGuideExists() {
         XCTAssertEqual(ShootingTime.Filter().spotsHeading(count: 3), L("観光スポット（3か所）", "Shooting spots (3)"))
         XCTAssertEqual(ShootingTime.Filter(season: .winter).spotsHeading(count: 5),
@@ -173,13 +173,5 @@ final class ShootingTimeTests: XCTestCase {
         XCTAssertEqual(ShootingTime.dayParts(photos: photos, spots: []), [.evening])
         let spots = [try spot("s", times: ["dawn"]), try spot("d", stage: "review", times: ["night"]), try spot("plain", seasons: ["autumn"])]
         XCTAssertEqual(ShootingTime.dayParts(photos: [], spots: spots), [.morning])
-    }
-
-    /// 段を出すのは、季節か時間帯の分かる写真か、案内のある公開済みの撮影地があるときだけ
-    func testSectionAppearsOnlyWithSomethingToShow() throws {
-        let bare = try photo(["id": "a"])
-        XCTAssertFalse(ShootingTime.hasAnything(photos: [bare], spots: [try spot("draft", stage: "review", seasons: ["autumn"])]))
-        XCTAssertTrue(ShootingTime.hasAnything(photos: [try photo(["id": "b", "date": "2026-09-26"])], spots: []))
-        XCTAssertTrue(ShootingTime.hasAnything(photos: [], spots: [try spot("p", seasons: ["autumn"])]))
     }
 }

@@ -2,8 +2,8 @@ import Foundation
 
 /// トップに出す範囲。Web の `?scope=`（`lib/hooks/useGallery.ts`）と対。
 ///
-/// owner の指示（2026-09-19）:「この画面は、タブで切り替えて、自分の写真か
-/// フォロー中の人の写真みれるようにしたい」「デフォルトは自分のみがいい」。
+/// owner の指示:「この画面は、タブで切り替えて、自分の写真かフォロー中の人の写真みれるようにしたい」「デフォルトは
+/// 自分のみがいい」。
 enum GalleryScope: String, CaseIterable, Identifiable {
     case mine, following, all
 
@@ -21,9 +21,8 @@ enum GalleryScope: String, CaseIterable, Identifiable {
     ///
     /// - `mine` … 自分の写真だけ。**ログインしていなければ絞らない**
     ///   （絞れないので絞らない——Web の `useGallery` と同じ）
-    /// - `following` … **フォローしている人の写真だけ**。自分のは入らない
-    ///   （自分はフォローできないので集合に自分の id は無い。
-    ///   自分の投稿はマイページが持ち場——`lib/utils/timeline.ts`）
+    /// - `following` … **フォローしている人の写真だけ**。自分のは入らない（自分はフォローできないので集合に自分の id は
+    ///   無い。自分の投稿はマイページが持ち場——`lib/utils/timeline.ts`）
     /// - `all` … 未ログインと同じ
     ///
     /// 公開されているものだけを出す（`published != false`）。

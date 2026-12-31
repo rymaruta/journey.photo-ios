@@ -1,6 +1,6 @@
 import Foundation
 
-/// 「AI に頼む」のサーバーの口（`POST /user/trip-ai`・photo-gallery `api-user/src/tripAi.ts`・札 #652）。
+/// 「AI に頼む」のサーバーの口（`POST /user/trip-ai`・photo-gallery `api-user/src/tripAi.ts`）。
 ///
 /// - `reserve`: **答える前に1回取る**（端末の AI の回も、サーバーの AI の回も）。旅行プランの AI も同じ口（`kind: "trip"`）。
 ///   取れたら `AskUsage`（今日と今月の残り、サーバーの AI を使ってよいか）。取れなければ 429 `{reason}`
@@ -42,11 +42,11 @@ struct AskService {
         var refused: Bool = false
         /// 答えたあとの回数
         var quota: AskUsage? = nil
-        /// 答えの種類と頭の文（2026-11-21 判断・札 #675 の答えの形）。**今のサーバーは返さない**（返す形はサーバーの担当に別に頼む）。
+        /// 答えの種類と頭の文（札 #675 の答えの形）。**今のサーバーは返さない**（返す形はサーバーの担当に別に頼む）。
         /// 無ければ `answer` の文から頭の文を作り、札の有無でアプリが形を決める（今のまま）
         var kind: String? = nil
         var lead: String? = nil
-        /// AI が答えられなかった（2026-12-01 判断・サーバーが付ける）。アプリは失敗の帯と「もう一度」にし、控えに残さない
+        /// AI が答えられなかった（サーバーが付ける）。アプリは失敗の帯と「もう一度」にし、控えに残さない
         var unreadable: Bool = false
 
         /// サーバーの AI が答えられなかったか。文で見分ける所は古いサーバー向け（新しいサーバーは `unreadable` を付ける）。
@@ -57,28 +57,7 @@ struct AskService {
             return text.count <= 40 && text.contains("答えられませんでした")
         }
 
-        init(answer: String, general: Bool, refused: Bool = false, quota: AskUsage? = nil, kind: String? = nil, lead: String? = nil,
-             unreadable: Bool = false) {
-            self.answer = answer
-            self.general = general
-            self.refused = refused
-            self.quota = quota
-            self.kind = kind
-            self.lead = lead
-            self.unreadable = unreadable
-        }
-
         private enum CodingKeys: String, CodingKey { case answer, general, refused, quota, kind, lead, unreadable }
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            answer = try c.decode(String.self, forKey: .answer)
-            general = (try? c.decode(Bool.self, forKey: .general)) ?? false
-            refused = (try? c.decode(Bool.self, forKey: .refused)) ?? false
-            quota = try? c.decode(AskUsage.self, forKey: .quota)
-            kind = try? c.decode(String.self, forKey: .kind)
-            lead = try? c.decode(String.self, forKey: .lead)
-            unreadable = (try? c.decode(Bool.self, forKey: .unreadable)) ?? false
-        }
     }
 
     /// サーバーの AI に渡す行（公開の物だけ）。観光スポットの行か、使い方の頁の抜き書き
@@ -175,14 +154,13 @@ struct AskService {
     /// 送る行: 使い方の頁（質問に合うもの）と探した結果を先に、残りを観光スポットで埋める。合わせて 8 件まで
     static func sources(text: String, brief: AskBrief) -> [Source] {
         let help = AskHelpPages.matching(text).map(Source.init)
-        // 打ち間違いを直したことだけなら、空きのあるときだけ添える（観光スポットの札を減らさない・2026-12-25 判断）
+        // 打ち間違いを直したことだけなら、空きのあるときだけ添える（観光スポットの札を減らさない）
         let full = help.count + brief.picks.count >= maxSources
         let about = (full && brief.resultNote == nil ? nil : brief.about).map { [Source(about: $0)] } ?? []
         return Array((help + about + brief.picks.map { Source($0.spot, in: brief) }).prefix(maxSources))
     }
 
     /// 送れる観光スポットの数にそろえる。使い方の頁と「探した結果」も行の数に入るので、そのぶん観光スポットは減る。
-    /// 前は札だけ8枚のままで、AI が見ていない所の札に理由が付かず、文の数ともずれていた（2026-12-23 判断）
     static func trimmed(_ brief: AskBrief, text: String) -> AskBrief {
         brief.limited(to: maxSources - AskHelpPages.matching(text).count - (brief.resultNote == nil ? 0 : 1))
     }
@@ -232,28 +210,29 @@ struct AskService {
     }
 }
 
-/// UI テストの見本（`-JPAskFixture YES`・Debug のときだけ）。サーバーへは送らない。
-/// `-JPAskFixtureMode` で状態を替える: `usedUpDay`・`usedUpMonth`・`global`（取れない）、`pro`（Pro）、無ければ無料で今日あと2回。
-/// `one` は1か所の答え（札1枚を広く）、`bullets` は箇条の答え（札 #663）
+extension AskService.ServerAnswer {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        answer = try c.decode(String.self, forKey: .answer)
+        general = (try? c.decode(Bool.self, forKey: .general)) ?? false
+        refused = (try? c.decode(Bool.self, forKey: .refused)) ?? false
+        quota = try? c.decode(AskUsage.self, forKey: .quota)
+        kind = try? c.decode(String.self, forKey: .kind)
+        lead = try? c.decode(String.self, forKey: .lead)
+        unreadable = (try? c.decode(Bool.self, forKey: .unreadable)) ?? false
+    }
+}
+
+/// UI テストの見本（`-JPAskFixture YES`・Debug のときだけ）。サーバーへは送らない。`-JPAskFixtureMode` で状態を替える:
+/// `usedUpDay`・`usedUpMonth`・`global`（取れない）、`pro`（Pro）、無ければ無料で今日あと2回。`one` は1か所の答え
+/// （札1枚を広く）、`bullets` は箇条の答え
 enum AskFixture {
     static let key = "JPAskFixture"
     static let modeKey = "JPAskFixtureMode"
 
-    static var isOn: Bool {
-        #if DEBUG
-        return UserDefaults.standard.bool(forKey: key)
-        #else
-        return false
-        #endif
-    }
+    static var isOn: Bool { PreviewSession.flag(key) }
 
-    static var mode: String {
-        #if DEBUG
-        return isOn ? (UserDefaults.standard.string(forKey: modeKey) ?? "") : ""
-        #else
-        return ""
-        #endif
-    }
+    static var mode: String { isOn ? (PreviewSession.text(modeKey) ?? "") : "" }
 
     static func reserve(kind: AskService.Kind, via: AskService.Via) throws -> AskUsage {
         switch mode {
@@ -286,7 +265,7 @@ enum AskFixture {
                          sources: [.init(kind: .help, label: L("使い方のページ「\(page.title)」", "Help: \(page.title)"))], kind: "steps")
         }
         if brief.wantsSpots, mode == "bullets" {
-            // 1.1.107 の実機で出た形（札 #663）: 長い前置きと「- 名前: 説明」の箇条。札に無い名前（「架空の岬」）も混ぜる
+            // 1.1.107 の実機で出た形: 長い前置きと「- 名前: 説明」の箇条。札に無い名前（「架空の岬」）も混ぜる
             let picks = brief.picks
             var lines = [L("観光スポットの情報から、合う所を選びました。どこも案内に見どころがあります。季節を変えると、ほかの所も出ます。ゆっくり選んでください。",
                            "Picked matching spots from the guides. Each has highlights in its notes. Try another season to see more.")]
@@ -306,8 +285,8 @@ enum AskFixture {
         }
         if brief.wantsSpots {
             let picks = brief.picks
-            // 2026-11-23 判断: 前の「観光スポットの案内から、合う所を選びました。」は大きい iPhone でも2行になり、
-            // 「ました。」だけが2行目に落ちた（ストアの画面写真）。出典は下の「観光スポットの情報」の札が言うので、頭の文は短く
+            // 前の「観光スポットの案内から、合う所を選びました。」は大きい iPhone でも2行になり、「ました。」だけが
+            // 2行目に落ちた（ストアの画面写真）。出典は下の「観光スポットの情報」の札が言うので、頭の文は短く
             return .init(text: L("合う所を選びました。", "Picked matching spots."),
                          general: false, picks: picks, photoIds: [],
                          sources: [.init(kind: .spots, label: AskText.spotsSource)], kind: "cards")

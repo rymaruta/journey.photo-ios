@@ -14,8 +14,7 @@ enum NotificationText {
     /// 押した写真を読めなかった（通信の失敗・圏外）。知らせに「もう一度」を添える
     static var photoOpenFailedMessage: String { L("写真を開けませんでした", "Couldn't open the photo") }
 
-    /// 画面の1行。いいねは同じ写真のぶんを1行にまとめるので、
-    /// 先頭（いちばん新しい）1件と「ほか何人」を持つ。
+    /// 画面の1行。いいねは同じ写真のぶんを1行にまとめるので、先頭（いちばん新しい）1件と「ほか何人」を持つ。
     struct Entry: Identifiable, Equatable {
         /// いちばん新しい1件。時刻・相手・写真・行き先はこれを使う
         let lead: AppNotification
@@ -23,12 +22,12 @@ enum NotificationText {
         let others: Int
         /// まとめた中に未読が1件でもあるか
         let unread: Bool
-        /// まとめた中に、その人にとって初めてのいいね・コメントが在るか（2026-11-08・`FirstReaction`）
+        /// まとめた中に、その人にとって初めてのいいね・コメントが在るか（`FirstReaction`）
         var firstReaction: FirstReaction.Kind? = nil
         /// まとめた行の id（押したら全部を既読にする・最高の案「新しい案」5）
         var memberIds: [String] = []
-        /// まとめた行の2人目（先頭とは別の人の、いちばん新しい1件）。顔を2つ重ねて出す（2026-12-28 判断・板 Notifications）。
-        /// 1人だけの行は nil
+        /// まとめた行の2人目（先頭とは別の人の、いちばん新しい1件）。顔を2つ重ねて出す（板 Notifications）。1人だけの
+        /// 行は nil
         var second: AppNotification? = nil
 
         var id: String { lead.id }
@@ -38,8 +37,8 @@ enum NotificationText {
     struct Line: Equatable {
         let who: String
         let rest: String
-        /// コメントの本文（かぎかっこ付き）。「だれが」の下の行に分けて出す（2026-12-23 判断・札 #1055 の行11。
-        /// 前は全角コロンでつないだ長い1文で、だれが何をしたかを先に読めなかった）
+        /// コメントの本文（かぎかっこ付き）。「だれが」の下の行に分けて出す（札 #1055 の行11。前は全角コロンでつないだ
+        /// 長い1文で、だれが何をしたかを先に読めなかった）
         var quote: String? = nil
         /// 読み上げの1文（見た目は2行でも、押せる行としては1つ）
         var plain: String { who + rest + (quote.map { L("：", ": ") + $0 } ?? "") }
@@ -52,28 +51,24 @@ enum NotificationText {
 
     /// 未読の行の id。
     ///
-    /// **サーバーの `unread` は「先頭から何件」という位置の数**
-    /// （`api-user/src/notify.ts` の `visibleUnread`: 追記は先頭へ、
-    /// 既読化は数を 0 にするだけ）。行ごとの既読の印は持っていないので、
-    /// 先頭の `unread` 件を未読として扱う。ブロックした相手のぶんは
-    /// サーバーが一覧と数の両方から先に抜いているので、位置はずれない。
+    /// **サーバーの `unread` は「先頭から何件」という位置の数**（`api-user/src/notify.ts` の `visibleUnread`: 追記は
+    /// 先頭へ、既読化は数を 0 にするだけ）。行ごとの既読の印は持っていないので、先頭の `unread` 件を未読として扱う。
+    /// ブロックした相手のぶんはサーバーが一覧と数の両方から先に抜いているので、位置はずれない。
     static func unreadIds(_ rows: [AppNotification], unread: Int) -> Set<String> {
         Set(rows.prefix(max(0, unread)).map(\.id))
     }
 
-    /// 一覧の終わりの一言（最高の案「新しい案」5・2026-12-21）。サーバーは新しい方から50件だけ持つ（`notify.ts` の `NOTIFS_MAX`）。
+    /// 一覧の終わりの一言（最高の案「新しい案」5）。サーバーは新しい方から50件だけ持つ（`notify.ts` の `NOTIFS_MAX`）。
     /// 下まで見た人に、まだ続きがあるのか分からないままにしない
     static var endOfList: String { L("これより前のお知らせはありません", "No earlier activity") }
 
     // MARK: - まとめ
 
-    /// **同じ写真へのいいねを1行にまとめる**（板の「[user] ほか N人 が
-    /// いいねしました」）。並びは変えない——まとめた行は、その中で
-    /// いちばん新しい1件の位置に出る。
+    /// **同じ写真へのいいねを1行にまとめる**（板の「[user] ほか N人 がいいねしました」）。並びは変えない——まとめた
+    /// 行は、その中でいちばん新しい1件の位置に出る。
     ///
-    /// まとめるのは**いいねだけ**。コメント・返信は1件ずつ言葉が違い
-    /// （本文をサーバーが載せるようになったときに畳むと読めなくなる）、
-    /// フォローは写真を伴わない。写真の id が空のいいねもまとめない。
+    /// まとめるのは**いいねだけ**。コメント・返信は1件ずつ言葉が違い（本文をサーバーが載せるようになったときに畳むと
+    /// 読めなくなる）、フォローは写真を伴わない。写真の id が空のいいねもまとめない。
     static func collapse(_ rows: [AppNotification], unreadIds: Set<String> = [],
                          firstReactions: [String: FirstReaction.Kind] = [:]) -> [Entry] {
         var order: [String] = []
@@ -168,14 +163,14 @@ enum NotificationText {
         case .inspired: rest = L(" があなたの写真を見て撮影しました", " took a photo inspired by yours")
         // 文言はプッシュの `NOTIF_STORY_MENTION` と同じ
         case .storymention: rest = L(" がストーリーであなたをメンションしました", " mentioned you in a story")
-        // 文言はプッシュの `NOTIF_STORY_SHARE`・`NOTIF_COMMENT_REPLY` と同じ（札 #541）
-        // 2026-11-30 確かめた: `storyshare` は 2026-11-12 から作られない（#577・`stories.ts`）が、お知らせは日数では消えず、
-        // 1人につき新しい方から50件まで残る（`notify.ts` の `NOTIFS_MAX`）。11-11〜12 に届いた行は、その人に新しいお知らせが
-        // 50件届くまで一覧に残るので、行の文言と行き先（紹介された自分の写真）は残す。消してよいのは、そのころの行が
-        // 押し出されたと言えるとき（サーバーで古い `storyshare` を消す作業をしたときなど）
+        // 文言はプッシュの `NOTIF_STORY_SHARE`・`NOTIF_COMMENT_REPLY` と同じ2026-11-30 確かめた: `storyshare` は
+        // 2026-11-12 から作られない（`stories.ts`）が、お知らせは日数では消えず、1人につき新しい方から50件まで残る
+        // （`notify.ts` の `NOTIFS_MAX`）。11-11〜12 に届いた行は、その人に新しいお知らせが50件届くまで一覧に残るので、
+        // 行の文言と行き先（紹介された自分の写真）は残す。消してよいのは、そのころの行が押し出されたと言えるとき
+        // （サーバーで古い `storyshare` を消す作業をしたときなど）
         case .storyshare: rest = L(" があなたの写真をストーリーで紹介しました", " shared your photo in a story")
         case .commentreply: rest = L(" があなたのコメントに返信しました", " replied to your comment")
-        // 文言はプッシュの `NOTIF_COMMENT_MENTION` と同じ（#901）
+        // 文言はプッシュの `NOTIF_COMMENT_MENTION` と同じ
         case .commentmention: rest = L(" がコメントであなたをメンションしました", " mentioned you in a comment")
         // 光と天気の知らせは一覧の行にならない（プッシュだけ）
         case .badge, .light, .none: return nil
@@ -183,8 +178,8 @@ enum NotificationText {
         return Line(who: who, rest: rest)
     }
 
-    /// 新しいメダル（板 15・2026-10-09）: 「**朝の光**のメダルを手に入れました · 銅」。
-    /// 太字はメダルの名前。**知らない鍵（絵の無いバッジ）は出さない**——既定の文言で嘘を出さない
+    /// 新しいメダル（板 15）: 「**朝の光**のメダルを手に入れました · 銅」。太字はメダルの名前。**知らない鍵（絵の無い
+    /// バッジ）は出さない**——既定の文言で嘘を出さない
     static func badgeLine(_ row: AppNotification) -> Line? {
         guard let key = row.key, BadgeCatalog.isKnown(key) else { return nil }
         let name = BadgeCatalog.name(key)

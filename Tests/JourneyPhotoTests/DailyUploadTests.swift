@@ -13,14 +13,12 @@ final class DailyUploadTests: XCTestCase {
         .appendingPathComponent("DailyUploadTests-\(UUID().uuidString)")
 
     override func setUp() async throws {
-        try await super.setUp()
         ScriptedProtocol.reset()
     }
 
     override func tearDown() async throws {
         ScriptedProtocol.reset()
         try? FileManager.default.removeItem(at: directory)
-        try await super.tearDown()
     }
 
     private func model() -> UploadViewModel {

@@ -26,10 +26,7 @@ final class TravelStoryTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_794_366_000)
 
     private func freshDefaults() -> UserDefaults {
-        let name = "TravelStoryTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defaults.removePersistentDomain(forName: name)
-        return defaults
+        UserDefaults(suiteName: UUID().uuidString)!
     }
 
     // MARK: - 既定と覚える

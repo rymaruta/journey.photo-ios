@@ -1,37 +1,12 @@
 import SwiftUI
 
-/// 見出しの「メニュー（≡）」から開く一覧（板 01d・Web のハンバーガーと同じ並び）。
+/// 見出しの「メニュー（≡）」から開く、全部の機能の一覧。**道具の一覧はここ1か所**。
 ///
-/// 2026-09-26 owner「ヘッダーのハンバーガーは残す（サイトから外さない）」。
-/// **下の札にある場所（マップ・マイページ）は札へ移す**——同じ画面をこの中に
-/// もう1つ積むと、戻る先が2通りになる。札に無い場所（いいねした写真・
-/// 共同アルバム・設定）はこの中で開く。
-///
-/// 管理者の入口はこのメニューに置かず、
-/// 設定の「管理画面」（`AdminHomeView`・2026-12-16）。
-///
-/// **v2（2026-10-14・SiteMenu の板）**:
-/// - 「見る」の行は 72 の行に、左に 40 の角 12 の印の札、題は明朝、下に一行の説明（12・text-3）。
-///   説明で「いいね＝作者に届く」を読ませる（板の付箋。保存の行は 2026-11-12 に外した）
-/// - 「アカウント」の行は 52 の素の行（題 15・右に ›）。ログアウトは text-2 の字で › を付けない
-/// - 節の見出しは眉（真鍮＋消える線・`JPEyebrowLine`）。行は札で囲まず、白 8% の線で区切る
-/// - 下に利用規約・プライバシーポリシーの真鍮のリンク（黒地の上・外へ出るリンク）と版
-/// - 板は「旅行プラン」「共同アルバム」を「見る」に置く。並びは板どおり（2026-10-14 判断）
-///
-/// **2026-11-12 判断（デザインの案 第10章「どこに何を置くか」）: 道具の一覧はここ1か所。**
-/// - タブと重なる3行（撮影地マップ＝マップのタブ・マイページ＝タブ・保存＝マイページの保存のタブ）を外した
-/// - 設定の「旅の道具」の節（6行）をここへ移した。設定はオン・オフと決まりだけ（設定の中にしか無い入口を作らない）
-/// - 節は「旅の準備」（旅行プラン・共同アルバム・朝焼けと夕焼けの予報・圏外で開ける旅）と
-///   「旅の楽しみ」（すれちがい乗車券・旅のトランク・旅のスタンプ帳）にした。輪から外れる楽しみは下の段
-///   （とおまわり号は 2026-11-23 に消し、同じ所に旅のスタンプ帳を置いた・札 #709・#712）
-/// - いいねした写真・設定・ログアウトは「ほか」。眉の節は3つ
-/// - 意見を送る（札 #546）・使い方（札 #517）は、それぞれの札の担当がこの「ほか」に足す
-///
-/// **2026-12-21 判断（板「journey.photo 最高の案」18g・ひゃんさんの許可「最高の案作業していいよ！」）: 全部の機能の一覧にした。**
-/// - 一番上に Journey Photo Pro（Pro の人は Pro の頁 `ProPageView`、Pro でない人は Pro の案内。押す回数 3 → 2）
-/// - 「旅を計画する」（行きたい場所・旅行プラン・光と天気・圏外で開ける旅）と「旅を残す」（共同アルバム・旅のトランク・
-///   すれちがい帳・旅のスタンプ帳）。呼び名は押した先の題とマップ・マイページの呼び名にそろえた（「すれちがい乗車券」の行は
-///   押すと「すれちがい帳」が開いていた）。行きたい場所は地図（`WishlistMapScreen`）
+/// - **下の札にある場所（マップ・マイページ）は置かない**（もう1つ積むと、戻る先が2通りになる）
+/// - **設定の中にしか無い入口を作らない**（設定はオン・オフと決まりだけ）。管理者の入口は設定の「管理画面」（`AdminHomeView`）
+/// - 一番上に Journey Photo Pro（Pro の人は `ProPageView`、Pro でない人は Pro の案内）
+/// - 節は「旅を計画する」「旅を残す」「見る」「ほか」。呼び名は押した先の題とそろえる
+/// - ログアウトは控えめな字で、› を付けない
 struct SiteMenuView: View {
 
     @EnvironmentObject private var auth: AuthStore
@@ -51,7 +26,7 @@ struct SiteMenuView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: JPSpace.section) {
-                // 2026-12-21（板 18g）: 一番上に Pro。Pro の人は Pro の頁、Pro でない人は Pro の案内（押す回数 3 → 2）
+                // 一番上に Pro。Pro の人は Pro の頁、Pro でない人は Pro の案内（押す回数 3 → 2）
                 if auth.userId != nil {
                     proRow
                 }
@@ -77,7 +52,7 @@ struct SiteMenuView: View {
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("menu.tripPlans")
                             // 朝焼けと夕焼けの予報（Pro）。呼び名は押した先の題・設定の行と同じ
-                            // （2026-11-14 判断・前はメニューだけ「光と天気の予報」。2026-12-10 に「行きたい場所の光と天気」へ、2026-12-21 に「朝焼けと夕焼けの予報」へそろえた）。
+                            // 。
                             // Pro でない人には一覧の画面が Pro の案内を出す（`LightForecastView` の `.notPro`）
                             NavigationLink { LightForecastView() } label: {
                                 SiteMenuRow(title: LightForecastText.screenTitle, systemImage: "sun.max",
@@ -86,8 +61,7 @@ struct SiteMenuView: View {
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("menu.lightForecast")
                         }
-                        // 保存した旅（Pro）。端末に保存した旅があるときだけ（無い人に空の画面を開かせない。
-                        // 保存は旅行プラン・撮影スポットの頁から）。前は設定の Pro の節にしか入口が無かった
+                        // 保存した旅（Pro）。端末に保存した旅があるときだけ（無い人に空の画面を開かせない。保存は旅行プラン・撮影スポットの頁から）。
                         if offline.hasLocalData {
                             NavigationLink { OfflineSavedView() } label: {
                                 SiteMenuRow(title: OfflineTripText.featureName, systemImage: "arrow.down.circle",
@@ -121,7 +95,7 @@ struct SiteMenuView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("menu.pass")
-                        // 旅のスタンプ帳（2026-11-23・札 #712）。中身と行き先は `StampBookEntry`
+                        // 旅のスタンプ帳。中身と行き先は `StampBookEntry`
                         StampBookMenuRow()
                     }
                 }
@@ -173,7 +147,7 @@ struct SiteMenuView: View {
             ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
         }
         // 旅のトランクの行（口が読めたことのある人だけ）と硬貨の数。読むかは決まりのとおり
-        // （覚えている人は 6 時間に1回・`TrunkAvailabilityRule`・`TrunkEntryRule`）。設定から移した（2026-11-12）
+        // （覚えている人は 6 時間に1回・`TrunkAvailabilityRule`・`TrunkEntryRule`）。設定から移した
         .task(id: auth.userId) {
             await trunkAvailability.refresh(userId: auth.userId, service: environment.trunk)
             await trunkEntry.refresh(userId: auth.userId, available: trunkAvailability.isAvailable,
@@ -207,10 +181,8 @@ struct SiteMenuView: View {
         .accessibilityIdentifier("menu.pro")
     }
 
-    /// 旅のトランク（2026-11-12 に設定の「旅の道具」から移した）。**口が読めたことのある人だけ**（`TrunkEntryRule.shows`）。
-    /// 2026-11-23（札 #709・案の頁 版3）: 説明の行で「いま何があるか」を言い（`TrunkEntryText.stock`）、
-    /// 貼っていないラベルの枚数を真鍮の件数バッジで出す（0 は出さない）。右の「硬貨 N」の値はやめた（説明の行と重なる）。
-    /// 読み上げは硬貨と貼っていないラベルの有無
+    /// 旅のトランク。**口が読めたことのある人だけ**（`TrunkEntryRule.shows`）。説明の行で「いま何があるか」を言い
+    /// （`TrunkEntryText.stock`）、貼っていないラベルの枚数を件数バッジで出す（0 は出さない）
     @ViewBuilder
     private var trunkRow: some View {
         if TrunkEntryRule.shows(signedIn: auth.userId != nil, available: trunkAvailability.isAvailable) {
@@ -276,19 +248,19 @@ struct SiteMenuView: View {
     }
 }
 
-/// 「見る」の行（v2 の板 SiteMenu の `.mi`）: 72 の高さ・左に 40 の角 12 の印の札（#161617）・
+/// 「見る」の行（v2 の板 SiteMenu の `.mi`）: 72 の高さ・左に 40 の角 12 の印の札・
 /// 明朝の題（板 19 → 字の段の 18）・下に一行の説明（12・text-3）・右に ›・下に白 8% の線
 struct SiteMenuRow: View {
     let title: String
     let systemImage: String
     let note: String
-    /// 右の値（入り切り・硬貨の枚数・保存した旅の数。2026-11-12 に設定の行から移したもの）。無ければ出さない
+    /// 右の値（入り切り・硬貨の枚数・保存した旅の数）。無ければ出さない
     var value: String? = nil
-    /// 右の件数バッジ（真鍮・`CountBadge`）。無ければ出さない（旅のトランクの貼っていないラベル・2026-11-23）
+    /// 右の件数バッジ（真鍮・`CountBadge`）。無ければ出さない（旅のトランクの貼っていないラベル）
     var badge: Int? = nil
-    /// 右の小さな絵（矢印の手前・旅のスタンプ帳の最近の3つ・2026-11-23 札 #712）。無ければ出さない
+    /// 右の小さな絵（矢印の手前・旅のスタンプ帳の最近の3つ）。無ければ出さない
     var accessory: AnyView? = nil
-    /// 印の札の中の絵（`systemImage` の代わり・Pro の行の Pro マーク・2026-12-21 板 18g）。無ければ `systemImage`
+    /// 印の札の中の絵（`systemImage` の代わり・Pro の行の Pro マーク）。無ければ `systemImage`
     var icon: AnyView? = nil
 
     /// 行の高さ（板の 72）
@@ -332,15 +304,10 @@ struct SiteMenuRow: View {
                 CountBadge(count: badge, maximum: 99)
             }
             if let accessory { accessory }
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(WebTheme.text3)
-                .accessibilityHidden(true)
+            RowChevron()
         }
         .frame(minHeight: Self.height)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -359,10 +326,7 @@ struct SiteMenuPlainRow: View {
                 .foregroundStyle(isQuiet ? WebTheme.text2 : WebTheme.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !isQuiet {
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron()
             }
         }
         .frame(minHeight: JPHeight.row)

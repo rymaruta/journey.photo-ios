@@ -29,18 +29,6 @@ final class UXPlanStageTests: XCTestCase {
         return String(rest[..<e.lowerBound])
     }
 
-    private func assertInOrder(_ parts: [String], in text: String, _ what: String,
-                               file: StaticString = #filePath, line: UInt = #line) {
-        var cursor = text.startIndex
-        for part in parts {
-            guard let found = text.range(of: part, range: cursor..<text.endIndex) else {
-                XCTFail("\(what): 「\(part)」が無いか、順が違う", file: file, line: line)
-                return
-            }
-            cursor = found.upperBound
-        }
-    }
-
     // MARK: - A2 今日の日
 
     /// 3日の旅の2日目（日本の昼）
