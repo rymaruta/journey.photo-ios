@@ -72,11 +72,12 @@ final class LocationMatchTests: XCTestCase {
         XCTAssertFalse(LocationMatch.photoIsIn("大阪城公園", "大阪"))
     }
 
-    /// 括弧と複数語の見出し。**語は同じ順で続けて**並んでいること
+    /// 括弧と複数語の見出し。**語は同じ順で**並んでいること（間の町名、郡、州は飛ばす・2026-12-30）
     func testBracketsAndMultiWordLabels() {
         XCTAssertTrue(LocationMatch.photoIsIn("オペラ・ガルニエ（パリ）", "パリ"))
         XCTAssertTrue(LocationMatch.photoIsIn("オペラ座, パリ, フランス", "パリ, フランス"))
-        XCTAssertFalse(LocationMatch.photoIsIn("パリ, ドイツ, フランス", "パリ, フランス"))
+        XCTAssertTrue(LocationMatch.photoIsIn("パリ, イル＝ド＝フランス, フランス", "パリ, フランス"))
+        XCTAssertFalse(LocationMatch.photoIsIn("フランス, パリ", "パリ, フランス"))
     }
 
     /// 英字は大文字小文字を見ない・読点（「、」「，」）も区切り

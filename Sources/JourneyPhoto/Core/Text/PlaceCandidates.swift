@@ -62,6 +62,14 @@ struct PlaceCandidate: Identifiable, Equatable, Sendable {
         }
     }
 
+    /// 選んだときに撮影地の欄に入れる字
+    var label: String {
+        switch place {
+        case .spot(let spot): return spot.name
+        case .nearby(let place): return place.label
+        }
+    }
+
     /// 県（日本の外は国）
     var area: String? {
         switch place {
@@ -247,7 +255,7 @@ enum PlaceCandidates {
 
     /// 打った字に合う候補だけ。空なら全部。区切って打った字（「沖縄 橋」）は、全部に合うもの
     static func filter(_ candidates: [PlaceCandidate], query: String) -> [PlaceCandidate] {
-        let words = query.split { $0.isWhitespace || "、,，/／・".contains($0) }.map(String.init)
+        let words = query.split { $0.isWhitespace || "、,，/／・".contains($0) || "（）()".contains($0) }.map(String.init)
         return candidates.filter { candidate in words.allSatisfy { matches(candidate, $0) } }
     }
 

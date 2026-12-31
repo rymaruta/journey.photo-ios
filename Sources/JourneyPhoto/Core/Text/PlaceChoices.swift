@@ -31,36 +31,45 @@ struct PlaceChoice: Identifiable, Equatable, Sendable {
         self.spot = spot
     }
 
-    /// 地名の検索の答え。前のサーバーの長い住所も、同じ形に直す
+    /// 地名の検索の答え。欄に入れるのは `label`（「新倉山浅間公園（富士吉田市 山梨県）」）で、1行目が `name`、2行目が `region`。
+    /// 前のサーバーの長い住所（`name` も `region` も無い）も、同じ形に直す
     init(place: DiscoveryService.Place) {
-        let address = LocationMatch.address(place.label)
         source = .place
-        name = place.name ?? address?.name ?? place.label
-        // サーバーは「山梨県富士吉田市」と続けて返す。欄の字の決まり（`LocationMatch.fieldText`）に合わせて市と県に分ける
-        area = place.region.map { region in
-            guard let prefecture = RegionList.prefectures.first(where: { region != $0 && region.hasPrefix($0) }) else { return [region] }
-            return [String(region.dropFirst(prefecture.count)), prefecture]
-        } ?? address?.area ?? []
-        region = LocationMatch.regionLine(area)
-        label = place.name == nil ? LocationMatch.fieldText(answer: place.label) : place.label
         coords = place.coords
+        if let name = place.name {
+            self.name = name
+            region = place.region
+            label = place.label
+            // 「（富士吉田市 山梨県）」か ", Paris, France"
+            let rest = place.label.hasPrefix(name) ? place.label.dropFirst(name.count) : ""
+            area = rest.split { rest.hasPrefix("（") ? "（） ".contains($0) : $0 == "," }
+                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        } else {
+            let old = LocationMatch.address(place.label)
+            name = old?.name ?? place.label
+            area = old?.area ?? []
+            region = LocationMatch.regionLine(area)
+            label = LocationMatch.fieldText(answer: place.label)
+        }
     }
 
-    /// Apple の地図の地点。市や県は、どこの、を添える（施設は名前だけ）
+    /// Apple の地図の地点。サーバーの字と同じく、施設にも、どこの、を添える
     init(apple name: String, area: [String?], coords: Photo.Coords) {
         let names = area.compactMap { $0 }.filter { !$0.isEmpty }
         source = .apple
         self.name = name
         self.area = names.filter { $0 != name }
         region = LocationMatch.regionLine(self.area)
-        label = names.contains(name) ? LocationMatch.fieldText(name, area: self.area) : name
+        label = LocationMatch.fieldText(name, area: self.area)
         self.coords = PhotoPlaceHints.rounded(coords)
     }
 
-    /// 同じ所か。名前が同じで、どこの、が同じか 3km 以内
+    /// 同じ所か。名前が同じで、どこの、が同じか 3km 以内。サーバーが区や町名で分けた2つは、近くても別の所
     func isSamePlace(as other: PlaceChoice) -> Bool {
         guard OfficialSpotIndex.spotName(name) == OfficialSpotIndex.spotName(other.name) else { return false }
-        return region != nil && region == other.region || TravelDistance.kilometers(from: coords, to: other.coords) <= 3
+        if region == other.region, region != nil { return true }
+        if source == .place, other.source == .place, region != other.region { return false }
+        return TravelDistance.kilometers(from: coords, to: other.coords) <= 3
     }
 
     /// 打った語との合い方（`OfficialSpotIndex.PlaceQuery`）。市や県は「富士吉田」でもぴったりに数える
@@ -126,13 +135,6 @@ struct PlaceChoices {
     mutating func add(_ found: [PlaceChoice]) {
         append(heldSpots + found.map(ranked))
         heldSpots = []
-    }
-
-    /// 選んだときに欄に入れる字。同じ名前のほかの所も出ていれば、どこの、を添える
-    func label(for choice: PlaceChoice) -> String {
-        guard choice.spot == nil, choice.label == choice.name, rows.contains(where: { $0.id != choice.id && $0.name == choice.name })
-        else { return choice.label }
-        return LocationMatch.fieldText(choice.name, area: choice.area)
     }
 
     private mutating func append(_ more: [Ranked]) {

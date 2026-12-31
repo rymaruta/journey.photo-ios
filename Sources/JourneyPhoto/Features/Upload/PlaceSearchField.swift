@@ -155,7 +155,7 @@ struct PlaceSearchField: View {
     }
 
     private func pick(_ choice: PlaceChoice) {
-        if let spot = choice.spot { pick(spot: spot) } else { fill(choices.label(for: choice), coords: choice.coords) }
+        if let spot = choice.spot { pick(spot: spot) } else { fill(choice.label, coords: choice.coords) }
     }
 
     /// 撮影スポットを選ぶ（欄の候補・欄の外のチップのどちらも）。
@@ -168,7 +168,7 @@ struct PlaceSearchField: View {
     /// 写真の近くの場所を選ぶ（欄の外のチップ・2026-12-14・`PhotoPlaceHints`）。座標は観光スポットと同じ決まり
     private func pick(nearby place: NearbyPlace) {
         pickedNearby?.wrappedValue = place
-        fill(place.name, coords: PlaceCoordsRule.coordsForPickedSpot(place.coordsToSend, photo: near))
+        fill(place.label, coords: PlaceCoordsRule.coordsForPickedSpot(place.coordsToSend, photo: near))
     }
 
     /// 最近使った撮影地を選ぶ（欄の外のチップ・2026-11-16 判断 A11）。名前だけ（座標は持たない——前に選んだ場所の

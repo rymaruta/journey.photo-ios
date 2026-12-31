@@ -28,7 +28,7 @@ final class PlaceChoicesTests: XCTestCase {
         let old = try place(#"{"label":"富士吉田市, 山梨県, 403-8601, 日本","lat":35.49,"lng":138.81}"#)
         XCTAssertEqual([old.name, old.region, old.label], ["富士吉田市", "山梨県", "富士吉田市（山梨県）"])
         let facility = try place(#"{"label":"新倉山浅間公園, 浅間二丁目, 富士吉田市, 山梨県, 403-0011, 日本","lat":35.5,"lng":138.8}"#)
-        XCTAssertEqual([facility.name, facility.region, facility.label], ["新倉山浅間公園", "山梨県富士吉田市", "新倉山浅間公園"])
+        XCTAssertEqual([facility.name, facility.region, facility.label], ["新倉山浅間公園", "山梨県富士吉田市", "新倉山浅間公園（富士吉田市 山梨県）"])
         let new = try place(#"{"label":"富士吉田市（山梨県）","name":"富士吉田市","region":"山梨県","lat":35.49,"lng":138.81}"#)
         XCTAssertEqual([new.name, new.region, new.label], [old.name, old.region, old.label])
         for (raw, short) in [("パリ, イル＝ド＝フランス, フランス・メトロポリテーヌ, フランス", "パリ（フランス）"),
@@ -37,7 +37,18 @@ final class PlaceChoicesTests: XCTestCase {
                              ("Fujiyoshida, Yamanashi Prefecture, 403-8601, Japan", "Fujiyoshida, Yamanashi")] {
             XCTAssertEqual(LocationMatch.fieldText(answer: raw), short)
         }
+        // もう短い字は、そのまま（区を落とさない）
+        for short in ["Louvre Museum, Paris, France", "Honmoku Park, Naka, Yokohama, Kanagawa", "Union Park, Portland, Oregon, United States",
+                      "八坂神社（東山区 京都市 京都府）", "ルーヴル美術館（パリ フランス）"] {
+            XCTAssertEqual(LocationMatch.fieldText(answer: short), short)
+        }
         XCTAssertEqual(apple("富士吉田市").label, "富士吉田市（山梨県）")
+        XCTAssertEqual(apple("新倉山浅間公園").label, "新倉山浅間公園（富士吉田市 山梨県）")
+        XCTAssertEqual(apple("Kinkaku-ji", "Kyoto", "Kyoto").label, "Kinkaku-ji, Kyoto")
+        // 写真の近くの場所のチップも同じ字
+        let shop = NearbyPlace(name: "茶屋", coords: .init(lat: 35, lng: 135.78), kind: .food, city: "京都市", area: "京都府")
+        XCTAssertEqual(shop.label, "茶屋（京都市 京都府）")
+        XCTAssertEqual(UploadPlaceStatus.Chip.recent(shop.label).name, "茶屋")
         XCTAssertEqual(PlaceChoice(apple: "エッフェル塔", area: ["パリ", "フランス"], coords: .init(lat: 48.86, lng: 2.29)).region, "パリ、フランス")
     }
 
@@ -53,6 +64,41 @@ final class PlaceChoicesTests: XCTestCase {
         XCTAssertEqual(Set(page.photos.map(\.id)), ["a", "b", "c"])
         XCTAssertEqual(DerivedSpot.place("山梨県", in: photos)?.count, 4)
         XCTAssertEqual(LocationMatch.display("富士吉田市, 山梨県, 403-8601, 日本"), "富士吉田市（山梨県）")
+    }
+
+    /// 画面には、前の長い住所と同じ書き方で出す（同じ所の字が割れない）
+    func testShortTextIsShownLikeTheOldAddress() {
+        for (short, old, shown) in [
+            ("新倉山浅間公園（富士吉田市 山梨県）", "新倉山浅間公園, 浅間二丁目, 富士吉田市, 山梨県, 403-0011, 日本", "新倉山浅間公園（山梨県富士吉田市）"),
+            ("Arakurayama Sengen Park, Fujiyoshida, Yamanashi",
+             "Arakurayama Sengen Park, Asama 2-chome, Fujiyoshida, Yamanashi Prefecture, 403-0011, Japan",
+             "Arakurayama Sengen Park (Fujiyoshida, Yamanashi)"),
+        ] {
+            XCTAssertEqual(LocationMatch.display(short), shown)
+            XCTAssertEqual(LocationMatch.display(old), shown)
+        }
+        XCTAssertEqual(LocationMatch.display("八坂神社（東山区 京都市 京都府）"), "八坂神社（京都府京都市東山区）")
+        XCTAssertEqual(LocationMatch.display("ルーヴル美術館（パリ フランス）"), "ルーヴル美術館（パリ、フランス）")
+        XCTAssertEqual(HomeTileText.place("新倉山浅間公園（富士吉田市 山梨県）"), "新倉山浅間公園")
+    }
+
+    /// 共有カードは、施設の名前ではなく県と市。名前に括弧や読点があっても読む
+    func testShareCardReadsFacilityText() {
+        for (text, prefecture, city) in [
+            ("新倉山浅間公園（富士吉田市 山梨県）", "山梨県", "富士吉田市"), ("八坂神社（東山区 京都市 京都府）", "京都府", "京都市"),
+            ("稲荷神社（船津 富士河口湖町 山梨県）", "山梨県", "富士河口湖町"), ("蔵王キツネ村（白石市 宮城県）", "宮城県", "白石市"),
+            ("カフェ（本店）（高松市 香川県）", "香川県", "高松市"), ("海、山、カフェ（高松市 香川県）", "香川県", "高松市"),
+            ("Arakurayama Sengen Park, Fujiyoshida, Yamanashi", "Yamanashi", "Fujiyoshida"),
+        ] {
+            let card = LocationMatch.shareCardPlace(text)
+            XCTAssertEqual([card?.primary, card?.secondary], [prefecture, city], text)
+            // 「市まで」を選んだ共有の絵に、施設の名前は出ない
+            XCTAssertEqual(TravelStory.placeText(text, level: .city), city, text)
+            XCTAssertEqual(TravelStory.placeText(text, level: .prefecture), prefecture, text)
+        }
+        XCTAssertEqual(LocationMatch.shareCardDisplay("カフェ（本店）（高松市 香川県）"), "香川県（高松市）")
+        XCTAssertEqual(LocationMatch.shareCardPlace("上高地（長野県）"), .init(primary: "長野県", secondary: nil))
+        XCTAssertEqual(TravelStory.placeText("Kinkaku-ji, Kyoto", level: .city), "Kyoto")
     }
 
     /// 短い字でも、カードと人気の撮影地が市と県を読める
@@ -106,14 +152,27 @@ final class PlaceChoicesTests: XCTestCase {
         var choices = PlaceChoices()
         choices.start("八幡神社", near: nil, index: nil, awaitsMore: true)
         choices.add([apple("八幡神社"), apple("八幡神社", "高松市", "香川県", lat: 34.3, lng: 134.0), apple("八幡宮")])
-        XCTAssertEqual(choices.rows.map(choices.label), ["八幡神社（富士吉田市 山梨県）", "八幡神社（高松市 香川県）", "八幡宮"])
+        XCTAssertEqual(choices.rows.map(\.label), ["八幡神社（富士吉田市 山梨県）", "八幡神社（高松市 香川県）", "八幡宮（富士吉田市 山梨県）"])
 
-        // 今のサーバーの答え（どこの、が続いた1語）でも同じ字
+        // サーバーの答えと Apple の地図の答えが同じ字。同じ所は1つ
         choices = PlaceChoices()
         choices.start("八幡神社", near: nil, index: nil, awaitsMore: true)
-        choices.add([try place(#"{"label":"八幡神社","name":"八幡神社","region":"香川県高松市","lat":34.3,"lng":134.0}"#), apple("八幡神社")])
-        XCTAssertEqual(choices.rows.map(choices.label), ["八幡神社（高松市 香川県）", "八幡神社（富士吉田市 山梨県）"])
+        choices.add([try place(#"{"label":"八幡神社（高松市 香川県）","name":"八幡神社","region":"香川県高松市","lat":34.3,"lng":134.0}"#),
+                     apple("八幡神社"), apple("八幡神社", "高松市", "香川県", lat: 34.35, lng: 134.1)])
+        XCTAssertEqual(choices.rows.map(\.label), ["八幡神社（高松市 香川県）", "八幡神社（富士吉田市 山梨県）"])
         XCTAssertEqual(choices.rows.map(\.region), ["香川県高松市", "山梨県富士吉田市"])
+    }
+
+    /// サーバーが区で分けた2つは、近くても両方出す
+    func testWardsStaySeparate() throws {
+        var choices = PlaceChoices()
+        choices.start("八坂神社", near: nil, index: nil, awaitsMore: true)
+        choices.add([try place(#"{"label":"八坂神社（東山区 京都市 京都府）","name":"八坂神社","region":"京都府京都市東山区","lat":35.0,"lng":135.78}"#),
+                     try place(#"{"label":"八坂神社（伏見区 京都市 京都府）","name":"八坂神社","region":"京都府京都市伏見区","lat":34.98,"lng":135.77}"#)])
+        XCTAssertEqual(choices.rows.map(\.label), ["八坂神社（東山区 京都市 京都府）", "八坂神社（伏見区 京都市 京都府）"])
+        // 保存した字のままでも当たる
+        choices.start("八坂神社（東山区 京都市 京都府）", near: nil, index: nil, awaitsMore: true)
+        XCTAssertEqual(choices.rows.map(\.label), ["八坂神社（東山区 京都市 京都府）"])
     }
 
     // MARK: - 2つの検索

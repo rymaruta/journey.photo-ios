@@ -139,7 +139,8 @@ enum OfficialSpotIndex {
         init?(_ query: String) {
             whole = Prepared.Text(OfficialSpotIndex.spotName(query))
             guard !whole.value.isEmpty else { return nil }
-            region = RegionQuery(query)
+            // 保存した字「富士吉田市（山梨県）」でも当てられるように、括弧も区切りにする
+            region = RegionQuery(String(query.map { "（）()".contains($0) ? " " : $0 }))
             words = region.words.map { ($0, RegionQuery($0.value)) }
         }
 

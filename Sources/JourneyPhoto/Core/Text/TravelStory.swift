@@ -366,8 +366,14 @@ enum TravelStory {
     /// （州・地域圏・省・Province・State・Region などで終わる）のときの1つ目だけ
     private static func cityText(_ place: LocationMatch.ShareCardPlace, location: String?, region: Bool) -> String? {
         let parts = pieces(location)
-        guard let last = parts.last, !LocationMatch.isJapan(last), place.primary == last else {
+        // 短く保存した日本の字は「日本」ではなく県で終わる（「新倉山浅間公園（富士吉田市 山梨県）」）
+        guard let last = parts.last, !LocationMatch.isJapan(last), !RegionList.prefectures.contains(last), place.primary == last else {
             return place.secondary
+        }
+        // 短く保存した英語の日本の字は県で終わる（"Arakurayama Sengen Park, Fujiyoshida, Yamanashi"）。
+        // 2つだけのとき（"Kinkaku-ji, Kyoto"）は、1つ目が市か施設か分からないので県にとどめる
+        if LocationMatch.isEnglishPrefectureName(last) {
+            return place.secondary == parts[0] ? nil : place.secondary
         }
         guard region, parts.count == 3, isStateName(parts[1]) else { return nil }
         return parts[0]

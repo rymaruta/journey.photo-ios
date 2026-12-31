@@ -68,7 +68,20 @@ enum VisitedCountries {
     /// **短い名前を先に当てない。** 「中国」は「中国地方」にも当たるが、
     /// 表の並び順ではなく**長い名前から**見ることで、
     /// 「南アフリカ」が「アフリカ」より先に当たるようにする。
+    ///
+    /// 国の名前が無くても、県の名前（「山梨県」、最後が "…, Yamanashi"）があれば日本。撮影地の候補の字は「日本」を
+    /// 書かない（「富士吉田市（山梨県）」・2026-12-30）。Web の `countryIn`、メダルの `countryOfText` と同じ
     static func country(in text: String) -> String? {
+        if let written = writtenCountry(in: text) { return written }
+        let folded = ", " + fold(text)
+        return RegionList.prefectures.contains(where: folded.contains)
+            || englishPrefectureTails.contains(where: folded.hasSuffix) ? "日本" : nil
+    }
+
+    private static let englishPrefectureTails = ShareCardMap.englishPrefectures.map { ", " + $0.lowercased() }
+
+    /// 国の名前そのものが書かれているときだけ（県からは決めない）
+    static func writtenCountry(in text: String) -> String? {
         let folded = fold(text)
         guard !folded.isEmpty else { return nil }
         for entry in longestFirst {

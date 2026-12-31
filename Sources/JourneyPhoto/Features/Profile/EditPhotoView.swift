@@ -353,9 +353,10 @@ struct EditPhotoView: View {
         }
     }
 
-    /// 保存ずみの長い住所（「富士吉田市, 山梨県, 403-8601, 日本」）は、欄では短く見せる。直さなければ、保存した字のまま
+    /// 欄は保存する字をそのまま見せる。前に保存した長い住所（「富士吉田市, 山梨県, 403-8601, 日本」）だけは、今の候補が
+    /// 保存する字（「富士吉田市（山梨県）」）にして見せる。直さなければ、保存した字のまま
     private var shownLocation: Binding<String> {
-        let saved = photo.location ?? "", short = LocationMatch.display(saved)
+        let saved = photo.location ?? "", short = LocationMatch.fieldText(answer: saved)
         return Binding(get: { location == saved ? short : location }, set: { location = $0 == short ? saved : $0 })
     }
 

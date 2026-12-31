@@ -30,7 +30,9 @@ struct DiscoveryService {
     private struct PlaceList: Decodable { let results: [Place] }
 
     func searchPlaces(_ query: String) async throws -> [Place] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 保存した字「富士吉田市（山梨県）」でも探し直せるように、括弧は空白にする（サーバーと同じ）
+        let trimmed = query.components(separatedBy: CharacterSet(charactersIn: "（）()")).joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
         return try await api.authorized(
             .get, "/geocode/search", query: ["q": trimmed, "locale": Locale.preferredAppLanguage], as: PlaceList.self
