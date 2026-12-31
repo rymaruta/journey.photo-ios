@@ -254,6 +254,29 @@ enum StoreDemo {
         }
     }
 
+    /// 見本の利用者の写真（UI テストだけ・`PreviewSession.myPhotoCount`）。10枚ごとに3枚は、まとめて出した投稿
+    static func myFeed(count: Int = PreviewSession.myPhotoCount, now: Date = Date()) -> [[String: Any]] {
+        (0..<count).map { n in
+            let src = photoURL(photos[n % photos.count].asset)
+            let stamp = ServerDate.string(now.addingTimeInterval(-Double(3000 + n * 60) * 60))
+            var row: [String: Any] = [
+                "id": myPhotoId(n), "src": src, "thumbSrc": src, "title": "自分の写真 \(n + 1)",
+                "userId": userId, "uploadedBy": userId, "displayName": "わたしの旅",
+                "published": true, "createdAt": stamp, "updatedAt": stamp, "date": String(stamp.prefix(10)),
+                "likes": 0, "category": "landscape",
+            ]
+            if (3...5).contains(n % 10) { row["groupId"] = "store-demo-group-\(n / 10)" }
+            return row
+        }
+    }
+
+    static func myPhotoId(_ n: Int) -> String { "store-demo-mine-\(n)" }
+
+    /// 見本の利用者がピン留めした写真（束の中の1枚と、下の方の1枚）
+    static func myPins(count: Int = PreviewSession.myPhotoCount) -> [String] {
+        [4, 40].filter { $0 < count }.map(myPhotoId)
+    }
+
     // MARK: - 見本の観光スポット（写真の出典の場所と合うものだけ）
 
     struct DemoSpot {
@@ -451,7 +474,7 @@ enum StoreDemo {
         if urlHost == hosts.site {
             guard method == "GET" else { return notFound }
             switch path {
-            case ["app", "data", "photos.json"]: return .json(feed(now: now))
+            case ["app", "data", "photos.json"]: return .json(feed(now: now) + myFeed(now: now))
             case ["app", "data", "spots.json"]: return .json(spotRows())
             case let p where p.count == 4 && p[0] == "app" && p[1] == "data" && p[2] == "spots" && p[3].hasSuffix(".json"):
                 return spotBody(String(p[3].dropLast(5))).map { .json($0) } ?? notFound
@@ -472,10 +495,11 @@ enum StoreDemo {
         guard method == "GET" else { return nil }
         switch parts {
         case ["feed"]:
-            return .json(["items": feed(now: now), "nextCursor": NSNull()])
+            return .json(["items": feed(now: now) + myFeed(now: now), "nextCursor": NSNull()])
         case let p where p.count == 2 && p[0] == "profile":
             if p[1] == userId {
-                return .json(["userId": userId, "displayName": "わたしの旅", "username": "my_journey"])
+                return .json(["userId": userId, "displayName": "わたしの旅", "username": "my_journey",
+                              "pinnedPhotoIds": myPins()])
             }
             guard let person = people.first(where: { $0.id == p[1] }) else {
                 return .json(["error": "見つかりません"], status: 404)

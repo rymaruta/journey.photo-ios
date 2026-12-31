@@ -46,6 +46,9 @@ extension View {
 /// 詳細の側の移り（閉じるときに戻るマス・動きを減らす設定・iOS 17）は `PhotoDetailView` が決める。
 /// 格子（`photoZoomScope`）の外に置いたときと iOS 17 では、今までどおりの `NavigationLink`
 ///
+/// 積んだ詳細の寿命はマスに付く。読み直しや並べ替えでマスが動く格子（マイページ、人のページ）は `PhotoZoomButton` で
+/// 格子の外から積む
+///
 /// **元は詳細に手で渡す**（環境の受け継ぎに任せない）。積んだ先がリンクの場所の環境を受け継ぐかに頼らずに済む
 struct PhotoZoomLink<Destination: View, Label: View>: View {
     let photo: Photo
@@ -61,6 +64,23 @@ struct PhotoZoomLink<Destination: View, Label: View>: View {
             destination().environment(\.photoZoomSpace, space)
         } label: {
             label().photoZoomSource(photo.id, in: space?.namespace, corner: corner)
+        }
+    }
+}
+
+/// **押した写真を画面に伝えるマス。** 詳細は格子の外の `boxedDestination` から積む（`ZoomedPhotoPage`）ので、
+/// 並べ替えや読み直しでマスが消えても、押したことと開いた詳細が失われない
+struct PhotoZoomButton<Label: View>: View {
+    let photo: Photo
+    /// 押した。渡すのは広がる動きの元（`ZoomedPhotoPage.space`）
+    let open: (PhotoZoomSpace?) -> Void
+    @ViewBuilder let label: () -> Label
+
+    @Environment(\.photoZoomSpace) private var space
+
+    var body: some View {
+        Button { open(space) } label: {
+            label().photoZoomSource(photo.id, in: space?.namespace, corner: 0)
         }
     }
 }

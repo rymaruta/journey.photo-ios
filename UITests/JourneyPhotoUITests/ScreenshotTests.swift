@@ -4238,8 +4238,9 @@ final class ScreenshotTests: JPUITestCase {
             let kind = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'placeList.chip.' AND NOT identifier CONTAINS '.season.' AND NOT identifier CONTAINS '.sight.' AND identifier != 'placeList.chip.all'")).firstMatch
             if kind.exists {
                 let chips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'placeList.chip.'"))
-                for _ in 0..<4 where !kind.isHittable || kind.frame.maxX > app.frame.width {
-                    chips.allElementsBoundByIndex.last { $0.isHittable }?.swipeLeft(velocity: .slow)
+                // 画面の外のチップに `isHittable` を聞くと試験が落ちるので、枠で見る（2026-12-30）
+                for _ in 0..<4 where kind.frame.maxX > app.frame.width {
+                    chips.allElementsBoundByIndex.last { app.frame.contains($0.frame) }?.swipeLeft(velocity: .slow)
                     waitUntilStill(kind)
                 }
                 kind.tap()
@@ -4820,10 +4821,15 @@ final class ScreenshotTests: JPUITestCase {
         eve.terminate()
 
         let back = launchTrunk(["-JPTripPlanFixture", "YES", "-JPTripReminderFixture", "back", "-JPPreviewDevelop", "YES",
-                                "-JPPreviewLocalBackend", "YES", "-JPPreviewGroups", "YES"])
+                                "-JPPreviewLocalBackend", "YES", "-JPPreviewDM", "YES", "-JPPreviewGroups", "YES"],
+                               // グループの見本（自分の写真は0枚と答える）は DM の見本が無いと動かない。
+                               // 前の試験が下書きに残した同じ見本の写真があると札が出ないので、この試験だけの人で開く
+                               userId: "ui-reminder-\(UUID().uuidString)")
         let close = back.buttons["tripDraft.close"].firstMatch
         guard close.waitForExistence(timeout: 25) else {
-            XCTFail("帰った次の日の知らせから、写真の見直しが開かない")
+            let hasPlan = back.buttons["tripPlan.dates"].firstMatch.exists
+            let hasCard = back.buttons["tripPlan.homecoming.post"].firstMatch.exists
+            XCTFail("帰った次の日の知らせから、写真の見直しが開かない（プラン \(hasPlan)、おかえりなさいの札 \(hasCard)）")
             return
         }
         waitUntilStill(close)
@@ -7086,13 +7092,13 @@ final class ScreenshotTests: JPUITestCase {
     // MARK: - 旅のトランク（2026-10-17・モック「旅のトランク」）
 
     /// 旅のトランクの見本で起動する（`-JPPreviewTrunk`・Debug のみ。サーバーには何も送らない）
-    private func launchTrunk(_ extra: [String]) -> XCUIApplication {
+    private func launchTrunk(_ extra: [String], userId: String = ScreenshotTests.previewUserId) -> XCUIApplication {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewUserId", userId]
+        app.launchArguments += ["-foundingGift.done.\(userId)", "YES"]
         app.launchArguments += extra
         let launched = Date()
         app.launch()

@@ -68,6 +68,15 @@ final class ProfileTabTests: XCTestCase {
         XCTAssertFalse(ProfileTab.startsSwipe(from: .posts, in: mine, dx: -3, dy: -12), "縦の送りで始まる")
     }
 
+    /// 押した指が少しずれただけでは払いにしない（写真の押しが取り消される）。はっきり横に動いたら始める
+    func testSmallSidewaysMoveStaysATap() {
+        XCTAssertTrue(ProfileTab.holdsForTap(from: .posts, in: mine, dx: -12, dy: 2))
+        XCTAssertTrue(ProfileTab.holdsForTap(from: .posts, in: mine, dx: -17, dy: 0))
+        XCTAssertFalse(ProfileTab.holdsForTap(from: .posts, in: mine, dx: -18, dy: 2), "払っても札の中身が動き出さない")
+        XCTAssertFalse(ProfileTab.holdsForTap(from: .posts, in: mine, dx: -4, dy: -12), "縦の送りを待たせる")
+        XCTAssertFalse(ProfileTab.holdsForTap(from: .posts, in: mine, dx: 12, dy: 0), "隣の札が無い向きの指を待たせる")
+    }
+
     /// 動いている間は指に付いてくる（画面の幅まで）
     func testContentFollowsTheFinger() {
         XCTAssertEqual(ProfileTab.followOffset(from: .posts, in: mine, dx: -120, width: 390), -120)
