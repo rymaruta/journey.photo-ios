@@ -99,10 +99,13 @@ final class ScreenWiringTests: XCTestCase {
         XCTAssertTrue(waitsUntilFront(search), "探すがスワイプ途中キャンセルで applyHidden して詳細が閉じる")
     }
 
-    /// 前面が確定してから絞る画面か（待つ動きは `FrontConfirmTests` が見る）
+    /// 前面が確定してから絞る画面か（待つ動きは `FrontConfirmTests` が見る）。
+    /// `FrontConfirm` を直に持つ画面は、待つ長さも自分で書いているかを見る
     private func waitsUntilFront(_ text: String) -> Bool {
-        text.contains(".frontModeration($dropped)")
-            || (text.contains("front.appear") && text.contains("front.disappear()"))
+        if text.contains(".frontModeration($dropped)") { return true }
+        guard text.contains("front.appear"), text.contains("front.disappear()") else { return false }
+        return text.contains("FrontGate()")
+            || (text.contains("FrontConfirm()") && text.contains("FrontConfirm.settleNanoseconds"))
     }
 
     /// 写真詳細・地図・旅・撮影地なども、戻りは前面確定後に絞る（2026-10-12）。

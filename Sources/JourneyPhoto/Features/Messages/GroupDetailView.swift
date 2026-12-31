@@ -108,7 +108,7 @@ struct GroupDetailView: View {
         .alert(removeTarget.map { L("\($0.name)さんを外しますか？", "Remove \($0.name)?") } ?? "",
                isPresented: Binding(get: { removeTarget != nil }, set: { if !$0 { removeTarget = nil } }),
                presenting: removeTarget) { target in
-            Button(L("外す", "Remove"), role: .destructive) { Task { await remove(target.id, failed: L("外せませんでした", "Couldn\'t remove")) } }
+            Button(L("外す", "Remove"), role: .destructive) { Task { await remove(target.id, failed: L("外せませんでした", "Couldn't remove")) } }
             Button(Labels.Common.cancel, role: .cancel) {}
         } message: { _ in
             Text(L("外された人は、自分では戻れません。外されるまでの会話は読めます。",
@@ -190,7 +190,7 @@ struct GroupDetailView: View {
                 .swipeActions(allowsFullSwipe: false) {
                     if current.isOwner {
                         Button(role: .destructive) {
-                            Task { await remove(invitee.id, failed: L("取り消せませんでした", "Couldn\'t cancel")) }
+                            Task { await remove(invitee.id, failed: L("取り消せませんでした", "Couldn't cancel")) }
                         } label: {
                             Label(L("招待を取り消す", "Cancel invite"), systemImage: "xmark")
                         }

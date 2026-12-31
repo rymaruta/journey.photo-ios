@@ -8,23 +8,13 @@ import SwiftUI
 struct ErrorBanner: View {
     var title: String?
     let message: String
-    var retry: (() -> Void)?
     /// 読み直している最中（「もう一度試す」を止める。続けて押すと古い答えが新しい答えを上書きする）
     var isBusy = false
     /// 「もう一度」をガラスの札にする（ストーリーの閲覧画面）
     var glassRetry = false
     /// 「もう一度試す」の道しるべ（UI テスト）。渡さなければ付けない
     var retryIdentifier: String?
-
-    init(title: String? = nil, message: String, isBusy: Bool = false, glassRetry: Bool = false,
-         retryIdentifier: String? = nil, retry: (() -> Void)? = nil) {
-        self.title = title
-        self.message = message
-        self.isBusy = isBusy
-        self.glassRetry = glassRetry
-        self.retryIdentifier = retryIdentifier
-        self.retry = retry
-    }
+    var retry: (() -> Void)?
 
     /// 説明が一文だけのときの、どうなっているかの決まった一文
     static var defaultMessage: String {
