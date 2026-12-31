@@ -389,8 +389,8 @@ final class DailyPhotosTests: XCTestCase {
 
     func testPreviewBackendMovesPhotosBothWays() async throws {
         let store = PreviewBackend.Store()
-        let feed: [[String: Any]] = [["id": "mine", "src": "s", "userId": "me", "title": "題", "location": "敦賀"],
-                                     ["id": "f1", "src": "s", "userId": "friend", "location": "京都"]]
+        nonisolated(unsafe) let feed: [[String: Any]] = [["id": "mine", "src": "s", "userId": "me", "title": "題", "location": "敦賀"],
+                                                         ["id": "f1", "src": "s", "userId": "friend", "location": "京都"]]
         func ask(_ method: String, _ path: [String], _ body: [String: Any] = [:]) async -> PreviewBackend.Reply {
             await PreviewBackend.reply(method: method, route: path, body: try? JSONSerialization.data(withJSONObject: body), userId: "me",
                                        store: store, myDaily: 1, publicFeed: { feed }, publicLikes: { _ in nil })
