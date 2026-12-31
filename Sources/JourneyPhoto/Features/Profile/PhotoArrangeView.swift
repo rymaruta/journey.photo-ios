@@ -13,6 +13,7 @@ struct PhotoArrangeView: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isSaving = false
     @State private var failure: String?
     @State private var showLeaveConfirm = false
@@ -53,27 +54,37 @@ struct PhotoArrangeView: View {
                            onSave: { save() }, onDiscard: { dismiss() })
     }
 
+    /// アクセシビリティの大きな文字では、「元の順に戻す」を案内の下へ移す（横に並べると字が細く折れる）
     private var guide: some View {
-        HStack(spacing: JPSpace.s) {
-            Text(arrange.hint)
-                .font(JPFont.footnote)
-                .foregroundStyle(WebTheme.text2)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if arrange.kind == .profile {
-                Button(L("元の順に戻す", "Reset order")) { arrange.reset() }
-                    .font(JPFont.footnote.weight(.semibold))
-                    .foregroundStyle(arrange.canReset ? WebTheme.accent : WebTheme.faint)
-                    .frame(minHeight: WebTheme.minTapTarget)
-                    .contentShape(Rectangle())
-                    .buttonStyle(.plain)
-                    .disabled(!arrange.canReset || isSaving)
-                    .accessibilityIdentifier("photoArrange.reset")
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: JPSpace.s) {
+                Text(arrange.hint)
+                    .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !typeSize.isAccessibilitySize { resetButton.viewTypeBoundary() }
             }
+            if typeSize.isAccessibilitySize { resetButton.viewTypeBoundary() }
         }
         .padding(.horizontal, JPSpace.gutter)
         .frame(minHeight: WebTheme.minTapTarget)
         .padding(.vertical, JPSpace.xs)
+    }
+
+    @ViewBuilder
+    private var resetButton: some View {
+        if arrange.kind == .profile {
+            Button { arrange.reset() } label: {
+                Text(L("元の順に戻す", "Reset order"))
+                    .font(JPFont.footnote.weight(.semibold))
+                    .foregroundStyle(arrange.canReset ? WebTheme.accent : WebTheme.faint)
+                    .webTappable()
+            }
+            .buttonStyle(.plain)
+            .disabled(!arrange.canReset || isSaving)
+            .accessibilityIdentifier("photoArrange.reset")
+        }
     }
 
     @ViewBuilder
@@ -137,6 +148,7 @@ struct PhotoArrangeView: View {
         typealias D = ViewTypeDepth
         return [("body", V.Body.self),
                 ("guide", D.type { (v: V) in v.guide }),
+                ("resetButton", D.type { (v: V) in v.resetButton }),
                 ("notice", D.type { (v: V) in v.notice }),
                 ("closeButton", D.type { (v: V) in v.closeButton }),
                 ("doneButton", D.type { (v: V) in v.doneButton })]

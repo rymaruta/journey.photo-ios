@@ -376,6 +376,8 @@ struct MyPageView: View {
             // 枠の長押しで消した下書きの「元に戻す」を次の人に残さない（前の人のぶんとして済ませる・見直し #408）
             draftDeleter.finish()
             refreshDraftCount()
+            // 並べる画面にも前の人の写真（非公開を含む）が並んでいる
+            arranging = nil
             savedIds = []
             feed = []
             feedLoaded = false

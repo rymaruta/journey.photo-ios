@@ -167,6 +167,14 @@ final class PhotoArrangeTests: XCTestCase {
         XCTAssertEqual(try PhotoGroups.inPostOrder([photo("n", at: 1), photo("m", at: 2, order: 0)]).map(\.id), ["m", "n"])
     }
 
+    /// 詳細で順を変えたあとに別の画面で並べ直しても、詳細の控えが前の順を重ねない（並べ替えは `updatedAt` を進めない）
+    func testEditLedgerDoesNotBringBackTheOldOrder() throws {
+        var ledger = PhotoEditOverlay()
+        ledger.record(try photo("a", at: 1000, order: 0, group: "g"))
+        let now = try photo("a", at: 1000, profile: 9000, order: 2, group: "g")
+        XCTAssertEqual(ledger.apply(to: [now]), [now])
+    }
+
     // MARK: - 送る、画面に写す
 
     private func api() -> APIClient {

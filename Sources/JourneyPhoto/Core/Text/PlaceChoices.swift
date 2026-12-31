@@ -36,7 +36,11 @@ struct PlaceChoice: Identifiable, Equatable, Sendable {
         let address = LocationMatch.address(place.label)
         source = .place
         name = place.name ?? address?.name ?? place.label
-        area = place.region.map { [$0] } ?? address?.area ?? []
+        // サーバーは「山梨県富士吉田市」と続けて返す。欄の字の決まり（`LocationMatch.fieldText`）に合わせて市と県に分ける
+        area = place.region.map { region in
+            guard let prefecture = RegionList.prefectures.first(where: { region != $0 && region.hasPrefix($0) }) else { return [region] }
+            return [String(region.dropFirst(prefecture.count)), prefecture]
+        } ?? address?.area ?? []
         region = LocationMatch.regionLine(area)
         label = place.name == nil ? LocationMatch.fieldText(answer: place.label) : place.label
         coords = place.coords

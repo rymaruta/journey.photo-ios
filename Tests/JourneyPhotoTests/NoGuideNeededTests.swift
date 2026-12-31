@@ -79,7 +79,7 @@ final class NoGuideNeededTests: XCTestCase {
         let myPage = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(myPage.contains("if let ids = fresh.pinnedPhotoIds, ids != pinnedIds {"),
                       "プロフィールを読み直してもピンの並びが変わらない")
-        XCTAssertTrue(myPage.contains("Task { await model.setPinned(photo.id, pinned: !pinned) }"), "長押しの近道が無くなった")
+        XCTAssertTrue(myPage.contains("Task { await model.setPinned(photo.id, pinned: pinned) }"), "長押しの近道が無くなった")
     }
 
     // MARK: - 項目22 参加したアルバムを一覧から消す

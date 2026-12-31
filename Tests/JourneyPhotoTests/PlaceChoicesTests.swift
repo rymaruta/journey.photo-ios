@@ -102,11 +102,18 @@ final class PlaceChoicesTests: XCTestCase {
         XCTAssertFalse(choices.rows.contains { $0.name == "公園" })
     }
 
-    func testSameNameElsewhereSaysWhere() {
+    func testSameNameElsewhereSaysWhere() throws {
         var choices = PlaceChoices()
         choices.start("八幡神社", near: nil, index: nil, awaitsMore: true)
         choices.add([apple("八幡神社"), apple("八幡神社", "高松市", "香川県", lat: 34.3, lng: 134.0), apple("八幡宮")])
         XCTAssertEqual(choices.rows.map(choices.label), ["八幡神社（富士吉田市 山梨県）", "八幡神社（高松市 香川県）", "八幡宮"])
+
+        // 今のサーバーの答え（どこの、が続いた1語）でも同じ字
+        choices = PlaceChoices()
+        choices.start("八幡神社", near: nil, index: nil, awaitsMore: true)
+        choices.add([try place(#"{"label":"八幡神社","name":"八幡神社","region":"香川県高松市","lat":34.3,"lng":134.0}"#), apple("八幡神社")])
+        XCTAssertEqual(choices.rows.map(choices.label), ["八幡神社（高松市 香川県）", "八幡神社（富士吉田市 山梨県）"])
+        XCTAssertEqual(choices.rows.map(\.region), ["香川県高松市", "山梨県富士吉田市"])
     }
 
     // MARK: - 2つの検索
