@@ -254,8 +254,10 @@ enum StoreDemo {
         }
     }
 
-    /// 見本の利用者の写真（UI テストだけ・`PreviewSession.myPhotoCount`）。10枚ごとに3枚は、まとめて出した投稿
-    static func myFeed(count: Int = PreviewSession.myPhotoCount, now: Date = Date()) -> [[String: Any]] {
+    /// 見本の利用者の写真（UI テストだけ・`PreviewSession.myPhotoCount`）。10枚ごとに3枚は、まとめて出した投稿。
+    /// 初めの `liked` 枚にいいねが付き、番号の大きい（古い）写真ほど多い
+    static func myFeed(count: Int = PreviewSession.myPhotoCount, liked: Int = PreviewSession.myLikedCount,
+                       now: Date = Date()) -> [[String: Any]] {
         (0..<count).map { n in
             let src = photoURL(photos[n % photos.count].asset)
             let stamp = ServerDate.string(now.addingTimeInterval(-Double(3000 + n * 60) * 60))
@@ -263,7 +265,7 @@ enum StoreDemo {
                 "id": myPhotoId(n), "src": src, "thumbSrc": src, "title": "自分の写真 \(n + 1)",
                 "userId": userId, "uploadedBy": userId, "displayName": "わたしの旅",
                 "published": true, "createdAt": stamp, "updatedAt": stamp, "date": String(stamp.prefix(10)),
-                "likes": 0, "category": "landscape",
+                "likes": n < liked ? n + 1 : 0, "category": "landscape",
             ]
             if (3...5).contains(n % 10) { row["groupId"] = "store-demo-group-\(n / 10)" }
             return row

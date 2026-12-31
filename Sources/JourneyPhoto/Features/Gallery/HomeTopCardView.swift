@@ -20,6 +20,8 @@ struct HomeTopCardView: View {
     let themePhotos: [Photo]
     /// 自分の写真（一冊・1年前の判定と、今週のお題の参加の判定に使う）
     let myPhotos: [Photo]
+    /// 載せた写真（旅と日常）。端末の写真の「投稿済み」の見分けにだけ使う
+    let postedPhotos: [Photo]
     /// 自分の写真をこの人のぶんとして読めたか（読めるまでは常連の並び・`HomeTopCard.Audience.of`）
     var myPhotosKnown = false
     /// 変わったら旅行プランを読み直す（`GalleryView` が渡す）
@@ -264,7 +266,7 @@ struct HomeTopCardView: View {
         let preview = DevelopPreview.trips(now: cardsNow)
         if !preview.isEmpty { return preview }
         // 投稿した写真の日と位置は写真が変わったときだけ作る（`HomeTopCardMemo.postedShots`・2026-11-24 札 #594）
-        return deviceTrips.books(posted: memo.postedShots(myPhotos), isMine: auth.userId != nil)
+        return deviceTrips.books(posted: memo.postedShots(postedPhotos), isMine: auth.userId != nil)
     }
 
     private func developName(_ trip: LibraryTrip) -> String? {
@@ -280,7 +282,7 @@ struct HomeTopCardView: View {
         // 端末の写真は新しい順。今日の分は頭にあるので、頭の2000枚だけを見る（描くたびに全部を回さない）
         let shots = preview.isEmpty ? Array(deviceTrips.shots.prefix(2000)) : preview
         // 写真、投稿、日付が替わったときだけ作る（2026-12-22。描くたびに最大2000枚を投稿と突き合わせていた）
-        return memo.todayTrip(.init(shots: shots, myPhotos: myPhotos, home: preview.isEmpty ? deviceTrips.home : nil, now: Date()))
+        return memo.todayTrip(.init(shots: shots, myPhotos: postedPhotos, home: preview.isEmpty ? deviceTrips.home : nil, now: Date()))
     }
 
     /// ホームに出す「旅の下書き」の札（`DevelopTrips.candidate`）。旅が無ければ、今日撮った写真の札（`TodayDraft`）。

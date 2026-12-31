@@ -202,6 +202,11 @@ enum PreviewBackend {
         private var dayWords: [String: String] = [:]
         fileprivate var allDayWords: [String: String] { dayWords }
         fileprivate func setDayWords(_ day: String, _ text: String) { dayWords[day] = text.isEmpty ? nil : text }
+        /// 投稿した写真の行と、旅と日常の入れ替え（`dailyReply`・`-JPPreviewMyDaily`）
+        private(set) var savedPhotos: [[String: Any]] = []
+        private(set) var photoKinds: [String: Bool] = [:]
+        fileprivate func addPhoto(_ row: [String: Any]) { savedPhotos.insert(row, at: 0) }
+        func setKind(_ id: String, daily: Bool) { photoKinds[id] = daily }
         fileprivate func blob(_ key: String) -> Data? { blobs[key] }
         fileprivate func setBlob(_ key: String, _ data: Data) { blobs[key] = data }
     }
@@ -255,6 +260,7 @@ enum PreviewBackend {
                       commentNotice: Bool = false,
                       faceSamples: Bool = false,
                       admin: Bool = false,
+                      myDaily: Int? = nil,
                       // 2026-11-25（Swift 6）: 呼んだ側（試験はメインアクタ）から別の糸へ渡すので @Sendable
                       publicFeed: @Sendable () async -> [[String: Any]] = { [] },
                       publicLikes: @Sendable (String) async -> Int?) async -> Reply {
@@ -330,6 +336,13 @@ enum PreviewBackend {
             return answer
         }
 
+        // 日常（`-JPPreviewMyDaily` のときだけ・2026-12-31）
+        if let myDaily, parts.contains("daily") || method == "PUT" || (parts.count == 3 && parts[1] == "photos") {
+            let feed = await publicFeed() + (StoreDemo.isOn ? StoreDemo.myFeed(now: now) : [])
+            if let answer = dailyReply(method: method, parts: parts, json: json, me: uid, count: myDaily, now: now, feed: feed,
+                                       store: store) { return answer }
+        }
+
         switch (method, parts) {
         // Apple でサインイン（札 #601）。見本では使えない（ボタンを出さない）
         case ("GET", let p) where p == ["auth", "apple", "status"]:
@@ -367,6 +380,12 @@ enum PreviewBackend {
             return .json(["photoIds": store.with { $0.savedIds }])
         case ("GET", let p) where p.count == 3 && p[0] == "user" && p[1] == "saves":
             return .json(["saved": store.with { $0.isSaved(p[2]) }])
+
+        // 行きたい場所に入れる、外す（答えの一覧はアプリが使わないので空。一覧を読む口は答えず、端末の控えのまま）
+        case ("POST", let p) where p == ["user", "spots"]:
+            return .json(["slugs": [Any]()])
+        case ("DELETE", let p) where p.count == 3 && p[0] == "user" && p[1] == "spots":
+            return .json(["slugs": [Any]()])
 
         // コメント（この端末で書いたものだけ・新しい順）
         case ("GET", let p) where p.count == 3 && p[0] == "user" && p[1] == "comments":
@@ -423,10 +442,11 @@ enum PreviewBackend {
                 "id": "preview-photo-\(n)", "src": src, "userId": uid, "uploadedBy": uid,
                 "published": (json["published"] as? Bool) ?? true, "createdAt": stamp, "updatedAt": stamp,
             ]
-            for field in ["title", "description", "location", "category", "audience", "date", "groupId", "spotId"] {
+            for field in ["title", "description", "location", "category", "audience", "date", "groupId", "spotId", "kind"] {
                 if let value = json[field] { photo[field] = value }
             }
             if let thumb = json["thumbUrl"] as? String { photo["thumbSrc"] = thumb }
+            store.with { [photo] in $0.addPhoto(photo) }
             return .json(["success": true, "photo": photo])
         case ("DELETE", let p) where p == ["upload", "discard"]:
             return .json([:])
@@ -589,6 +609,7 @@ enum PreviewBackend {
             commentNotice: PreviewSession.commentNotice,
             faceSamples: PreviewSession.faceSamples,
             admin: PreviewSession.admin,
+            myDaily: PreviewSession.myDailyCount,
             publicFeed: { demo ? StoreDemo.feed() : await readPublicFeed() },
             publicLikes: { id in
                 if demo { return StoreDemo.photos.first { StoreDemo.photoId($0.asset) == id }?.likes ?? 0 }

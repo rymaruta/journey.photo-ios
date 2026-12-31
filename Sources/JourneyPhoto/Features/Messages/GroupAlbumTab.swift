@@ -210,7 +210,7 @@ struct GroupAlbumTab: View {
 
     /// 自分の写真（載せた写真を札から外すのに使う）
     private var readOwnPhotos: GroupPhotoShareModel.OwnPhotos {
-        { [photos = environment.photos] in try? await photos.myPhotos() }
+        { [photos = environment.photos] in try? await photos.allMyPhotos() }
     }
 
     var body: some View {

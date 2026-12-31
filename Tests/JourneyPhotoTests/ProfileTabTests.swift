@@ -3,46 +3,34 @@ import XCTest
 
 final class ProfileTabTests: XCTestCase {
 
-    /// 整理案 05c の並び（投稿 → 旅の記録 → 行きたい場所 → お気に入り）。
+    /// 自分のページは 投稿、日常、人気、本棚（2026-12-31 owner）。中身の無い札は出さない
     func testMyPageOrder() {
-        XCTAssertEqual(ProfileTab.tabs(isMe: true), [.posts, .trips, .wishlist, .favorites])
+        XCTAssertEqual(ProfileTab.tabs(isMe: true, showsDaily: true, showsPopular: true), [.posts, .daily, .popular, .trips])
+        XCTAssertEqual(ProfileTab.tabs(isMe: true), [.posts, .trips], "中身の無い札が出る")
+        XCTAssertEqual(ProfileTab.allCases.map(\.label), ["投稿", "日常", "人気", "本棚"])
     }
 
-    /// 旅の記録は本人の記録。**他人のページには出さない**
-    func testOthersPageHasNoTrips() {
-        XCTAssertFalse(ProfileTab.tabs(isMe: false).contains(.trips))
+    /// 🔴 本棚は本人だけのもの。人のページは 投稿、日常、人気
+    func testOthersPageNeverShowsTheShelf() {
+        XCTAssertEqual(ProfileTab.tabs(isMe: false, showsDaily: true, showsPopular: true), [.posts, .daily, .popular])
+        XCTAssertEqual(ProfileTab.tabs(isMe: false), [.posts])
     }
 
-    /// **端末にしか無いものは他人のページに出さない。**
-    /// 押しても何も出ない札は、壊れているのと見分けが付かない
-    func testOthersPageHidesDeviceOnlyTabs() {
-        let others = ProfileTab.tabs(isMe: false)
-        XCTAssertFalse(others.contains(.wishlist))
-        XCTAssertFalse(others.contains(.favorites))
-        XCTAssertEqual(others, [.posts], "旅の記録と地図は本人だけのもの（2026-12-31 owner）")
-    }
-
-    func testEveryTabHasALabelAndIcon() {
-        for tab in ProfileTab.allCases {
-            XCTAssertFalse(tab.label.isEmpty, "\(tab) の札が空")
-            XCTAssertFalse(tab.systemImage.isEmpty, "\(tab) の絵が空")
-        }
-    }
-
-    /// 板 05c の印（投稿は 2×2 の格子）
-    func testPostsIconMatchesBoard() {
-        XCTAssertEqual(ProfileTab.posts.systemImage, "square.grid.2x2")
+    /// 印: 格子、散らばった写真（独自の絵）、ハート、本。同じ印を2つに使わない
+    func testIcons() {
+        XCTAssertEqual(ProfileTab.allCases.map(\.tabSymbol), ["square.grid.2x2", ScatteredPhotosIcon.name, "heart", "book.closed"])
+        XCTAssertLessThanOrEqual(ScatteredPhotosIcon.side, ProfileTabColumnStyle.iconBox, "独自の絵が印の枠からはみ出す")
     }
 
     // MARK: - 横に払って切り替える
 
-    private let mine = ProfileTab.tabs(isMe: true)
+    private let mine: [ProfileTab] = [.posts, .trips, .popular, .daily]
 
     /// 指を左へ払うと右隣、右へ払うと左隣
     func testSwipeMovesToNeighbour() {
         XCTAssertEqual(ProfileTab.neighbor(of: .posts, in: mine, towards: -1), .trips)
-        XCTAssertEqual(ProfileTab.neighbor(of: .wishlist, in: mine, towards: 1), .trips)
-        XCTAssertEqual(ProfileTab.neighbor(of: .wishlist, in: mine, towards: -1), .favorites)
+        XCTAssertEqual(ProfileTab.neighbor(of: .popular, in: mine, towards: 1), .trips)
+        XCTAssertEqual(ProfileTab.neighbor(of: .popular, in: mine, towards: -1), .daily)
         XCTAssertNil(ProfileTab.neighbor(of: .posts, in: mine, towards: 0))
     }
 
@@ -50,9 +38,9 @@ final class ProfileTabTests: XCTestCase {
     /// 隣の無い向きへは払いを始めない（人のページの「戻る」の払いに渡す）
     func testSwipeStopsAtEdges() {
         XCTAssertNil(ProfileTab.neighbor(of: .posts, in: mine, towards: 1))
-        XCTAssertNil(ProfileTab.neighbor(of: .favorites, in: mine, towards: -1))
+        XCTAssertNil(ProfileTab.neighbor(of: .daily, in: mine, towards: -1))
         XCTAssertFalse(ProfileTab.startsSwipe(from: .posts, in: mine, dx: 12, dy: 0))
-        XCTAssertNil(ProfileTab.settled(from: .favorites, in: mine, dx: -300, velocity: -900, width: 390))
+        XCTAssertNil(ProfileTab.settled(from: .daily, in: mine, dx: -300, velocity: -900, width: 390))
         XCTAssertEqual(ProfileTab.followOffset(from: .posts, in: mine, dx: 120, width: 390), 0, "隣の無い向きへ中身が動く")
     }
 
@@ -109,7 +97,7 @@ final class ProfileTabTests: XCTestCase {
 
     /// 並びに無いタブからは動かない
     func testSwipeFromUnknownTabIsNil() {
-        XCTAssertNil(ProfileTab.neighbor(of: .trips, in: [.posts, .wishlist], towards: -1))
-        XCTAssertFalse(ProfileTab.startsSwipe(from: .trips, in: [.posts, .wishlist], dx: -80, dy: 0))
+        XCTAssertNil(ProfileTab.neighbor(of: .trips, in: [.posts, .popular], towards: -1))
+        XCTAssertFalse(ProfileTab.startsSwipe(from: .trips, in: [.posts, .popular], dx: -80, dy: 0))
     }
 }

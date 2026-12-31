@@ -249,8 +249,8 @@ final class SeasonReminderTests: XCTestCase {
         let myPage = router.myPageRequests
         router.openSeasonReminder(.wishlist)
         XCTAssertEqual(router.myPageRequests, myPage + 1)
-        XCTAssertEqual(router.takePendingMyPageTab(), .wishlist)
-        XCTAssertNil(router.takePendingMyPageTab(), "受け取るのは1回だけ")
+        XCTAssertEqual(router.takePendingMyPage(), .saved(.places))
+        XCTAssertNil(router.takePendingMyPage(), "受け取るのは1回だけ")
     }
 
     /// 押したときの道（`NotificationTap`）が、開くだけで返さず、行き先を決めること（2026-12-17 判断・札 #961: 値で確かめる）

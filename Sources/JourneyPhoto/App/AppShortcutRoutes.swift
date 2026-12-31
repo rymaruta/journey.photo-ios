@@ -7,9 +7,9 @@ import Foundation
 @MainActor
 enum AppShortcutRoutes {
 
-    /// 旅の記録（マイページの「旅の記録」）
+    /// マイページの「本棚」
     static func openTrips() {
-        TabRouter.shared.openMyPage(tab: .trips)
+        TabRouter.shared.openMyPage(.tab(.trips))
     }
 
     /// 場所の写真（地図で、その場所を探す）。空の言葉なら地図だけ開く
@@ -20,8 +20,8 @@ enum AppShortcutRoutes {
     /// 端末の検索で押された自分の旅・写真
     static func openSpotlight(identifier: String) {
         switch OwnSpotlight.route(forIdentifier: identifier) {
-        case .trips?: TabRouter.shared.openMyPage(tab: .trips)
-        case .posts?: TabRouter.shared.openMyPage(tab: .posts)
+        case .trips?: TabRouter.shared.openMyPage(.tab(.trips))
+        case .posts?: TabRouter.shared.openMyPage(.tab(.posts))
         case nil: break
         }
     }

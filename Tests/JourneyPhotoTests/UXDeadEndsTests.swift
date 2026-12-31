@@ -283,11 +283,9 @@ final class UXDeadEndsTests: XCTestCase {
 
     // MARK: - 5. 「保存」の呼び名
 
-    func testSavedIsCalledSaveEverywhere() async throws {
-        XCTAssertEqual(ProfileTab.favorites.label, "保存")
+    func testSavedIsNotInTheMenu() async throws {
         let menu = try AppSources.code("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
-        // 2026-11-12（デザインの案 第10章）: 保存は ≡ から外した（マイページの保存のタブと同じ所・タブと重なる行を置かない）
-        XCTAssertFalse(menu.contains("SiteMenuRow(title: ProfileTab.favorites.label"), "≡ に保存が残っている")
+        // 2026-11-12（デザインの案 第10章）: 保存は ≡ から外した（入口はマイページの右上のしおり）
         XCTAssertFalse(menu.contains("保存した写真\", \"Saved photos\""))
     }
 

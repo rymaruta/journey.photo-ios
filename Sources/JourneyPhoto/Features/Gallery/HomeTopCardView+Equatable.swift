@@ -21,7 +21,7 @@ extension HomeTopCardView: Equatable {
 
     /// 親から渡される値のうち、描く中身を変えるもの
     nonisolated var drawnInputs: HomeTopCardViewInputs {
-        HomeTopCardViewInputs(themePhotos: themePhotos, myPhotos: myPhotos, myPhotosKnown: myPhotosKnown,
+        HomeTopCardViewInputs(themePhotos: themePhotos, myPhotos: myPhotos, postedPhotos: postedPhotos, myPhotosKnown: myPhotosKnown,
                               reloadToken: reloadToken, friendPhotos: friendPhotos, followingIds: followingIds,
                               scrolledAway: scrolledAway, inviteCensus: inviteCensus)
     }
@@ -31,6 +31,7 @@ extension HomeTopCardView: Equatable {
 struct HomeTopCardViewInputs: Equatable {
     let themePhotos: [Photo]
     let myPhotos: [Photo]
+    let postedPhotos: [Photo]
     let myPhotosKnown: Bool
     let reloadToken: Int
     let friendPhotos: [Photo]

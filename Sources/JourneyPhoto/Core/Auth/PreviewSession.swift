@@ -717,6 +717,25 @@ enum PreviewSession {
         #endif
     }
 
+    /// 自分の日常の枚数（`-JPPreviewMyDaily 5`・Debug のみ・`PreviewBackend.dailyReply`）。付けない回は nil＝日常の口が無いサーバー
+    static var myDailyCount: Int? {
+        #if DEBUG
+        guard localBackend, UserDefaults.standard.object(forKey: "JPPreviewMyDaily") != nil else { return nil }
+        return max(0, UserDefaults.standard.integer(forKey: "JPPreviewMyDaily"))
+        #else
+        return nil
+        #endif
+    }
+
+    /// その自分の写真のうち、いいねの付いた枚数。`-JPPreviewMyLikes 14`（Debug のみ・札「人気」を出す）
+    static var myLikedCount: Int {
+        #if DEBUG
+        return max(0, UserDefaults.standard.integer(forKey: "JPPreviewMyLikes"))
+        #else
+        return 0
+        #endif
+    }
+
     static var seedsDraftsSample: Bool {
         #if DEBUG
         guard userId != nil,

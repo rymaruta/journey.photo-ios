@@ -184,6 +184,8 @@ struct TripPlanDetailView: View {
     @State private var photos: [Photo] = []
     /// 自分の写真（プランの場所に、その日に撮った1枚を並べる・札 #710 の案3・`TripPlanPhotos`）。取れなければ空のまま
     @State private var myPhotos: [Photo] = []
+    /// 載せた写真（旅と日常）。端末の写真から、載せたコマを外すのに使う
+    @State private var postedPhotos: [Photo] = []
     /// 点線の枠から開く投稿（観光スポットを撮影地に入れて開く）
     @State private var stopPost: TripStopPostTarget?
     /// 端末の写真（帰着済みのプランの「おかえりなさい」の札・`TripHomecoming`）
@@ -295,9 +297,9 @@ struct TripPlanDetailView: View {
         async let builtPlaces = Self.buildPlaces(placesSource, dropped: placesDropped)
         // 自分の写真（札 #710 の案3）。ログインしている人の分だけ。取れなかった回は前の分を残す
         var mine: [Photo]?
-        if auth.userId != nil { mine = try? await environment.photos.myPhotos() }
+        if auth.userId != nil { mine = try? await environment.photos.allMyPhotos() }
         // 自分の写真だけ（`PhotoOwnership`・持ち主の分からない行も入れない）
-        if let mine { myPhotos = PhotoOwnership.mine(mine, me: auth.userId); gotMine = true }
+        if let mine { setMine(PhotoOwnership.mine(mine, me: auth.userId)); gotMine = true }
         // 別名は取れなくてもよい（名前と読みで当たる・`fetchAliases` は投げない）
         let fetchedAliases = await environment.spots.fetchAliases()
         if !fetchedAliases.isEmpty { aliases = fetchedAliases }
@@ -472,15 +474,15 @@ struct TripPlanDetailView: View {
         .sheet(item: $stopPost, onDismiss: {
             TabRouter.shared.postSheetClosed()
             Task {
-                let mine = try? await environment.photos.myPhotos()
+                let mine = try? await environment.photos.allMyPhotos()
                 // 持ち主の確かめは `PhotoOwnership` に集める（他人の写真を行に入れない・2026-11-23）
-                if let mine { myPhotos = PhotoOwnership.mine(mine, me: auth.userId) }
+                if let mine { setMine(PhotoOwnership.mine(mine, me: auth.userId)) }
             }
         }) { target in
             NavigationStack {
                 UploadView(spot: target.spot, onSaved: { photo in
                     TabRouter.shared.notePosted(photo)
-                    myPhotos = PostedPhotos.merge(loaded: myPhotos, posted: [photo], owner: auth.userId)
+                    setMine(PostedPhotos.merge(loaded: postedPhotos, posted: [photo], owner: auth.userId))
                 })
             }
         }
@@ -1788,7 +1790,7 @@ struct TripPlanDetailView: View {
     /// 一冊の材料の鍵（日付、自分の写真、端末の写真、許可が変わったら作り直す）
     private func homecomingSourceKey(_ plan: TripPlan) -> String {
         let readable = PhotoLibrary.canRead(deviceTrips.status)
-        return "\(plan.planId)|\(start ?? "")|\(end ?? "")|\(myPhotos.count)|\(deviceTrips.shots.count)|\(readable)|\(tripDraftShelf.revision)"
+        return "\(plan.planId)|\(start ?? "")|\(end ?? "")|\(postedPhotos.count)|\(deviceTrips.shots.count)|\(readable)|\(tripDraftShelf.revision)"
     }
 
     /// 端末の写真を、旅が終わってから読んだか。まだなら、旅の後半の写真が抜けた一冊なので、見直しの画面を自分からは開かない
@@ -1797,10 +1799,16 @@ struct TripPlanDetailView: View {
         return deviceTrips.hasRead(through: last) || !DevelopPreview.trips().isEmpty
     }
 
+    /// 自分の写真を入れる。日程に並べるのは旅の写真だけ
+    private func setMine(_ all: [Photo]) {
+        postedPhotos = all
+        myPhotos = all.filter { !$0.isDaily }
+    }
+
     /// 札の一冊を作り直す（`editorScroll` の `.task(id:)`）。帰着済みのプランだけ端末の写真を回す
     private func refreshHomecoming(_ plan: TripPlan) {
         let today = TripPlanText.ymd(pickedIn: .current, Date())
-        myPhotos = PostedPhotos.merge(loaded: myPhotos, posted: tripDraftShelf.added, owner: auth.userId)
+        setMine(PostedPhotos.merge(loaded: postedPhotos, posted: tripDraftShelf.added, owner: auth.userId))
         homecomingLibrary = TripStyle.isFinished(end: end ?? start, today: today) ? homecomingTrip(plan) : nil
         homecomingKey = homecomingSourceKey(plan)
     }
@@ -1812,7 +1820,7 @@ struct TripPlanDetailView: View {
         guard !preview.isEmpty || PhotoLibrary.canRead(deviceTrips.status) else { return nil }
         return TripHomecoming.trip(planId: plan.planId, start: start, end: end ?? start,
                                    shots: preview.isEmpty ? deviceTrips.shots : preview,
-                                   posted: LibraryTrips.postedShots(of: myPhotos),
+                                   posted: LibraryTrips.postedShots(of: postedPhotos),
                                    loose: tripDraftShelf.looseShotIds(for: auth.userId), home: deviceTrips.home)
     }
 

@@ -4,7 +4,7 @@ import UIKit
 import UIKit.UIGestureRecognizerSubclass
 #endif
 
-/// プロフィールの下の札（投稿 / 旅の記録 / 行きたい場所 / 保存・人のページは 投稿）の中身を
+/// プロフィールの下の札（`ProfileTab.tabs`）の中身を
 /// **横に並べて持つ**入れ物。マイページと人のページで同じ部品。
 ///
 /// **2026-10-24 判断（owner「切り替えスムーズにできるようにしたい」）。** 以前の引っかかり（コードで確かめた原因）:
@@ -121,6 +121,10 @@ struct ProfileTabPager<Tab: PagedTab, Page: View>: View {
         }
         // 払いの途中で画面を離れたら、ずらしを残さない
         .onDisappear { dragBox.offset = 0 }
+        // 札の並びから、開いている札が消えたら（「人気」の写真が無くなった）先頭の札へ移る
+        .onChange(of: tabs.contains(selection), initial: true) { _, _ in
+            if let landing = ProfileTabPages.landing(from: selection, in: tabs) { selection = landing }
+        }
     }
 }
 
@@ -252,6 +256,11 @@ struct ProfileTabPages<Tab: Hashable>: Equatable {
             guard let index = tabs.firstIndex(of: tab) else { return true }
             return abs(index - center) > 1
         }
+    }
+
+    /// 開いている札が並びから消えたときの行き先（先頭の札）。並びにあれば nil
+    static func landing(from selected: Tab, in tabs: [Tab]) -> Tab? {
+        tabs.contains(selected) ? nil : tabs.first
     }
 
     /// 選んだ札から見た、その札の置き場（画面幅いくつ分右か。左は負）
@@ -677,7 +686,7 @@ final class DerivedMemo<Key: Equatable, Value> {
     }
 }
 
-/// マイページの札の中身の計算の控え（写真・公開一覧・見せない人・行きたい場所の鍵が変わったときだけ計算し直す）
+/// マイページの札と「保存」の画面の中身の計算の控え（写真・公開一覧・見せない人・行きたい場所の鍵が変わったときだけ計算し直す）
 final class MyPageTabMemo {
 
     struct PoolKey: Equatable {
@@ -710,6 +719,9 @@ final class MyPageTabMemo {
     let travel = DerivedMemo<[Photo], ProfileTravelRecord.Summary>()
     /// 投稿の格子の「複数枚」の印の写真（同じく写真が変わったときだけ）
     let multiple = DerivedMemo<[Photo], Set<String>>()
+    let multipleDaily = DerivedMemo<[Photo], Set<String>>()
+    /// 札「人気」の並べ替え（同じく写真が変わったときだけ）
+    let popular = DerivedMemo<[Photo], ProfilePopular>()
     /// 行きたい場所の観光スポットの行と、行けた場所（2026-12-13 判断: 索引 1,000 件超の表を描き直しのたびに作っていた）
     let officialRows = DerivedMemo<OfficialRowsKey, WishSpotIndex.Listing>()
     let visits = DerivedMemo<VisitsKey, [String: Photo]>()
@@ -743,8 +755,9 @@ final class MyPageTabMemo {
         travel.value(for: photos) { ProfileTravelRecord.Summary(photos: photos) }
     }
 
-    func multiPhotoIds(_ photos: [Photo]) -> Set<String> {
-        multiple.value(for: photos) { PhotoGroups.multiPhotoIds(photos) }
+    /// - Parameter tab: 「投稿」と「日常」の札はどちらも持ち続けるので、控えも分ける
+    func multiPhotoIds(_ photos: [Photo], tab: ProfileTab = .posts) -> Set<String> {
+        (tab == .daily ? multipleDaily : multiple).value(for: photos) { PhotoGroups.multiPhotoIds(photos) }
     }
 
     func shelfTrips(_ photos: [Photo]) -> [TripBook.Trip] {
@@ -762,7 +775,7 @@ final class MyPageTabMemo {
 
     func wishlistPool(own: [Photo], feed: [Photo], hidden: ModerationSnapshot) -> [Photo] {
         pool.value(for: PoolKey(feed: feed, mine: own, hidden: hidden)) {
-            MyPageView.wishlistPool(own: own, feed: feed, hidden: hidden)
+            SavedScreen.wishlistPool(own: own, feed: feed, hidden: hidden)
         }
     }
 

@@ -79,13 +79,6 @@ final class ProfileV2DesignTests: XCTestCase {
         XCTAssertEqual(FollowListView.Kind.order, [.followers, .following], "札の並びが板（フォロワー → フォロー中）と違う")
     }
 
-    /// 「行きたい場所」のタブ名はマイページのタブ名（owner の決め）。4 つ目は 2026-10-16 に「お気に入り」→「保存」
-    /// （メニューの「保存した写真」と呼び名をそろえた・板 v2 の「保存」。プロフィールの編集の「保存」と同じ字になる点は承知の上）
-    func testMyPageTabNames() {
-        XCTAssertEqual(ProfileTab.tabs(isMe: true).map(\.label), ["投稿", "旅の記録", "行きたい場所", "保存"])
-        XCTAssertEqual(ProfileTab.tabs(isMe: false).map(\.label), ["投稿"])
-    }
-
     // MARK: - マイページ・人のページ
 
     /// 顔の右の狭い列でも、数と名前を1行に保つ（2 行に折れて「1234 / 5」にしない）。マイページと人のページで同じ列
@@ -94,14 +87,11 @@ final class ProfileV2DesignTests: XCTestCase {
         XCTAssertLessThan(MyPageHeaderLayout.statMinimumScale, 1, "縮めない値")
     }
 
-    /// 顔の段の寸法（板: 顔と数の間 16・列の間 8・名前と編集の間 12）。カバーが無い人は
-    /// 顔の段が右上の設定の丸と同じ高さなので、数の右に丸の幅（44）を空ける
+    /// 顔の段の寸法（板: 顔と数の間 16・列の間 8・名前と編集の間 12）
     func testMyPageHeaderLayoutMetrics() {
         XCTAssertEqual(MyPageHeaderLayout.avatarStatsGap, 16)
         XCTAssertEqual(MyPageHeaderLayout.statColumnGap, 8)
         XCTAssertEqual(MyPageHeaderLayout.nameEditGap, 12)
-        XCTAssertEqual(MyPageHeaderLayout.statsTrailingReserve(coverBand: true), 0)
-        XCTAssertEqual(MyPageHeaderLayout.statsTrailingReserve(coverBand: false), WebTheme.minTapTarget)
     }
 
     /// 数は、標準の字までは顔の右、それより大きい字では顔の下の段（カバーの写真に掛けない）

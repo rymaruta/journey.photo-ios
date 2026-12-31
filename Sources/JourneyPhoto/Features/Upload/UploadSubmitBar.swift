@@ -16,6 +16,13 @@ import Foundation
 enum UploadSubmitBar {
 
     /// 主ボタンの字。2枚以上は枚数を言う（押す前に何枚が出るか分かる）
+    /// - Parameter daily: 上で旅か日常かを選べるときだけ渡す。どちらに出すかを、押す前に言う（2026-12-31 owner）
+    static func title(count: Int, daily: Bool?) -> String {
+        guard let daily else { return title(count: count) }
+        if daily { return count > 1 ? L("日常に\(count)枚投稿する", "Post \(count) photos to Daily") : L("日常に投稿する", "Post to Daily") }
+        return count > 1 ? L("旅に\(count)枚投稿する", "Post \(count) photos to Trips") : L("旅に投稿する", "Post to Trips")
+    }
+
     static func title(count: Int) -> String {
         count > 1 ? L("\(count)枚を投稿する", "Post \(count) photos") : L("投稿する", "Post")
     }

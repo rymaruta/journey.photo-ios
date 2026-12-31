@@ -39,14 +39,11 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
 
     // MARK: - A3 マイページの吹き出しとベル（2026-11-18 owner 判断で外した）
 
-    /// 2026-11-18 owner「マイページにそれは入れなくていいと思う」: 表紙の右上は歯車だけ（板 MyPage どおり）。
-    /// 吹き出しとベルの丸の並びに戻さない
-    func testMyPageTopRightIsGearOnly() async throws {
+    /// 2026-11-18 owner「マイページにそれは入れなくていいと思う」: 表紙の右上に吹き出しとベルは置かない。
+    /// 置くのは保存（2026-12-31 owner）と設定だけ
+    func testMyPageTopRightHasNoInbox() async throws {
         let page = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        XCTAssertTrue(page.contains("settingsButton\n                            .viewTypeBoundary()\n                            .padding(.top, hasCover ? topInset : 0)"),
-                      "表紙の右上に歯車だけを置いていない")
         XCTAssertFalse(page.contains("AppHeaderGlassInbox"), "マイページに吹き出しとベルが戻っている")
-        XCTAssertFalse(page.contains("topButtons"), "マイページの右上が丸の並びに戻っている")
         XCTAssertFalse(page.contains("onOpenNotifications"), "マイページがベルの処理を受け取っている")
         let header = try AppSources.code("Sources/JourneyPhoto/Features/Common/AppHeader.swift")
         XCTAssertFalse(header.contains("struct AppHeaderGlassInbox"), "マイページ用のガラスの丸が残っている")
@@ -254,7 +251,7 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
         let line = try XCTUnwrap(detail.range(of: "if item.id == model.items.first?.id { locationToggle }")?.lowerBound)
         XCTAssertLessThan(field, status)
         XCTAssertLessThan(status, line)
-        XCTAssertTrue(upload.contains("if model.items.isEmpty { locationToggle.viewTypeBoundary() }"))
+        XCTAssertTrue(upload.contains("if model.items.isEmpty, !model.isDaily { locationToggle.viewTypeBoundary() }"))
         // 既定はオンのまま（プライバシーにかかわるので変えない）
         XCTAssertTrue(UploadLocationPreference.defaultValue)
     }

@@ -665,7 +665,10 @@ actor PublicGalleryService {
     /// 公開 JSON にも `GET /photos` にも非公開の写真は載らない（サーバーが `published`・
     /// `story`・`audience` で落とす）が、`published` が明示的に false の行が混ざっても出さない（二重の守り）。
     /// あわせて、ブロックした相手と、自分が通報した・消した・非公開にした写真を落とす。
+    ///
+    /// **日常の写真も落とす**（2026-12-31）。日常へ移した直後は、作り直す前の一覧にまだ旅として載っていて、
+    /// 手元の控え（`edits`）が日常の姿を重ねる
     private func visible(_ photos: [Photo]) -> [Photo] {
-        hiding.visible(photos.filter { $0.published != false })
+        hiding.visible(photos.filter { $0.published != false && !$0.isDaily })
     }
 }

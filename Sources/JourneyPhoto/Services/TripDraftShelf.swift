@@ -29,7 +29,7 @@ final class TripDraftShelf: ObservableObject {
     /// 投稿した日と位置（写真が変わったあと、初めて使うときに作る）
     private var posted: [LibraryTrips.PostedShot]?
 
-    /// ホームが自分の写真を読んだ（`owner` が nil なら、読めていない・人が替わった）
+    /// ホームが自分の写真（旅と日常の両方。日常に載せたコマも「載せた」）を読んだ（`owner` が nil なら、読めていない・人が替わった）
     func note(photos: [Photo], owner: String?) {
         let ids = Set(photos.map(\.id))
         added = owner == nil || owner != self.owner ? [] : added.filter { !ids.contains($0.id) }
@@ -109,7 +109,7 @@ final class TripDraftShelf: ObservableObject {
     /// 同じ旅を前に載せた束の印（`TripBook.groupToContinue`）。自分の写真がまだ読めていなければ nil
     func groupToContinue(_ trip: LibraryTrip, for userId: String?) -> String? {
         guard let userId, owner == userId else { return nil }
-        return TripBook.groupToContinue(trip, in: photos)
+        return TripBook.groupToContinue(trip, in: photos.filter { !$0.isDaily })
     }
 
     /// いま出す旅の下書き（新しい順）。ホームの札を × で下ろした旅も、載せた旅の残りも並ぶ（隠すのは投稿の途中の写真が入った旅だけ）

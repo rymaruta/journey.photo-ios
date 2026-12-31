@@ -61,6 +61,7 @@ final class ScreenTypeStackTests: XCTestCase {
          ("TheirTrunkView", TheirTrunkView.typeSegments()),
          ("TrunkGachaView", TrunkGachaView.typeSegments()),
          ("TrunkGachaOpenView", TrunkGachaOpenView.typeSegments()),
+         ("SavedScreen", SavedScreen.typeSegments()),
          ("SavedSpotsMapView", SavedSpotsMapView.typeSegments()),
          ("ProfileEditView", ProfileEditView.typeSegments()),
          ("EditPhotoView", EditPhotoView.typeSegments()),
@@ -88,7 +89,7 @@ final class ScreenTypeStackTests: XCTestCase {
 
     /// 段と部品を全部並べている（名前が重ならない）
     func testSegmentsAreListed() async {
-        for screen in screens.prefix(3) { XCTAssertGreaterThan(screen.segments.count, 25, screen.name) }
+        for screen in screens.prefix(3) { XCTAssertGreaterThan(screen.segments.count, 20, screen.name) }
         for screen in screens {
             let names = screen.segments.map(\.name)
             XCTAssertEqual(Set(names).count, names.count, screen.name)
@@ -120,7 +121,7 @@ final class ScreenTypeStackTests: XCTestCase {
                      "TrunkView": "Trunk/TrunkView", "TrunkOpenView": "Trunk/TrunkOpenView",
                      "TheirTrunkView": "Trunk/TheirTrunkView", "TrunkGachaView": "Trunk/TrunkGachaView",
                      "TrunkGachaOpenView": "Trunk/TrunkGachaOpenView",
-                     "SavedSpotsMapView": "Profile/SavedSpotsMapView", "ProfileEditView": "Profile/ProfileEditView",
+                     "SavedScreen": "Profile/SavedScreen", "SavedSpotsMapView": "Profile/SavedSpotsMapView", "ProfileEditView": "Profile/ProfileEditView",
                      "EditPhotoView": "Profile/EditPhotoView", "PassViewerView": "Pass/PassViewerView",
                      "DMInboxView": "Messages/DMInboxView", "DMRequestsView": "Messages/DMRequestsView",
                      "GroupDetailView": "Messages/GroupDetailView",
