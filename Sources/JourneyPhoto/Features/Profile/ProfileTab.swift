@@ -122,6 +122,12 @@ extension PagedTab {
         abs(dx) > abs(dy) * swipeStartRatio && neighbor(of: current, in: tabs, towards: dx) != nil
     }
 
+    /// 払いの受け口にまだ指を渡さないか。UIKit のパンはおよそ 10pt で始まり、始まると写真の押しを取り消す。
+    /// 少しずれて押しても開くように、`swipeStartDistance` までは払いと見ない。縦の動きは待たせない（縦の送りが遅れる）
+    static func holdsForTap(from current: Self, in tabs: [Self], dx: Double, dy: Double) -> Bool {
+        abs(dx) < swipeStartDistance && startsSwipe(from: current, in: tabs, dx: dx, dy: dy)
+    }
+
     /// 動いている間、中身をどれだけ横へずらすか。指の量そのまま（画面の幅まで）。隣が無い向きへは 0
     static func followOffset(from current: Self, in tabs: [Self], dx: Double, width: Double) -> Double {
         guard neighbor(of: current, in: tabs, towards: dx) != nil else { return 0 }
@@ -146,6 +152,8 @@ extension PagedTab {
 
     /// 離したときにこれだけ動かしていれば替える（中身の幅に対する割合）
     static var swipeCommitFraction: Double { 0.3 }
+    /// 横にこれだけ動くまでは、押しかもしれないので払いを始めない
+    static var swipeStartDistance: Double { 18 }
     /// 払いを始める横と縦の比（2026-10-28 判断・確かめ役の見直し）。45°（1.0）だと、親指で斜めに流す縦送りの
     /// 出だしが横に寄ったときに札の払いが始まり、縦に送れなくなる（始まったらその指の間は縦に送らない）。
     /// 以前の 1.5 は厳しすぎて普通の払いが効かなかった。その間の 1.2（約 40°）

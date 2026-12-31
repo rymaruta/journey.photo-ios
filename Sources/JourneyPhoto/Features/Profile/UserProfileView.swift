@@ -65,6 +65,8 @@ struct UserProfileView: View {
     @State private var reloadOnAppear = false
     /// 名前の横のバッジを押した → この人のバッジの棚。「メッセージ」を押した → この人との会話。どちらも箱に入れて積む（`PageBox`）
     @State private var opened: PageBox<AppPage>?
+    /// 格子で押した写真
+    @State private var openedPhoto: PageBox<ZoomedPhotoPage>?
 
     /// 板 v2 UserProfile: 3列・隙間 2pt・縦長 4:5・角なし（マイページと同じ `ProfileV2`）
     private let columns = ProfileV2.gridItems
@@ -112,6 +114,7 @@ struct UserProfileView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar { toolbarItems }
         .boxedDestination(item: $opened)
+        .boxedDestination(item: $openedPhoto, input: NoPageInput())
         .sheet(isPresented: $showReport) {
             // 写真の通報と同じシート・同じ理由の選び方。「この人をブロックする」も同じ所に出る
             ReportSheet(photoId: "", ownerId: userId,
@@ -432,7 +435,9 @@ struct UserProfileView: View {
         case .photos:
             LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
                 ForEach(shownPhotos) { photo in
-                    PhotoZoomLink(photo: photo) { PhotoDetailView(photo: photo, context: shownPhotos) } label: {
+                    PhotoZoomButton(photo: photo) { space in
+                        ZoomedPhotoPage(photo: photo, context: shownPhotos, space: space).open(in: $openedPhoto)
+                    } label: {
                         PhotoFrame(photo: photo, aspect: ProfileV2.gridAspect, corner: 0)
                             .background(WebTheme.card)
                     }
