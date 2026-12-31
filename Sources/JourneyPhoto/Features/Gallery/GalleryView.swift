@@ -475,7 +475,7 @@ struct GalleryView: View {
                 if case .found(let spot, let index) = found {
                     push(.spot(RequestedSpot(spot: spot, spots: index)))
                 } else {
-                    tabRouter.openMyPage(tab: .wishlist)
+                    tabRouter.openMyPage(.saved(.places))
                 }
             case .siteLink(let link):
                 await openSiteLink(link)

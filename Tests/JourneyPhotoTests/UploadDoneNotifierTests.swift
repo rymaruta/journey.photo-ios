@@ -32,6 +32,6 @@ final class UploadDoneNotifierTests: XCTestCase {
         XCTAssertEqual(UploadDoneNotifier.tab(["kind": UploadDoneNotifier.kind, "count": 42]), .trips)
         XCTAssertEqual(UploadDoneNotifier.tab(["kind": UploadDoneNotifier.kind, "count": 1]), .posts)
         XCTAssertNil(UploadDoneNotifier.tab(["kind": "pass", "count": 3]))
-        XCTAssertEqual(UploadDoneNotifier.body(count: 42), "押すと旅の記録が開きます")
+        XCTAssertEqual(UploadDoneNotifier.body(count: 42), "押すと本棚が開きます")
     }
 }

@@ -3,7 +3,7 @@ import XCTest
 
 /// 「行きたい」（行きたい場所に保存する操作と、その一覧）の印は旗にそろえる（2026-11-14 owner 承認・#593）。
 ///
-/// 旗（マイページのタブ・写真の詳細・行きたい場所の一覧）とハート（スポットの頁の「行きたい」・ホームの棚・
+/// 旗（写真の詳細・行きたい場所の一覧）とハート（スポットの頁の「行きたい」・ホームの棚・
 /// 地図の「行きたい場所 N」・旅行プランのめくり）に割れていて、いいねのハートと紛れていた。
 /// 保存済み・決める操作は塗りの旗（`flag.fill`）、まだのときは線の旗（`flag`）。いいねのハートは変えない。
 ///
@@ -52,6 +52,5 @@ final class WishlistFlagSymbolTests: XCTestCase {
             let text = try AppSources.text("Sources/JourneyPhoto/" + path)
             XCTAssertTrue(text.contains(needle), "\(path) の「行きたい」が旗でない: \(needle)")
         }
-        XCTAssertEqual(ProfileTab.wishlist.systemImage, "flag", "マイページの「行きたい場所」のタブが旗でない")
     }
 }

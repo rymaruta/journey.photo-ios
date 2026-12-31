@@ -46,7 +46,7 @@ enum UploadDoneNotifier {
 
     /// 押した先の説明
     static func body(count: Int) -> String {
-        count >= 2 ? L("押すと旅の記録が開きます", "Tap to open your trips")
+        count >= 2 ? L("押すと本棚が開きます", "Tap to open your trips")
                    : L("押すとマイページが開きます", "Tap to open your page")
     }
 

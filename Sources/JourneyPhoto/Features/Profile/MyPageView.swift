@@ -7,34 +7,15 @@ struct MyPageView: View {
     private let perfInitStart: Void = PerfRecorder.shared.event("MyPageView.init>")
 
     @EnvironmentObject private var auth: AuthStore
-    @EnvironmentObject private var savedPhotos: SavedPhotosStore
-    @EnvironmentObject private var wishlist: WishlistStore
     @EnvironmentObject private var environment: AppEnvironment
     @ToastSender private var toasts
     @StateObject private var model = MyPageViewModel()
     /// 引き下げ・「もう一度試す」の読み直しの最中（重ねて走らせない）
     @State private var isReloading = false
-    /// 「行きたい」の観光スポットの名前を引く索引と、その読み具合（札 #1108）
-    @State private var spotIndex = WishSpotIndex()
-    /// 引き下げ、「もう一度試す」の回数（索引を読み直す合図）
-    @State private var spotAttempt = 0
-    private var officialSpots: [OfficialSpot] { spotIndex.spots }
-    /// 保存した写真を引き当てる先のうち**公開一覧**。もう一方の自分の写真は
-    /// `model.photos`（`myPhotos()`・`PhotoPools` と同じ口）。公開一覧が無いと
-    /// **他人の写真の保存が一度も出ない**
+    /// 公開一覧（個別ページの在る写真の見分けと、旅の記録の画面の1年のふり返りに使う）
     @State private var feed: [Photo] = []
-    /// 公開一覧を読み終えたか（「まだ」と「0件」を混ぜない）
-    @State private var feedLoaded = false
-    /// 最後の公開一覧の読み込みが失敗したか（「読み込めませんでした」はこの回だけ）
-    @State private var feedFailed = false
-    /// 「お気に入り」タブに出す保存の ID。**描画のたびに `savedPhotos.ids` を
-    /// 読まない**——詳細でしおりを外した瞬間に `ForEach` から元の
-    /// `NavigationLink` が消え、**見ている詳細が閉じる**
-    /// （`FavoritesView` と同じ理由）。取り直すのは戻ってきたとき・タブを開いたとき・
-    /// 引き当て先を読み終えたとき（`refreshSavedIds`）。
-    /// 写真の束ではなく ID を控えるのは、投稿を閉じた合図などで `model.photos`
-    /// が読み直されても、控えた ID のぶんは引き当て直せるように
-    @State private var savedIds: Set<String> = []
+    /// 「保存」の画面（右上のしおり）
+    @State private var openedSaved: PageBox<SavedPage>?
     @State private var tab: ProfileTab = .posts
     /// 札の中身の計算の控え（保持した札の分まで描き直しのたびに計算しない・2026-10-24）
     @State private var tabMemo = MyPageTabMemo()
@@ -48,23 +29,15 @@ struct MyPageView: View {
     /// 中身の横の量の箱を、縦の送りの外に重ねた札（`pinnedTabRow`）と分け合う（ホームと同じ・#426）
     @State private var tabPager = ProfileTabPagerControl<ProfileTab>()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// 文字の大きさの設定（旅の道具の荷札を、アクセシビリティの大きさでは折り返して並べる・`TripTool.wrapsTags`）
     @Environment(\.dynamicTypeSize) private var typeSize
     /// 一度でもこの画面が出たか。**戻ってきた回だけ読み直す**ための印
     @State private var didAppear = false
-    /// いまこの画面が出ているか（`onAppear`〜`onDisappear`）。詳細を上に
-    /// 積んでいる間もこの画面は `savedPhotos.ids` を購読し続けるので、
-    /// **出ていない間は保存の ID を取り込まない**——取り込むと格子の段の ID
-    /// （`EditorialLayout.Row.id` は段の先頭の写真）が変わり、開いている詳細が閉じる
+    /// いまこの画面が出ているか（`onAppear`〜`onDisappear`）
     @State private var isOnScreen = false
-    /// お気に入りのタブから落とす「見せない」の写し。**前面が確定したときだけ取る**
+    /// 「見せない」の写し。**前面が確定したときだけ取る**
     @State private var dropped = ModerationSnapshot()
     @State private var front = FrontConfirm()
     @State private var frontSettle: Task<Void, Never>?
-    /// 「行きたい場所」の行を作る鍵の写し（`wishlist.spotIds`）。**画面に出ている間だけ
-    /// 取り直す**——描くたびに今の集合から作ると、開いたスポットで♥を外した瞬間に
-    /// 元の行が消え、そのスポットの画面が閉じる（`savedIds` と同じ形）
-    @State private var wishIds: Set<String> = []
     @EnvironmentObject private var hidden: ModerationStore
     /// カバー写真が出せたか（板 05c／出せなければ 05d）。見出しを重ねるかを決める
     @State private var hasCover = false
@@ -89,18 +62,16 @@ struct MyPageView: View {
     @StateObject private var draftDeleter = DraftDeleteUndo()
     /// 枠から下書きの一覧を積む（押す・長押しのメニューの「下書きの一覧を開く」）
     @State private var showDraftsList = false
-    /// 行きたい場所の「旅行プランに入れる」（2026-12-11 札 #875、2026-12-30）
-    @State private var wishlistTrip = WishlistTripStep.idle
-    /// 棚の点線の背「旅を計画する」から旅行プランの画面を積む（2026-12-30。前は行きたい場所から直に作り始めていた）
+    /// 本棚の「旅行プラン」と、点線の背「旅を計画する」から積む旅行プランの画面
     @State private var showTripPlans = false
-    /// 投稿か保存の格子で押した写真
+    /// 投稿か人気の格子で押した写真
     @State private var openedPhoto: PageBox<ZoomedPhotoPage>?
     /// 旅のトランクの口が在るか（無い間は入口を出さない・2026-10-17）
     @ObservedObject private var trunkAvailability = TrunkAvailability.shared
     @State private var trunkForeground = TrunkForegroundGate()
     @Environment(\.scenePhase) private var scenePhase
-    /// 端末の写真の一冊（旅の記録のタブ・2026-10-16）。**ここでは見張らない**（2026-10-28 判断）——
-    /// 見張るのは旅の記録の札の中の部品（`MyPageTripsShelf`）だけ。マイページ全体で見張ると、
+    /// 端末の写真の一冊（本棚・2026-10-16）。**ここでは見張らない**（2026-10-28 判断）——
+    /// 見張るのは本棚の札の中の部品（`MyPageTripsShelf`）だけ。マイページ全体で見張ると、
     /// 端末の写真を読み取っている間に画面ごと（投稿の格子まで）描き直していた
     private var deviceTrips: DeviceTripShelfStore { .shared }
     /// 名前の横の画面（名前の行を押すと開く・板 BadgePicker）
@@ -136,10 +107,9 @@ struct MyPageView: View {
         .overlay(alignment: .bottom) { DraftUndoBar(deleter: draftDeleter, identifier: "mypage.drafts.undo") }
         // 下書きが変わったら（保存・削除・元に戻す）件数と枠をすぐ描き直す（#408）
         .background { DraftRevisionWatcher { refreshDraftCount() } }
-        // 行きたい場所を旅行プランに入れる流れも格子の外から積む（新しく作ったプランの日程の画面を積む・`wishlistTripAdd`）
-        .wishlistTripAdd(step: $wishlistTrip)
         .navigationDestination(isPresented: $showTripPlans) { TripPlansView() }
         .boxedDestination(item: $openedPhoto, input: NoPageInput())
+        .boxedDestination(item: $openedSaved, input: NoPageInput())
         // 下書きの一覧は格子の外から積む（遅延の格子の中の `navigationDestination` は効かないことがある）
         .navigationDestination(isPresented: $showDraftsList) {
             DraftsView(presentation: .pushed,
@@ -174,29 +144,18 @@ struct MyPageView: View {
             PerfRecorder.shared.event("mypage.load>")   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
             await model.load(for: auth.userId)
             PerfRecorder.shared.event("mypage.load<")
-            // 旅の記録の棚の一冊を、主の糸の外で先に作っておく（棚を開いたときに県を引かない・札 #857）
+            // 本棚の一冊を、主の糸の外で先に作っておく（棚を開いたときに県を引かない・札 #857）
             await MyPageTripsShelf.prewarm(photos: model.photos, deviceTrips: deviceTrips)
         }
         // 端末の検索に、自分の旅と公開の写真だけを載せ直す（案8・`OwnSpotlightSync`）
         .modifier(OwnSpotlightSync(photos: model.photos, loaded: model.hasLoadedPhotos, ownerId: auth.userId))
-        // 自分の一覧の絞った写真は期限つきの URL（`/user/photos` が署名する）。期限切れで
-        // 割れたら読み直して新しい URL をもらう（2026-10-18・札 #294・`SignedImageExpiry`）
-        .task(id: auth.userId) {
-            guard auth.userId != nil else { return }
-            var gate = SignedImageRefetchGate()
-            for await url in SignedImageExpiry.signals() {
-                // **この画面の写真のときだけ**・15秒に1回まで（ホームの1枚でマイページを読み直さない）
-                guard model.photos.containsImageURL(url), gate.shouldRefetch(after: url, now: Date()) else { continue }
-                await model.load(for: auth.userId)
-            }
-        }
+        .modifier(OwnPhotosRefetch(model: model))
         // **外で書き換えたプロフィールを取り直す。** `load()` は走っている間の
         // 2本目を捨てるので、ここはプロフィールだけを読み直す
         .onChange(of: auth.profileRevision) { _, _ in
             let expected = auth.userId
             Task { await model.reloadProfile(expecting: expected) }
         }
-        // 保存した写真の引き当て先（公開一覧）
         .task(id: auth.userId) {
             PerfRecorder.shared.event("mypage.feed>")
             await loadFeed()
@@ -215,37 +174,6 @@ struct MyPageView: View {
                 Task { await trunkAvailability.refresh(userId: auth.userId, service: environment.trunk, force: true) }
             }
         }
-        // 「行きたい」のスポットの名前を引く索引（足りていれば読まない・`WishSpotIndex.load`）
-        .task(id: SpotReadKey(userId: auth.userId, keys: wishIds, attempt: spotAttempt)) {
-            guard auth.userId != nil else { return }
-            PerfRecorder.shared.event("mypage.spotIndex>")
-            let service = environment.spots
-            await WishSpotIndex.load(keys: wishIds, from: spotIndex,
-                                     read: { try await service.readIndex(waitsForLatest: $0) },
-                                     apply: { spotIndex.apply($0) })
-            PerfRecorder.shared.event("mypage.spotIndex<")
-        }
-        // 「行きたい」のスポットの詳細（行の写真・地図の札）。分けた置き場の索引だけの行のときだけ読む
-        // （`SpotDetailNeeds`・2026-10-07）
-        // 索引が替わったら読み直す（前の索引に重ねた行で、新しい索引を上書きしない）
-        .task(id: SpotDetailKey(needs: SpotDetailNeeds.key(SpotDetailNeeds.wished(wishIds, spots: officialSpots)), phase: spotIndex.phase)) {
-            let needs = SpotDetailNeeds.wished(wishIds, spots: officialSpots)
-            guard !needs.isEmpty else { return }
-            let merged = await environment.spots.withDetails(officialSpots, for: needs)
-            guard !Task.isCancelled else { return }
-            spotIndex.spots = merged
-        }
-    }
-
-    private struct SpotDetailKey: Equatable {
-        let needs: String
-        let phase: WishSpotIndex.Phase
-    }
-
-    private struct SpotReadKey: Equatable {
-        let userId: String?
-        let keys: Set<String>
-        let attempt: Int
     }
 
     /// 出入りの段
@@ -276,10 +204,10 @@ struct MyPageView: View {
         }
         // 外から札を指して開かれた（見頃のお知らせ →「行きたい場所」・2026-11-15 札 #618）
         .tabRouterHooks { tabRouter in
-            Color.clear.onChange(of: tabRouter.myPageRequests) { _, _ in takeRequestedTab() }
+            Color.clear.onChange(of: tabRouter.myPageRequests) { _, _ in takeRequested() }
         }
         .onAppear {
-            takeRequestedTab()
+            takeRequested()
             refreshDraftCount()
             switch front.appear() {
             case .first:
@@ -294,9 +222,6 @@ struct MyPageView: View {
                     landOnScreen(reload: true)
                 }
             }
-        }
-        .onChange(of: tab) { _, next in
-            if next == .favorites { refreshSavedIds() }
         }
         .onDisappear {
             frontSettle?.cancel()
@@ -359,49 +284,27 @@ struct MyPageView: View {
                 Task { await environment.gallery.setHidden(hidden.snapshot) }
             }
         }
-        // 「行きたい」も同じ。人が替わった回（`wishlist.use`）もここで拾う
-        .onChange(of: wishlist.spotIds) { _, next in
-            if isOnScreen { wishIds = next }
-        }
-        // 起動時・裏から戻ったときの同期（`AccountListSync`）が後から届いたぶんは拾う。**増えたときだけ**
-        // ——減ったときに取り直すと、詳細でしおりを外した瞬間に詳細が閉じる。
-        // **画面に出ている間だけ**（`isOnScreen`）。詳細の上で保存しても
-        // 増えるので、そこで取り込むと詳細が閉じる。戻れば `onAppear` が拾う
-        .onChange(of: savedPhotos.ids) { _, next in
-            guard isOnScreen else { return }
-            if next.isSuperset(of: savedIds) { savedIds = next }
-        }
-        // **人が替わったら前の人のぶんを持ち越さない。** 控えた保存の ID が
-        // 前の人のままだと、次の人の ID は上位集合にならず取り込まれない
-        // （公開一覧を読み終えるまで前の人の保存が見える）。空にしておけば
-        // 次は必ず取り込まれる。自分の写真・公開一覧（フォロワー限定を含む）も
-        // 前の人のもので、次の人の読み込みが落ちると引き当て先に残る
+        // **人が替わったら前の人のぶんを持ち越さない。** 自分の写真も公開一覧（フォロワー限定を含む）も前の人のもので、
+        // 次の人の読み込みが落ちると残る
         .onChange(of: auth.userId) { _, _ in
             // 枠の長押しで消した下書きの「元に戻す」を次の人に残さない（前の人のぶんとして済ませる・見直し #408）
             draftDeleter.finish()
             refreshDraftCount()
-            savedIds = []
             feed = []
-            feedLoaded = false
-            feedFailed = false
+            openedSaved = nil
             model.forgetPhotos(for: auth.userId)
+            takeRequested()
         }
     }
 
-    /// 前面確定後: 写し・保存 ID・必要なら読み直し
+    /// 前面確定後: 写し・必要なら読み直し
     private func landOnScreen(reload: Bool) {
         isOnScreen = true
         tabRouter.myPageRootOnScreen = true
-        // 詳細でしおりを外したぶん・ブロック／通報したぶんは、戻ってきたこの時点で落とす
-        refreshSavedIds()
         dropped = hidden.snapshot
-        wishIds = wishlist.spotIds
+        takeRequested()
         guard reload, auth.userId != nil else { return }
         Task { await model.load(for: auth.userId) }
-    }
-
-    private func refreshSavedIds() {
-        savedIds = savedPhotos.ids
     }
 
     /// **段ごとに割ってある**（`UploadView` と同じ理由——長い ViewBuilder は
@@ -482,9 +385,8 @@ struct MyPageView: View {
                 // 板: 見出しと旅の記録の間は 12pt（曲が2曲以上のとき、点がこの間に入る・`ProfileBgmCarousel`）、その下の段は 14pt
                 VStack(alignment: .leading, spacing: 12) {
                     ZStack(alignment: .topTrailing) {
-                        // **丸を先に置く**（読み上げで見出しの途中に「設定」が挟まらない）。
-                        // 見た目は前に出す
-                        settingsButton
+                        // **丸を先に置く**（読み上げで見出しの途中に挟まらない）。見た目は前に出す
+                        topButtons
                             .viewTypeBoundary()
                             .padding(.top, hasCover ? topInset : 0)
                             .zIndex(1)
@@ -531,11 +433,7 @@ struct MyPageView: View {
                     // BGM は見出しの中の1行へ移した（`header`・2026-10-21 判断）
                     profileSetupNotice(profile)
                 }
-                // **「投稿する」とストーリーの行は置かない**（整理案 05c）。
-                // 下の札の「投稿」とホームのストーリーの行と入口が重なっていた。
-                // 旅の記録は下のタブへ移した。**編集・アルバム・お気に入りの
-                // ボタンの列も置かない**——編集は見出しの右、お気に入りは下のタブ、
-                // アルバムと旅行プランは下の「旅の記録」のタブの札（`tripToolsCard`）
+                // **「投稿する」とストーリーの行は置かない**（下の札の「投稿」とホームのストーリーの行と入口が重なる）
                 // ハイライトは0件の間は列ごと出さない（2026-12-02 案 A）。出ないときに上下の間が二重に残らないよう、
                 // 札の行と同じ入れ物（間 0）に入れ、出ているときだけ下に 14 を空ける
                 VStack(alignment: .leading, spacing: 0) {
@@ -605,30 +503,36 @@ struct MyPageView: View {
         guard !isReloading else { return }
         isReloading = true
         defer { isReloading = false }
-        spotAttempt += 1
         await model.load(for: auth.userId)
-        // 保存した写真の引き当て先（公開一覧）も読み直す。保存の ID は
-        // **端末の控えを写すだけ**で、サーバーには聞き直さない——保存の一覧の
-        // 読み取りも強い整合でなく（`userList.ts` の `readUserRows`）、外した
-        // 直後に入れ替えると外した保存が控えに戻る（いいねで踏んだのと同じ形）。
-        // サーバーに合わせるのは`AccountListSync`（起動・ログイン・裏から戻ったとき）だけ
         await loadFeed(force: true)
-        refreshSavedIds()
     }
 
-    /// 右上の設定（板: 44pt のガラスの丸）。**上のバーを出さないので、ここが入口**
-    private var settingsButton: some View {
-        // 読んであるプロフィールを渡す（設定の頭のアカウントの札が、開いたときからそろう・2026-12-10）
-        NavigationLink { SettingsView(profile: model.profile) } label: {
-            Image(systemName: "gearshape")
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(Color.white)
-                .frame(width: 44, height: 44)
-                .jpGlass(in: Circle())
+    /// 右上の丸2つ（44pt のガラス）: 保存（写真と行きたい場所・2026-12-31 owner）と設定。**上のバーを出さないので、ここが入口**
+    private var topButtons: some View {
+        HStack(spacing: JPSpace.xs) {
+            if auth.userId != nil {
+                Button { openSaved(.photos) } label: { topButtonFace("bookmark") }
+                    .accessibilityLabel(L("保存と行きたい場所", "Saved and Want to go"))
+                    .accessibilityIdentifier("mypage.savedButton")
+            }
+            // 読んであるプロフィールを渡す（設定の頭のアカウントの札が、開いたときからそろう・2026-12-10）
+            NavigationLink { SettingsView(profile: model.profile) } label: { topButtonFace("gearshape") }
+                .accessibilityLabel(L("設定", "Settings"))
         }
         .buttonStyle(.plain)
         .padding(.trailing, JPSpace.s)
-        .accessibilityLabel(L("設定", "Settings"))
+    }
+
+    private func topButtonFace(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 18, weight: .medium))
+            .foregroundStyle(Color.white)
+            .frame(width: 44, height: 44)
+            .jpGlass(in: Circle())
+    }
+
+    private func openSaved(_ tab: SavedTab) {
+        openedSaved = .opening(SavedPage(tab: tab, model: model), over: openedSaved, with: NoPageInput())
     }
 
     /// 見出し（板 v2 MyPage・MyPageNoCover。顔の段と名前の段は 2026-10-30 owner #415 の案 ①②）。
@@ -650,9 +554,6 @@ struct MyPageView: View {
             } stats: {
                 stats
                     .viewTypeBoundary()
-                    // カバーが無い人は顔の段が右上の設定の丸と同じ高さに来る。丸の幅だけ右を空けて、
-                    // 「フォロー中」を丸の下に潜らせない
-                    .padding(.trailing, MyPageHeaderLayout.statsTrailingReserve(coverBand: bandShown || MyPageHeaderLayout.statsBelowFace(typeSize)))
             }
             VStack(alignment: .leading, spacing: JPSpace.xxs) {
                 HStack(alignment: .center, spacing: MyPageHeaderLayout.nameEditGap) {
@@ -684,8 +585,8 @@ struct MyPageView: View {
         }
         .padding(.horizontal, ProfileV2.gutter)
         // カバーがあればアイコンを下端に重ねる（`ProfileCover.height` の帯に 88pt の丸を 44pt）。
-        // 無ければ右上の設定の丸の高さから（板 MyPageNoCover・丸と並ぶ）
-        .padding(.top, bandShown ? -ProfileCover.avatarOverlap : 0)
+        // 無ければ右上の丸の下から（数を丸の下に潜らせない）
+        .padding(.top, bandShown ? -ProfileCover.avatarOverlap : WebTheme.minTapTarget)
     }
 
     /// 自分の顔。**ストーリーがあれば輪を描き、押すと自分のストーリーから**（2026-10-22・`StoryAvatar`）。
@@ -906,7 +807,7 @@ struct MyPageView: View {
     /// 以前はここに「旅の一冊」の丸い並びを出していた——サーバーに
     /// ハイライトが無かったので、いちばん近いものを当てていた。
     /// develop でハイライトそのものが入ったので、本物に差し替える。
-    /// **旅の一冊は消していない**（下のタブの「旅の記録」から入る）。
+    /// **旅の一冊は消していない**（下の札の「本棚」から入る）。
     ///
     /// 2026-12-02（札 #794・案 A）: **0件の間は列を出さない**（空の「新規」の丸だけの列が格子を押し下げていた）。
     /// 1件目はプロフィールの編集（名前の段の「編集」）の「ハイライトを作る」から。1件以上あれば今までどおり「新規」も並ぶ
@@ -915,484 +816,6 @@ struct MyPageView: View {
         if let userId = auth.userId {
             HighlightsRow(userId: userId, isMine: true, bottomGap: 14)
         }
-    }
-
-    /// お気に入り＝**保存した写真**（板 05c のタブ「お気に入り」・しおりの印・板 35）。
-    ///
-    /// 以前の中身はいいねした写真で、見出し（英語は "Saved"）と食い違い、
-    /// 保存した写真を見返す場所がどこにも無かった（2026-09-26 のキャンバスとの
-    /// 突き合わせ 6・8）。いいねした写真はメニューと、この欄の一番上の行から開く（`FavoritesView`）。
-    ///
-    /// 2026-12-21 判断（板 18e・ひゃんさんの許可）: 一番上に「いいねした写真」の行を置く（前は保存の下の一行の文で
-    /// 「メニューの『いいねした写真』」と案内していた）。押す回数 3（≡、いいねした写真…）→ 2（保存、行）
-    @ViewBuilder
-    private var favoritesArea: some View {
-        likedPhotosRow
-        savedPhotosArea
-    }
-
-    /// 保存のタブの一番上の「いいねした写真」の行（板 18e）。メニューの行と同じ行き先・同じ呼び名
-    private var likedPhotosRow: some View {
-        NavigationLink { FavoritesView() } label: {
-            HStack(spacing: JPSpace.s) {
-                Image(systemName: "heart")
-                    .font(.subheadline)
-                    .foregroundStyle(WebTheme.text2)
-                    .accessibilityHidden(true)
-                Text(Labels.Navigation.favorites)
-                    .font(JPFont.body)
-                    .foregroundStyle(WebTheme.text)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
-            }
-            .frame(minHeight: JPHeight.secondaryButton)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, ProfileV2.gutter)
-        .accessibilityIdentifier("mypage.likedPhotos")
-    }
-
-    /// 保存した写真の格子（空・読み込み中・失敗の形も）
-    @ViewBuilder
-    private var savedPhotosArea: some View {
-        // ブロック・通報した人の写真を落とす（`FavoritesView` と同じ）
-        // **先に公開一覧を絞ってから引き当てる**。引き当ててから
-        // 絞ると、公開一覧の古い写しが先に当たって落ち、自分の非公開の写し（新しい方）が
-        // 使われずに、非公開にした自分の写真が保存から消えた
-        // 計算は控えから（入力が変わったときだけ計算し直す・`MyPageTabMemo`）
-        let publicPool = tabMemo.visibleFeed(feed, hidden: dropped)
-        let saved = tabMemo.savedPhotos(ids: savedIds, publicPool: publicPool, mine: model.photos)
-        if let emptyState = savedEmptyState {
-            switch emptyState {
-            case .loading:
-                // v2: 読み込みは中身と同じ形の骨格（0.3 秒より早ければ出さない）
-                JPLoadingState(kind: .photoGrid(count: 9, aspect: ProfileV2.gridAspect))
-            case .none:
-                // 2026-10-16: 保存は写真の詳細のしおりから。写真に出会う所（ホーム）へ1手
-                EmptyState(icon: "bookmark", title: MyPageEmpty.savedTitle, message: MyPageEmpty.savedMessage,
-                           actionTitle: MyPageEmpty.browseTitle, actionIdentifier: "mypage.emptySaved") {
-                    tabRouter.openHome()
-                }
-            case .nothingShown:
-                EmptyState(icon: "bookmark", title: LikedPhotos.nothingShownMessage, message: MyPageEmpty.savedGoneMessage,
-                           actionTitle: MyPageEmpty.browseTitle, actionIdentifier: "mypage.savedGone") {
-                    tabRouter.openHome()
-                }
-            case .unresolved:
-                ErrorBanner(title: MyPageEmpty.savedFailedTitle, message: Labels.Common.checkConnection) {
-                    Task {
-                        await loadFeed()
-                        await model.load(for: auth.userId)
-                    }
-                }
-            }
-        } else {
-            // 保存は他人の写真と自分の写真が混ざる。公開一覧から引き当てた写真だけ
-            // 個別ページが在る（`LikedPhotos.fromPublicFeed`）
-            let isPublic = LikedPhotos.fromPublicFeed(publicPool)
-            // 板 v2 MyPage（保存）: 投稿と同じ 3 列・縦長 4:5 の格子と、何の一覧かの一行
-            LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
-                ForEach(saved) { photo in
-                    PhotoZoomButton(photo: photo) { space in
-                        ZoomedPhotoPage(photo: photo, fromPublicFeed: isPublic(photo), context: saved, space: space)
-                            .open(in: $openedPhoto)
-                    } label: {
-                        PhotoFrame(photo: photo, aspect: ProfileV2.gridAspect, corner: 0)
-                            .background(WebTheme.card)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(PhotoSpoken.label(photo))
-                    .accessibilityIdentifier("mypage.saved.photo")
-                }
-            }
-            // 押したマスから写真の詳細が広がる（`PhotoZoom`）
-            .photoZoomScope(saved)
-            Text(L("保存した写真。あなただけに見え、作者には届きません",
-                   "Photos you saved. Only you can see them, and the photographer isn't notified."))
-                .font(JPFont.caption)
-                .foregroundStyle(WebTheme.text3)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, ProfileV2.gutter)
-        }
-    }
-
-    /// 保存のタブに写真が1枚も並ばない理由（並ぶなら nil）
-    private var savedEmptyState: LikedPhotos.EmptyState? {
-        let publicPool = tabMemo.visibleFeed(feed, hidden: dropped)
-        guard tabMemo.savedPhotos(ids: savedIds, publicPool: publicPool, mine: model.photos).isEmpty else { return nil }
-        return LikedPhotos.emptyState(idCount: savedIds.count, loaded: feedLoaded && !model.isLoading, failed: feedFailed)
-    }
-
-    /// 自分の写真の初回が取れていない回も「取れていない」（非公開の写真・一覧に
-    /// まだ載っていない投稿の撮影地は、公開一覧からは引けない）
-    private var wishlistSourceFailed: Bool { feedFailed || model.errorMessage != nil }
-
-    /// 行きたい場所のタブに何を出すか。**「まだ無い」と「取れていない」を分ける**（`ProfileSections`）。
-    /// 数えるのは撮影地の行とスポットの行の両方。「取れていない」は
-    /// **公開一覧の読み込みの失敗**で決める（件数の食い違いでは決めない）
-    private var wishlistState: ProfileSections.WishlistState {
-        let pool = tabMemo.wishlistPool(own: model.photos, feed: feed, hidden: dropped)
-        let official = tabMemo.officialWishRows(keys: wishIds, index: spotIndex)
-        let shown = tabMemo.wantedPlaces(keys: wishIds, pool: pool).count + official.rows.count
-        // 読み直しのたびに輪へ戻さない（一度読めたら「読めた」）
-        return ProfileSections.wishlist(wantedCount: shown, savedIdCount: wishIds.count,
-                                        loaded: feedLoaded && model.hasLoadedPhotos, sourceFailed: wishlistSourceFailed,
-                                        spots: official.phase)
-    }
-
-    /// 行きたい場所（モック2）。**サーバーの一覧の控え**（`WishlistStore`・`/user/spots`）。
-    /// Web の「行きたい場所」と同じ一覧なので、「この端末に覚えています」の注記は外した
-    @ViewBuilder
-    private var wishlistArea: some View {
-        // **撮影地から導いた地点**のうち、「行きたい」に入れたもの。
-        // 🔴 **公開一覧（`feed`）と自分の写真を合わせて導く**（`ProfileSections.wishlistPool`）。
-        // 「行きたい」は地図などで**他人の写真**から押すのがふつうで、自分の写真だけでは出ない
-        // **ブロック・通報した人の写真を外してから導く**（お気に入りと同じ `dropped`）。
-        // `feed` が絞られるのは取った時点だけで、その後のブロックも、同期の前に
-        // 返った一覧も素通りして、行のサムネに出ていた
-        // **自分の写真は落とさない**（`wishlistPool(own:feed:hidden:)`・main 側の決まり）
-        // 計算は控えから（入力が変わったときだけ計算し直す・`MyPageTabMemo`）
-        let unfiltered = tabMemo.unfilteredWishlistPool(own: model.photos, feed: feed)
-        let pool = tabMemo.wishlistPool(own: model.photos, feed: feed, hidden: dropped)
-        let wanted = tabMemo.wantedPlaces(keys: wishIds, pool: pool)
-        // 「一部を読み込めませんでした」を数える側は**絞る前**で引く——ブロックした人の
-        // 写真にしか無い撮影地は、読み込めていないのではなく見せないだけ
-        // （公開一覧の失敗のときしか使わないので、そのときだけ導き直す）
-        let reachable = feedFailed
-            ? tabMemo.unfilteredWantedPlaces(keys: wishIds, pool: unfiltered).count
-            : wanted.count
-        let sourceFailed = wishlistSourceFailed
-        // 台帳の撮影スポット（`SPOT-<slug>`）。索引と突き合わせて名前を引く。
-        // 名前がまだ分からない場所は行にせず、読んでいるか読めなかったかを言う（`WishSpotIndex`）
-        let official = tabMemo.officialWishRows(keys: wishIds, index: spotIndex)
-        let officialRows = official.rows
-        let spotBand = WishSpotIndexBand(phase: official.phase, hasSpots: !officialSpots.isEmpty) { spotAttempt += 1 }
-        // 行きたい場所に行けた（札 #710 の案1）: 自分の写真と鍵を毎回突き合わせて導く（保存しない）
-        let visits = tabMemo.wishVisits(keys: wishIds, mine: model.photos, spots: officialSpots)
-        VStack(alignment: .leading, spacing: 10) {
-            switch wishlistState {
-            case .loading:
-                // v2 WishlistTab B2: 行と同じ形の骨格
-                JPLoadingState(kind: .rows)
-                    .padding(.horizontal, ProfileV2.gutter)
-            case .couldNotLoad:
-                // 地図とシートの行きたい場所と同じ失敗の形
-                WishPlacesError(phase: official.phase, isLoadingPhotos: isReloading) {
-                    Task { await reloadAll() }
-                }
-            case .empty:
-                // v2 WishlistTab B1: 何が無いか（明朝の見出し）→ どうすれば埋まるか → 一手
-                // 2026-10-16: 見出しと本文で「まだありません」を重ねない（本文は「どうすれば埋まるか」だけ）
-                EmptyState(icon: "flag", title: L("行きたい場所はまだありません", "No places yet"),
-                           message: MyPageEmpty.wishlistMessage,
-                           actionTitle: FindSpotsButton.title, actionIdentifier: FindSpotsButton.identifier,
-                           actionHint: FindSpotsButton.hint) {
-                    tabRouter.openMap()
-                }
-            case .list:
-                // 先頭に「旅行プランに入れる」（2026-12-11 札 #875・12-02 の決定、言葉は 2026-12-30）。まだ終わっていないプランが無い人は、
-                // 行きたい場所を全部選んだ状態で日付の画面（押す回数 1）。写真のある画面の主ボタン＝白
-                Button {
-                    wishlistTrip = .asked([])
-                } label: {
-                    HStack(spacing: JPSpace.xs) {
-                        if wishlistTrip == .working { ProgressView().tint(WebTheme.accentText) }
-                        Text(SavedSpotsTrip.addLabel())
-                    }
-                    .jpPillButton(.main(onPhoto: true))
-                }
-                .buttonStyle(.plain)
-                .disabled(wishlistTrip == .working)
-                .padding(.horizontal, ProfileV2.gutter)
-                .accessibilityIdentifier("mypage.wishlistTrip")
-                // 「地図で見る」（保存を地図で見る・2026-10-03）。並べるのは下の一覧と同じ行
-                wishlistMapLink(SavedSpotsMap.split(places: wanted, officialRows: officialRows),
-                                pool: pool,
-                                photosKnown: !sourceFailed && feedLoaded && model.hasLoadedPhotos,
-                                // 伏せた場所があるうちは、行けた数を決められない
-                                progress: official.withheld > 0 ? nil
-                                    : WishVisit.progress(visited: visits.count, total: wanted.count + officialRows.count),
-                                withheld: official.withheld, spotBand: spotBand)
-                    // 前から行っていた場所は、次の投稿で「行けました」と言わない（`WishVisitMemory`）
-                    .task(id: visits.keys.sorted()) { WishVisitMemory().note(visits.keys, for: auth.userId) }
-                // 公開一覧の失敗（自分の写真の失敗は上の一行が既に言う）か、観光スポットを読めていないとき
-                if let note = ProfileSections.wishlistPartlyMissing(shownCount: reachable + officialRows.count + official.withheld,
-                                                                    savedIdCount: wishIds.count, sourceFailed: feedFailed)
-                    ? L("一部の場所を読み込めませんでした。引き下げて読み直してください", "Some places couldn't be loaded. Pull to refresh.")
-                    : spotBand.title {
-                    HStack(spacing: 8) {
-                        Text(note)
-                            .font(.footnote)
-                            .foregroundStyle(official.phase == .catchingUp && !feedFailed ? WebTheme.text2 : WebTheme.danger)
-                        Spacer(minLength: 0)
-                        // 引き下げを知らない人にも出口を（2026-10-02 の調査）
-                        RetryButton(isBusy: isReloading || spotBand.isBusy, compact: true) { Task { await reloadAll() } }
-                    }
-                    .padding(.horizontal, ProfileV2.gutter)
-                }
-                // 2026-12-21（最高の案「新しい案」4）: まだ行っていない所を上に、行った所を下に（撮影地とスポットをまたいで）。
-                // 行を長押しすると「地図で見る」「行きたい場所から外す」（見た目は変えない）。
-                // 「旅行プランに入れる」は行には置かない（2026-11-10 owner「マイページはかえなくていい」・札 #519）
-                ForEach(wanted.filter { visits[$0.slug] == nil }) { place in
-                    wantedPlaceLink(place, pool: pool, visit: nil).viewTypeBoundary()
-                }
-                ForEach(officialRows.filter { visits[$0.key] == nil }) { row in
-                    officialRowLink(row, pool: pool, visit: nil, photosKnown: !sourceFailed && feedLoaded && model.hasLoadedPhotos)
-                        .viewTypeBoundary()
-                }
-                ForEach(wanted.filter { visits[$0.slug] != nil }) { place in
-                    wantedPlaceLink(place, pool: pool, visit: visits[place.slug]).viewTypeBoundary()
-                }
-                ForEach(officialRows.filter { visits[$0.key] != nil }) { row in
-                    officialRowLink(row, pool: pool, visit: visits[row.key],
-                                    photosKnown: !sourceFailed && feedLoaded && model.hasLoadedPhotos)
-                        .viewTypeBoundary()
-                }
-            }
-        }
-    }
-
-    /// 撮影地の行きたい場所の行（押すと撮影地の頁・長押しで地図と外す）
-    private func wantedPlaceLink(_ place: DerivedSpot.Place, pool: [Photo], visit: Photo?) -> some View {
-        NavigationLink {
-            SpotDetailView(spot: place, photos: pool)
-        } label: {
-            wishlistRow(place, visit: visit).viewTypeBoundary()
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
-            wishMenu(name: LocationMatch.display(place.label), key: place.slug, onMap: true)
-        }
-    }
-
-    /// 台帳のスポットの行。**索引に無い鍵は行だけ**（開く先が無い・長押しは外すだけ）
-    @ViewBuilder
-    /// `photosKnown`: pool には自分の写真が混ざり、公開一覧が取れなくても空にならない。pool の空では決めず、読み込みの状態だけで決める
-    private func officialRowLink(_ row: OfficialWishlist.Row, pool: [Photo], visit: Photo?, photosKnown: Bool) -> some View {
-        if let spot = row.spot {
-            NavigationLink {
-                OfficialSpotView(spot: spot, spots: officialSpots, photos: pool, photosKnown: photosKnown)
-            } label: {
-                officialWishlistRow(row, visit: visit).viewTypeBoundary()
-            }
-            .buttonStyle(.plain)
-            .contextMenu { wishMenu(name: row.name, key: row.key, onMap: true) }
-        } else {
-            officialWishlistRow(row, visit: visit)
-                .viewTypeBoundary()
-                .contextMenu { wishMenu(name: row.name, key: row.key, onMap: false) }
-        }
-    }
-
-    /// 行きたい場所の行の長押し（最高の案「新しい案」4・2026-12-21）。外すは行の旗と同じ動き
-    @ViewBuilder
-    private func wishMenu(name: String, key: String, onMap: Bool) -> some View {
-        if onMap {
-            Button {
-                TabRouter.shared.openMap(query: name)
-            } label: {
-                Label(L("地図で見る", "Show on map"), systemImage: "map")
-            }
-        }
-        Button(role: .destructive) {
-            Task {
-                let outcome = await WishlistSync.set(key, wanted: false, store: wishlist, service: environment.savedSpots)
-                if let notice = WishlistSync.removalNotice(for: outcome) { toasts.show(notice.text, kind: notice.kind) }
-            }
-        } label: {
-            Label(L("行きたい場所から外す", "Remove from list"), systemImage: "flag.slash")
-        }
-    }
-
-    /// 「地図で見る」の小さな文字ボタン（板 DesignSystem「『地図で見る』など小さな文字ボタンは
-    /// min-height 44」）。黒地の上の手がかりなので真鍮（owner の好み「デザインの箇所は白より真鍮」）。
-    /// 件数は数なので白（数は合図ではない・CLAUDE.md の実例）
-    private func wishlistMapLink(_ split: SavedSpotsMap.Split, pool: [Photo], photosKnown: Bool,
-                                 progress: String? = nil, withheld: Int = 0, spotBand: WishSpotIndexBand? = nil) -> some View {
-        HStack(spacing: JPSpace.s) {
-            // v2 WishlistTab: 節の見出しは眉（真鍮＋消える線）。見出しの読み上げは部品が付ける
-            JPEyebrowLine(L("すべての行きたい場所\u{2002}\(split.count + withheld)", "All places\u{2002}\(split.count + withheld)"))
-            // 行けた数（札 #710 の案1）。数は合図ではないので白の濃淡（text3）・等幅の数字。順位や目標は言わない
-            if let progress {
-                Text(progress)
-                    .font(JPFont.mono(JPTypeScale.caption, relativeTo: .caption))
-                    .foregroundStyle(WebTheme.text3)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .accessibilityIdentifier("mypage.wishVisitedCount")
-            }
-            NavigationLink {
-                SavedSpotsMapView(split: split, officialSpots: officialSpots, photos: pool,
-                                  photosKnown: photosKnown, spotBand: spotBand)
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "map")
-                        .font(.footnote)
-                        .accessibilityHidden(true)
-                    Text(L("地図で見る", "View on map"))
-                        .font(.footnote.weight(.semibold))
-                }
-                .foregroundStyle(WebTheme.accent)
-                .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("行きたい場所を地図で見る", "View places on a map"))
-            .accessibilityIdentifier("mypage.wishlistMap")
-        }
-        .padding(.horizontal, ProfileV2.gutter)
-    }
-
-    /// 台帳のスポットの行。撮影地の行と同じ並び。
-    ///
-    /// 🔴 **台帳に写真（Wikimedia Commons）があれば表紙に敷く**（2026-10-03 owner「ピンだけで悲しい」）。
-    /// 写真の無い行（索引に無い鍵・写真の無いスポット）だけ印を出す。出典は開いた先の
-    /// スポットの画面に出る（地図の一覧の丸い写真と同じ扱い・`PhotoMapView.spotRow`）。
-    /// 小さな枠なので**縮めて読む**（元の画像をそのまま展開しない）
-    private func officialWishlistRow(_ row: OfficialWishlist.Row, visit: Photo? = nil) -> some View {
-        HStack(spacing: 12) {
-            Group {
-                if let visit {
-                    // 行けた場所は、自分の写真に替える（札 #710 の案1）
-                    DownsampledRemoteImage(url: visit.gridImageURL, contentMode: .fill,
-                                           aspectRatio: visit.aspectRatio.map { CGFloat($0) },
-                                           assumedRatioLimit: PhotoFrame.assumedRatioLimit)
-                } else if let photo = row.spot?.photo {
-                    // 台帳の写真は縦横比を持たないので、2:1 までの形と見込んで読む（56pt なら 512px）
-                    // 縮小版があればそれを読む（無い・読めなければ元の画像・`SpotThumbImage`）
-                    SpotThumbImage(image: photo, assumedRatioLimit: 2)
-                } else {
-                    // 写真の無い行は真鍮の旗の札（板 v2 WishlistTab「無ければ真鍮の旗の札」・黒地の上）
-                    Image(systemName: "flag")
-                        .font(.title3)
-                        .foregroundStyle(WebTheme.accent)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(WebTheme.card)
-                }
-            }
-            .frame(width: 56, height: 56)
-            .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
-            .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 2) {
-                // v2: 場所の名前は明朝（下限の 18。板の 16 は明朝の下限を割るので上げた）
-                Text(row.name)
-                    .font(JPFont.rowTitle)
-                    .foregroundStyle(WebTheme.foreground)
-                    .lineLimit(1)
-                if let visit {
-                    WishVisitedLine(photo: visit)
-                } else {
-                HStack(spacing: 6) {
-                    if let region = row.regionLabel {
-                        Text(region)
-                            .font(JPFont.caption)
-                            .foregroundStyle(WebTheme.text3)
-                            .lineLimit(1)
-                    }
-                    if row.spot?.isDraft ?? false {
-                        Text(L("下書き", "Draft"))
-                            .font(JPFont.caption)
-                            .foregroundStyle(WebTheme.text3)
-                    }
-                }
-                }
-            }
-            Spacer(minLength: 8)
-
-            // **一覧からも外せる。** 索引に無い鍵はここでしか外せない
-            Button {
-                // ログイン中はサーバーからも外す。失敗したら戻して知らせる（`WishlistSync`）
-                Task {
-                    let outcome = await WishlistSync.set(row.key, wanted: false, store: wishlist,
-                                                         service: environment.savedSpots)
-                    if let notice = WishlistSync.removalNotice(for: outcome) {
-                        toasts.show(notice.text, kind: notice.kind)
-                    }
-                }
-            } label: {
-                // v2 WishlistTab: 外すのは真鍮の旗（行きたい＝旗・`PhotoTripSection` と同じ印）。
-                // 黒地の上なので真鍮。いいねのハート（白）と紛れない
-                Image(systemName: "flag.fill")
-                    .font(.subheadline)
-                    .foregroundStyle(WebTheme.accent)
-                    .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("\(row.name)を「行きたい」から外す", "Remove \(row.name)"))
-        }
-        .padding(.horizontal, ProfileV2.gutter)
-        .frame(minHeight: 72)
-        .overlay(alignment: .bottom) { wishlistDivider }
-        .accessibilityIdentifier("mypage.officialWish")
-    }
-
-    private func wishlistRow(_ spot: DerivedSpot.Place, visit: Photo? = nil) -> some View {
-        // 行けた場所は自分の写真を出す（札 #710 の案1）。ほかは**いちばん多く押された1枚**（数えた値）
-        let cover = visit ?? spot.cover
-        return HStack(spacing: 12) {
-            DownsampledRemoteImage(url: cover?.gridImageURL, contentMode: .fill,
-                                       aspectRatio: cover?.aspectRatio.map { CGFloat($0) },
-                                       assumedRatioLimit: PhotoFrame.assumedRatioLimit)
-                .frame(width: 56, height: 56)
-                .background(WebTheme.card)
-                .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(LocationMatch.display(spot.label))
-                    .font(JPFont.rowTitle)
-                    .foregroundStyle(WebTheme.foreground)
-                    .lineLimit(1)
-                let place = spot.broader.map { LocationMatch.display($0) }.joined(separator: L("、", ", "))
-                if let visit {
-                    WishVisitedLine(photo: visit)
-                } else if !place.isEmpty {
-                    Text(place)
-                        .font(JPFont.caption)
-                        .foregroundStyle(WebTheme.text3)
-                        .lineLimit(1)
-                }
-            }
-            Spacer(minLength: 8)
-
-            // **一覧からも外せる。** 外すのに詳細まで行かせない
-            Button {
-                // ログイン中はサーバーからも外す。失敗したら戻して知らせる（`WishlistSync`）
-                Task {
-                    let outcome = await WishlistSync.set(spot.slug, wanted: false, store: wishlist,
-                                                         service: environment.savedSpots)
-                    if let notice = WishlistSync.removalNotice(for: outcome) {
-                        toasts.show(notice.text, kind: notice.kind)
-                    }
-                }
-            } label: {
-                // v2 WishlistTab: 外すのは真鍮の旗（行きたい＝旗・`PhotoTripSection` と同じ印）。
-                // 黒地の上なので真鍮。いいねのハート（白）と紛れない
-                Image(systemName: "flag.fill")
-                    .font(.subheadline)
-                    .foregroundStyle(WebTheme.accent)
-                    .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("\(LocationMatch.display(spot.label)) を「行きたい」から外す", "Remove \(LocationMatch.display(spot.label))"))
-        }
-        .padding(.horizontal, ProfileV2.gutter)
-        .frame(minHeight: 72)
-        .overlay(alignment: .bottom) { wishlistDivider }
-    }
-
-    /// 行の間の線（板 v2 の `.sr`: 下に白 8%）。端の 16 から引く
-    private var wishlistDivider: some View {
-        Rectangle()
-            .fill(WebTheme.hairline)
-            .frame(height: JPStroke.hairline)
-            .padding(.horizontal, ProfileV2.gutter)
     }
 
     /// 札「人気」の中身（公開の写真だけ・`ProfilePopular`）
@@ -1404,8 +827,6 @@ struct MyPageView: View {
         ProfileTab.tabs(isMe: true, showsPopular: popular.showsTab(open: tab))
     }
 
-    /// 整理案 05c の4つ（投稿 / 旅の記録 / 行きたい場所 / お気に入り）に、写真が足りる人だけ「人気」。
-    /// 見た目は人のページと同じ下線の札（`ProfileTabBar`）
     /// 区分の札。`stuck` は上に留まった姿（地を黒 100%・下の線を白 12%・2026-10-30 owner 採用 #418）
     /// 2026-11-13 owner 承認（#187・案 B「絵と字」）: 幅を札の数で等しく割り、印の下に名前・高さ 56。
     /// 払っている間、線が指に付いてくる（中身の横の量 `tabPager.drag` を見る）
@@ -1432,7 +853,7 @@ struct MyPageView: View {
     // 横の払いは `ProfileTabSwipe`（札の行と中身の両方・人のページと同じ部品・2026-10-24）。
     // 中身は指に付いてくる（2026-10-28・UIKit のパンで縦の送りと向きを分ける）
 
-    /// 旅の記録（旅の一冊の棚）。**自分の写真から**その場でまとめる（`TripBook.shelfTrips`）
+    /// 本棚。**自分の写真から**その場でまとめる（`TripBook.shelfTrips`）
     /// ——日付で束ねるのは公開写真だけ。1つの投稿にまとめた束は非公開でも一冊（自分だけの印付き）。
     /// マイページは本人にしか出ない
     /// 棚は `TripShelfList`。**旅の一覧の画面（`TripsView`）はここへ畳んだ**
@@ -1443,8 +864,7 @@ struct MyPageView: View {
         let trips = tabMemo.shelfTrips(model.photos)
         // 端末の写真の一冊（2026-10-16・`DeviceTripSection`）。投稿済みの日がある旅は外す
         let posted = tabMemo.postedShots(model.photos)
-        // **旅の道具はタブの頭に置く**（札 #714・2026-11-23 owner 決定）。旅が何冊増えても道具の位置は変わらない
-        tripToolsCard
+        shelfHeader.viewTypeBoundary()
         if trips.isEmpty && model.isLoading {
             // **読み込み中に「空」の文言を出さない**（初回は写真がまだ0枚）。v2: 行の骨格
             JPLoadingState(kind: .rows)
@@ -1454,99 +874,68 @@ struct MyPageView: View {
             MyPageTripsShelf(deviceTrips: deviceTrips, trips: PreviewSession.tripShelfSample(trips, photos: model.photos),
                              posted: posted,
                              isPublic: LikedPhotos.fromPublicFeed(tabMemo.visibleFeed(feed, hidden: dropped)),
-                             photos: model.photos, onNewTrip: { showTripPlans = true })
+                             photos: model.photos, places: model.hasLoadedPhotos ? tabMemo.travelSummary(model.photos) : nil,
+                             userId: auth.userId, onNewTrip: { showTripPlans = true })
         }
     }
 
-    /// 旅の記録のタブの頭の、**荷札の道具の列**（札 #714・2026-11-23 owner 決定・案の頁「旅の道具の入口」）。
-    ///
-    /// 2026-10-07 に縦の札の行で置いた入口を、荷札の列に替えた。旅の一冊の下にあると旅が増えるほど道具が下がった（約1.5画面）。
-    /// 並びは決まった順（`TripTool`）。
-    ///
-    /// 2026-12-11 判断（札 #875 の3・owner 承認）: 荷札は旅行プランと共同アルバムの2つにした。
-    /// すれちがい帳と旅のトランクは ≡ のメニューの「旅の楽しみ」へ移した（トランクの件数の点もそちらへ・`SiteMenuDot`）。
-    /// 2026-12-21 判断（板 18e・ひゃんさんの許可）: 旅のスタンプ帳を3つ目に足した。3つは幅に収まらないので**横に送る列**にし、
-    /// 右の端を薄くして送れると分かるようにする（`TripTool.fadeWidth`）。列の終わりにも同じ幅の余白を足し、送り切ったら
-    /// 最後の札は薄くならない。大きな字では縦に積む（横の列では名前が折れて札が伸びる）
-    private var tripToolsCard: some View {
-        Group {
-            if TripTool.wrapsTags(isAccessibilitySize: typeSize.isAccessibilitySize) {
-                VStack(spacing: TripToolTag.spacing) { tripToolTags }
-                    .padding(.horizontal, ProfileV2.gutter)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: TripToolTag.spacing) { tripToolTags }
-                        .padding(.leading, ProfileV2.gutter)
-                        .padding(.trailing, ProfileV2.gutter + TripTool.fadeWidth)
-                }
-                .mask {
-                    HStack(spacing: 0) {
-                        Color.black
-                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                            .frame(width: TripTool.fadeWidth)
-                    }
-                }
+    /// 本棚の頭: 自分だけに見えることと、旅行プランの入口
+    private var shelfHeader: some View {
+        // 大きな字で1行に入らないときは2行に分ける
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: JPSpace.s) {
+                onlyMeNote
+                Spacer(minLength: 0)
+                tripPlansButton
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                onlyMeNote
+                tripPlansButton
             }
         }
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(L("旅の道具", "Travel tools"))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, ProfileV2.gutter)
     }
 
-    /// 荷札の印の色（旅行プランは真鍮・ほかは字と同じ白）
-    private func tagTint(_ tool: TripTool) -> Color {
-        tool == .plans ? WebTheme.accent : Color.white.opacity(TripToolTag.textOpacity)
-    }
-
-    /// 荷札の並び（決まった順・`TripTool`）
-    private var tripToolTags: some View {
-        ForEach(TripTool.allCases) { tool in
-            NavigationLink {
-                switch tool {
-                case .plans: TripPlansView()
-                case .albums: AlbumsView()
-                case .stamps: StampBookEntry.destination()
-                }
-            } label: {
-                // 旅行プランの印は真鍮（案の模型どおり・黒地の上の合図）、ほかは字と同じ白。
-                // 縦に積むとき（大きな字）は幅いっぱい、横の列では名前の長さ
-                TripToolTag(title: tool.title, systemImage: tool.systemImage, iconTint: tagTint(tool),
-                            fillsWidth: TripTool.wrapsTags(isAccessibilitySize: typeSize.isAccessibilitySize))
-            }
-            .buttonStyle(TripToolTagStyle())
-            .modifier(TripToolTapFeedback())
-            .accessibilityIdentifier(tool.identifier)
+    private var onlyMeNote: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "lock").accessibilityHidden(true)
+            Text(OnlyMe.text)
         }
+        .font(JPFont.caption)
+        .foregroundStyle(WebTheme.text3)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("trips.onlyMe")
     }
 
-    /// 「行きたい」の地点を導く写真の集まり。自分の写真を先に、公開一覧を後に
-    /// 並べ、**同じ写真は1枚に数える**（両方に載る自分の公開写真で枚数が倍にならない）。
-    /// **公開一覧はブロックした人・非表示にした写真を落とす**——落とさないと、
-    /// その写真が地点の代表（表紙）になって画面に出る。自分の写真は落とさない
-    /// 寄せ方（ID で1枚・自分の写真が先）は `ProfileSections.wishlistPool` の1本に任せる
-    nonisolated static func wishlistPool(own: [Photo], feed: [Photo],
-                                         hidden: ModerationSnapshot) -> [Photo] {
-        ProfileSections.wishlistPool(feed: hidden.visible(feed), mine: own)
+    private var tripPlansButton: some View {
+        Button { showTripPlans = true } label: {
+            HStack(spacing: JPSpace.xs) {
+                Image(systemName: "calendar").foregroundStyle(WebTheme.accent)
+                Text(L("旅行プラン", "Trip plans"))
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(WebTheme.text3)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(WebTheme.foreground)
+            .frame(minHeight: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("trips.plans")
     }
 
-    /// 保存した写真の引き当て先（公開一覧）を読む。取れなくても自分の写真の分は出せる。
-    /// 自分の写真（`model.photos`）の失敗は `model.errorMessage` が知らせる（手元に無ければタブごと）
+    /// 公開一覧を読む
     private func loadFeed(force: Bool = false) async {
         let fetched = try? await environment.gallery.fetchPhotos(force: force)
-        guard !Task.isCancelled else { return }
-        feedFailed = fetched == nil
-        feed = fetched ?? feed
-        feedLoaded = true
-        refreshSavedIds()
+        guard !Task.isCancelled, let fetched else { return }
+        feed = fetched
     }
 
     /// 札の上の知らせ（どの札でも同じ所に出す）
     @ViewBuilder
     private var photoBanners: some View {
-        // 下に「もう一度」のある札が出ていれば、同じ失敗を上で重ねない（札の「もう一度」が自分の写真も読み直す）
-        let cardBelow = ProfileSections.failureCardShown(tab: tab, saved: savedEmptyState, wishlist: wishlistState)
         // **読み直しの失敗は、格子の上に再試行つきで出す**（格子は残す）
-        if !cardBelow, let reloadError = model.reloadError {
+        if let reloadError = model.reloadError {
             // 一部だけ読めない回の共通の帯（写真は残っているので、真ん中の失敗にしない）
             let text = ErrorBanner.resolvedText(title: nil, message: reloadError, fallbackMessage: Labels.Common.checkConnection)
             JPStateBand(kind: .partial, title: text.title, message: text.message, isBusy: model.isLoading,
@@ -1558,13 +947,6 @@ struct MyPageView: View {
         if let action = model.actionMessage {
             // **一覧の代わりではなく、一覧に添える。**
             Text(action)
-                .font(.footnote)
-                .foregroundStyle(WebTheme.danger)
-                .padding(.horizontal, ProfileV2.gutter)
-        } else if !cardBelow, tab == .wishlist || tab == .favorites, let error = model.errorMessage {
-            // この2つは読み込みの失敗で覆わないが、**自分の写真から導くぶん**
-            // （撮影地の地点・自分の非公開写真の保存）は欠けるので、一行添える
-            Text(error)
                 .font(.footnote)
                 .foregroundStyle(WebTheme.danger)
                 .padding(.horizontal, ProfileV2.gutter)
@@ -1593,29 +975,20 @@ struct MyPageView: View {
     @ViewBuilder
     private func tabContent(_ tab: ProfileTab) -> some View {
         // **一度読めた中身は、読み直しの失敗で消さない。** 詳細から戻るたびに
-        // 読み直すので、一瞬の圏外で格子・旅の記録・保存した写真まで
+        // 読み直すので、一瞬の圏外で格子と本棚まで
         // 知らせ1枚に置き換わっていた。読み直しの失敗はモデルが上の
         // `reloadError`（格子の上の知らせ）に入れる。`errorMessage` は
         // **一度も写真を読めていない回だけ**で、そのときだけ欄ごと知らせに替える。
-        // **行きたい場所・お気に入りは自分の写真の読み込みと無関係**なので、
-        // その失敗の知らせで覆わない（以前は端末だけで出せるタブまで知らせに置き換わっていた）
-        if tab == .wishlist {
-            // **写真の有無とは無関係。** 行きたい場所は台帳の話で、
-            // 1枚も撮っていない人にも中身がある
-            wishlistArea.viewTypeBoundary()
-        } else if tab == .favorites {
-            // **写真の有無とは無関係。** 保存は他人の写真にもする
-            favoritesArea
-        } else if let error = model.errorMessage {
+        if let error = model.errorMessage {
             ErrorBanner(message: error) { Task { await model.load(for: auth.userId) } }
-            // **旅の記録のタブでは、共同アルバム・旅行プランの札を残す**（2026-10-07 判断）。
-            // どちらも自分の写真の読み込みと無関係なのに、最初の読み込みの失敗で入口ごと消えていた
-            if tab == .trips {
-                tripToolsCard
-            }
+            // 旅行プランは自分の写真の読み込みと無関係なので、読めない回も入口を残す
+            if tab == .trips { shelfHeader }
         } else if tab == .trips {
             // **写真の有無とは無関係に、ここで空の理由まで言う**
             tripsArea
+        } else if tab == .daily {
+            // 日常の写真は次の段で入れる。いまは札を出さない（`tabs`）
+            EmptyView()
         } else if tab == .popular {
             ProfilePopularGrid(photos: popular.photos, isMine: true, opened: $openedPhoto)
         } else if postsState == .empty {
@@ -1697,15 +1070,23 @@ struct MyPageView: View {
         showDraftsList = true
     }
 
-    /// 端末の下書きの件数と、枠の長押しに出す先頭5件を読み直す（前の版の1件を新しい形に移し、期限の過ぎたものを
-    /// 消してから・`prepare` は1回）。呼ぶのは下書きが変わった・画面に戻った・人が替わったときだけ
-    /// 外から指された札を開く（`TabRouter.openMyPage(tab:)`）。受け取るのは1回だけ。自分の札に無いものは開かない
-    private func takeRequestedTab() {
-        guard let requested = tabRouter.takePendingMyPageTab(),
-              ProfileTab.tabs(isMe: true).contains(requested) else { return }
-        tab = requested
+    /// 外から指された所を開く（`TabRouter.openMyPage(_:)`）。受け取るのは1回だけ。「保存」は上に積むので、
+    /// ログインしていて根が見えているときまで受け取らない
+    private func takeRequested() {
+        switch tabRouter.pendingMyPage {
+        case .tab(let requested)?:
+            _ = tabRouter.takePendingMyPage()
+            if ProfileTab.tabs(isMe: true).contains(requested) { tab = requested }
+        case .saved(let requested)?:
+            guard auth.userId != nil, isOnScreen else { return }
+            _ = tabRouter.takePendingMyPage()
+            openSaved(requested)
+        case nil: break
+        }
     }
 
+    /// 端末の下書きの件数と、枠の長押しに出す先頭5件を読み直す（前の版の1件を新しい形に移し、期限の過ぎたものを
+    /// 消してから・`prepare` は1回）。呼ぶのは下書きが変わった・画面に戻った・人が替わったときだけ
     private func refreshDraftCount() {
         guard let userId = auth.userId else {
             draftCount = 0
@@ -1734,17 +1115,13 @@ struct MyPageView: View {
             ("pageLifecycle", D.type { (v: V) in v.pageLifecycle }),
             ("pageSheets", D.type { (v: V) in v.pageSheets }),
             ("content", D.type { (v: V) in v.content }),
-            ("settingsButton", D.type { (v: V) in v.settingsButton }),
+            ("topButtons", D.type { (v: V) in v.topButtons }),
             ("stats", D.type { (v: V) in v.stats }),
             ("travelSummary", D.type { (v: V) in v.travelSummary }),
             ("highlightsRow", D.type { (v: V) in v.highlightsRow }),
-            ("favoritesArea", D.type { (v: V) in v.favoritesArea }),
-            ("likedPhotosRow", D.type { (v: V) in v.likedPhotosRow }),
-            ("savedPhotosArea", D.type { (v: V) in v.savedPhotosArea }),
-            ("wishlistArea", D.type { (v: V) in v.wishlistArea }),
             ("pinnedTabRow", D.type { (v: V) in v.pinnedTabRow }),
             ("tripsArea", D.type { (v: V) in v.tripsArea }),
-            ("tripToolsCard", D.type { (v: V) in v.tripToolsCard }),
+            ("shelfHeader", D.type { (v: V) in v.shelfHeader }),
             ("photoBanners", D.type { (v: V) in v.photoBanners }),
             ("scroll", D.type { (v: V, a: CGFloat, b: CGFloat) in v.scroll(topInset: a, viewport: b) }),
             ("header", D.type { (v: V, p: UserProfile) in v.header(p) }),
@@ -1754,12 +1131,27 @@ struct MyPageView: View {
             ("qrLink", D.type { (v: V) in v.qrLink() }),
             ("editLink", D.type { (v: V) in v.editLink() }),
             ("profileSetupNotice", D.type { (v: V, p: UserProfile) in v.profileSetupNotice(p) }),
-            ("wantedPlaceLink", D.type { (v: V, p: DerivedSpot.Place) in v.wantedPlaceLink(p, pool: [], visit: nil) }),
-            ("wishlistRow", D.type { (v: V, p: DerivedSpot.Place) in v.wishlistRow(p) }),
-            ("officialRowLink", D.type { (v: V, r: OfficialWishlist.Row) in v.officialRowLink(r, pool: [], visit: nil, photosKnown: true) }),
-            ("officialWishlistRow", D.type { (v: V, r: OfficialWishlist.Row) in v.officialWishlistRow(r) }),
             ("tabContent", D.type { (v: V, t: ProfileTab) in v.tabContent(t) }),
         ]
+    }
+}
+
+/// 自分の一覧の絞った写真は期限つきの URL（`/user/photos` が署名する）。期限切れで割れたら読み直して
+/// 新しい URL をもらう（2026-10-18・札 #294・`SignedImageExpiry`）。マイページと「保存」に付ける
+struct OwnPhotosRefetch: ViewModifier {
+    let model: MyPageViewModel
+    @EnvironmentObject private var auth: AuthStore
+
+    func body(content: Content) -> some View {
+        content.task(id: auth.userId) {
+            guard auth.userId != nil else { return }
+            var gate = SignedImageRefetchGate()
+            for await url in SignedImageExpiry.signals() {
+                // **この画面の写真のときだけ**・15秒に1回まで（ホームの1枚でマイページを読み直さない）
+                guard model.photos.containsImageURL(url), gate.shouldRefetch(after: url, now: Date()) else { continue }
+                await model.load(for: auth.userId)
+            }
+        }
     }
 }
 
@@ -1804,7 +1196,7 @@ struct MyPageGridCell: View {
     }
 }
 
-/// 旅の記録の棚（投稿した一冊と端末の一冊を1つの本棚に・札 #714）。**端末の一冊の店を見張るのはここだけ**
+/// 本棚（投稿した一冊と端末の一冊を1つに・札 #714）。**端末の一冊の店を見張るのはここだけ**
 /// （2026-10-28 判断・`MyPageView.deviceTrips` の注記）。端末の写真の読み取りで描き直すのはこの棚の中だけ
 private struct MyPageTripsShelf: View {
     @ObservedObject var deviceTrips: DeviceTripShelfStore
@@ -1813,6 +1205,9 @@ private struct MyPageTripsShelf: View {
     let isPublic: (Photo) -> Bool
     /// 自分の写真（旅の途中の旅行プランの背の写真）
     let photos: [Photo]
+    /// 「旅した場所」の地図に出す数と持ち主
+    let places: ProfileTravelRecord.Summary?
+    let userId: String?
     /// 点線の背「旅を計画する」（旅行プランの画面へ）
     let onNewTrip: () -> Void
 
@@ -1849,7 +1244,8 @@ private struct MyPageTripsShelf: View {
             TripPlanShelfLoader(photos: photos) { upcoming in
                 TripShelfList(trips: trips, isPublic: isPublic,
                               deviceBooks: Self.shownDeviceBooks(deviceTrips, posted: posted), deviceNames: deviceTrips.names,
-                              deviceNotFound: notFound, upcoming: upcoming, onNewTrip: onNewTrip, sharedMemo: .mine)
+                              deviceNotFound: notFound, upcoming: upcoming, onNewTrip: onNewTrip,
+                              places: places, userId: userId, sharedMemo: .mine)
             }
                 // 開いている一冊の表紙と見開き（`BookStageLayer`）を下の段より手前に描く
                 .zIndex(1)
@@ -2316,30 +1712,4 @@ enum MyPageHeaderLayout {
     /// 数を顔の下の段へ移すか。顔の右では、数はカバーの帯の下の 44pt（顔の下半分の横の黒い地）に収める。
     /// 標準の字で 43pt なので、1段でも大きくすると写真に掛かる。カバーの有る無しで並びを変えない
     nonisolated static func statsBelowFace(_ size: DynamicTypeSize) -> Bool { size > .large }
-
-    /// 数の並びの右に空ける幅。**カバーが無い人だけ**、顔の段が右上の設定の丸（44pt）と
-    /// 同じ高さに来るので、丸の幅だけ空ける。カバー（額縁を含む）がある人は丸が帯の上にあるので 0
-    static func statsTrailingReserve(coverBand: Bool) -> CGFloat {
-        coverBand ? 0 : WebTheme.minTapTarget
-    }
-}
-
-/// 行きたい場所の行の「行った　11月23日、あなたの1枚」（札 #710 の案1）。✓ の形と字で伝える（色だけにしない）。
-/// 数・日付は合図ではないので白の濃淡（text2）
-struct WishVisitedLine: View {
-    let photo: Photo
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "checkmark")
-                .font(.caption2.weight(.bold))
-                .accessibilityHidden(true)
-            Text(WishVisit.rowLine(photo))
-                .font(JPFont.caption)
-                .lineLimit(1)
-        }
-        .foregroundStyle(WebTheme.text2)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("mypage.wishVisited")
-    }
 }

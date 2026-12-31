@@ -35,9 +35,9 @@ final class ProfilePopularTests: XCTestCase {
                       try photo("operator", likes: 80, extra: ["published": false, "hiddenByAdmin": true]),
                       try photo("followers", likes: 70, extra: ["audience": "followers"]),
                       try photo("close", likes: 60, extra: ["audience": "closeFriends"])]
-        let eight = ProfilePopular(closed + (try photos(8, liked: 5)))
-        XCTAssertEqual(eight.photos.map(\.id), ["p4", "p3", "p2", "p1", "p0"])
-        XCTAssertFalse(eight.isEnough, "公開でない写真を足して 9枚と数えている")
+        let twelve = ProfilePopular(closed + (try photos(12, liked: 5)))
+        XCTAssertEqual(twelve.photos.map(\.id), ["p4", "p3", "p2", "p1", "p0"])
+        XCTAssertFalse(twelve.isEnough, "公開でない写真を足して 13枚と数えている")
     }
 
     /// ピン留めで一覧の頭が変わっても、並びは同じ
@@ -46,16 +46,17 @@ final class ProfilePopularTests: XCTestCase {
         XCTAssertEqual(ProfilePopular(PhotoPinning.pinnedFirst(all, pinned: ["p9", "p0"])), ProfilePopular(all))
     }
 
-    func testTabNeedsNinePublicAndThreeLiked() throws {
-        XCTAssertTrue(ProfilePopular(try photos(9, liked: 3)).isEnough)
-        XCTAssertFalse(ProfilePopular(try photos(8, liked: 3)).isEnough)
-        XCTAssertFalse(ProfilePopular(try photos(9, liked: 2)).isEnough)
+    /// 公開の写真が13枚以上（12枚までなら「投稿」とほとんど同じ並びになる）、いいねの付いた写真が3枚以上
+    func testTabNeedsThirteenPublicAndThreeLiked() throws {
+        XCTAssertTrue(ProfilePopular(try photos(13, liked: 3)).isEnough)
+        XCTAssertFalse(ProfilePopular(try photos(12, liked: 12)).isEnough)
+        XCTAssertFalse(ProfilePopular(try photos(20, liked: 2)).isEnough)
         XCTAssertFalse(ProfilePopular([]).isEnough, "読み込む前から札が出る")
     }
 
     /// 開いている間にいいねが減っても札は残り、離れたら消える。写真が無くなったら開いていても消えて「投稿」へ
     func testOpenTabDoesNotVanish() throws {
-        let fewer = ProfilePopular(try photos(9, liked: 2))
+        let fewer = ProfilePopular(try photos(13, liked: 2))
         XCTAssertTrue(fewer.showsTab(open: .popular), "見ている札が消える")
         XCTAssertFalse(fewer.showsTab(open: .posts))
 
@@ -69,14 +70,6 @@ final class ProfilePopularTests: XCTestCase {
         }
     }
 
-    /// 「投稿」のすぐ右。ほかの札の順は変わらない
-    func testTabSitsRightAfterPosts() {
-        XCTAssertEqual(ProfileTab.tabs(isMe: true, showsPopular: true), [.posts, .popular, .trips, .wishlist, .favorites])
-        XCTAssertEqual(ProfileTab.tabs(isMe: false, showsPopular: true), [.posts, .popular])
-        XCTAssertEqual(ProfileTab.popular.label, L("人気", "Popular"))
-        XCTAssertEqual(ProfileTab.popular.systemImage, "star")
-    }
-
     /// 描き直しでは並べ直さず、いいねの数が変わった一覧が来たときだけ並べ直す
     func testReordersOnlyWhenTheListChanges() throws {
         let memo = MyPageTabMemo()
@@ -88,14 +81,30 @@ final class ProfilePopularTests: XCTestCase {
         XCTAssertEqual(memo.popular.computeCount, 2)
     }
 
-    /// 幅 320 の5つの札: 1列 64、名前に使える幅は 60。和文は1字が字の大きさと同じ幅なので、
-    /// 2行に折った名前（いちばん長い「行きたい」4字）は字の大きさ 15 まで入る。それより大きい字は横に送る並びになる
-    func testFiveTabsFitTheNarrowestPhone() {
-        let mine = ProfileTab.tabs(isMe: true, showsPopular: true)
+    /// 1枚目だけ縦横2マス。どのマスも同じ縦横比で、重ならず、12枚で右下まで埋まる（幅 320 でも押せる大きさ）
+    func testFirstPhotoIsTwiceAsLarge() {
+        for width in [CGFloat(320), 390, 440] {
+            let frames = PopularGridLayout.frames(count: ProfilePopular.limit, width: width)
+            let gap = ProfileV2.gridSpacing
+            XCTAssertEqual(frames[0].width, frames[1].width * 2 + gap, accuracy: 0.01)
+            for (index, frame) in frames.enumerated() {
+                XCTAssertEqual(frame.width / frame.height, ProfileV2.gridAspect, accuracy: 0.001, "\(index)枚目の縦横比が違う")
+                XCTAssertGreaterThanOrEqual(frame.width, WebTheme.minTapTarget)
+                XCTAssertTrue(frame.minX >= 0 && frame.maxX <= width + 0.01, "\(index)枚目が画面の外に出る")
+                for other in frames[(index + 1)...] {
+                    XCTAssertFalse(frame.insetBy(dx: 0.01, dy: 0.01).intersects(other), "マスが重なる")
+                }
+            }
+            XCTAssertEqual(frames[2].maxY, frames[0].maxY, accuracy: 0.01, "大きい1枚と右の2枚の下端がそろわない")
+            XCTAssertEqual(frames[3].minY, frames[0].maxY + gap, accuracy: 0.01)
+            XCTAssertEqual(frames[11].maxX, width, accuracy: 0.01)
+        }
+    }
+
+    /// 幅 320 の4つの札は、どれも44以上
+    func testFourTabsFitTheNarrowestPhone() {
+        let mine = ProfileTab.tabs(isMe: true, showsDaily: true, showsPopular: true)
         let column = ProfileTabColumnStyle.columnWidths(count: mine.count, available: 320, narrowest: 0)[0]
-        let room = column - ProfileTabColumnStyle.labelPadding * 2
-        let longest = mine.flatMap { ($0.tabTitleWrapped ?? $0.tabTitle).components(separatedBy: "\n") }.map(\.count).max() ?? 0
-        XCTAssertLessThanOrEqual(CGFloat(longest) * 15, room)
         XCTAssertGreaterThanOrEqual(column, WebTheme.minTapTarget)
     }
 }

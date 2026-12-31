@@ -85,18 +85,17 @@ final class MyPageSettingsFinishTests: XCTestCase {
         XCTAssertEqual(ProPagePhase.of(isPro: false, isReading: false, state: subscription(.retrying)), .member)
     }
 
-    // MARK: - マイページの失敗
+    // MARK: - 「保存」の失敗
 
     /// 下に「もう一度」のある札が出ているタブだけ、上の知らせを重ねない。写真や場所が並んでいる間は上の知らせを残す
     func testFailureIsSaidOnce() {
-        func shown(_ tab: ProfileTab, _ saved: LikedPhotos.EmptyState?, _ wishlist: ProfileSections.WishlistState) -> Bool {
+        func shown(_ tab: SavedTab, _ saved: LikedPhotos.EmptyState?, _ wishlist: ProfileSections.WishlistState) -> Bool {
             ProfileSections.failureCardShown(tab: tab, saved: saved, wishlist: wishlist)
         }
-        XCTAssertTrue(shown(.favorites, .unresolved, .list), "保存のタブで同じ失敗を2か所に出す")
-        XCTAssertTrue(shown(.wishlist, nil, .couldNotLoad), "行きたい場所のタブで同じ失敗を2か所に出す")
-        XCTAssertFalse(shown(.favorites, nil, .couldNotLoad), "写真が並んでいるのに失敗を黙った")
-        XCTAssertFalse(shown(.wishlist, .unresolved, .list), "場所が並んでいるのに失敗を黙った")
-        XCTAssertFalse(shown(.favorites, LikedPhotos.EmptyState.none, .couldNotLoad))
-        XCTAssertFalse(shown(.trips, .unresolved, .couldNotLoad), "ほかのタブの失敗まで黙った")
+        XCTAssertTrue(shown(.photos, .unresolved, .list), "保存のタブで同じ失敗を2か所に出す")
+        XCTAssertTrue(shown(.places, nil, .couldNotLoad), "行きたい場所のタブで同じ失敗を2か所に出す")
+        XCTAssertFalse(shown(.photos, nil, .couldNotLoad), "写真が並んでいるのに失敗を黙った")
+        XCTAssertFalse(shown(.places, .unresolved, .list), "場所が並んでいるのに失敗を黙った")
+        XCTAssertFalse(shown(.photos, LikedPhotos.EmptyState.none, .couldNotLoad))
     }
 }

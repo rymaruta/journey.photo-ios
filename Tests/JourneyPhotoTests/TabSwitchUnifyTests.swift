@@ -114,22 +114,22 @@ final class TabSwitchUnifyTests: XCTestCase {
 
     /// 離れた札を捨てる入れ物（`keepsDistantPages: false`）は、選んでいる札と左右の隣だけを持つ
     func testDistantPagesAreDropped() {
-        let tabs: [ProfileTab] = [.posts, .trips, .wishlist]
+        let tabs: [ProfileTab] = [.posts, .trips, .popular]
         var pages = ProfileTabPages<ProfileTab>(initial: .posts)
         pages.select(.trips)
-        pages.select(.wishlist)
-        pages.trim(around: .wishlist, in: tabs)
-        XCTAssertEqual(pages.built, [.trips, .wishlist], "2つ離れた札を持ち続けている")
+        pages.select(.popular)
+        pages.trim(around: .popular, in: tabs)
+        XCTAssertEqual(pages.built, [.trips, .popular], "2つ離れた札を持ち続けている")
         pages.trim(around: .trips, in: tabs)
-        XCTAssertEqual(pages.built, [.trips, .wishlist], "隣を捨てた（払って戻るたびに作り直す）")
+        XCTAssertEqual(pages.built, [.trips, .popular], "隣を捨てた（払って戻るたびに作り直す）")
         // 🔴 直前に選んでいた札は捨てない（滑っている最中に出ていく札が空になる・すぐ戻るとちらつく）
         var jump = ProfileTabPages<ProfileTab>(initial: .posts)
-        jump.select(.wishlist)
-        jump.trim(around: .wishlist, keeping: .posts, in: tabs)
+        jump.select(.popular)
+        jump.trim(around: .popular, keeping: .posts, in: tabs)
         XCTAssertTrue(jump.isBuilt(.posts), "飛んだとき、出ていく札を捨てた")
         jump.select(.trips)
-        jump.trim(around: .trips, keeping: .wishlist, in: tabs)
-        XCTAssertEqual(Set(jump.built), [.posts, .wishlist, .trips])
+        jump.trim(around: .trips, keeping: .popular, in: tabs)
+        XCTAssertEqual(Set(jump.built), [.posts, .popular, .trips])
     }
 
     /// 🔴 めくりの入れ物は、選び替えのたびに（直前の札を残して）捨てる
@@ -193,8 +193,8 @@ final class TabSwitchUnifyTests: XCTestCase {
         XCTAssertFalse(code.contains("UIAccessibilityTraits.tabBar"))
         XCTAssertTrue(bar.contains(".accessibilityValue(ProfileTabStyle.position(of: option, in: tabs) ?? \"\")"))
         // 「2/3」は分数と読まれうる。言葉で「3つのうち2つ目」
-        XCTAssertEqual(ProfileTabStyle.position(of: ProfileTab.trips, in: [ProfileTab.posts, .trips, .wishlist]), L("3つのうち2つ目", "2 of 3"))
-        XCTAssertEqual(ProfileTabStyle.position(of: ProfileTab.favorites, in: ProfileTab.tabs(isMe: true)), L("4つのうち4つ目", "4 of 4"))
+        XCTAssertEqual(ProfileTabStyle.position(of: ProfileTab.trips, in: [ProfileTab.posts, .trips, .popular]), L("3つのうち2つ目", "2 of 3"))
+        XCTAssertEqual(ProfileTabStyle.position(of: ProfileTab.trips, in: ProfileTab.tabs(isMe: true, showsDaily: true, showsPopular: true)), L("4つのうち4つ目", "4 of 4"))
         XCTAssertFalse(L("3つのうち2つ目", "2 of 3").contains("/"))
         XCTAssertNil(ProfileTabStyle.position(of: ProfileTab.trips, in: ProfileTab.tabs(isMe: false)))
     }

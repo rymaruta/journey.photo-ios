@@ -4,12 +4,12 @@ import Foundation
 ///
 /// - 中身: 誰でも見られる公開の写真のうち、いいねの付いたものを多い順に 12枚まで。同じ数なら新しい順
 ///   （`GallerySort.popular`）。非公開、見せる相手を絞った写真、運営が非公開にした写真は入れない。ピン留めは順に効かせない
-/// - 札: 公開の写真が 9枚、いいねの付いた写真が 3枚（格子の1段）に満たなければ出さない。わけは画面に書かない
+/// - 札: 公開の写真が 13枚、いいねの付いた写真が 3枚に満たなければ出さない。わけは画面に書かない
 /// - いいねの数は、読んである一覧の数だけを使う。押しても並びは動かず、一覧を読み直したときに変わる
 struct ProfilePopular: Equatable {
 
     static let limit = 12
-    static let minimumPublic = 9
+    static let minimumPublic = 13
     static let minimumLiked = 3
 
     /// 札の中身

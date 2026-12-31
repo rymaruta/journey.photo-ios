@@ -17,7 +17,7 @@ final class ProfileTabPagerTests: XCTestCase {
         pages.select(.posts)
         XCTAssertTrue(pages.isBuilt(.trips), "戻ったら前の札を捨てている")
         XCTAssertTrue(pages.isBuilt(.posts))
-        XCTAssertFalse(pages.isBuilt(.favorites))
+        XCTAssertFalse(pages.isBuilt(.popular))
         pages.select(.trips)
         XCTAssertEqual(pages.built, [.posts, .trips], "同じ札を二度足している")
     }
@@ -34,10 +34,10 @@ final class ProfileTabPagerTests: XCTestCase {
 
     /// 札は横に並ぶ（選んだ札が 0・右隣が画面幅 1つ分）
     func testPagesSitSideBySide() {
-        let tabs = ProfileTab.tabs(isMe: true)
+        let tabs: [ProfileTab] = [.posts, .trips, .popular]
         XCTAssertEqual(ProfileTabPages<ProfileTab>.offset(of: .posts, selected: .posts, in: tabs), 0)
         XCTAssertEqual(ProfileTabPages<ProfileTab>.offset(of: .trips, selected: .posts, in: tabs), 1)
-        XCTAssertEqual(ProfileTabPages<ProfileTab>.offset(of: .posts, selected: .wishlist, in: tabs), -2)
+        XCTAssertEqual(ProfileTabPages<ProfileTab>.offset(of: .posts, selected: .popular, in: tabs), -2)
         XCTAssertEqual(ProfileTabPagerLayout.x(of: 3, selected: 1, width: 390), 780)
         XCTAssertEqual(ProfileTabPagerLayout.x(of: 0, selected: 1, width: 390), -390)
         XCTAssertEqual(ProfileTabPagerLayout.x(of: 1, selected: 1, width: 390), 0)

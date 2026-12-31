@@ -52,6 +52,7 @@ final class ProfilePopularUITests: JPUITestCase {
         }
         shoot(app, "14r-マイページ（人気の札）")
 
+        XCTAssertGreaterThan(cells.element(boundBy: 0).frame.width, cells.element(boundBy: 1).frame.width * 1.9, "1枚目が大きくない")
         let second = cells.element(boundBy: 1)
         while !second.isHittable, app.buttons["mypage.edit"].firstMatch.isHittable { app.swipeUp() }
         XCTAssertTrue(waitUntilStill(second, hittable: true), "2番目の写真を押せる所まで送れない")
@@ -68,7 +69,7 @@ final class ProfilePopularUITests: JPUITestCase {
         XCTAssertFalse(app.buttons["profile.tab.popular"].firstMatch.exists, "いいねが足りないのに「人気」の札が出る")
     }
 
-    /// 大きい字でも5つの札が読めて押せる
+    /// 大きい字でも札が読めて押せる
     func testPopularTabAtLargeText() {
         let app = launchMyPage(["-JPPreviewMyLikes", "14",
                                 "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"])

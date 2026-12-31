@@ -98,7 +98,7 @@ final class MyPagePhotoTests: JPUITestCase {
         assertOpened(1, app, "14pt 左へずれた押し")
     }
 
-    /// 保存の札の写真も開く。保存の札から戻ったあと、投稿の写真も開く
+    /// 右上のしおりの「保存」に並ぶ写真も開く。戻ったあと、投稿の写真も開く
     func testOpensFromSavedAndBackToPosts() {
         let app = launchMyPage()
         reveal(cell(1, app), app)
@@ -110,17 +110,26 @@ final class MyPagePhotoTests: JPUITestCase {
         XCTAssertTrue(waitForPredicate(save, "selected == true"), "保存できない")
         back(app)
 
-        app.buttons["profile.tab.favorites"].firstMatch.tap()
+        let bookmark = app.buttons["mypage.savedButton"].firstMatch
+        var swipes = 0
+        while !bookmark.isHittable, swipes < 6 {
+            app.swipeDown()
+            swipes += 1
+        }
+        XCTAssertTrue(waitUntilStill(bookmark, hittable: true), "右上のしおりを押せない")
+        bookmark.tap()
         let saved = cell(1, app, id: "mypage.saved.photo")
-        XCTAssertTrue(saved.waitForExistence(timeout: 10), "保存の札に写真が出ない")
+        XCTAssertTrue(saved.waitForExistence(timeout: 10), "「保存」に写真が出ない")
         reveal(saved, app)
         saved.tap()
-        assertOpened(1, app, "保存の札")
+        assertOpened(1, app, "「保存」の写真")
         back(app)
+        XCTAssertTrue(saved.waitForExistence(timeout: 5), "戻ったら「保存」の画面でない")
 
-        app.buttons["profile.tab.posts"].firstMatch.tap()
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(waitUntilGone(app.buttons["saved.tab.photos"].firstMatch), "「保存」が閉じない")
         reveal(cell(2, app), app)
         cell(2, app).tap()
-        assertOpened(2, app, "保存の札から戻ったあと")
+        assertOpened(2, app, "「保存」から戻ったあと")
     }
 }

@@ -121,11 +121,11 @@ final class ToastCenter: ObservableObject {
         show(text, kind: kind, actionTitle: actionTitle, action: action, secondaryTitle: nil, secondaryAction: nil)
     }
 
-    /// 「行きたい」に入れた知らせ。「見る」で行きたい場所の一覧（マイページの札）へ移る。
+    /// 「行きたい」に入れた知らせ。「見る」で行きたい場所の一覧（マイページの「保存」）へ移る。
     /// `tabMoves` が偽の画面（ストーリーの上のシート）では「見る」が出ないので、付けずに出す（無いボタンを読み上げない）
     func showWished(_ text: String, kind: Message.Kind, tabMoves: Bool = true) {
         guard tabMoves else { return show(text, detail: nil, kind: kind, seconds: Self.actionDuration) }
-        show(text, kind: kind, actionTitle: L("見る", "View")) { TabRouter.shared.openMyPage(tab: .wishlist) }
+        show(text, kind: kind, actionTitle: L("見る", "View")) { TabRouter.shared.openMyPage(.saved(.places)) }
         current?.actionMovesTab = true
     }
 

@@ -4,7 +4,7 @@ import UIKit
 import UIKit.UIGestureRecognizerSubclass
 #endif
 
-/// プロフィールの下の札（投稿 / 人気 / 旅の記録 / 行きたい場所 / 保存・人のページは 投稿 / 人気）の中身を
+/// プロフィールの下の札（`ProfileTab.tabs`）の中身を
 /// **横に並べて持つ**入れ物。マイページと人のページで同じ部品。
 ///
 /// **2026-10-24 判断（owner「切り替えスムーズにできるようにしたい」）。** 以前の引っかかり（コードで確かめた原因）:
@@ -686,7 +686,7 @@ final class DerivedMemo<Key: Equatable, Value> {
     }
 }
 
-/// マイページの札の中身の計算の控え（写真・公開一覧・見せない人・行きたい場所の鍵が変わったときだけ計算し直す）
+/// マイページの札と「保存」の画面の中身の計算の控え（写真・公開一覧・見せない人・行きたい場所の鍵が変わったときだけ計算し直す）
 final class MyPageTabMemo {
 
     struct PoolKey: Equatable {
@@ -773,7 +773,7 @@ final class MyPageTabMemo {
 
     func wishlistPool(own: [Photo], feed: [Photo], hidden: ModerationSnapshot) -> [Photo] {
         pool.value(for: PoolKey(feed: feed, mine: own, hidden: hidden)) {
-            MyPageView.wishlistPool(own: own, feed: feed, hidden: hidden)
+            SavedScreen.wishlistPool(own: own, feed: feed, hidden: hidden)
         }
     }
 

@@ -368,6 +368,12 @@ enum PreviewBackend {
         case ("GET", let p) where p.count == 3 && p[0] == "user" && p[1] == "saves":
             return .json(["saved": store.with { $0.isSaved(p[2]) }])
 
+        // 行きたい場所に入れる、外す（答えの一覧はアプリが使わないので空。一覧を読む口は答えず、端末の控えのまま）
+        case ("POST", let p) where p == ["user", "spots"]:
+            return .json(["slugs": [Any]()])
+        case ("DELETE", let p) where p.count == 3 && p[0] == "user" && p[1] == "spots":
+            return .json(["slugs": [Any]()])
+
         // コメント（この端末で書いたものだけ・新しい順）
         case ("GET", let p) where p.count == 3 && p[0] == "user" && p[1] == "comments":
             let items = store.with { $0.comments(p[2]) }
