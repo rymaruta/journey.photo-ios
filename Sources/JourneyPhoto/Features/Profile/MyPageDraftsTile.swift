@@ -9,7 +9,7 @@ import UIKit
 ///   メニューは「続きから編集」「下書きの一覧を開く」「この下書きを削除」。2件以上なら「最近の下書き」に
 ///   最大5件（`DraftsTileMenu`）。開くのは一覧と同じ `TabRouter.openDraft`、読めない写真があれば同じ問い
 ///   （`DraftDialogs`）、消すのは同じ「元に戻す」つきの削除（`DraftDeleteUndo`・呼び手が持つ）
-/// - **見た目**: ほかのマスと同じ 4:5 の中を上下に分け、上に最新の下書きの写真（暗くしない）、下の黒い地に
+/// - **見た目**: 縦 4:5 の中を上下に分け、上に最新の下書きの写真（暗くしない）、下の黒い地に
 ///   「下書き」と件数
 struct MyPageDraftsTile: View {
     /// バッジの件数（`DraftLibrary.shown`・呼び手が持つ。0 なら呼び手が枠ごと出さない）
@@ -80,7 +80,7 @@ struct MyPageDraftsTile: View {
                     }
                     .padding(.horizontal, JPSpace.xs)
                     .padding(.vertical, JPSpace.xs)
-                    // 3列のマスに「下書き」と件数が並ぶ大きさまで
+                    // 狭いマスに「下書き」と件数が並ぶ大きさまで
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 }
             }

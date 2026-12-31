@@ -217,7 +217,7 @@ struct PostPreviewSheet: View {
         }
     }
 
-    /// マイページ: 投稿の札の行と、3列 4:5 の格子（マイページと同じ `MyPageGridCell`）。ピン留めの後ろに今回の投稿、白 2pt の枠
+    /// マイページ: 投稿の札の行と格子（マイページと同じ `MyPageGridCell`）。ピン留めの後ろに今回の投稿、白 2pt の枠
     private func myPage(_ photos: [Photo]) -> some View {
         let grid = myGrid(photos)
         let multiple = PhotoGroups.multiPhotoIds(grid)
@@ -228,17 +228,15 @@ struct PostPreviewSheet: View {
                 let showsDaily = model.isDaily ? trips : trips && (mine ?? []).contains(where: \.isDaily)
                 ProfileTabBar(tabs: ProfileTab.tabs(isMe: true, showsDaily: showsDaily, showsPopular: showsPopular),
                               selection: .constant(model.isDaily && showsDaily ? .daily : .posts), iconColumns: true)
-                LazyVGrid(columns: ProfileV2.gridItems, spacing: ProfileV2.gridSpacing) {
-                    ForEach(grid) { photo in
-                        MyPageGridCell(photo: photo, multiple: multiple.contains(photo.id),
-                                       pinned: pinned.contains(photo.id))
-                            .overlay {
-                                if previewIds.contains(photo.id) {
-                                    Rectangle().strokeBorder(Color.white,
-                                                             lineWidth: CGFloat(PostPreview.yoursFrameWidth))
-                                }
+                PhotoEvenGrid(photos: grid) { photo, large in
+                    MyPageGridCell(photo: photo, multiple: multiple.contains(photo.id),
+                                   pinned: pinned.contains(photo.id), large: large)
+                        .overlay {
+                            if previewIds.contains(photo.id) {
+                                Rectangle().strokeBorder(Color.white,
+                                                         lineWidth: CGFloat(PostPreview.yoursFrameWidth))
                             }
-                    }
+                        }
                 }
                 if mine == nil { JPLoadingState(kind: .grid) }
             }

@@ -287,20 +287,18 @@ struct SavedScreen: View {
             // 保存は他人の写真と自分の写真が混ざる。公開一覧から引き当てた写真だけ
             // 個別ページが在る（`LikedPhotos.fromPublicFeed`）
             let isPublic = LikedPhotos.fromPublicFeed(publicPool)
-            // 板 v2 MyPage（保存）: 投稿と同じ 3 列・縦長 4:5 の格子と、何の一覧かの一行
-            LazyVGrid(columns: ProfileV2.gridItems, spacing: ProfileV2.gridSpacing) {
-                ForEach(saved) { photo in
-                    PhotoZoomButton(photo: photo) { space in
-                        ZoomedPhotoPage(photo: photo, fromPublicFeed: isPublic(photo), context: saved, space: space)
-                            .open(in: $openedPhoto)
-                    } label: {
-                        PhotoFrame(photo: photo, aspect: ProfileV2.gridAspect, corner: 0)
-                            .background(WebTheme.card)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(PhotoSpoken.label(photo))
-                    .accessibilityIdentifier("mypage.saved.photo")
+            // 板 v2 MyPage（保存）: 投稿と同じ格子と、何の一覧かの一行
+            PhotoEvenGrid(photos: saved) { photo, large in
+                PhotoZoomButton(photo: photo) { space in
+                    ZoomedPhotoPage(photo: photo, fromPublicFeed: isPublic(photo), context: saved, space: space)
+                        .open(in: $openedPhoto)
+                } label: {
+                    PhotoTile(photo: photo, style: .flush, large: large)
+                        .background(WebTheme.card)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(PhotoSpoken.label(photo))
+                .accessibilityIdentifier("mypage.saved.photo")
             }
             // 押したマスから写真の詳細が広がる（`PhotoZoom`）
             .photoZoomScope(saved)

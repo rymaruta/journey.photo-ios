@@ -240,7 +240,8 @@ enum StoreDemo {
     }
 
     /// 見本の利用者の写真（UI テストだけ・`PreviewSession.myPhotoCount`）。10枚ごとに3枚は、まとめて出した投稿。
-    /// 初めの `liked` 枚にいいねが付き、番号の大きい（古い）写真ほど多い
+    /// 初めの `liked` 枚にいいねが付き、番号の大きい（古い）写真ほど多い。
+    /// 形は縦長、横長、縦長、細い縦長、寸法なしの繰り返し（切らずに並ぶかを見る）
     static func myFeed(count: Int = PreviewSession.myPhotoCount, liked: Int = PreviewSession.myLikedCount,
                        now: Date = Date()) -> [[String: Any]] {
         (0..<count).map { n in
@@ -252,6 +253,11 @@ enum StoreDemo {
                 "published": true, "createdAt": stamp, "updatedAt": stamp, "date": String(stamp.prefix(10)),
                 "likes": n < liked ? n + 1 : 0, "category": "landscape",
             ]
+            let shapes: [(width: Int, height: Int)?] = [(864, 1152), (1152, 768), (864, 1152), (720, 1280), nil]
+            if let shape = shapes[n % shapes.count] {
+                row["width"] = shape.width
+                row["height"] = shape.height
+            }
             if (3...5).contains(n % 10) { row["groupId"] = "store-demo-group-\(n / 10)" }
             return row
         }

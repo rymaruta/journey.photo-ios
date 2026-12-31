@@ -107,6 +107,22 @@ final class MyPagePhotoTests: JPUITestCase {
         XCTAssertTrue(last.isHittable, "戻ったら格子の位置が変わった")
     }
 
+    /// 写真を切らずに並べる: 縦長は縦長、横長は横長のマスで、同じ段は高さがそろい、並べた順に左から右へ
+    func testGridKeepsThePhotoShapes() {
+        let app = launchMyPage()
+        // ピン留めは「5」と「41」。そのあとは 1（縦長 3:4）、2（横長 3:2）、3（縦長 3:4）、4（細い縦長 9:16）
+        reveal(cell(4, app), app)
+        for (n, ratio) in [(1, 0.75), (2, 1.5), (3, 0.75), (4, 0.5625)] {
+            let frame = cell(n, app).frame
+            XCTAssertEqual(frame.width / frame.height, ratio, accuracy: 0.03, "「自分の写真 \(n)」が切れている \(frame)")
+        }
+        let (second, third) = (cell(3, app).frame, cell(4, app).frame)
+        XCTAssertEqual(second.minY, third.minY, accuracy: 1)
+        XCTAssertEqual(second.height, third.height, accuracy: 1, "同じ段の高さがそろわない")
+        XCTAssertLessThan(second.maxX, third.minX + 1, "並べた順に左から右へ並ばない")
+        shoot(app, "14r-マイページ（切らない格子）")
+    }
+
     /// 押した指が左へ少しずれても開く（札の横の払いに取られない）
     func testOpensWhenFingerDriftsSideways() {
         let app = launchMyPage()

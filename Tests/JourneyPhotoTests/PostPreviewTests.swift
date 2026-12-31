@@ -274,7 +274,7 @@ final class PostPreviewTests: XCTestCase {
         XCTAssertTrue(sheet.contains("guard !Task.isCancelled else { removeFiles(); return }"))
         XCTAssertTrue(sheet.contains("pinned: pinned.contains(photo.id)"), "マイページの格子にピン留めを渡していない")
         let myPage = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        XCTAssertTrue(myPage.contains("MyPageGridCell(photo: photo, multiple: multiple, pinned: model.isPinned(photo.id))"),
+        XCTAssertTrue(myPage.contains("MyPageGridCell(photo: photo, multiple: multiple, pinned: model.isPinned(photo.id), large: large)"),
                       "マイページがプレビューと同じ格子の部品を使っていない")
     }
 }

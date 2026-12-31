@@ -9,14 +9,14 @@ struct ProfilePopularGrid: View {
     @Binding var opened: PageBox<ZoomedPhotoPage>?
 
     var body: some View {
-        PopularGridLayout {
+        PopularGridLayout(ratios: photos.map { $0.aspectRatio ?? 1 }) {
             ForEach(photos) { photo in
                 PhotoZoomButton(photo: photo) { space in
                     // 大きく見るときの左右の送りも、この格子の順
                     ZoomedPhotoPage(photo: photo, fromPublicFeed: !isMine, context: photos, space: space)
                         .open(in: $opened)
                 } label: {
-                    PhotoFrame(photo: photo, aspect: ProfileV2.gridAspect, corner: 0)
+                    PhotoTile(photo: photo, style: .flush, large: photo.id == photos.first?.id)
                         .background(WebTheme.card)
                 }
                 .buttonStyle(.plain)
@@ -28,36 +28,50 @@ struct ProfilePopularGrid: View {
     }
 }
 
-/// 3列の格子で、1枚目だけ縦横2マス。どのマスも同じ縦横比（`ProfileV2.gridAspect`）
+/// 1枚目を大きく置き、右に2枚を積む。その下は高さをそろえた段（`EditorialLayout.evenShapes`）。**どの写真も切らない**（2026-12-31）
 struct PopularGridLayout: Layout {
+
+    /// 並べる順の写真の縦横比。分からない写真は正方形
+    let ratios: [Double]
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width.map { CGFloat($0) } ?? 0
-        return CGSize(width: width, height: Self.frames(count: subviews.count, width: width).map(\.maxY).max() ?? 0)
+        return CGSize(width: width, height: Self.frames(ratios: ratios, width: width).map(\.maxY).max() ?? 0)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (subview, frame) in zip(subviews, Self.frames(count: subviews.count, width: bounds.width)) {
+        for (subview, frame) in zip(subviews, Self.frames(ratios: ratios, width: bounds.width)) {
             subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
                           proposal: ProposedViewSize(width: frame.width, height: frame.height))
         }
     }
 
-    /// 並べる順のマス。大きい1枚の右に2枚を上下の端にそろえて置き、その下を3枚ずつ並べる
-    nonisolated static func frames(count: Int, width: CGFloat) -> [CGRect] {
+    /// 並べる順のマス
+    nonisolated static func frames(ratios: [Double], width: CGFloat) -> [CGRect] {
+        guard let first = ratios.first, width.isFinite, width > 0 else { return ratios.map { _ in .zero } }
         let gap = ProfileV2.gridSpacing
-        let cell = CGSize(width: max(0, (width - gap * 2) / 3), height: max(0, (width - gap * 2) / 3) / ProfileV2.gridAspect)
-        let big = CGSize(width: cell.width * 2 + gap, height: (cell.width * 2 + gap) / ProfileV2.gridAspect)
-        return (0..<count).map { index in
-            switch index {
-            case 0: return CGRect(origin: .zero, size: big)
-            case 1: return CGRect(origin: CGPoint(x: big.width + gap, y: 0), size: cell)
-            case 2: return CGRect(origin: CGPoint(x: big.width + gap, y: big.height - cell.height), size: cell)
-            default:
-                let (row, column) = ((index - 3) / 3, (index - 3) % 3)
-                return CGRect(origin: CGPoint(x: CGFloat(column) * (cell.width + gap),
-                                              y: big.height + gap + CGFloat(row) * (cell.height + gap)), size: cell)
-            }
+        var frames = leadFrames(Array(ratios.prefix(3)), width: width) ?? PhotoRowLayout.frames(
+            shape: .init(ratios: [first], aspect: max(first, EditorialLayout.listSoloMinAspect)), width: width, gap: gap)
+        for shape in EditorialLayout.evenShapes(Array(ratios.dropFirst(frames.count)), .regular) {
+            let y = (frames.map(\.maxY).max() ?? 0) + gap
+            frames += PhotoRowLayout.frames(shape: shape, width: width, gap: gap).map { $0.offsetBy(dx: 0, dy: y) }
         }
+        return frames
+    }
+
+    /// 大きい1枚と右の2枚。上下の端がそろう大きさは1通りに決まる。
+    /// 1枚目がいちばん大きく見えない形や、右の2枚が押せないほど細い形なら nil（1枚目だけで1段にする）
+    private nonisolated static func leadFrames(_ ratios: [Double], width: CGFloat) -> [CGRect]? {
+        guard ratios.count == 3 else { return nil }
+        let gap = ProfileV2.gridSpacing
+        let (big, upper, lower) = (CGFloat(ratios[0]), CGFloat(ratios[1]), CGFloat(ratios[2]))
+        let side = ((width - gap) / big - gap) / (1 / upper + 1 / lower + 1 / big)
+        let lead = CGRect(x: 0, y: 0, width: width - gap - side, height: (width - gap - side) / big)
+        let top = CGRect(x: lead.maxX + gap, y: 0, width: side, height: side / upper)
+        let bottom = CGRect(x: top.minX, y: top.maxY + gap, width: side, height: side / lower)
+        let rest = [top, bottom]
+        guard rest.allSatisfy({ min($0.width, $0.height) >= WebTheme.minTapTarget
+                                && lead.width * lead.height >= $0.width * $0.height * 1.2 }) else { return nil }
+        return [lead] + rest
     }
 }
