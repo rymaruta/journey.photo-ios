@@ -2,6 +2,36 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。大きく変わった版だけ足す（目安は月に数項目・2026-12-30 owner）。不具合の直し、言葉や並びの細かい変更は書かない。書かない版では印も出ない。1つの版に6項目まで。version はその項目が初めて入る版（MARKETING_VERSION）、date は出す日。新しい版を上に。設定から開く履歴は、同じ月の版を1つにまとめて出す。たまってきたら古い項目を減らす（WhatsNewTests が全部で30項目を超えると落ちる）。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前で、版の中で重ねない。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.7.14",
+      "date": "2026-12-31",
+      "items": [
+        {
+          "symbol": "photo.on.rectangle.angled",
+          "title": {
+            "ja": "日常の写真を載せられる",
+            "en": "Share everyday photos"
+          },
+          "detail": {
+            "ja": "投稿の上で「日常」を選ぶと、写真とひとことだけで載せられます。場所は使いません。マイページの「日常」に並びます。",
+            "en": "Choose Daily when you post to share just photos and a few words. No location is used. They appear under Daily on My Page."
+          },
+          "destination": "mypage"
+        },
+        {
+          "symbol": "bookmark",
+          "title": {
+            "ja": "「保存」と「行きたい場所」が1つの画面に",
+            "en": "Saved and Want to go, together"
+          },
+          "detail": {
+            "ja": "マイページの右上の「保存」から開けます。",
+            "en": "Open them from Saved at the top right of My Page."
+          },
+          "destination": "mypage"
+        }
+      ]
+    },
+    {
       "version": "1.7.11",
       "date": "2026-12-31",
       "items": [

@@ -75,9 +75,9 @@ final class SavedScreenUITests: JPUITestCase {
         // 払って替えたあとは、指で押せるのに `isHittable` が偽を返す（2026-12-31 に測った）。聞かずに、押して次の画面が出るかで見る
         XCTAssertTrue(waitUntilStill(trip))
         coordinate(CGPoint(x: trip.frame.midX, y: trip.frame.midY), in: app).tap()
-        let next = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["tripAdd.new", "tripCreate.toDraft"])).firstMatch
+        let next = app.buttons["tripAdd.close"].firstMatch
         if !next.waitForExistence(timeout: 15) { noteWhatIsOnTop(app, tapped: trip) }
-        XCTAssertTrue(next.exists, "「旅行プランに入れる」を押しても次の画面が出ない")
+        XCTAssertTrue(next.exists, "「旅行プランに入れる」を押しても、入れるプランを選ぶ画面が開かない")
     }
 
     /// 大きい字でも、しおりから開いて2つの札を押せる
