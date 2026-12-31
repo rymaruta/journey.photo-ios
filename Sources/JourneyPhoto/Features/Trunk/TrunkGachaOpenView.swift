@@ -98,6 +98,8 @@ struct TrunkGachaOpenView: View {
             show()
             feels.hit(.pop)
         }
+        // 閉じる操作を通らずに消えた（閉じたあとは、次の回の音を止めないよう何もしない）
+        .onDisappear { if !leaving { SoundEffects.stop() } }
         // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trunk.gachaOpen")
@@ -210,6 +212,7 @@ struct TrunkGachaOpenView: View {
     private func leave(again: Bool = false) {
         guard !leaving else { return }
         leaving = true
+        SoundEffects.stop()
         onLeave(again)
         withAnimation(.timingCurve(TrunkBezier.easeInOut, duration: TrunkMotion.leaveSeconds)) { presence = 0 }
         Task {
@@ -472,10 +475,10 @@ struct TrunkFeelBeat: Equatable {
     init() {}
 
     @MainActor
-    mutating func hit(_ feel: TrunkFeel) {
+    mutating func hit(_ feel: TrunkFeel, still: Bool = false) {
         self.feel = feel
         count += 1
-        if let sound = feel.sound { SoundEffects.play(sound.effect, volume: sound.volume) }
+        SoundEffects.play(feel.sounds(still: still))
     }
 
     fileprivate var feedback: SensoryFeedback {

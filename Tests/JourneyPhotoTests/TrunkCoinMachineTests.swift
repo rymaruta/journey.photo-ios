@@ -55,12 +55,12 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertEqual(TrunkMotion.rimLightOpacity(arc: 23, elapsed: TrunkMotion.pickUpSeconds), 0, accuracy: 0.001)
     }
 
-    /// 🔴 押してから底に着くまで 1.9 秒を越えない。歯は 12、重さははじめが軽く、終わりがいちばん重い
+    /// 🔴 押してから底に着くまで 2.2 秒を越えない（転がる音のぶん 0.27 秒のびた・2026-12-31）。歯は 12、重さははじめが軽く、終わりがいちばん重い
     func testTurnIsNotLongerThanBefore() {
         let turn = TrunkMotion.toothSeconds.reduce(0, +)
         XCTAssertEqual(TrunkMotion.toothSeconds.count, 12)
         XCTAssertLessThan(TrunkMotion.coinSeconds + turn + TrunkMotion.windUpOutSeconds + TrunkMotion.windUpBackSeconds
-                          + TrunkMotion.chuteSeconds + TrunkMotion.landsAt, 1.9)
+                          + TrunkMotion.chuteSeconds + TrunkMotion.landsAt, 2.2)
         XCTAssertEqual(TrunkMotion.toothWeight(0), 0.35, accuracy: 0.001)
         XCTAssertEqual(TrunkMotion.toothWeight(11), 0.8, accuracy: 0.001)
     }
@@ -77,10 +77,10 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertNil(TrunkMotion.coinSink(elapsed: TrunkMotion.coinSeconds))
     }
 
-    /// 🔴 カプセルは口の上から出て 0.26 秒で底に着き、底より下へ行かず、止まった所で終わる
+    /// 🔴 カプセルは口の上から出て 0.16 秒で底に着き、底より下へ行かず、止まった所で終わる
     func testCapsuleDropsLandsAndRests() {
         XCTAssertLessThan(TrunkMotion.drop(elapsed: 0).y, -60, "口の外から出ていない")
-        XCTAssertLessThan(TrunkMotion.drop(elapsed: 0.2).y, -20)
+        XCTAssertLessThan(TrunkMotion.drop(elapsed: 0.12).y, -20)
         XCTAssertGreaterThan(TrunkMotion.drop(elapsed: TrunkMotion.landsAt).y, -3, "底に着く時刻がずれた")
         XCTAssertLessThan(TrunkMotion.drop(elapsed: TrunkMotion.landsAt + 0.1).y, -9, "弾まない")
         var last = TrunkMotion.drop(elapsed: 0)

@@ -160,9 +160,10 @@ enum TrunkMotion {
     static let windUpBackSeconds = 0.17
     static let windUpBackCurve = TrunkBezier(0.3, 1.4, 0.5, 1)
 
-    /// カプセルが取り出し口に出る: 機械の中を転がり（0.07 秒）、左上から落ちて（0.26 秒）、弾み、転がって止まる
-    static let chuteSeconds = 0.07
-    static let landsAt = 0.26
+    /// カプセルが取り出し口に出る: 機械の中をゴロゴロ転がり（0.44 秒）、左上から落ちて（0.16 秒）、弾み、転がって止まる。
+    /// 2つの和 0.60 秒は、転がる音（`capsule-roll`）の頭から底に着くまで。片方だけ変えると、音と絵がずれる
+    static let chuteSeconds = 0.44
+    static let landsAt = 0.16
     static let dropSeconds = 1.05
     static let restTurn = -14.0
     /// 底に着いてから、弾んで戻るまで

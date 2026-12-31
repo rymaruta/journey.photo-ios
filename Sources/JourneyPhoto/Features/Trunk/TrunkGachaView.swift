@@ -4,7 +4,7 @@ import SwiftUI
 /// ハンドルを指で回しても出る。**途中で離すとハンドルは戻り、硬貨は減らない**（部品と硬貨は、1周したときにサーバーが決める）。
 ///
 /// 動かない絵は `TrunkGachaLayer`、動く物（山、腕、硬貨、取り出し口）は別の層。待っている間は何も回さない。
-/// 「視差効果を減らす」の人には動きを出さず、終わった形をすぐ出す（触覚と音は残す）
+/// 「視差効果を減らす」の人には動きを出さず、終わった形をすぐ出す（触覚と、かみ合う、着く、割れる音は残す）
 struct TrunkGachaView: View {
     @ObservedObject var model: TrunkViewModel
     /// 前の画面が知っている硬貨の数（はじめての硬貨の案内）。トランクを読めるまで数の行に出す
@@ -95,11 +95,15 @@ struct TrunkGachaView: View {
         .onAppear {
             visible = true
             // 押した瞬間に遅れなく鳴るよう、先に読み込む（2026-11-25）
-            SoundEffects.prepare([.coinIn, .trunkTick, .capsuleDrop, .capsuleOpen])
+            SoundEffects.prepare(SoundEffect.allCases)
             guard !reduceMotion else { swept = true; return }
             withAnimation(.linear(duration: TrunkMotion.sweepSeconds).delay(TrunkMotion.sweepDelay)) { swept = true }
         }
-        .onDisappear { visible = false }
+        .onDisappear {
+            visible = false
+            // 開けた画面が重なっただけなら、落ちた音の残りはそのまま
+            if opening == nil { SoundEffects.stop() }
+        }
         .fullScreenCover(item: $opening, onDismiss: closedOpen) { item in
             TrunkGachaOpenView(model: model, opening: item, onShown: taken, onLeave: { again in
                 againRequested = again
@@ -364,22 +368,27 @@ struct TrunkGachaView: View {
         return top
     }
 
-    /// 硬貨が入れ口へ飛んで、口の中へ落ちる（落ち始めに「ちゃりん」）
+    /// 硬貨が入れ口へ飛んで、口の中へ落ちる（落ち始めに口の「チン」、底で受け皿に当たる）
     private func insertCoin(from: CGPoint, start: Date) async {
         guard !reduceMotion else { return }
         flight = (start, from)
         await wait(start, TrunkMotion.coinFlySeconds)
         // 飛んでいる間に離した
         guard flight?.start == start else { return }
-        feels.hit(.coin)
+        hit(.coin)
         await wait(start, TrunkMotion.coinSeconds)
         if flight?.start == start { flight = nil }
+    }
+
+    /// 触覚と音。画面を出たあとは、待っていた続きが来ても何も出さない
+    private func hit(_ feel: TrunkFeel) {
+        if visible { feels.hit(feel, still: reduceMotion) }
     }
 
     /// 目盛りを越えた: 触覚と音。中の山がごろごろ動く
     private func crossed() {
         let tooth = crank.litTicks - 1
-        feels.hit(.tooth(tooth))
+        hit(.tooth(tooth))
         guard !reduceMotion else { return }
         pile.change { $0.stir(crank.isDone ? 1.15 : 0.62 + 0.5 * TrunkMotion.toothWeight(tooth)) }
     }
@@ -552,18 +561,16 @@ struct TrunkGachaView: View {
         result = got
         if !reduceMotion {
             let drop = Date().addingTimeInterval(TrunkMotion.chuteSeconds)
-            feels.hit(.chute)
+            hit(.chute)
             dropAt = drop
-            await wait(drop, 0)
-            feels.hit(.chute)
             await wait(drop, TrunkMotion.landsAt)
             pile.change { $0.stir(0.16) }
         }
         phase = .out
-        feels.hit(.land)
+        hit(.land)
         if let drop = dropAt {
             await wait(drop, TrunkMotion.landsAt + TrunkMotion.bounceSeconds)
-            if dropAt == drop, opening == nil { feels.hit(.bounce) }
+            if dropAt == drop, opening == nil { hit(.bounce) }
             await wait(drop, TrunkMotion.dropSeconds)
             guard dropAt == drop else { return }
             dropAt = nil
@@ -585,7 +592,7 @@ struct TrunkGachaView: View {
                                   x: Double(origin.x + machineFrame.minX) + Double(TrunkGachaArt.mouth.x + TrunkGachaArt.capsuleRest.x + at.x) * k,
                                   y: Double(origin.y + machineFrame.minY) + Double(TrunkGachaArt.mouth.y + TrunkGachaArt.capsuleRest.y + at.y) * k,
                                   size: 40 * k, turn: at.turn))
-        if !reduceMotion { feels.hit(.flap) }
+        if !reduceMotion { hit(.flap) }
     }
 
     /// 開けた画面が出た: 取り出し口のカプセルを引き取り、ふたを開く（先に消すと、1コマ見えなくなる）

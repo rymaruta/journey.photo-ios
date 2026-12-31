@@ -279,8 +279,8 @@ enum TrunkPartRenderer {
 /// 旅のトランクの手ざわりの音（貼る・ふたや部品の目盛り）。マナーモードと音量に従う（`SoundEffects`）
 @MainActor
 enum TrunkSound {
-    /// ハンドルの目盛り
-    static func tick() { SoundEffects.play(.trunkTick) }
+    /// 留め金、物を選ぶ。機械のハンドルと同じ「コク」。1つだけ鳴る所なので控えめに（前の音と同じ大きさに聞こえる値）
+    static func tick() { SoundEffects.play(.trunkTick, volume: 0.7) }
     /// ラベルを貼った
-    static func stick() { SoundEffects.play(.labelStick) }
+    static func stick() { SoundEffects.play(.labelStick, volume: 0.75) }
 }

@@ -92,8 +92,13 @@ open class AVAudioPlayer: NSObject {
     public var volume: Float = 1
     public init(contentsOf url: URL) throws {}
     open var currentTime: TimeInterval = 0
+    open var isPlaying: Bool { false }
+    open var deviceCurrentTime: TimeInterval { 0 }
     @discardableResult open func prepareToPlay() -> Bool { true }
     @discardableResult open func play() -> Bool { true }
+    @discardableResult open func play(atTime time: TimeInterval) -> Bool { true }
+    open func setVolume(_ volume: Float, fadeDuration duration: TimeInterval) {}
+    open func stop() {}
 }
 
 public final class AVAudioSession {
