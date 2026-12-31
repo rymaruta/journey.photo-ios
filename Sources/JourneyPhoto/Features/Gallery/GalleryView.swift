@@ -620,7 +620,10 @@ struct GalleryView: View {
         let service = environment.daily
         switch await daily.load(keepingPages: how == .sameLength, { try await service.home(cursor: $0) }) {
         case .read: DailyAvailability.shared.note(nil)
-        case .failed(let error): DailyAvailability.shared.note(error)
+        case .failed(let error):
+            DailyAvailability.shared.note(error)
+            // 一時の失敗で1枚も読めていなければ、次にホームへ戻ったときに読み直す（口の無いサーバーには聞き直さない）
+            if daily.photos?.isEmpty == true, TrunkAvailabilityRule.decide(error) == nil { dailyOwner = nil }
         case .dropped: break
         }
     }
@@ -1129,11 +1132,11 @@ struct GalleryView: View {
         // 上に出したフォロー中の人の写真は、引き下げたら上から外す（並べる基準を覚えた所まで進める）
         followingBaseline.capture(viewer: auth.userId, store: followingSeenStore)
         await model.load(force: true)
-        await loadDaily(.fromTop)
         // 取り消された（読んでいる間に写真を開いた）回は何も書いていない。離れた時刻を持ち続け、次にホームに着いたときに読み直す
         guard !Task.isCancelled else { return }
         // 🔴 並べ直しの合図は写真が入った直後に出す。後ろの通信を待つと、合図の無い並べ直しが先に走って2回動く
         if away.refreshed() { discoverRestarts &+= 1 }
+        await loadDaily(.fromTop)
         // **フォロー一覧も取り直す**（取れなかった回の出口は引き下げ）
         if let userId = auth.userId {
             let ticket = model.beginFollowingFetch()

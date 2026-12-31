@@ -115,7 +115,14 @@ struct MyPageView: View {
             wantsDaily = false
             tab = .daily
         }
-        .background { DailyMoveWatcher { if isOnScreen { model.applyMoves() } } }
+        .background {
+            DailyMoveWatcher {
+                guard isOnScreen else { return }
+                model.applyMoves()
+                // 旅に戻した写真の題と撮影地は、サーバーだけが持っている
+                Task { await model.load(for: auth.userId) }
+            }
+        }
         .navigationDestination(isPresented: $showTripPlans) { TripPlansView() }
         .boxedDestination(item: $openedPhoto, input: NoPageInput())
         .boxedDestination(item: $openedSaved, input: NoPageInput())
@@ -237,6 +244,7 @@ struct MyPageView: View {
             frontSettle = nil
             front.disappear()
             isOnScreen = false
+            wantsDaily = false
             tabRouter.myPageRootOnScreen = false
         }
     }
@@ -497,8 +505,8 @@ struct MyPageView: View {
         }
         .refreshable { await reloadAll() }
         // 深く送ってから札を替えたら、新しい札は頭から（札の行を上端へ）。まだ送っていなければそのまま
-        .onChange(of: tab) { _, _ in
-            wantsDaily = false
+        .onChange(of: tab) { _, now in
+            if now != .posts { wantsDaily = false }
             guard ProfileTabScroll.scrollsToRow(rowMinY: tabRow.minY, visibleTop: visibleTop) else { return }
             let anchor = UnitPoint(x: 0.5, y: ProfileTabScroll.anchorY(visibleTop: visibleTop, viewport: scrollHeight,
                                                                        rowHeight: tabRowHeight))
@@ -1108,13 +1116,23 @@ struct MyPageView: View {
         showDraftsList = true
     }
 
-    /// 外から指された所を開く（`TabRouter.openMyPage(_:)`）。受け取るのは1回だけ。「保存」は上に積むので、
-    /// ログインしていて根が見えているときまで受け取らない
+    /// 外から指された所を開く（`TabRouter.openMyPage(_:)`）。受け取るのは1回だけ。「保存」（上に積む）と「日常」は、
+    /// 根が見えているときまで受け取らない
     private func takeRequested() {
         switch tabRouter.pendingMyPage {
+        case .tab(.daily)?:
+            guard isOnScreen else { return }
+            _ = tabRouter.takePendingMyPage()
+            if tabs.contains(.daily) {
+                tab = .daily
+            } else {
+                // 日常だけの人は「投稿」に並ぶ。旅もある人は、写真を読み終えたら「日常」へ
+                tab = .posts
+                wantsDaily = !model.hasLoadedPhotos || !model.photos.isEmpty
+            }
         case .tab(let requested)?:
             _ = tabRouter.takePendingMyPage()
-            if tabs.contains(requested) { tab = requested } else { wantsDaily = requested == .daily }
+            if tabs.contains(requested) { tab = requested }
         case .saved(let requested)?:
             guard auth.userId != nil, isOnScreen else { return }
             _ = tabRouter.takePendingMyPage()

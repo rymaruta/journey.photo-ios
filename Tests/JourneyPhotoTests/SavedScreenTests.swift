@@ -21,13 +21,15 @@ final class SavedScreenTests: XCTestCase {
     func testReturnsToTheRootOnlyWhenCovered() {
         let router = TabRouter()
         router.openMyPage(.saved(.places))
-        XCTAssertTrue(router.savedNeedsMyPageRoot(myPageSelected: true), "積んだ画面の下で開いて見えない")
-        XCTAssertFalse(router.savedNeedsMyPageRoot(myPageSelected: false))
+        XCTAssertTrue(router.needsMyPageRoot(myPageSelected: true), "積んだ画面の下で開いて見えない")
+        XCTAssertFalse(router.needsMyPageRoot(myPageSelected: false))
         router.myPageRootOnScreen = true
-        XCTAssertFalse(router.savedNeedsMyPageRoot(myPageSelected: true), "見えているマイページを作り直す")
+        XCTAssertFalse(router.needsMyPageRoot(myPageSelected: true), "見えているマイページを作り直す")
         router.myPageRootOnScreen = false
+        router.openMyPage(.tab(.daily))
+        XCTAssertTrue(router.needsMyPageRoot(myPageSelected: true), "写真の詳細の上で「日常に投稿しました」の「見る」を押しても何も起きない")
         router.openMyPage(.tab(.trips))
-        XCTAssertFalse(router.savedNeedsMyPageRoot(myPageSelected: true))
+        XCTAssertFalse(router.needsMyPageRoot(myPageSelected: true))
     }
 
     /// 続けて2回押しても積むのは1つ。もう一方の札を指されたら開き直す

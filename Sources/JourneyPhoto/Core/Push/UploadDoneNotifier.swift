@@ -7,7 +7,7 @@ import UserNotifications
 /// - **許可を新しく求めない。** 端末の通知の許可があるときだけ（すれちがいの知らせ `PassBundleNotifier` と同じ）。
 ///   許可が無ければ OS が出さないだけ
 /// - 中身は自分の投稿の撮影地と枚数だけ（ロック画面に出るため、題や説明は書かない）
-/// - 押すと、2枚以上ならマイページの「旅の記録」、1枚ならマイページの投稿を開く（`AppDelegate`）
+/// - 押すと、2枚以上ならマイページの本棚、1枚ならマイページの投稿、日常なら日常を開く（`AppDelegate`）
 enum UploadDoneNotifier {
 
     /// 知らせの種類（`AppDelegate` が押した先を分ける）
@@ -45,14 +45,15 @@ enum UploadDoneNotifier {
     }
 
     /// 押した先の説明
-    static func body(count: Int) -> String {
-        count >= 2 ? L("押すと本棚が開きます", "Tap to open your trips")
+    static func body(count: Int, daily: Bool = false) -> String {
+        count >= 2 && !daily ? L("押すと本棚が開きます", "Tap to open your trips")
                    : L("押すとマイページが開きます", "Tap to open your page")
     }
 
     /// 押したときに開くマイページの札
     static func tab(_ userInfo: [AnyHashable: Any]) -> ProfileTab? {
         guard userInfo["kind"] as? String == kind else { return nil }
+        if userInfo["daily"] as? Bool == true { return .daily }
         return (userInfo["count"] as? Int ?? 0) >= 2 ? .trips : .posts
     }
 
@@ -67,11 +68,11 @@ enum UploadDoneNotifier {
     }
 
     /// 裏で上がり終えたら鳴らす。前面に居るときは何もしない
-    static func notify(place: String, count: Int, inBackground: Bool) async {
+    static func notify(place: String, count: Int, daily: Bool, inBackground: Bool) async {
         guard count > 0 else { return }
         await clearStopped()
-        await post(identifier, title: title(place: place, count: count), body: body(count: count),
-                   userInfo: ["kind": kind, "count": count], inBackground: inBackground)
+        await post(identifier, title: title(place: place, count: count), body: body(count: count, daily: daily),
+                   userInfo: ["kind": kind, "count": count, "daily": daily], inBackground: inBackground)
     }
 
     /// 裏で送っている途中に通信が切れて止まったら鳴らす（2026-12-21）

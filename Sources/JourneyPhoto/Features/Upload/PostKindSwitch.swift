@@ -31,7 +31,6 @@ struct PostKindSwitch: View {
         .disabled(model.kindLocked)
         // 見出しのバーに置くので、字は上限で止めて長押しで大きく見せる
         .dynamicTypeSize(...PostPreviewSheet.tabTypeLimit)
-        .accessibilityShowsLargeContentViewer()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L("旅か日常か", "Trips or Daily"))
     }
@@ -48,6 +47,7 @@ struct PostKindSwitch: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityShowsLargeContentViewer()
         .accessibilityAddTraits(chosen ? .isSelected : [])
         .accessibilityIdentifier(identifier)
     }

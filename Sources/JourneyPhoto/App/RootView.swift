@@ -2093,7 +2093,7 @@ struct RootView: View {
         }
         // メニューの「マイページ」が押されたら、マイページの札へ移る
         .onChange(of: tabRouter.myPageRequests) { _, _ in
-            if tabRouter.savedNeedsMyPageRoot(myPageSelected: selection == .mypage) { resetStack(.mypage) }
+            if tabRouter.needsMyPageRoot(myPageSelected: selection == .mypage) { resetStack(.mypage) }
             select(.mypage, at: "myPageRequests")
         }
         // 冷えた起動で見頃のお知らせを押した回（画面が出る前の合図は届かない）。札を指されていればマイページへ

@@ -34,4 +34,11 @@ final class UploadDoneNotifierTests: XCTestCase {
         XCTAssertNil(UploadDoneNotifier.tab(["kind": "pass", "count": 3]))
         XCTAssertEqual(UploadDoneNotifier.body(count: 42), "押すと本棚が開きます")
     }
+
+    /// 日常は何枚でも、本棚ではなく日常へ
+    func testDailyOpensDaily() {
+        XCTAssertEqual(UploadDoneNotifier.tab(["kind": UploadDoneNotifier.kind, "count": 3, "daily": true]), .daily)
+        XCTAssertEqual(UploadDoneNotifier.tab(["kind": UploadDoneNotifier.kind, "count": 3, "daily": false]), .trips)
+        XCTAssertEqual(UploadDoneNotifier.body(count: 3, daily: true), "押すとマイページが開きます")
+    }
 }

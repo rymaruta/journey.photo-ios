@@ -49,10 +49,12 @@ final class TabRouter: ObservableObject {
         return pendingMyPage
     }
 
-    /// マイページの上に積んだ画面から「保存」を指されたか。根に戻してから開く（`RootView`）
-    func savedNeedsMyPageRoot(myPageSelected: Bool) -> Bool {
-        guard case .saved? = pendingMyPage else { return false }
-        return myPageSelected && !myPageRootOnScreen
+    /// マイページの上に積んだ画面から「保存」か「日常」を指されたか。根に戻してから開く（`RootView`）
+    func needsMyPageRoot(myPageSelected: Bool) -> Bool {
+        switch pendingMyPage {
+        case .saved?, .tab(.daily)?: return myPageSelected && !myPageRootOnScreen
+        case .tab?, nil: return false
+        }
     }
 
     /// 見頃のお知らせを押した（`AppDelegate`）。1か所ならホームにその頁を積み、何か所かなら「行きたい場所」

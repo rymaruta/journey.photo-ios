@@ -174,6 +174,39 @@ final class DailyPhotosTests: XCTestCase {
         XCTAssertNil(pages.photos)
     }
 
+    /// 続きを読んでいる途中に読み直して、その読み直しが失敗しても、続きが止まらない
+    func testFailedReloadDoesNotStopTheNextPage() async throws {
+        let pages = DailyPages()
+        let a = try Self.photo("a", daily: true), b = try Self.photo("b", daily: true)
+        var asked = 0
+        await pages.load { cursor in
+            guard cursor != nil else { return FeedPage(items: [a], nextCursor: "1") }
+            asked += 1
+            if asked == 1 { _ = await pages.load { _ in throw APIError.unreachable } }
+            return FeedPage(items: [b], nextCursor: nil)
+        }
+        await pages.loadMore()
+        for _ in 0..<200 where pages.hasMore { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertFalse(pages.isLoadingMore, "輪が回ったまま")
+        XCTAssertEqual(pages.photos?.map(\.id), ["a", "b"])
+    }
+
+    /// 初めから読んでいる間に頼まれた続きは、読み終えてから新しい続きの印で読む
+    func testNextPageWaitsForTheReload() async throws {
+        let pages = DailyPages()
+        let rows = try ["a", "b", "c"].map { try Self.photo($0, daily: true) }
+        await pages.load { _ in FeedPage(items: [rows[0]], nextCursor: "old") }
+        var asked: [String?] = []
+        await pages.load { cursor in
+            asked.append(cursor)
+            if cursor == nil { await pages.loadMore() }
+            return cursor == nil ? FeedPage(items: [rows[1]], nextCursor: "new") : FeedPage(items: [rows[2]], nextCursor: nil)
+        }
+        for _ in 0..<200 where pages.hasMore { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertEqual(asked, [nil, "new"])
+        XCTAssertEqual(pages.photos?.map(\.id), ["b", "c"])
+    }
+
     // MARK: - 札
 
     func testShelves() throws {

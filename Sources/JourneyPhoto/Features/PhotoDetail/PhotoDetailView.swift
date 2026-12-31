@@ -2147,6 +2147,11 @@ struct PhotoDetailView: View {
         }
         await DailyMove.shared.run(targets, toDaily: !item.isDaily, ledger: environment.gallery.edits, toasts: toasts,
                                    send: environment.photos.sendPatch)
+        // 旅に戻した写真の題と撮影地は、サーバーだけが持っている
+        if item.isDaily {
+            editedIds.formUnion(targets.map(\.id))
+            await reloadPhoto()
+        }
     }
 
     /// 移した姿（「元に戻す」も）をこの画面に出す
@@ -3376,10 +3381,12 @@ struct PhotoDetailView: View {
         // 送ったときの人と控えの回（`PhotoEditLedger.mark`）を**待つ前に**取る
         let sender = auth.userId
         let mark = environment.gallery.edits.mark
-        guard let mine = try? await environment.photos.allMyPhotos() else { return }
+        guard let read = try? await environment.photos.allMyPhotos() else { return }
         // 🔴 **待っている間に人が替わったら書かない。** 答えがログアウト（`clear`）の後に
         // 戻ると、前の人の行を控えに書き戻し、次の人の一覧に重ねていた
         guard auth.userId == sender else { return }
+        // 旅と日常を入れ替えたばかりの写真は、一覧が遅れて前の方で返ることがある
+        let mine = DailyMove.shared.applied(to: read)
         for fresh in mine where ids.contains(fresh.id) {
             edits[fresh.id] = fresh
             // **ほかの画面にも渡す**（`PhotoEditLedger`）。公開一覧に重ね、別の画面から

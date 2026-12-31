@@ -3278,8 +3278,9 @@ final class UploadViewModel: ObservableObject {
                     // アプリを離れている間に上がり終えたら知らせる（案4・許可は新しく求めない・`UploadDoneNotifier`）
                     let place = UploadDoneNotifier.mainPlace(donePlaces)
                     let count = done.count
+                    let daily = postedDaily
                     let inBackground = UIApplication.shared.applicationState == .background
-                    Task { await UploadDoneNotifier.notify(place: place, count: count, inBackground: inBackground) }
+                    Task { await UploadDoneNotifier.notify(place: place, count: count, daily: daily, inBackground: inBackground) }
                     // × で外した写真も、開いていた下書きから外す（`pendingEntryRemovals`・#400 の見直し）
                     applyPendingEntryRemovals()
                 }

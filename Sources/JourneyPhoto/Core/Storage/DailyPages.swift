@@ -23,6 +23,9 @@ final class DailyPages: ObservableObject {
     private var read: Read?
     /// 読み込みの回。後から始まった回があれば、前の回の答えは捨てる（人が替わった、読み直した）
     private var turn = 0
+    /// 初めから読んでいる回。その間は続きを読まず（古い続きの印で読むと、並びが飛ぶ）、読み終えてから読む
+    private var loadingTurn: Int?
+    private var wantsMore = false
 
     /// 読んだ結果
     enum Outcome {
@@ -38,6 +41,21 @@ final class DailyPages: ObservableObject {
     func load(keepingPages: Bool = false, _ read: @escaping Read) async -> Outcome {
         turn += 1
         let mine = turn
+        loadingTurn = mine
+        // 途中だった続きの答えは捨てる。印も下ろす（立てたままだと、この回が読めなかったときに続きが止まる）
+        if isLoadingMore {
+            isLoadingMore = false
+            wantsMore = true
+        }
+        defer {
+            if loadingTurn == mine {
+                loadingTurn = nil
+                if wantsMore {
+                    wantsMore = false
+                    Task { await loadMore() }
+                }
+            }
+        }
         do {
             let (items, next) = try await Self.first(read, atLeast: keepingPages ? photos?.count ?? 0 : 0)
             guard mine == turn, !Task.isCancelled else { return .dropped }
@@ -46,7 +64,6 @@ final class DailyPages: ObservableObject {
             cursor = next
             hasMore = next != nil
             moreFailed = false
-            isLoadingMore = false
             pageCount += 1
             return .read
         } catch {
@@ -58,6 +75,10 @@ final class DailyPages: ObservableObject {
 
     /// 続きを読む。重ねて読まない
     func loadMore() async {
+        guard loadingTurn == nil else {
+            wantsMore = true
+            return
+        }
         guard let read, let cursor, !isLoadingMore else { return }
         let mine = turn
         isLoadingMore = true
@@ -80,6 +101,8 @@ final class DailyPages: ObservableObject {
     /// 人が替わった
     func clear() {
         turn += 1
+        loadingTurn = nil
+        wantsMore = false
         photos = nil
         cursor = nil
         read = nil
