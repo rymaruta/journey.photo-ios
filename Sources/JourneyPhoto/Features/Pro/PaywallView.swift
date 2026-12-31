@@ -391,23 +391,15 @@ struct PaywallView: View {
     }
 }
 
-/// Pro の利点（板 63 の文言そのまま）。
+/// Pro の利点。
 ///
-/// **「作例を重ねて撮る」（構図を重ねて撮るを含む）は全員無料にしたので、利点から外した。**
-/// 板 63 は4つだが、残りは3つ（光と天気の知らせ・電波なしで使える旅・Pro マークと Pro 限定の章）。特別な乗車券（すれちがいの券面を選べる）を足して4つ。
-/// 旅のトランクを足して5つ（特別な乗車券の次＝ふだんはいちばん下。トランクから開いたときは上）。
-/// 中身はサーバー（photo-gallery `api-user/src/trunk.ts`）で確かめた: Pro の型6つ（`PRO_MODELS`）・
-/// 好きなデザインで作れるのは Pro が2投稿ごと・無料は3投稿ごと（`CUSTOM_EVERY_PRO`。
-/// Pro の月3回の作り直しはやめ、作り直しは全員がラベル1枚につき3回）・手持ちの上限 無料 30／Pro 150
-/// （`POCKET_LIMIT_FREE`・`POCKET_LIMIT_PRO`）。**硬貨・カプセル・部品は Pro と関係ない（買えない・Pro でも増えない）
-/// ので書かない。** 「必ず」「確定」「捨てる」は言わない（トランクの説明の決まり・テストで見張る）
+/// - 構図と作例を重ねて撮るのは全員無料なので、書かない
+/// - **硬貨・カプセル・部品は Pro と関係ない（買えない・Pro でも増えない）ので書かない。** 「必ず」「確定」「捨てる」は
+///   言わない（テストで見張る）
+/// - トランクの中身はサーバーの値（photo-gallery `api-user/src/trunk.ts` の `PRO_MODELS`・`CUSTOM_EVERY_PRO`・
+///   `POCKET_LIMIT_FREE`・`POCKET_LIMIT_PRO`）と合わせる
 ///
-/// 第3段階の機能が2つ入っている（光と天気の知らせ・電波なしで使える旅）。**どちらもできている。**
-/// 光と天気の知らせは、アプリ側＝一覧 `LightForecastView`
-/// （設定の Pro の節・前の晩のプッシュ `type: "light"` から開く）と入切 `LightAlertSettingsRows`、
-/// サーバー側＝`GET /user/light-forecast` と毎日 20:00（日本時間）の `sendLightAlerts`
-/// （photo-gallery `api-user/src/lightForecast.ts`・main に入っている）。
-/// 🔴 **本番の WeatherKit の鍵（SSM）が無いと、一覧は 503・知らせは送られない**——出す前に
+/// 🔴 **本番の WeatherKit の鍵（SSM）が無いと、光と天気の一覧は 503・知らせは送られない**——出す前に
 /// 本番で一覧が開けることを確かめる（無い機能を売らない・審査 2.3.1 / 3.1.2）
 struct ProBenefit: Identifiable, Equatable {
     let icon: ProIcon

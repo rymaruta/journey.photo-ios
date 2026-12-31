@@ -1,18 +1,10 @@
 import SwiftUI
 
-/// 「新しくなったこと」。更新して初めて開いたときに1回だけシートで出す
-/// （決まりは `WhatsNew.pending`・`WhatsNewGate`）。設定の「新しくなったこと」からも開き直せる。
-///
-/// 写真の無い画面なので、板（DesignSystem「黒塗りの真鍮」）の決まりどおり:
-/// 黒地・見出しは明朝・眉ラベルとアイコンは真鍮（黒地の上）・本文は 12pt 以上・
-/// 押せる行は 44pt 以上・閉じる口は主ボタン1つ（`accentFill`＋墨）。
+/// 「新しくなったこと」（決まりは `WhatsNew.pending`・`WhatsNewGate`）。設定からも開き直せる。
 /// 押すと行ける項目は、シートを閉じてから下の札を切り替える（`TabRouter`）。
 ///
-/// **履歴（`mode: .history`）**: 設定から開いたとき。
-/// いちばん上は最新の月を起動時と同じ形で、その下に眉ラベル「これまでのお知らせ」（`JPEyebrowLine`・
-/// 板 02 の眉ラベルと右へ消える真鍮の線）、月ごとに白 8% の区切り線（板 Settings の行の間の線）と
-/// 見出し「11月」（板 Settings の節の見出しと同じ 12・500・弱い白。数字は等幅）。
-/// 並べ方は `WhatsNew.sections`（Linux で試せる）。起動時（`.launch`）の見た目は変えない
+/// **履歴（`mode: .history`）**: 設定から開いたとき。いちばん上は最新の月を起動時と同じ形で、その下に
+/// 「これまでのお知らせ」を月ごとに。並べ方は `WhatsNew.sections`
 struct WhatsNewView: View {
 
     let releases: [WhatsNew.Release]
