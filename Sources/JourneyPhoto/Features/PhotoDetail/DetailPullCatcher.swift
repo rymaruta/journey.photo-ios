@@ -174,13 +174,13 @@ final class DetailPullProbe: ObservableObject {
     /// 見張りが待たせたほかの指の型の名前（UI テストの事実取り・2026-12-02 Mac の回 2085）
     private var heldKinds: [String] = []
     /// 指の問い合わせと状態の移り（`trace`）。多すぎると目印の値が長くなるので 400 件まで。
-    /// 問い合わせは1回の指で 100 件を超えるので 120 件で止め、あとの状態の移りを残す
+    /// 数の多い2つ（問い合わせと、2本の指の操作が交互に出す「動いている」）は 120 件ずつで止め、始まりと終わりを残す
     private var traces: [String] = []
     private var lastTrace = ""
     private var traceStart: Date?
     private var ancestorKinds: [String] = []
-    private static let traceLimit = 400, askLimit = 120
-    private var asks = 0
+    private static let traceLimit = 400, noisyLimit = 120
+    private var asks = 0, changes = 0
     /// 指が写真に触れた時の器の上端（窓の向き）
     private(set) var baseline: Double?
 
@@ -230,6 +230,7 @@ final class DetailPullProbe: ObservableObject {
         heldKinds = []
         traces = []
         asks = 0
+        changes = 0
         lastTrace = ""
         traceStart = Date()
         ancestorKinds = []
@@ -246,8 +247,11 @@ final class DetailPullProbe: ObservableObject {
     func trace(_ entry: String) {
         guard entry != lastTrace, traces.count < Self.traceLimit else { return }
         if entry.hasPrefix("ask/") {
-            guard asks < Self.askLimit else { return }
+            guard asks < Self.noisyLimit else { return }
             asks += 1
+        } else if entry.contains("/changed/") {
+            guard changes < Self.noisyLimit else { return }
+            changes += 1
         }
         lastTrace = entry
         let start = traceStart ?? Date()
