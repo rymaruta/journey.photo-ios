@@ -122,15 +122,16 @@ struct ProfileStatColumns<Cells: View>: View {
 }
 
 /// 見出しの横の線のボタン（「プロフィールを編集」・板 v2 Components 01 の副ボタンの形）。
-/// 見た目は 36・透明の地に白 14% の縁（`WebTheme.line`）・13pt semibold。**当たりは 44**。
+/// 見た目は 36・透明の地に真鍮の字と縁（2026-12-30 owner）・13pt semibold。**当たりは 44**。
 /// 形は土台の `jpOutlineButton(.inline)`（2026-10-14 判断: 線の小ボタンを1つに寄せた）
 struct ProfileOutlinePill: View {
 
+    static let tone = JPOutlineTone.accentLine
     let title: String
 
     var body: some View {
         Text(title)
-            .jpOutlineButton(.inline)
+            .jpOutlineButton(.inline, tone: Self.tone)
     }
 }
 

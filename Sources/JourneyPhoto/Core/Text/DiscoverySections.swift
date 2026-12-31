@@ -92,9 +92,7 @@ enum DiscoverySections {
     /// 名前は**元の撮影地の中にそのまま在る語**だけ——行き先（`PhotoQuery` の `.location`）が
     /// 同じ写真を拾えるように、作った名前・訳した名前にはしない
     static func spotName(_ raw: String?) -> String? {
-        let trimmed = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let parts = trimmed.components(separatedBy: CharacterSet(charactersIn: ",，、"))
-            .map { stripCountry($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        let parts = LocationMatch.pieces(raw).map(stripCountry)
             .filter { !$0.isEmpty && !LocationMatch.isPostalOrNumber($0) }
         guard let first = parts.first, let last = parts.last else { return nil }
         // 大きい順に打った撮影地（先頭が県・市・最後が県ではない）は、いちばん細かい最後の欠片。

@@ -329,7 +329,7 @@ struct PendingPhoto: Identifiable {
         }
         // 写真の近くの場所を選んだ: 観光スポットと同じく、写す先の写真ごとに作り直す。前は元の写真の位置と同じ座標が
         // 入っているので写さず、まとめて投稿した2枚目から地図のピンが付かなかった（2026-12-22）
-        if let place = source.pickedNearby, source.pickedCoords != nil, place.name == source.location {
+        if let place = source.pickedNearby, source.pickedCoords != nil, place.label == source.location {
             return PlaceCoordsRule.coordsForPickedSpot(place.coordsToSend, photo: photo)
         }
         guard let picked = source.pickedCoords, picked != source.prepared.coords else { return nil }
@@ -781,6 +781,11 @@ final class UploadViewModel: ObservableObject {
 
     /// 撮影地・題・説明を1組だけにしているか（`UploadSharedFields.sharesFields`）
     var sharesFields: Bool { sharesFields(count: items.count) }
+    /// 撮影地の欄を出し、候補を探す写真（1組だけ書く投稿では先頭だけ）。日常には欄が無く、候補も探さない
+    var placeItems: [PendingPhoto] {
+        if isDaily { return [] }
+        return sharesFields ? Array(items.prefix(1)) : items
+    }
 
     /// `count` 枚のとき、欄を1組にするか
     private func sharesFields(count: Int) -> Bool {

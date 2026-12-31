@@ -61,6 +61,27 @@ final class DailyUITests: JPUITestCase {
         XCTAssertTrue(photo.waitForExistence(timeout: 10), "元に戻したのに「日常」に戻らない")
     }
 
+    /// 「日常」の札で長押しから並べ替えを開くと、日常の5枚だけが並ぶ（旅の写真が混ざらない）
+    func testDailyTabArrangesOnlyDaily() {
+        let app = launch(tab: 4)
+        let tab = app.buttons["profile.tab.daily"].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 20), "「日常」の札が出ない")
+        tab.tap()
+        let photo = app.buttons.matching(identifier: "mypage.photo").matching(NSPredicate(format: "label CONTAINS '朝の散歩'")).firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 10), "日常の写真が並ばない")
+        while !photo.isHittable, app.buttons["mypage.edit"].firstMatch.isHittable { app.swipeUp() }
+        XCTAssertTrue(waitUntilStill(photo, hittable: true), "日常の写真を押せる所まで送れない")
+        photo.press(forDuration: 1.2)
+        let arrange = app.buttons["mypage.arrange"].firstMatch
+        XCTAssertTrue(arrange.waitForExistence(timeout: 10), "日常の長押しに「並び順を変える」が無い")
+        shoot(app, "14d-日常の長押しのメニュー")
+        arrange.tap()
+        let cells = app.descendants(matching: .any).matching(identifier: "photoArrange.photo")
+        XCTAssertTrue(cells.firstMatch.waitForExistence(timeout: 10), "並べる画面に写真が出ない")
+        XCTAssertEqual(cells.count, 5, "旅の写真が混ざっている")
+        shoot(app, "14d-日常の並び順を変える")
+    }
+
     /// ホームの上の「日常」。自分とフォロー中の人の日常だけが並ぶ
     func testHomeDaily() {
         let app = launch(tab: 0)

@@ -44,11 +44,12 @@ enum PostTitleIdeas {
         return labels.compactMap { words[$0.lowercased()] }.filter { seen.insert($0).inserted }
     }
 
-    /// 題に入れる場所の名前。観光スポットの名前を先に、無ければ撮影地の最初の区切り。長すぎる名前は使わない
+    /// 題に入れる場所の名前。観光スポットの名前を先に、無ければ撮影地の最初の区切り（「富士吉田市（山梨県）」は「富士吉田市」）。
+    /// 長すぎる名前は使わない
     static func placeName(spotName: String?, place: String) -> String? {
         let candidates = [spotName ?? "", place]
         for raw in candidates {
-            let first = raw.split(whereSeparator: { ",、，/".contains($0) }).first.map(String.init) ?? ""
+            let first = (LocationMatch.bracketed(raw)?.name ?? raw).split(whereSeparator: { ",、，/".contains($0) }).first.map(String.init) ?? ""
             let name = first.trimmingCharacters(in: .whitespacesAndNewlines)
             if placeLength.contains(name.count) { return name }
         }

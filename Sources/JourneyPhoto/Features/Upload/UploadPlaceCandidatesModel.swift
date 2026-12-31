@@ -195,7 +195,7 @@ final class UploadPlaceCandidatesModel: ObservableObject {
 
     /// 候補を押した。`item` は押す前の写真（「変える」で戻す）
     func notePicked(_ candidate: PlaceCandidate, for item: PendingPhoto) {
-        picked[item.id] = candidate.name
+        picked[item.id] = candidate.label
         choices[item.id] = nil
         clearedBefore[item.id] = item.locationClearedByUser
     }
@@ -262,7 +262,7 @@ final class UploadPlaceCandidatesModel: ObservableObject {
     func learnClock(from candidate: PlaceCandidate, for item: PendingPhoto, in items: () -> [PendingPhoto],
                     hints: UploadPlaceHintsModel) async {
         let clock = await hints.clock(of: item, at: candidate, in: items())
-        guard picked[item.id] == candidate.name, !isClosed else { return }
+        guard picked[item.id] == candidate.label, !isClosed else { return }
         // 選び直した場所からずれが読めなければ、前に選んだ場所から読んだずれも消す
         if let clock { hints.remember(clock) } else { hints.forgetClock(from: item.id) }
         rearrange(items().filter { $0.id != item.id }) { self.isOutdated($0, hints) }

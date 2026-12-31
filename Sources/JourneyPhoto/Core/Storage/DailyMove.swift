@@ -71,6 +71,14 @@ final class DailyMove: ObservableObject {
         }
     }
 
+    /// 移したばかりの写真を並べ替えた。手元の姿にも新しい順を写す（遅れた一覧に重ねたとき、前の順に戻さない）
+    func noteOrder(_ photos: [Photo]) {
+        for photo in photos {
+            guard let hit = recent[photo.id] else { continue }
+            recent[photo.id] = (PhotoArrange.copyOrder(from: [photo], onto: [hit.photo])[0], hit.at)
+        }
+    }
+
     // MARK: - 移す
 
     /// 移して、知らせを出す。`post` は同じ投稿の写真の全部（1枚の投稿なら1枚）

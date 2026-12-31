@@ -141,8 +141,10 @@ final class DailyUploadTests: XCTestCase {
         other.items[0].title = "題"
         other.items[0].fillAutomatically("敦賀")
         XCTAssertFalse(other.placeTasks.isEmpty)
+        XCTAssertEqual(other.placeItems.map(\.id), other.items.map(\.id))
         other.chooseKind(daily: true)
         XCTAssertTrue(other.placeTasks.isEmpty, "日常にしても、引いている地名が止まらない")
+        XCTAssertTrue(other.placeItems.isEmpty, "日常に撮影地の欄を出し、候補を探している")
         XCTAssertEqual(other.items[0].location, "", "写真の位置から入れた地名が残る")
         other.chooseKind(daily: false)
         await other.readLocations()

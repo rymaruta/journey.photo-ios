@@ -98,9 +98,7 @@ enum DMTripPlaces {
 
     /// 撮影地の頭の語（「,」「、」で区切った最初）
     static func headWord(_ raw: String) -> String? {
-        raw.components(separatedBy: CharacterSet(charactersIn: ",、，"))
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first { !$0.isEmpty }
+        LocationMatch.pieces(raw).first
     }
 
     /// 揃えた名前（名前・英語名・読み・別名）→ 撮影スポット。**公開済みの行だけ**（運営の下書きを入れない）。

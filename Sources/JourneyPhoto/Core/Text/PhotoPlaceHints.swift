@@ -32,10 +32,17 @@ struct NearbyPlace: Equatable, Sendable, Identifiable {
     /// 地点の位置（公開の値）
     let coords: Photo.Coords
     let kind: Kind
+    /// 市区町村。撮影地の字に添える。無ければ nil
+    var city: String? = nil
     /// 県（日本の外は国）。Apple の地図の答えのまま（画面に出す字）。無ければ nil
     var area: String? = nil
 
     var id: String { "\(name)|\(coords.lat)|\(coords.lng)" }
+
+    /// 選んだときに撮影地の欄に入れる字（「茶屋（京都市 京都府）」）。欄の候補（`PlaceChoice.label`）と同じ形
+    var label: String {
+        LocationMatch.fieldText(name, area: [city, area].compactMap { $0 }.filter { !$0.isEmpty })
+    }
 
     /// 選んだときに撮影地と一緒に送る座標。**約1kmに丸める**（地名の候補を選んだときと同じ細かさ）
     var coordsToSend: Photo.Coords { PhotoPlaceHints.rounded(coords) }

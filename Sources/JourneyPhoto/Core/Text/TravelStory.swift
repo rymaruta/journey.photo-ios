@@ -336,9 +336,7 @@ enum TravelStory {
 
     /// 住所の欠片（`LocationMatch.shareCardPlace` と同じ区切り・郵便番号だけの欠片は落とす）
     private static func pieces(_ location: String?) -> [String] {
-        (location ?? "").components(separatedBy: CharacterSet(charactersIn: ",，、"))
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && !LocationMatch.isPostalOrNumber($0) }
+        LocationMatch.pieces(location).filter { !LocationMatch.isPostalOrNumber($0) }
     }
 
     /// 1行目が県・国か（確かめ役の実測・2026-11-12 で直した）。
@@ -368,8 +366,15 @@ enum TravelStory {
     /// （州・地域圏・省・Province・State・Region などで終わる）のときの1つ目だけ
     private static func cityText(_ place: LocationMatch.ShareCardPlace, location: String?, region: Bool) -> String? {
         let parts = pieces(location)
-        guard let last = parts.last, !LocationMatch.isJapan(last), place.primary == last else {
+        // 短く保存した日本の字は「日本」ではなく県で終わる（「新倉山浅間公園（富士吉田市 山梨県）」）
+        guard let last = parts.last, !LocationMatch.isJapan(last), !RegionList.prefectures.contains(last), place.primary == last else {
             return place.secondary
+        }
+        // 短く保存した英語の日本の字は県で終わる（"Arakurayama Sengen Park, Fujiyoshida, Yamanashi"）。
+        // 2つだけのとき（"Kinkaku-ji, Kyoto"）は、1つ目が市か施設か分からないので県にとどめる
+        if LocationMatch.isEnglishPrefectureName(last) {
+            // 2行目は "City" と "Ward" を落とした字なので、頭で比べる（"Tokyo Dome City, Tokyo" の施設の名前を出さない）
+            return place.secondary.flatMap { city in parts.dropFirst().contains { $0.hasPrefix(city) } ? city : nil }
         }
         guard region, parts.count == 3, isStateName(parts[1]) else { return nil }
         return parts[0]

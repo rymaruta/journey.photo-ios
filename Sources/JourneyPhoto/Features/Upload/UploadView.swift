@@ -1657,11 +1657,7 @@ struct UploadView: View {
     }
 
     /// 欄を出している写真（1組だけ書く投稿では先頭だけ）
-    private var shownItems: [PendingPhoto] {
-        // 日常には撮影地の欄が無い（候補も探さない）
-        if model.isDaily { return [] }
-        return model.sharesFields ? Array(model.items.prefix(1)) : model.items
-    }
+    private var shownItems: [PendingPhoto] { model.placeItems }
 
     /// 決まっていない写真を探し直す合図（電波が戻った、前面に戻った、打ち終わった）
     private struct PlaceRetrySignal: Equatable {
@@ -1819,7 +1815,7 @@ struct UploadView: View {
                     // 見出しと枠はタイトル・説明と同じ形（`JPFieldTitle`・`jpFieldBox`・2026-10-21）
                     JPFieldTitle(L("撮影地", "Place"))
                     PlaceSearchField(location: photo.location, coords: photo.pickedCoords,
-                                     near: item.prepared.coords, offersSpots: true,
+                                     near: model.attachesLocation ? item.prepared.coords : nil,
                                      pickedSpot: photo.pickedSpot, pickedNearby: photo.pickedNearby, boxed: true,
                                      externalPick: Binding(get: { placeChipPicks[item.id] },
                                                            set: { placeChipPicks[item.id] = $0 }),

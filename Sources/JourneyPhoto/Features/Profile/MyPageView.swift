@@ -80,6 +80,8 @@ struct MyPageView: View {
     @State private var showNameSide = false
     /// プロフィールの QR（名前の横の印・札 #545・2026-11-12）
     @State private var showQR = false
+    /// 並び順を変える画面（写真の長押しのメニューから）
+    @State private var arranging: PhotoArrange?
     /// 画面写真の試験だけの Pro の案内（`PreviewSession.opensPaywall`）。出したか・出ているか
     @State private var previewPaywallShown = false
     @State private var showPreviewPaywall = false
@@ -271,6 +273,9 @@ struct MyPageView: View {
                 ProfileQRSheet(profile: profile, isPresented: $showQR)
             }
         }
+        .sheet(item: $arranging) { target in
+            NavigationStack { PhotoArrangeView(arrange: target, onSaved: { model.applyOrder($0) }) }
+        }
         // 画面写真の試験だけの Pro の案内（`PreviewSession.opensPaywall`・Debug のみ・1度だけ）
         .fullScreenCover(isPresented: $showPreviewPaywall) { PaywallView() }
         .task {
@@ -313,6 +318,8 @@ struct MyPageView: View {
             // 枠の長押しで消した下書きの「元に戻す」を次の人に残さない（前の人のぶんとして済ませる・見直し #408）
             draftDeleter.finish()
             refreshDraftCount()
+            // 並べる画面にも前の人の写真（非公開を含む）が並んでいる
+            arranging = nil
             feed = []
             openedSaved = nil
             wantsDaily = false
@@ -657,7 +664,7 @@ struct MyPageView: View {
     /// 読み上げは「プロフィールを編集」のまま。目印は1つ（画面写真の試験が「読み込みが済んだ」の印に待つ）
     private func editLink() -> some View {
         NavigationLink { ProfileEditView() } label: {
-            // v2: 線の副ボタン（白 14% の縁・見た目 36・当たり 44・`ProfileOutlinePill`）
+            // v2: 線の副ボタン（真鍮の字と縁・見た目 36・当たり 44・`ProfileOutlinePill`）
             ProfileOutlinePill(title: MyPageHeaderLayout.editTitle)
         }
         .buttonStyle(.plain)
@@ -1071,33 +1078,26 @@ struct MyPageView: View {
                 pinned: model.isPinned(photo.id),
                 draft: photo.published == false,
                 multiple: multiple.contains(photo.id)))
-            // **長押しで、旅と日常の入れ替えとピン留め**（Web の「先頭にピン留め」と同じ操作）。
-            // 一覧の見た目は変えず、操作だけ足す
-            .contextMenu { cellMenu(photo) }
+            // **長押しで、旅と日常の入れ替え、ピン留め、並べ替え**。一覧の見た目は変えず、操作だけ足す
+            .contextMenu {
+                MyPagePhotoMenu(photo: photo, shelf: photos, pinned: model.pinnedIds, multiple: multiple.contains(photo.id)) {
+                    choose($0, for: photo, in: photos)
+                }
+            }
         }
     }
 
-    @ViewBuilder
-    private func cellMenu(_ photo: Photo) -> some View {
-        if DailyAvailability.shared.isAvailable {
-            Button {
-                let post = PhotoGroups.siblings(of: photo, in: model.allPhotos)
-                Task {
-                    await DailyMove.shared.run(post, toDaily: !photo.isDaily, ledger: environment.gallery.edits, toasts: toasts,
-                                               send: environment.photos.sendPatch)
-                }
-            } label: {
-                Label(DailyMove.menuTitle(toDaily: !photo.isDaily), systemImage: DailyMove.menuSymbol)
+    private func choose(_ item: MyPagePhotoMenu.Item, for photo: Photo, in shelf: [Photo]) {
+        switch item {
+        case .move(let toDaily):
+            let post = PhotoGroups.siblings(of: photo, in: model.allPhotos)
+            Task {
+                await DailyMove.shared.run(post, toDaily: toDaily, ledger: environment.gallery.edits, toasts: toasts,
+                                           send: environment.photos.sendPatch)
             }
-            .accessibilityIdentifier("mypage.move")
-        }
-        let pinned = model.isPinned(photo.id)
-        Button {
-            Task { await model.setPinned(photo.id, pinned: !pinned) }
-        } label: {
-            Label(pinned ? L("ピン留めを解除", "Unpin")
-                         : L("先頭にピン留め", "Pin to top"),
-                  systemImage: pinned ? "pin.slash" : "pin")
+        case .pin(let on): Task { await model.setPinned(photo.id, pinned: on) }
+        case .arrange: arranging = PhotoArrange(profile: shelf, pinned: model.pinnedIds)
+        case .arrangePost: arranging = PhotoArrange(post: PhotoGroups.siblings(of: photo, in: shelf))
         }
     }
 
@@ -1197,6 +1197,65 @@ struct MyPageView: View {
             ("photoCells", D.type { (v: V, a: [Photo]) in v.photoCells(a, tab: .posts) }),
             ("tabContent", D.type { (v: V, t: ProfileTab) in v.tabContent(t) }),
         ]
+    }
+}
+
+/// 格子の写真の長押しのメニュー（「投稿」と「日常」で同じ・格子の型を深くしないよう、1つの型に分ける）
+struct MyPagePhotoMenu: View {
+
+    /// 並びは詳細の「…」と同じ（入れ替え、ピン留め）。そのあとに並べ替え
+    enum Item: Hashable {
+        case move(toDaily: Bool), pin(Bool), arrange, arrangePost
+
+        var title: String {
+            switch self {
+            case .move(let toDaily): return DailyMove.menuTitle(toDaily: toDaily)
+            case .pin(let on): return ProfilePinMenu.title(pinned: !on)
+            case .arrange: return PhotoArrange.arrangeTitle
+            case .arrangePost: return PhotoArrange.postTitle
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .move: return DailyMove.menuSymbol
+            case .pin(let on): return on ? "pin" : "pin.slash"
+            case .arrange: return "arrow.up.arrow.down"
+            case .arrangePost: return "square.on.square"
+            }
+        }
+        var identifier: String {
+            switch self {
+            case .move: return "mypage.move"
+            case .pin: return "mypage.pin"
+            case .arrange: return "mypage.arrange"
+            case .arrangePost: return "mypage.arrangePost"
+            }
+        }
+    }
+
+    /// - Parameters:
+    ///   - shelf: その札に並ぶ写真。並べ替えはこの中だけ（旅と日常を混ぜない）。動かせる写真が2枚から
+    ///   - movesKind: 日常の口があるか（`DailyAvailability`）
+    static func items(_ photo: Photo, in shelf: [Photo], pinned: [String], multiple: Bool, movesKind: Bool) -> [Item] {
+        var items: [Item] = movesKind ? [.move(toDaily: !photo.isDaily)] : []
+        items.append(.pin(!pinned.contains(photo.id)))
+        if shelf.lazy.filter({ !pinned.contains($0.id) }).prefix(2).count == 2 { items.append(.arrange) }
+        if multiple { items.append(.arrangePost) }
+        return items
+    }
+
+    let photo: Photo
+    let shelf: [Photo]
+    let pinned: [String]
+    let multiple: Bool
+    let onSelect: (Item) -> Void
+
+    var body: some View {
+        ForEach(Self.items(photo, in: shelf, pinned: pinned, multiple: multiple,
+                           movesKind: DailyAvailability.shared.isAvailable), id: \.self) { item in
+            Button { onSelect(item) } label: { Label(item.title, systemImage: item.symbol) }
+                .accessibilityIdentifier(item.identifier)
+        }
     }
 }
 
@@ -1435,6 +1494,7 @@ final class MyPageViewModel: ObservableObject {
         // 替わった後に返った答えは何も入れない（A → ログアウト → A でも別の世代）
         let gen = generation
         let pinsAtStart = pinWrites
+        let ordersAtStart = orderWrites
         isLoading = true
         let startedAt = Date()
         // 取り消された回に戻す（先に消したまま抜けると、写真0枚の欄に
@@ -1495,9 +1555,12 @@ final class MyPageViewModel: ObservableObject {
                 // 読んでいる間に留めた・外したら、読んだ答えはその前の並びかもしれないので使わない（元の並びへ戻っていた）
                 if pinsAtStart == pinWrites { self.pinnedIds = self.profile?.pinnedPhotoIds ?? [] }
                 // 投稿したばかりでまだ索引に無い写真も残す（`showPosted`・id で重複を除く）
-                let merged = PostedPhotos.merge(loaded: loadedPhotos, posted: justPosted?.photos(at: Date()) ?? [],
+                var merged = PostedPhotos.merge(loaded: loadedPhotos, posted: justPosted?.photos(at: Date()) ?? [],
                                                 owner: activeUser)
-                place(DailyMove.shared.applied(to: merged))
+                merged = DailyMove.shared.applied(to: merged)
+                // 読んでいる間に並べ替えたら、いま見えている順を残す（読んだ答えは並べる前の順）
+                if ordersAtStart != orderWrites { merged = PhotoArrange.copyOrder(from: allPhotos, onto: merged) }
+                place(merged)
                 hasLoadedPhotos = true
                 serverRead = ServerRead(owner: activeUser, publishedIds: loadedPhotos.filter { $0.published != false }.map(\.id),
                                         // 日常の写真は乗車券にしない
@@ -1643,7 +1706,9 @@ final class MyPageViewModel: ObservableObject {
 
     /// 旅と日常を入れ替えた分を、読み直しを待たずに並べ直す
     func applyMoves(_ move: DailyMove = .shared) {
-        let moved = move.applied(to: allPhotos)
+        // 入れ替えで並び順は変わらない。移した姿は前の順を持っていることがあるので、いま見えている順を写す
+        let moved = PhotoArrange.copyOrder(from: allPhotos, onto: move.applied(to: allPhotos))
+        move.noteOrder(moved)
         guard moved != allPhotos else { return }
         // 移った写真を、投稿した順の場所へ入れる
         place(GallerySort.new.apply(moved))
@@ -1655,6 +1720,8 @@ final class MyPageViewModel: ObservableObject {
     private var pinTail: Task<Void, Never>?
     /// ピン留めの答えを画面に書いた回数（読み直しの途中で留めたかを `load` が見る）
     private var pinWrites = 0
+    /// 並び順を画面に書いた回数（`pinWrites` と同じ）
+    private var orderWrites = 0
 
     /// ピン留めの増減。
     ///
@@ -1674,6 +1741,13 @@ final class MyPageViewModel: ObservableObject {
         }
         pinTail = job
         await job.value
+    }
+
+    /// 並べ替えて保存できた写真の順を一覧に写す。**読み直さない**（索引が遅れて前の順が返り、戻って見える）
+    func applyOrder(_ saved: [Photo]) {
+        orderWrites += 1
+        DailyMove.shared.noteOrder(saved)
+        place(PhotoArrange.sorted(PhotoArrange.copyOrder(from: saved, onto: allPhotos)))
     }
 
     /// ピン留めを1本送って、**押した人の画面にだけ**書く

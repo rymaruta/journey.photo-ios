@@ -375,7 +375,7 @@ struct SpotMatcher: Sendable {
         (0x30A1...0x30FA).contains(u) || u == 0x30FC
     }
 
-    /// 撮影地を「,」「、」「，」で区切った項目（正規化済み）。Web の `locationItems`
+    /// 撮影地を「,」「、」「，」と括弧で区切った項目（正規化済み）。「トレド（スペイン）」は「トレド」と「スペイン」。Web の `locationItems`
     private static func locationItems(_ location: String) -> Set<[UInt16]> {
         let nfkc = Array(location.precomposedStringWithCompatibilityMapping.utf16)
         var items = Set<[UInt16]>()
@@ -385,7 +385,7 @@ struct SpotMatcher: Sendable {
             if !key.isEmpty { items.insert(key) }
             part = []
         }
-        let separators: Set<UInt16> = Set(",、，".utf16)
+        let separators: Set<UInt16> = Set(",、，()".utf16)
         for u in nfkc {
             if separators.contains(u) { flush() } else { part.append(u) }
         }

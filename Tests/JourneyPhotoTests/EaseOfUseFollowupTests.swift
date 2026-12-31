@@ -29,15 +29,13 @@ final class EaseOfUseFollowupTests: XCTestCase {
     func testStoryPlaceSheetReusesPlaceSearchField() throws {
         let sheet = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryPlaceSheet.swift")
         XCTAssertTrue(sheet.contains("PlaceSearchField("), "撮影地の欄を写しで作っている")
-        XCTAssertTrue(sheet.contains("offersSpots: true"), "撮影スポットの候補を出さない")
         XCTAssertTrue(sheet.contains("autoFocus: true"), "開いてもすぐ打てない")
         XCTAssertTrue(sheet.contains("onPick: { name in finish(name) }"), "候補を押しても決まらない")
         XCTAssertTrue(sheet.contains("SheetCloseButton(onContent: true)"), "閉じるが左上に無い（板の決まり）")
         XCTAssertFalse(sheet.contains("TextField("), "シートが自前の欄を持っている（写しを作らない）")
 
         let field = try AppSources.text("Sources/JourneyPhoto/Features/Upload/PlaceSearchField.swift")
-        XCTAssertTrue(field.contains("onPick?(spot.name)"), "撮影スポットの候補を押しても知らせない")
-        XCTAssertTrue(field.contains("onPick?(place.label)"), "地名の候補を押しても知らせない")
+        XCTAssertTrue(field.contains("onPick?(name)"), "候補を押しても知らせない")
         XCTAssertTrue(field.contains("if autoFocus { focused = true }"), "開いたときに欄へ焦点を当てない")
         // 投稿画面の UI テストの名前は変えない
         XCTAssertEqual(PlaceSearchField(location: .constant(""), coords: .constant(nil)).fieldIdentifier, "upload.place")

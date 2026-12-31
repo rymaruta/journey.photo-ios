@@ -226,6 +226,8 @@ enum JPOutlineSize: Equatable {
 enum JPOutlineTone: Equatable {
     /// 白の字・白 14% の線（`WebTheme.line`）
     case plain
+    /// 真鍮の字と線・地なし（マイページの「編集」・2026-12-30 owner「見えやすいから」）。黒い地の上だけ
+    case accentLine
     /// 消す操作（端末から削除・会話を削除・確かめの「削除する」）: 赤の塗り（`dangerFill`）に白の字・縁なし
     case danger
     /// 線のボタンと横に並べる主ボタン（行った県のシートの「＋1回」）: 真鍮の塗りに墨の字・縁なし。
@@ -233,19 +235,27 @@ enum JPOutlineTone: Equatable {
     case accent
 
     @MainActor var text: Color {
-        self == .accent ? WebTheme.accentText : WebTheme.foreground
+        switch self {
+        case .plain, .danger: return WebTheme.foreground
+        case .accentLine: return WebTheme.accent
+        case .accent: return WebTheme.accentText
+        }
     }
 
     @MainActor var fill: Color {
         switch self {
-        case .plain: return Color.clear
+        case .plain, .accentLine: return Color.clear
         case .danger: return WebTheme.dangerFill
         case .accent: return WebTheme.accentFill
         }
     }
 
     @MainActor var border: Color {
-        self == .plain ? WebTheme.line : Color.clear
+        switch self {
+        case .plain: return WebTheme.line
+        case .accentLine: return WebTheme.accent
+        case .danger, .accent: return Color.clear
+        }
     }
 }
 

@@ -6,21 +6,19 @@ import SwiftUI
 /// 撮影地欄へ移すと `/location/*` の集約ページが厚くなる（＝検索に出る面が
 /// 増える）。打った文字から候補を出して、選ばせる方へ寄せる。
 ///
-/// 候補には座標が付いてくる（サーバー側で約1kmに丸め済み）。地名を選ぶと
-/// 座標も一緒に入るので、地図にも載る。
+/// 候補は3つから集める（並べ方は `PlaceChoices`）: 観光スポット（端末の中）、地名（サーバー、OpenStreetMap）、
+/// Apple の地図の地点（`NearbyPlaceFinder.search`）。外へ渡すのは打った字と、Apple の地図には約1kmに丸めた写真の位置だけ。
+/// 候補の座標は約1kmに丸めてある。選ぶと一緒に入るので、地図にも載る。
 struct PlaceSearchField: View {
 
     @Binding var location: String
     @Binding var coords: Photo.Coords?
-    /// 写真の位置（あれば）。**近くの撮影スポットを先に出すためだけ**に使い、送らない
+    /// 写真の位置（あれば）。近い候補を先に出すために使う
     var near: Photo.Coords? = nil
-    /// 撮影スポットの候補を出すか。**投稿画面だけ**。
-    ///
-    /// 🔴 写真の編集画面では出さない。開いた写真の座標は、撮った位置（EXIF）と地名から引いた
-    /// おおよその座標（サーバーの `geoApprox`）の区別が付かず（`Photo` は読んでいない）、
-    /// スポットを選ぶと名前と座標が食い違うか、ピンが消えた
-    var offersSpots = false
-    /// 台帳の撮影スポットの候補を選んだときのスポット（投稿画面だけ・2026-10-14）。保存で `spotId` を付ける。
+    /// `near` が撮った位置か。写真の編集では、地名から引いたおおよその位置と見分けが付かないので false。
+    /// そのときは観光スポットを選ぶと、いつもその所の位置が入る（名前と位置が食い違わない）
+    var nearIsTaken = true
+    /// 台帳の撮影スポットの候補を選んだときのスポット（投稿画面・2026-10-14）。保存で `spotId` を付ける。
     /// **選んだ名前から書き換えたら外す**（`UploadSpotTarget.keepsPicked`）。nil の画面（写真の編集）は持たない
     var pickedSpot: Binding<UploadSpotTarget?>? = nil
     /// 「写真の近くの場所」のチップで選んだ場所（投稿画面だけ・`PendingPhoto.pickedNearby`）
@@ -47,16 +45,16 @@ struct PlaceSearchField: View {
     var showsCards = false
 
     @EnvironmentObject private var environment: AppEnvironment
-    @State private var suggestions: [DiscoveryService.Place] = []
-    /// 撮影スポットの候補（`PlaceSpotSuggestions`）。**地名検索より先に**出す
-    @State private var spotSuggestions: [OfficialSpot] = []
+    @State private var choices = PlaceChoices()
+    /// 「もっと見る」を押した
+    @State private var showsAll = false
     /// 撮影スポットの索引。欄に入ったときに1回読む（控えがあれば通信しない）。取れなければ出さないだけ
     @State private var spotIndex: [OfficialSpot]?
-    /// 撮影スポットの別名（slug → 別名）。取れなければ空（名前と読みだけで当てる）
-    @State private var spotAliases: [String: [String]] = [:]
+    /// 打った字に当てる形にそろえた索引（別名つき。別名を取れなければ名前と読みだけ）
+    @State private var preparedSpots: OfficialSpotIndex.Prepared?
     @State private var searchTask: Task<Void, Never>?
     @State private var isSearching = false
-    /// 地名の候補を引けなかった語（候補が0件とは分けて言う・2026-12-12）。nil なら失敗していない
+    /// 候補を引けなかった語（候補が0件とは分けて言う・2026-12-12）。nil なら失敗していない
     @State private var failedQuery: String?
     /// **打っている人がいるときだけ候補を出す。**
     /// 撮影地は写真の座標から自動でも入る（`UploadViewModel.fillPlaceName`）。
@@ -77,13 +75,15 @@ struct PlaceSearchField: View {
                 .focused($focused)
                 .onChange(of: location) { _, value in schedule(value) }
                 .onChange(of: focused) { _, isFocused in
-                    guard isFocused else {
-                        spotSuggestions = []
-                        return
-                    }
-                    Task { await loadSpotsAndSuggest() }
+                    // 打った字の候補は、キーボードを下げても残す（下まで送って見られるように）
+                    if isFocused { Task { await loadSpots() } } else if location.isEmpty { choices = PlaceChoices() }
                 }
                 .onAppear { if autoFocus { focused = true } }
+                // 欄が消えたら引かない（投稿を日常に替えたとき、打った字をあとから送らない）
+                .onDisappear {
+                    searchTask?.cancel()
+                    isSearching = false
+                }
                 .onChange(of: focusRequests) { _, _ in focused = true }
                 .onChange(of: externalPick?.wrappedValue) { _, chip in
                     guard let chip else { return }
@@ -95,45 +95,34 @@ struct PlaceSearchField: View {
                     }
                 }
 
-            // 撮影スポット（公開済み）の候補。名前と座標を入れ、投稿画面では紐付け（`pickedSpot`）も入れる
-            ForEach(showsCards ? [] : spotSuggestions) { spot in
+            ForEach(shown) { choice in
                 Button {
-                    pick(spot: spot)
+                    pick(choice)
                 } label: {
-                    // 当たりは地名の候補（下）と同じ形（`PlaceSuggestionRow`）
-                    Label(spot.regionLabel.map { "\(spot.name)\u{2002}\($0)" } ?? spot.name,
-                          systemImage: "mappin.and.ellipse")
-                        .font(.caption)
-                        .modifier(PlaceSuggestionRow())
+                    Label {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(choice.name).font(JPFont.body).foregroundStyle(WebTheme.text)
+                            if let region = choice.region {
+                                Text(region).font(JPFont.caption).foregroundStyle(WebTheme.text2)
+                            }
+                        }
+                    } icon: {
+                        Image(systemName: choice.spot == nil ? "mappin.circle" : "mappin.and.ellipse")
+                    }
+                    .modifier(PlaceSuggestionRow())
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel(L("観光スポット \(spot.name)\(spot.regionLabel.map { "、" + $0 } ?? "")",
-                                      "Photo spot \(spot.name)\(spot.regionLabel.map { ", " + $0 } ?? "")"))
+                .accessibilityLabel(spoken(choice))
             }
-
-            ForEach(showsCards ? [] : suggestions) { place in
-                Button {
-                    // **`location` より先に覚える。** あとにすると
-                    // `.onChange(of: location)` が「選んだ地名ではない」と
-                    // 読んで、選んだそばから座標を捨てることがある
-                    pickedLabel = place.label
-                    // 地名を選び直したら撮影スポットの紐付けは外す
-                    pickedSpot?.wrappedValue = nil
-                    coords = place.coords
-                    location = place.label
-                    suggestions = []
-                    spotSuggestions = []
-                    onPick?(place.label)
-                } label: {
-                    // **当たりを行の幅いっぱい・縦 44pt に**（`PlaceSuggestionRow`）
-                    Label(place.label, systemImage: "mappin.circle")
-                        .font(.caption)
-                        .modifier(PlaceSuggestionRow())
+            if !showsCards, !showsAll, choices.rows.count > PlaceChoices.firstCount {
+                Button { showsAll = true } label: {
+                    Text(PhotoLikers.more).font(JPFont.footnote).modifier(PlaceSuggestionRow())
                 }
                 .buttonStyle(.borderless)
+                .accessibilityIdentifier("place.more")
             }
-            // 地名の候補の出どころ（2026-11-26・審査 5.2）。候補はサーバーが OpenStreetMap（Nominatim）から引いている
-            if !suggestions.isEmpty, !showsCards {
+            // 地名の候補の出どころ（2026-11-26・審査 5.2）
+            if shown.contains(where: { $0.source == .place }) {
                 Text(PlaceSearchCredit.text)
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
@@ -146,13 +135,13 @@ struct PlaceSearchField: View {
                 Text(L("探しています…", "Searching…")).font(.caption).foregroundStyle(WebTheme.text3)
             } else if let failedQuery {
                 HStack(spacing: JPSpace.xs) {
-                    Text(L("地名の候補を読み込めませんでした", "Couldn\u{2019}t load place suggestions"))
+                    Text(L("撮影地の候補を読み込めませんでした", "Couldn\u{2019}t load place suggestions"))
                         .font(.caption)
                         .foregroundStyle(WebTheme.text3)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     RetryButton(compact: true) {
                         searchTask?.cancel()
-                        searchTask = Task { await searchPlaces(failedQuery) }
+                        searchTask = Task { await search(failedQuery) }
                     }
                 }
                 .accessibilityIdentifier("place.searchFailed")
@@ -160,46 +149,48 @@ struct PlaceSearchField: View {
         }
     }
 
-    /// 撮影スポットを選ぶ（欄の候補・欄の外のチップのどちらも）
+    /// いま見せる行。写真の候補の札が出ている間は重ねない
+    private var shown: ArraySlice<PlaceChoice> {
+        showsCards ? [] : choices.rows.prefix(showsAll ? .max : PlaceChoices.firstCount)
+    }
+
+    private func spoken(_ choice: PlaceChoice) -> String {
+        let name = choice.spot == nil ? choice.name : L("観光スポット \(choice.name)", "Photo spot \(choice.name)")
+        return name + (choice.region.map { L("、\($0)", ", \($0)") } ?? "")
+    }
+
+    private func pick(_ choice: PlaceChoice) {
+        if let spot = choice.spot { pick(spot: spot) } else { fill(choice.label, coords: choice.coords) }
+    }
+
+    /// 撮影スポットを選ぶ（欄の候補・欄の外のチップのどちらも）。
+    /// 近くで撮った写真は写真の座標のまま、遠い写真や位置の無い写真はスポットの座標（`coordsAfterPicking`）
     private func pick(spot: OfficialSpot) {
-        pickedLabel = spot.name
-        // 🔴 **位置のある写真は、写真の座標のまま。** スポットの座標（約1kmに丸めた値・
-        // 3km 先のこともある）で撮った位置を置き換えて「正確」として送っていた。
-        // スポットの座標を使うのは位置の無い写真だけ（`UploadViewModel.append` と同じ決まり）
-        // 位置のある写真では**前に選んだ地名の座標も捨てる**（残すと名前はスポット、
-        // 座標は前の地名のまま「正確」として送られた）。近いスポットは写真の座標そのもの・
-        // 遠いスポットはスポットの座標（2026-10-07・`coordsAfterPicking`）
-        coords = PlaceSpotSuggestions.coordsAfterPicking(spot, photoPosition: near)
-        // 紐付けも入れる（**`location` より先に**——あとにすると `schedule` が書き換えと読んで外す）
-        pickedSpot?.wrappedValue = UploadSpotTarget(spot)
-        location = spot.name
-        spotSuggestions = []
-        suggestions = []
-        onPick?(spot.name)
+        fill(spot.name, coords: PlaceSpotSuggestions.coordsAfterPicking(spot, photoPosition: nearIsTaken ? near : nil),
+             spot: UploadSpotTarget(spot))
     }
 
     /// 写真の近くの場所を選ぶ（欄の外のチップ・2026-12-14・`PhotoPlaceHints`）。座標は観光スポットと同じ決まり
-    /// （写真から近ければ写真の座標のまま、遠ければその場所の約1kmに丸めた座標）。観光スポットの紐付けは外す
     private func pick(nearby place: NearbyPlace) {
-        pickedLabel = place.name
-        coords = PlaceCoordsRule.coordsForPickedSpot(place.coordsToSend, photo: near)
-        pickedSpot?.wrappedValue = nil
         pickedNearby?.wrappedValue = place
-        location = place.name
-        spotSuggestions = []
-        suggestions = []
-        onPick?(place.name)
+        fill(place.label, coords: PlaceCoordsRule.coordsForPickedSpot(place.coordsToSend, photo: near))
     }
 
     /// 最近使った撮影地を選ぶ（欄の外のチップ・2026-11-16 判断 A11）。名前だけ（座標は持たない——前に選んだ場所の
     /// 座標を、別の写真に「正確」として付けない。書いた地名と同じ扱いで、サーバーが地名からおおよその位置を引く）
-    private func pick(name: String) {
+    private func pick(name: String) { fill(name, coords: nil) }
+
+    /// 選んだ所を入れて、候補を閉じる。🔴 **`location` は最後に入れる**——先に入れると `schedule` が
+    /// 書き換えと読んで、選んだそばから座標と紐付けを捨てる
+    private func fill(_ name: String, coords: Photo.Coords?, spot: UploadSpotTarget? = nil) {
+        searchTask?.cancel()
+        searchTask = nil
+        isSearching = false
         pickedLabel = name
-        coords = nil
-        pickedSpot?.wrappedValue = nil
+        pickedSpot?.wrappedValue = spot
+        self.coords = coords
         location = name
-        spotSuggestions = []
-        suggestions = []
+        choices = PlaceChoices()
         onPick?(name)
     }
 
@@ -236,63 +227,63 @@ struct PlaceSearchField: View {
         // **選んだ直後も探さない**——選んだ名前で探し直して、候補がまた開いていた
         // 打ち直したら、前の語で引けなかった知らせは外す
         failedQuery = nil
+        isSearching = false
         guard focused, value != pickedLabel else {
-            suggestions = []
-            spotSuggestions = []
+            choices = PlaceChoices()
             return
         }
-        suggestSpots(for: value)
+        suggest(value)
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count >= 2 else {
-            suggestions = []
-            return
-        }
+        guard trimmed.count >= 2 else { return }
         searchTask = Task {
             try? await Task.sleep(for: .milliseconds(400))
             // 打った字に合う札が出ていれば、探しに行かない
             guard !Task.isCancelled, !showsCards else { return }
-            await searchPlaces(trimmed)
+            await search(trimmed)
         }
     }
 
-    /// 地名の候補を引く。引けなかったら、候補が無いのと分けて一行で知らせる（「もう一度試す」で引き直す）
-    private func searchPlaces(_ query: String) async {
+    /// 地名の検索と Apple の地図に聞く。どちらも引けないか、1つも出せないときは一行で知らせる（「もう一度試す」で引き直す）
+    private func search(_ query: String) async {
+        failedQuery = nil
         isSearching = true
-        defer { isSearching = false }
-        do {
-            let found = try await environment.discovery.searchPlaces(query)
-            guard !Task.isCancelled else { return }
-            failedQuery = nil
-            // 選んだ直後に自分の候補を出し直さない
-            suggestions = found.filter { $0.label != location }
-        } catch {
-            guard !Task.isCancelled else { return }
-            suggestions = []
-            failedQuery = query
+        let discovery = environment.discovery, near = near
+        let failures = await PlaceChoices.gather([
+            { try? await discovery.searchPlaces(query).map(PlaceChoice.init(place:)) },
+            { await NearbyPlaceFinder.search(query, near: near) },
+        ], show: { choices.add($0) })
+        guard !Task.isCancelled else { return }
+        isSearching = false
+        if failures == 2 || (failures > 0 && choices.rows.isEmpty) { failedQuery = query }
+    }
+
+    /// 端末の中で引ける候補を出し直す。欄が空なら、写真の近くの観光スポット
+    private func suggest(_ value: String) {
+        showsAll = false
+        let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty {
+            choices = PlaceChoices(nearby: PlaceSpotSuggestions.suggestions(query: "", near: near, index: spotIndex ?? [],
+                                                                            limit: PlaceChoices.firstCount))
+        } else {
+            choices.start(text, near: near, index: preparedSpots, awaitsMore: text.count >= 2)
         }
     }
 
-    /// 撮影スポットの候補を出し直す（索引が読めていれば。端末の中だけで引く）
-    private func suggestSpots(for value: String) {
-        guard offersSpots, let spotIndex else { return }
-        spotSuggestions = PlaceSpotSuggestions.suggestions(query: value, near: near, index: spotIndex,
-                                                           aliases: spotAliases)
-            .filter { $0.name != location }
-    }
-
-    private func loadSpotsAndSuggest() async {
-        guard offersSpots else { return }
-        if spotIndex == nil {
-            spotIndex = try? await environment.spots.fetchIndex()
+    /// 観光スポットの索引と別名を読み、当てる形にそろえる（重いので画面の処理の外で）。
+    /// 選んだ名前のままなら、候補を開き直さない
+    private func loadSpots() async {
+        if spotIndex == nil { spotIndex = try? await environment.spots.fetchIndex() }
+        guard let spotIndex else { return }
+        if focused, location.isEmpty { suggest("") }
+        if preparedSpots == nil {
+            let aliases = await environment.spots.fetchAliases()
+            let prepared = await OffMain.run { OfficialSpotIndex.Prepared(spotIndex, aliases: aliases) }
+            preparedSpots = prepared
+            // もう打ち始めていたら、出ている行の下に足す
+            if focused, searchTask != nil, location != pickedLabel { choices.addSpots(prepared) }
         }
-        // 索引が取れた時点で一度出す（別名の通信を待って候補を遅らせない）。別名が届いたら出し直す。
-        // **選んだ名前のままなら出し直さない**（`schedule` と同じ条件——選んだあとに届いた索引・別名で
-        // 候補がまた開いていた・4dbf88f のレビュー）
-        if focused, location != pickedLabel { suggestSpots(for: location) }
-        guard spotAliases.isEmpty else { return }
-        spotAliases = await environment.spots.fetchAliases()
-        guard focused, location != pickedLabel else { return }
-        suggestSpots(for: location)
+        guard focused, !location.isEmpty, location != pickedLabel, choices.rows.isEmpty else { return }
+        choices.start(location, near: near, index: preparedSpots, awaitsMore: false)
     }
 }
 

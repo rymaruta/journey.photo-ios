@@ -2,9 +2,8 @@ import Foundation
 
 /// 撮影地の欄に出す、撮影スポットの候補（2026-09-30・強化案「撮影地の候補に台帳を先に出す」）。
 ///
-/// 今の候補は地名検索（Nominatim）の5件だけで、選ぶと長い住所がそのまま入り、
-/// 同じ場所が別々の名前に散っていた。撮影スポットの索引（`OfficialSpot`）は名前・読み・
-/// 座標を持つので、**地名検索より先に**出す。索引は端末の中で引く（通信は増えない）。
+/// 撮影スポットの索引（`OfficialSpot`）は名前・読み・座標を持つので、**地名検索より先に**出す。
+/// 索引は端末の中で引く（通信は増えない）。打った語の候補は、欄では `PlaceChoices` が地名などと合わせて並べる。
 ///
 /// - 欄が空: **写真の位置の近く**（`nearKm` 以内）の場所を近い順に
 /// - 打った語: 名前・読み・英語名に当たる場所。写真の位置があれば近い順、無ければ名前順
@@ -21,7 +20,7 @@ enum PlaceSpotSuggestions {
 
     /// `aliases` は slug → 別名（`OfficialSpotService.fetchAliases`・無ければ空）。別名にも当てる
     static func suggestions(query: String, near: Photo.Coords?, index: [OfficialSpot],
-                            aliases: [String: [String]] = [:]) -> [OfficialSpot] {
+                            aliases: [String: [String]] = [:], limit: Int = limit) -> [OfficialSpot] {
         let needle = MapSearch.fold(query)
         var seen = Set<String>()
         if needle.isEmpty {

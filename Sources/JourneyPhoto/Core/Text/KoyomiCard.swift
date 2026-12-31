@@ -334,9 +334,7 @@ enum KoyomiCard {
 
     /// 撮影地の文字から国（海外のとき・最後の欠片）。日本・都道府県なら nil
     static func country(of location: String?) -> String? {
-        let parts = (location ?? "").components(separatedBy: CharacterSet(charactersIn: ",，、"))
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && !LocationMatch.isPostalOrNumber($0) }
+        let parts = LocationMatch.pieces(location).filter { !LocationMatch.isPostalOrNumber($0) }
         guard let last = parts.last, !LocationMatch.isJapan(last),
               ShareCardMap.prefectureName(in: location) == nil else { return nil }
         // 1つの欠片は国とは限らない（「山中湖」）。南半球の国の表にあるものだけ国とみなす

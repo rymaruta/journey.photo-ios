@@ -222,11 +222,12 @@ enum UploadPlaceStatus: Equatable {
             case .recent(let name): return "recent:\(name)"
             }
         }
+        /// 見せる名前。最近使った撮影地は「（」の前だけ（チップが長くならない。欄には保存した字を入れる）
         var name: String {
             switch self {
             case .spot(let spot): return spot.name
             case .nearby(let place): return place.name
-            case .recent(let name): return name
+            case .recent(let name): return LocationMatch.bracketed(name)?.name ?? name
             }
         }
     }
