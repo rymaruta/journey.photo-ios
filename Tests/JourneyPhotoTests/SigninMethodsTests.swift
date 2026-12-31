@@ -22,13 +22,11 @@ final class SigninMethodsTests: XCTestCase {
     }
 
     override func setUp() async throws {
-        try await super.setUp()
         StubProtocol.reset()
     }
 
     override func tearDown() async throws {
         StubProtocol.reset()
-        try await super.tearDown()
     }
 
     private let sample = #"""
