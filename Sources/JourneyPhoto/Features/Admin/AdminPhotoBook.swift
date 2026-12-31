@@ -82,8 +82,10 @@ struct AdminPhotoBook: Equatable {
 /// 全件の読み直しは、テーブルを最後まで読むので重い
 struct AdminPhotoRow: Identifiable, Equatable {
     let photo: Photo
-    var published: Bool
+    private(set) var published: Bool
     var featured: Bool
+    /// 運営が非公開にした印。付いている間、投稿した人は公開に戻せない
+    private(set) var hiddenByAdmin: Bool
     /// おすすめを付けた日（サーバーの `featuredAt`）。2026-12-16 より前に付けた印には無い。
     /// 付けた操作のあとは、読み直さなくてもその時刻を入れる（「記録がありません」と見せない）
     var featuredDate: Date?
@@ -96,6 +98,7 @@ struct AdminPhotoRow: Identifiable, Equatable {
         self.photo = photo
         self.published = photo.published != false
         self.featured = photo.featured == true
+        self.hiddenByAdmin = photo.isHiddenByAdmin
         self.featuredDate = photo.featured == true ? photo.featuredAt.flatMap(ServerDate.parse) : nil
         self.createdDate = photo.createdAt.flatMap(ServerDate.parse)
         self.touchedDate = (photo.updatedAt ?? photo.createdAt).flatMap(ServerDate.parse)
@@ -110,13 +113,22 @@ struct AdminPhotoRow: Identifiable, Equatable {
     /// みんなに公開されている写真（下書きでも、範囲を絞った写真でもない）
     var isPublic: Bool { published && !isRestricted }
 
+    /// 印の無い、ほかの人の非公開の写真。**投稿した人が自分で隠した物かもしれない**（サーバーでは見分けられない）
+    var mayBeHiddenByOwner: Bool { !published && !hiddenByAdmin && !isOwn }
+
+    /// 公開を切り替えたあとの姿。サーバー（`hiddenByAdmin.ts`）と同じく、ほかの人の写真を非公開にすると印が付き、公開で消える
+    mutating func setPublished(_ value: Bool) {
+        published = value
+        hiddenByAdmin = !value && (hiddenByAdmin || !isOwn)
+    }
+
     /// 投稿の時刻と、最後にさわった時刻。**読み込んだときに1回だけ読む**（描くたび・数えるたびに文字から読み直さない）
     let createdDate: Date?
     let touchedDate: Date?
 
     /// 持ち主が2週間以上さわっていない下書き（`updatedAt`、無ければ `createdAt` から数える）
     func isStaleDraft(now: Date) -> Bool {
-        guard !published, !isRestricted, let touched = touchedDate else { return false }
+        guard !published, !hiddenByAdmin, !isRestricted, let touched = touchedDate else { return false }
         return now.timeIntervalSince(touched) >= Double(AdminPhotoFilter.staleDraftDays) * 86_400
     }
 
@@ -142,7 +154,7 @@ enum AdminPhotoFilter: CaseIterable, Equatable {
         case .pending: return L("確認待ち", "To review")
         case .latest: return L("新着", "Latest")
         case .today: return L("今日", "Today")
-        case .drafts: return L("下書き", "Drafts")
+        case .drafts: return L("非公開", "Private")
         case .staleDrafts: return L("古い下書き", "Old drafts")
         case .featured: return L("おすすめ", "Featured")
         case .broken: return L("画像が読めない", "Broken images")
@@ -155,14 +167,14 @@ enum AdminPhotoFilter: CaseIterable, Equatable {
         case .pending: return L("確認待ちはありません", "Nothing to review")
         case .latest: return L("公開の写真はまだありません", "No public photos yet")
         case .today: return L("今日の投稿はまだありません", "No posts today")
-        case .drafts: return L("下書きはありません", "No drafts")
+        case .drafts: return L("非公開の写真はありません", "No private photos")
         case .staleDrafts: return L("古い下書きはありません", "No old drafts")
         case .featured: return L("おすすめに出している写真はありません", "No featured photos")
         case .broken: return L("画像が読めない写真は見つかっていません", "No broken images found")
         }
     }
 
-    /// 新着は公開の写真、下書きは持ち主が非公開にしている写真、おすすめは公開で印のある写真。
+    /// 新着は公開の写真、`drafts` は非公開の写真（本人の非公開と下書き、運営の非公開）、おすすめは公開で印のある写真。
     /// **公開範囲を絞った写真はどこにも出さない**（フォロワーや親しい友達にだけ見せている写真を、運営の一覧に並べない）
     func matches(_ row: AdminPhotoRow, _ context: AdminFilterContext) -> Bool {
         switch self {

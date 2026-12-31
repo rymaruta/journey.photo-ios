@@ -125,7 +125,7 @@ struct AdminPhotoDetailView: View {
             }
             Button(L("キャンセル", "Cancel"), role: .cancel) { model.cancelRepublish() }
         } message: {
-            Text(AdminPhotoText.republishMessage)
+            Text(AdminPhotoText.republishMessage(row))
         }
     }
 
@@ -151,7 +151,7 @@ struct AdminPhotoDetailView: View {
                     .foregroundStyle(WebTheme.text2)
                     .accessibilityIdentifier("admin.detail.featuredAt")
             }
-            let marks = AdminPhotoText.marks(row, context)
+            let marks = AdminPhotoText.marks(row, context, omitsState: true)
             if !marks.isEmpty {
                 Text(marks.joined(separator: "、")).font(JPFont.footnote).foregroundStyle(WebTheme.accent)
             }
@@ -210,6 +210,14 @@ struct AdminPhotoDetailView: View {
             .accessibilityIdentifier("admin.detail.republish")
         }
         Menu {
+            // ふだんは要らない（印が無かった頃に運営が隠した写真に付ける）ので、「…」の中に置く
+            if row.mayBeHiddenByOwner && !row.isRestricted {
+                // 「古い下書き」の一覧からは外れるので、ほかの操作と同じく次へ進む
+                Button { perform(advance: false) { await model.setPublished(row.id, false) } } label: {
+                    Label(AdminPhotoText.hideByOperator, systemImage: "eye.slash")
+                }
+                .accessibilityIdentifier("admin.detail.hideByOperator")
+            }
             Button(role: .destructive) { model.requestDelete(row.id) } label: {
                 Label(L("削除", "Delete"), systemImage: "trash")
             }

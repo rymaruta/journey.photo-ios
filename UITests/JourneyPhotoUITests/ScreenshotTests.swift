@@ -2034,8 +2034,79 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "02s-写真の確認からプロフィール")
     }
 
+    /// **運営が非公開にした写真**（2026-12-30・管理画面）。非公開の一覧で、運営の非公開と、本人の非公開か下書きが
+    /// 言葉で分かること、本人の側は公開に戻す前に確かめ、「…」に印だけを付ける操作があることを見る。押し切らない
+    func testAdminHiddenPhotos() {
+        guard let app = openAdminHome(sample: true) else { return XCTFail("見本の管理者で管理画面が開かない") }
+        let number = app.buttons["admin.number.drafts"].firstMatch
+        // 写真の見本は本物の新着を借りる。読めない回は、ここまでで終える
+        guard number.waitForExistence(timeout: 20) else { return }
+        number.tap()
+        let rows = app.buttons.matching(identifier: "admin.review.row")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10), "非公開の一覧が開かない")
+        XCTAssertTrue(rows.matching(NSPredicate(format: "label CONTAINS %@", "運営が非公開")).firstMatch.exists)
+        let own = rows.matching(NSPredicate(format: "label CONTAINS %@", "本人が非公開か下書き")).firstMatch
+        XCTAssertTrue(own.exists)
+        shoot(app, "02t-写真の確認（非公開）")
+        own.tap()
+        let republish = app.buttons["admin.detail.republish"].firstMatch
+        XCTAssertTrue(republish.waitForExistence(timeout: 10))
+        app.descendants(matching: .any)["admin.detail.more"].firstMatch.tap()
+        let keep = app.buttons["運営の非公開にする"].firstMatch
+        XCTAssertTrue(keep.waitForExistence(timeout: 5), "印だけを付ける操作が無い")
+        shoot(app, "02u-写真の確認（運営の非公開にする）")
+        XCTAssertTrue(dismissOverlay(keep, in: app), "メニューが閉じない")
+        republish.tap()
+        let asks = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "投稿した人が自分で非公開にした写真かもしれません"))
+        XCTAssertTrue(asks.firstMatch.waitForExistence(timeout: 5), "確かめずに公開に戻す")
+        shoot(app, "02v-写真の確認（公開に戻す前）")
+    }
+
+    /// **運営が非公開にした自分の写真の編集**（2026-12-30）。公開範囲の代わりに理由とお問い合わせの1行が出る
+    func testEditPhotoHiddenByOperator() {
+        guard let app = openMyPage(sample: true) else { return XCTFail("見本のマイページが開かない") }
+        // 自分の写真の見本は本物の一覧から借りる。1枚も無い回は、ここまでで終える
+        let mine = app.buttons["mypage.photo"].firstMatch
+        guard mine.waitForExistence(timeout: 20) else { return }
+        if !mine.isHittable { app.swipeUp() }
+        mine.tap()
+        let menu = app.buttons["photo.menu"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 10))
+        menu.tap()
+        let edit = app.buttons["photo.edit"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        edit.tap()
+        let reason = app.descendants(matching: .any)["editPhoto.hiddenByOperator"].firstMatch
+        XCTAssertTrue(reason.waitForExistence(timeout: 10), "理由の1行が出ない")
+        var pushes = 0
+        while !reason.isHittable, pushes < 5 { app.swipeUp(); pushes += 1 }
+        XCTAssertTrue(reason.label.contains("運営が非公開にしました"), reason.label)
+        XCTAssertGreaterThanOrEqual(reason.frame.height, 44)
+        XCTAssertFalse(app.descendants(matching: .any)["editPhoto.audience"].firstMatch.exists, "公開範囲が選べる")
+        shoot(app, "22c-写真を編集（運営が非公開）")
+    }
+
     /// 設定の「管理画面」を開いて、管理トップの入口（`admin.review`）が出るまで進める。管理者でなければ nil（撮らずに抜ける）
     private func openAdminHome(localBackend: Bool = false, sample: Bool = false) -> XCUIApplication? {
+        guard let app = openMyPage(localBackend: localBackend, sample: sample) else { return nil }
+        let gear = app.buttons["設定"].firstMatch
+        guard gear.waitForExistence(timeout: 5), gear.isHittable else { return nil }
+        gear.tap()
+        let row = app.buttons["settings.admin"].firstMatch
+        guard row.waitForExistence(timeout: 10) else { return nil }
+        var pushes = 0
+        while !row.isHittable, pushes < 8 {
+            app.swipeUp()
+            pushes += 1
+        }
+        guard row.isHittable else { return nil }
+        row.tap()
+        guard app.buttons["admin.review"].firstMatch.waitForExistence(timeout: 10) else { return nil }
+        return app
+    }
+
+    /// 見本の利用者で立ち上げて、マイページを開く。開けなければ nil
+    private func openMyPage(localBackend: Bool = false, sample: Bool = false) -> XCUIApplication? {
         let app = XCUIApplication.jp()
         // 見本の管理者（`-JPPreviewAdmin`）。前の回に覚えた「見た時刻」を消して、いつも同じ数から始める
         if sample {
@@ -2058,21 +2129,7 @@ final class ScreenshotTests: JPUITestCase {
         let tabBar = app.tabBars.firstMatch
         guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return nil }
         tabBar.buttons.element(boundBy: 4).tap()
-        guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 15) else { return nil }
-        let gear = app.buttons["設定"].firstMatch
-        guard gear.waitForExistence(timeout: 5), gear.isHittable else { return nil }
-        gear.tap()
-        let row = app.buttons["settings.admin"].firstMatch
-        guard row.waitForExistence(timeout: 10) else { return nil }
-        var pushes = 0
-        while !row.isHittable, pushes < 8 {
-            app.swipeUp()
-            pushes += 1
-        }
-        guard row.isHittable else { return nil }
-        row.tap()
-        guard app.buttons["admin.review"].firstMatch.waitForExistence(timeout: 10) else { return nil }
-        return app
+        return app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 15) ? app : nil
     }
 
     /// **管理画面の「AI の使用量」**（2026-12-18・`AdminAiUsageView`）。管理者でなければ撮らずに抜ける。

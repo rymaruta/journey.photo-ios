@@ -2999,6 +2999,8 @@ final class UploadViewModel: ObservableObject {
         var songFailures = 0
         /// 前の送信の保存が通っていた（「保存済み」の 409）枚数。上がったものとして外し、知らせる
         var savedEarlier = 0
+        /// そのあと運営が非公開にしていた（`UploadOutcome.hiddenByAdmin`）。これも上がったものとして外し、知らせる
+        var hiddenByAdmin = false
         /// 編集した写真を共有用に書き出せず、共有から外した枚数（`UploadOutcome.shareSkipped`）
         var shareSkipped = 0
         /// 元の写真が付かなかった（`UploadOutcome.inspiredDropped`）。投稿は成功なので失敗に数えない
@@ -3065,6 +3067,7 @@ final class UploadViewModel: ObservableObject {
                 let outcome = try await upload(item, exported: exported[item.id])
                 if !outcome.songAttached { songFailures += 1 }
                 if outcome.savedEarlier { savedEarlier += 1 }
+                if outcome.hiddenByAdmin { hiddenByAdmin = true }
                 if outcome.shareSkipped { shareSkipped += 1 }
                 if outcome.inspiredDropped { inspiredDropped = true }
                 if let label = outcome.label { dealtLabels.append((label, outcome.title, outcome.photoURL, outcome.shareable)) }
@@ -3168,7 +3171,7 @@ final class UploadViewModel: ObservableObject {
             // 前の公開範囲で投稿済みだった回も閉じない（その知らせを見せる）
             // 共有から外した写真がある回も閉じない（共有の画面は出さず、そのことを知らせる）
             // 元の写真が付かなかった回も閉じない（そのことを知らせる）
-            if songFailures == 0 && savedEarlier == 0 && shareSkipped == 0 && !inspiredDropped {
+            if songFailures == 0 && savedEarlier == 0 && !hiddenByAdmin && shareSkipped == 0 && !inspiredDropped {
                 // **いまの欄でも入切が見えているときだけ**（失敗のあと公開範囲を絞ってやり直すと、
                 // 行が消えて入切が見えないまま共有の画面が開いた・6c6c42a7 のレビュー）。
                 // 曲が付かなかった回は出さない（警告を共有の画面で覆い隠す）
@@ -3206,7 +3209,7 @@ final class UploadViewModel: ObservableObject {
                 errorMessage = UploadSummary.withInspiredDropped(UploadEditRules.withShareSkipped(UploadSummary.withSavedEarlier(
                     UploadSummary.message(done: done.count, failures: failures,
                                           cancelled: cancelled, songFailures: songFailures),
-                    savedEarlier: savedEarlier), skipped: shareSkipped), dropped: inspiredDropped)
+                    savedEarlier: savedEarlier, hiddenByAdmin: hiddenByAdmin), skipped: shareSkipped), dropped: inspiredDropped)
                 songFailuresShown = songFailures
             }
             // 全部上がった。送信の控えは1枚ずつ外れて空のはずだが、念のため消す（次に開いて尋ねない）
@@ -3221,7 +3224,7 @@ final class UploadViewModel: ObservableObject {
             errorMessage = UploadSummary.withInspiredDropped(UploadEditRules.withShareSkipped(UploadSummary.withSavedEarlier(
                 UploadSummary.message(done: done.count, failures: failures,
                                       cancelled: cancelled, songFailures: songFailures),
-                savedEarlier: savedEarlier), skipped: shareSkipped), dropped: inspiredDropped)
+                savedEarlier: savedEarlier, hiddenByAdmin: hiddenByAdmin), skipped: shareSkipped), dropped: inspiredDropped)
             songFailuresShown = songFailures
             if stoppedByNetwork {
                 // アプリを離れている間に止まったら知らせる（許可は新しく求めない・`UploadDoneNotifier`・2026-12-21）
@@ -3277,6 +3280,8 @@ final class UploadViewModel: ObservableObject {
         var songAttached = true
         /// 前の送信の保存が通っていた（「保存済み」の 409）。公開範囲は前に選んだもの
         var savedEarlier = false
+        /// 前の送信で上がり、そのあと運営が非公開にした写真（送り直しは 403 `HIDDEN_BY_ADMIN`）
+        var hiddenByAdmin = false
         /// 編集した写真を共有用に書き出せず、共有に回さなかった（元の絵を黙って渡さない）
         var shareSkipped = false
         /// 元の写真を送ったのに付かなかった（非公開・削除・ブロック。投稿は成功・`InspiredBy.wasDropped`）
@@ -3365,13 +3370,16 @@ final class UploadViewModel: ObservableObject {
             // 🔴 **「保存済み」の 409 は、前の送信の保存が通っていた印。** 上がったものとして外す
             // （残すと押し直しても同じ鍵・同じ 409 で抜けられない・`visibilityLocked` の注記）。
             // 公開範囲は前に選んだもの——今回の値では無いので、共有・スポットの数には入れない
-            guard case .server(409, let message) = error, UploadSummary.isSavedAlready(message) else { throw error }
+            // 運営が非公開にした断り（403）も、サーバーに写真があるときだけ返る。押し直しても同じ断りなので、同じく外す
+            let isHidden = error.isHiddenByAdmin
+            guard isHidden || UploadSummary.isSavedAlready(error) else { throw error }
             if let id = placed.main.photoId {
                 PhotoSizeLedger.shared.note(photoId: id, src: placed.main.publicUrl, size: placedSize)
             }
             staged[item.id] = nil
             stagedEdits[item.id] = nil
-            outcome.savedEarlier = true
+            outcome.savedEarlier = !isHidden
+            outcome.hiddenByAdmin = isHidden
             // 前の保存に元の写真を載せていたなら、それで付いている（付いたかは分からない）——もう付けない
             if draft.inspiredBy != nil { inspiredSaved(item.id) }
             if let song {

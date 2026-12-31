@@ -310,8 +310,8 @@ enum PreviewBackend {
         }
 
         // 管理画面の読む口（`-JPPreviewAdmin` のときだけ・2026-12-30）
-        if admin, method == "GET", parts.contains("admin") {
-            let feed = parts.suffix(2) == ["admin", "photos"] ? await publicFeed() : []
+        if admin, method == "GET", parts.contains("admin") || parts == ["user", "photos"] {
+            let feed = parts.last == "photos" ? await publicFeed() : []
             if let answer = adminReply(parts: parts, feed: feed, me: uid, now: now) { return answer }
         }
 
