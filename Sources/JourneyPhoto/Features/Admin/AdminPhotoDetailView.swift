@@ -212,7 +212,8 @@ struct AdminPhotoDetailView: View {
         Menu {
             // ふだんは要らない（印が無かった頃に運営が隠した写真に付ける）ので、「…」の中に置く
             if row.mayBeHiddenByOwner && !row.isRestricted {
-                Button { Task { await model.setPublished(row.id, false) } } label: {
+                // 「古い下書き」の一覧からは外れるので、ほかの操作と同じく次へ進む
+                Button { perform(advance: false) { await model.setPublished(row.id, false) } } label: {
                     Label(AdminPhotoText.hideByOperator, systemImage: "eye.slash")
                 }
                 .accessibilityIdentifier("admin.detail.hideByOperator")
