@@ -373,7 +373,8 @@ enum TravelStory {
         // 短く保存した英語の日本の字は県で終わる（"Arakurayama Sengen Park, Fujiyoshida, Yamanashi"）。
         // 2つだけのとき（"Kinkaku-ji, Kyoto"）は、1つ目が市か施設か分からないので県にとどめる
         if LocationMatch.isEnglishPrefectureName(last) {
-            return place.secondary == parts[0] ? nil : place.secondary
+            // 2行目は "City" と "Ward" を落とした字なので、頭で比べる（"Tokyo Dome City, Tokyo" の施設の名前を出さない）
+            return place.secondary.flatMap { city in parts.dropFirst().contains { $0.hasPrefix(city) } ? city : nil }
         }
         guard region, parts.count == 3, isStateName(parts[1]) else { return nil }
         return parts[0]

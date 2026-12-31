@@ -166,9 +166,10 @@ enum LocationMatch {
 
     /// 見出しでは見ない語（Web の `/^(日本|japan|〒?\d{3}-\d{4})$/`）
     private static func isJapanOrPostalToken(_ token: [Character]) -> Bool {
-        let text = String(token)
-        return text == "日本" || text == "japan"
-            || text.range(of: "^〒?[0-9]{3}-[0-9]{4}$", options: .regularExpression) != nil
+        // 千枚の写真で何十万回も通るので、正規表現は使わない
+        if token == ["日", "本"] || token == ["j", "a", "p", "a", "n"] { return true }
+        let code = token.first == "〒" ? token.dropFirst() : token[...]
+        return code.count == 8 && code.enumerated().allSatisfy { $0 == 3 ? $1 == "-" : ("0"..."9").contains($1) }
     }
 }
 
@@ -201,7 +202,7 @@ extension LocationMatch {
     /// - 「名前（市 県）」と短く保存した字も、同じ書き方（「名前（県市）」）で出す。前に長い住所で保存した写真と並んでも字が割れない
     static func display(_ raw: String?) -> String {
         guard let (name, area) = bracketed(raw) ?? address(raw) else { return (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
-        guard let region = regionLine(area) else { return name }
+        guard let region = regionLine(area.filter { !isJapan($0) }) else { return name }
         return hasJapaneseScript(name + region) ? "\(name)（\(region)）" : "\(name) (\(region))"
     }
 
@@ -228,12 +229,20 @@ extension LocationMatch {
     /// （名前だけだと、市と県の撮影地のページから外れ、別の所の「中央公園」と混ざり、訪れた国にも数えない）。
     /// もう短い字（"Louvre Museum, Paris, France"）と、人が打った字はそのまま返す
     static func fieldText(answer: String) -> String {
-        guard let (name, area) = address(answer) else { return answer }
+        guard let (name, area) = answerParts(answer) else { return answer }
         let parts = commaPieces(answer)
         // 今のサーバーの英語の字は、名前と、どこの3つまで
         let isLong = parts.count > 4 || parts.contains(where: isPostalOrNumber) || parts.last.map(isJapan) == true
             || hasJapaneseScript(answer)
         return isLong ? fieldText(name, area: area) : answer
+    }
+
+    /// 場所の検索の長い答えの、名前と、どこの。県が書けず国も分からなくなる所（「九州, 日本」"Yamanashi Prefecture, Japan"）には、
+    /// サーバーと同じく日本を添える（無いと、訪れた国に数えない）
+    static func answerParts(_ answer: String) -> (name: String, area: [String])? {
+        guard let (name, area) = address(answer) else { return nil }
+        guard area.isEmpty, let last = commaPieces(answer).last, isJapan(last), VisitedCountries.country(in: name) == nil else { return (name, area) }
+        return (name, [last])
     }
 
     private static func commaPieces(_ raw: String?) -> [String] {
@@ -243,13 +252,20 @@ extension LocationMatch {
     }
 
     /// 「新倉山浅間公園（富士吉田市 山梨県）」「パリ（フランス）」を、名前と、どこの（小さい順）に分ける。
-    /// 括弧の中の最後が県か国のときだけ（「オペラ・ガルニエ（パリ）」は nil）
+    /// 括弧の中の最後が県か国（「九州（日本）」も）のときだけ（「オペラ・ガルニエ（パリ）」は nil）
     static func bracketed(_ raw: String?) -> (name: String, area: [String])? {
         let text = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.hasSuffix("）"), let open = text.lastIndex(of: "（") else { return nil }
         let name = text[..<open].trimmingCharacters(in: .whitespacesAndNewlines)
-        let area = text[text.index(after: open)...].dropLast().split { " \u{3000},，、".contains($0) }.map(String.init)
-        guard !name.isEmpty, let last = area.last, RegionList.prefectures.contains(last)
+        var area: [String] = []
+        for part in text[text.index(after: open)...].dropLast().split(whereSeparator: { ",，、".contains($0) }) {
+            let words = part.split { " \u{3000}".contains($0) }.map(String.init)
+            for (i, word) in words.enumerated() {
+                // 空白の入った海外の街の名前（「Palo Alto アメリカ合衆国」）は割らない
+                if i > 0, !hasJapaneseScript(word), !hasJapaneseScript(words[i - 1]) { area[area.count - 1] += " " + word } else { area.append(word) }
+            }
+        }
+        guard !name.isEmpty, let last = area.last, RegionList.prefectures.contains(last) || isJapan(last)
                 || (!isAdministrative(last) && VisitedCountries.writtenCountry(in: last) != nil) else { return nil }
         return (name, area)
     }

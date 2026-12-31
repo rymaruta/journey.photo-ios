@@ -30,6 +30,8 @@ const geocode = [
         row("東京タワー", "東京タワー, 4, 芝公園, 港区, 東京都, 105-0011, 日本", { city: "港区", ...JP }),
         row("上高地", "上高地, 長野県, 日本", { province: "長野県", ...JP }),
         row("山中湖村", "山中湖村, 南都留郡, 山梨県, 401-0501, 日本", { village: "山中湖村", county: "南都留郡", province: "山梨県", ...JP }),
+        row("九州", "九州, 日本", JP),
+        row("山梨県", "山梨県, 日本", { province: "山梨県", ...JP }),
         row("パリ", "パリ, イル＝ド＝フランス, フランス本土, フランス", { city: "パリ", country: "フランス" }),
     ]),
     answers("ja", ["東山区", "伏見区"].map((suburb) =>
@@ -38,6 +40,8 @@ const geocode = [
         row("稲荷神社", `稲荷神社, ${quarter}, 富士河口湖町, 南都留郡, 山梨県, 日本`, { quarter, town: "富士河口湖町", province: "山梨県", ...JP }))),
     answers("en", [
         row("Fujiyoshida", "Fujiyoshida, Yamanashi Prefecture, 403-8601, Japan", { city: "Fujiyoshida", province: "Yamanashi Prefecture", country: "Japan", country_code: "jp" }),
+        row("Yamanashi Prefecture", "Yamanashi Prefecture, Japan", { province: "Yamanashi Prefecture", country: "Japan", country_code: "jp" }),
+        row("Kyoto", "Kyoto, Kyoto Prefecture, Japan", { city: "Kyoto", province: "Kyoto Prefecture", country: "Japan", country_code: "jp" }),
         row("Arakurayama Sengen Park", "Arakurayama Sengen Park, Asama 2-chome, Fujiyoshida, Yamanashi Prefecture, 403-0011, Japan",
             { city: "Fujiyoshida", province: "Yamanashi Prefecture", country: "Japan", country_code: "jp" }),
     ]),
@@ -71,6 +75,6 @@ const cases = locations.map((location) => {
         broader: broaderSpots(location, entries).map((e) => e.label).sort(),
     };
 });
-writeFileSync(process.argv[2], `{"from":"photo-gallery b56ca7139","geocode":${JSON.stringify(geocode)},\n"cases":[\n${
+writeFileSync(process.argv[2], `{"from":"photo-gallery ec13da6d6","geocode":${JSON.stringify(geocode)},\n"cases":[\n${
     cases.map((c) => JSON.stringify(c)).join(",\n")}\n]}\n`);
 console.log(cases.length, "locations");

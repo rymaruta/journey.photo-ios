@@ -45,7 +45,7 @@ struct PlaceChoice: Identifiable, Equatable, Sendable {
             area = rest.split { rest.hasPrefix("（") ? "（） ".contains($0) : $0 == "," }
                 .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         } else {
-            let old = LocationMatch.address(place.label)
+            let old = LocationMatch.answerParts(place.label)
             name = old?.name ?? place.label
             area = old?.area ?? []
             region = LocationMatch.regionLine(area)

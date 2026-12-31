@@ -99,6 +99,22 @@ final class PlaceChoicesTests: XCTestCase {
         XCTAssertEqual(LocationMatch.shareCardDisplay("カフェ（本店）（高松市 香川県）"), "香川県（高松市）")
         XCTAssertEqual(LocationMatch.shareCardPlace("上高地（長野県）"), .init(primary: "長野県", secondary: nil))
         XCTAssertEqual(TravelStory.placeText("Kinkaku-ji, Kyoto", level: .city), "Kyoto")
+        // 「City」「Ward」で終わる施設の名前も出さない
+        XCTAssertEqual(TravelStory.placeText("Tokyo Dome City, Tokyo", level: .city), "Tokyo")
+        XCTAssertEqual(TravelStory.placeText("Yasaka Shrine, Higashiyama Ward, Kyoto", level: .city), "Higashiyama")
+    }
+
+    /// 県の書けない所は「日本」を残して保存し、画面には前と同じく出さない。空白の入った海外の街の名前は割らない
+    func testShortTextWithJapanAndForeignCity() {
+        for (old, saved, shown) in [("九州, 日本", "九州（日本）", "九州"),
+                                    ("Yamanashi Prefecture, Japan", "Yamanashi Prefecture, Japan", "Yamanashi Prefecture")] {
+            XCTAssertEqual(LocationMatch.fieldText(answer: old), saved)
+            // 編集の欄で、保存ずみの字が変わらない
+            XCTAssertEqual(LocationMatch.fieldText(answer: saved), saved)
+            XCTAssertEqual([LocationMatch.display(old), LocationMatch.display(saved)], [shown, shown])
+            XCTAssertEqual(VisitedCountries.country(in: saved), "日本")
+        }
+        XCTAssertEqual(LocationMatch.display("スタンフォード大学（Palo Alto アメリカ合衆国）"), "スタンフォード大学（Palo Alto、アメリカ合衆国）")
     }
 
     /// 短い字でも、カードと人気の撮影地が市と県を読める
