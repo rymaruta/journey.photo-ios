@@ -57,11 +57,8 @@ final class SavedScreenUITests: JPUITestCase {
         XCTAssertTrue(waitForPredicate(places, "selected == true"), "払っても「行きたい場所」に替わらない")
         let row = flag("伏見稲荷大社", app)
         XCTAssertTrue(row.waitForExistence(timeout: 15), "行きたい場所の行が出ない")
-        // 行が出たのと同じ瞬間に聞かず、押せる形で止まるのを待つ（下の旗と同じ）。待っても押せなければ、上に何が出ているかを残す
         let trip = app.buttons["mypage.wishlistTrip"].firstMatch
-        let pressable = waitUntilStill(trip, hittable: true)
-        if !pressable { noteWhatIsOnTop(app, tapped: trip) }
-        XCTAssertTrue(pressable, "「旅行プランに入れる」を押せない")
+        XCTAssertTrue(waitUntilStill(trip), "「旅行プランに入れる」が出ない")
         XCTAssertTrue(app.buttons["mypage.wishlistMap"].firstMatch.isHittable, "「地図で見る」を押せない")
         XCTAssertTrue(app.staticTexts["2か所"].firstMatch.exists, "場所の数が違う")
         shoot(app, "14u-保存（行きたい場所）")
@@ -74,6 +71,13 @@ final class SavedScreenUITests: JPUITestCase {
         undo.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 10), "「元に戻す」で行が戻らない")
         XCTAssertTrue(flag("金閣寺", app).exists)
+
+        // 払って替えたあとは、指で押せるのに `isHittable` が偽を返す（2026-12-31 に測った）。聞かずに、押して次の画面が出るかで見る
+        XCTAssertTrue(waitUntilStill(trip))
+        coordinate(CGPoint(x: trip.frame.midX, y: trip.frame.midY), in: app).tap()
+        let next = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["tripAdd.new", "tripCreate.toDraft"])).firstMatch
+        if !next.waitForExistence(timeout: 15) { noteWhatIsOnTop(app, tapped: trip) }
+        XCTAssertTrue(next.exists, "「旅行プランに入れる」を押しても次の画面が出ない")
     }
 
     /// 大きい字でも、しおりから開いて2つの札を押せる
