@@ -8,8 +8,8 @@ import UIKit
 @MainActor
 final class FaceImageMemoryTests: XCTestCase {
 
-    override func setUp() {
-        super.setUp()
+    // 同期の `setUp` はアクタに属さず、Swift 6.3 ではメインアクタの控えに触れない。async の形で書く（2026-12-31）
+    override func setUp() async throws {
         FaceImage.memory.removeAll()
         // 顔の URL はサイトの場所から組み立てる（Info.plist の無い所では入れておく・`ProfileAssetURLTests` と同じ）
         AppConfig.testOverrides = ["JPEnvironmentName": "staging", "JPSiteBaseURL": "https://example.test",
@@ -17,10 +17,9 @@ final class FaceImageMemoryTests: XCTestCase {
                                    "JPCognitoClientId": "testclient", "JPCognitoRegion": "ap-northeast-1"]
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         FaceImage.memory.removeAll()
         AppConfig.testOverrides = nil
-        super.tearDown()
     }
 
     private func url(_ name: String) throws -> URL {

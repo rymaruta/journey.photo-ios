@@ -62,7 +62,8 @@ case "${1:-}" in
         value JP_XCODEGEN
         ;;
     check-swift)
-        want="$(value JP_SWIFT)"
+        # macos-26 の台（`JP_RUNNER`）は Xcode が違うので、決めた版も別（2026-12-31）
+        if [ "${JP_RUNNER:-}" = "macos-26" ]; then want="$(value JP_SWIFT_MACOS_26)"; else want="$(value JP_SWIFT)"; fi
         # Mac では DEVELOPER_DIR の Xcode の Swift（xcrun）、Linux では PATH の swift
         if command -v xcrun >/dev/null 2>&1; then
             text="$(xcrun swift --version 2>&1 || true)"
@@ -75,6 +76,8 @@ case "${1:-}" in
         [ -n "${GITHUB_STEP_SUMMARY:-}" ] && echo "Swift: ${have:-不明}（決めた版 ${want}・Tools/toolchain.env）" >> "$GITHUB_STEP_SUMMARY"
         # 6.4 と 6.4.0 は同じに数える
         norm() { echo "$1" | sed -E 's/^([0-9]+\.[0-9]+)$/\1.0/'; }
+        # 決めた版が 6.3 のように2つの数だけの台は、2つの数だけを比べる
+        [ "${JP_RUNNER:-}" = "macos-26" ] && have="$(echo "$have" | cut -d. -f1,2)"
         if [ "$(norm "${have:-?}")" != "$(norm "$want")" ]; then
             echo "::warning::Swift の版が Tools/toolchain.env（${want}）と違います: ${have:-不明}。Xcode が上がったなら JP_SWIFT を上げてください（手元と PR の検証の Linux の段がずれます）"
         fi

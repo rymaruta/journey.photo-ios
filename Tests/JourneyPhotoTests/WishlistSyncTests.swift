@@ -16,7 +16,6 @@ final class WishlistSyncTests: XCTestCase {
     private var session: URLSession!
 
     override func setUp() async throws {
-        try await super.setUp()
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StubProtocol.self]
         session = URLSession(configuration: config)
@@ -25,7 +24,6 @@ final class WishlistSyncTests: XCTestCase {
 
     override func tearDown() async throws {
         StubProtocol.reset()
-        try await super.tearDown()
     }
 
     private func service() -> SavedSpotService {

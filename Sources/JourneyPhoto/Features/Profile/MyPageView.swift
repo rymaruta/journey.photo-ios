@@ -1551,12 +1551,15 @@ final class MyPageViewModel: ObservableObject {
         let publicProfile = try? await self.profiles.publicProfile(userId: userId)
         guard gen == generation else { return }
         self.profile = publicProfile
-        self.pinnedIds = publicProfile?.pinnedPhotoIds ?? []
-        let all = try? await self.gallery.fetchPhotos()
-        let sample = await previewDaily(userId)
+        // 見本の管理者（`-JPPreviewAdmin`）は、非公開の写真も入った自分の一覧を見本の通信から読む
+        // （公開の一覧には、運営が非公開にした写真が無い）。いちばん新しい1枚を先頭で見るので、留めた写真は並べない
+        let admin = PreviewSession.admin
+        self.pinnedIds = admin ? [] : publicProfile?.pinnedPhotoIds ?? []
+        let all = try? await (admin ? self.photoService.myPhotos() : self.gallery.fetchPhotos())
+        let daily = await previewDaily(userId)
         if let all, gen == generation {
             let mine = all.filter { ($0.userId ?? $0.uploadedBy) == userId }
-            place(mine + sample)
+            place(mine + daily)
             hasLoadedPhotos = true
         } else if all == nil, !Task.isCancelled, gen == generation, !hasLoadedPhotos {
             // 取れなかった回を言う（言わないと「読めた」にも「失敗」にもならず、輪のまま残る）
