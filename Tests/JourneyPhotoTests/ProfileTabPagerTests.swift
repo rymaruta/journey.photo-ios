@@ -17,7 +17,7 @@ final class ProfileTabPagerTests: XCTestCase {
         pages.select(.posts)
         XCTAssertTrue(pages.isBuilt(.trips), "戻ったら前の札を捨てている")
         XCTAssertTrue(pages.isBuilt(.posts))
-        XCTAssertFalse(pages.isBuilt(.favorites))
+        XCTAssertFalse(pages.isBuilt(.popular))
         pages.select(.trips)
         XCTAssertEqual(pages.built, [.posts, .trips], "同じ札を二度足している")
     }
@@ -34,10 +34,10 @@ final class ProfileTabPagerTests: XCTestCase {
 
     /// 札は横に並ぶ（選んだ札が 0・右隣が画面幅 1つ分）
     func testPagesSitSideBySide() {
-        let tabs = ProfileTab.tabs(isMe: true)
+        let tabs: [ProfileTab] = [.posts, .trips, .popular]
         XCTAssertEqual(ProfileTabPages<ProfileTab>.offset(of: .posts, selected: .posts, in: tabs), 0)
         XCTAssertEqual(ProfileTabPages<ProfileTab>.offset(of: .trips, selected: .posts, in: tabs), 1)
-        XCTAssertEqual(ProfileTabPages<ProfileTab>.offset(of: .posts, selected: .wishlist, in: tabs), -2)
+        XCTAssertEqual(ProfileTabPages<ProfileTab>.offset(of: .posts, selected: .popular, in: tabs), -2)
         XCTAssertEqual(ProfileTabPagerLayout.x(of: 3, selected: 1, width: 390), 780)
         XCTAssertEqual(ProfileTabPagerLayout.x(of: 0, selected: 1, width: 390), -390)
         XCTAssertEqual(ProfileTabPagerLayout.x(of: 1, selected: 1, width: 390), 0)
@@ -49,16 +49,14 @@ final class ProfileTabPagerTests: XCTestCase {
         XCTAssertNotNil(ProfileTabMotion.animation(reduceMotion: false))
     }
 
-    /// 払いの判定（端で回り込まない）。人のページ（投稿 / マップ）でも同じ。**投稿から地図へ入る払いは効く**
+    /// 払いの判定（端で回り込まない）。札が1つの人のページでは始めない
     func testSwipeMovesToTheNeighbour() {
         let mine = ProfileTab.tabs(isMe: true)
         XCTAssertEqual(ProfileTab.settled(from: .posts, in: mine, dx: -150, velocity: 0, width: 390), .trips)
         XCTAssertEqual(ProfileTab.settled(from: .trips, in: mine, dx: 150, velocity: 0, width: 390), .posts)
         XCTAssertNil(ProfileTab.settled(from: .posts, in: mine, dx: 150, velocity: 0, width: 390), "端で回り込んでいる")
         let theirs = ProfileTab.tabs(isMe: false)
-        XCTAssertTrue(ProfileTab.startsSwipe(from: .posts, in: theirs, dx: -12, dy: 2), "投稿から地図へ払い始められない")
-        XCTAssertEqual(ProfileTab.settled(from: .posts, in: theirs, dx: -60, velocity: -700, width: 390), .map)
-        XCTAssertEqual(ProfileTab.settled(from: .map, in: theirs, dx: 150, velocity: 0, width: 390), .posts)
+        XCTAssertFalse(ProfileTab.startsSwipe(from: .posts, in: theirs, dx: -12, dy: 2))
     }
 
     /// 🔴 2026-10-28（owner の実機で払っても替わらない）: 払いは SwiftUI の `DragGesture` ではなく、縦の送りの
@@ -75,11 +73,9 @@ final class ProfileTabPagerTests: XCTestCase {
                       "縦の送りがパンの判定を待たない（向きが固定されない）")
         XCTAssertTrue(swipe.contains("Tab.startsSwipe(from: selection, in: tabs, dx: dx, dy: dy)"))
         XCTAssertTrue(swipe.contains("Tab.settled(from: selection, in: tabs,"))
-        // 選んでいる札が止めている（地図）ときは、枠の中の指を受けない
-        XCTAssertTrue(swipe.contains("handlers?.isEnabled == true"))
         // 中身が指に付いてくる
         XCTAssertTrue(pager.contains("content.offset(x: drag.offset)"))
-        XCTAssertTrue(pager.contains("enabled: !swipeBlocked.contains(selection), follow: dragBox,"))
+        XCTAssertTrue(pager.contains("follow: dragBox,"))
     }
 
     /// 🔴 2026-11-14（#187 案 B・Mac run 1233 の記録 `pan[row] receive -> no(hscroll)`）: とても大きい字で札の行が
@@ -110,7 +106,7 @@ final class ProfileTabPagerTests: XCTestCase {
     /// 横の量は見張らない箱に置き、小さな子だけが読む。隣の札は未作成のときだけ足す。途中で離れたら残さない
     func testDragDoesNotRebuildEveryPage() throws {
         let pager = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabPager.swift")
-        let body = String(pager[pager.range(of: "struct ProfileTabPager<")!.lowerBound..<pager.range(of: "enum ProfileTabPrebuild")!.lowerBound])
+        let body = String(pager[pager.range(of: "struct ProfileTabPager<")!.lowerBound..<pager.range(of: "final class ProfileTabDrag: ObservableObject")!.lowerBound])
         XCTAssertTrue(body.contains("@State private var drag = ProfileTabDrag()"), "横の量を入れ物の状態で持っている")
         XCTAssertFalse(body.contains("@State private var drag: CGFloat"))
         XCTAssertFalse(body.contains(".onChange(of: drag)"), "入れ物が横の量を見張っている")
@@ -135,16 +131,13 @@ final class ProfileTabPagerTests: XCTestCase {
             XCTAssertTrue(text.contains("rowOverflow: { ProfileTabScroll.rowOverflow(rowMinY: tabRow.minY, visibleTop: visibleTop) }"),
                           "\(page) が札の行のはみ出しを渡していない")
         }
-        // 人のページの地図は、開いて少し待ってから先に作る
-        let theirs = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
-        XCTAssertTrue(theirs.contains("prebuilt: [.map]"))
     }
 
     /// 🔴 マイページと人のページが同じ入れ物を使い、中身を `if tab ==` の枝で作り直していない。
-    /// 札の行でも払える・人のページの地図の中身では払いを受けない・最低の高さを渡している
+    /// 札の行でも払える・最低の高さを渡している
     func testBothPagesUseThePager() throws {
         let mine = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        XCTAssertTrue(mine.contains("ProfileTabPager(tabs: ProfileTab.tabs(isMe: true), selection: $tab,"))
+        XCTAssertTrue(mine.contains("ProfileTabPager(tabs: tabs, selection: $tab,"))
         XCTAssertTrue(mine.contains("minHeight: ProfileTabScroll.minPageHeight(viewport: scrollHeight, visibleTop: visibleTop,"))
         // 流れている札の行で払える（上に留まった札は重ねて描く・2026-10-30 #418）
         XCTAssertTrue(mine.contains("tabPicker(stuck: false)\n                            .modifier(ProfileTabSwipe("))
@@ -152,8 +145,7 @@ final class ProfileTabPagerTests: XCTestCase {
         XCTAssertFalse(mine.contains("simultaneousGesture(tabSwipe)"))
         let theirs = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         XCTAssertTrue(theirs.contains("minHeight: ProfileTabScroll.minPageHeight(viewport: scrollHeight, visibleTop: visibleTop,"))
-        XCTAssertTrue(theirs.contains("swipeBlocked: [.map]"))
-        XCTAssertTrue(theirs.contains(".modifier(ProfileTabSwipe(tabs: ProfileTab.tabs(isMe: false)"))
+        XCTAssertTrue(theirs.contains(".modifier(ProfileTabSwipe(tabs: tabs, selection: $tab,"))
         XCTAssertFalse(theirs.contains("private var photoArea"))
         // 選んでいない札は押せず、読み上げにも出さない
         let pager = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabPager.swift")

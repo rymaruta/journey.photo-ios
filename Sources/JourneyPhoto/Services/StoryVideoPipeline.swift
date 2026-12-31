@@ -55,7 +55,15 @@ enum StoryVideoPipeline {
         #endif
     }
 
-    /// カメラで撮った動画（`StoryCameraView` が撮った一時ファイル）を確かめる
+    /// 標準の撮影の画面が撮った動画を、自分の一時ファイルへ移す。写せなければ nil
+    static func takeRecorded(at url: URL) -> URL? {
+        let kept = temporaryURL(ext: url.pathExtension.isEmpty ? "mov" : url.pathExtension)
+        let files = FileManager.default
+        if (try? files.moveItem(at: url, to: kept)) == nil, (try? files.copyItem(at: url, to: kept)) == nil { return nil }
+        return kept
+    }
+
+    /// カメラで撮った動画（`takeRecorded` の一時ファイル）を確かめる
     static func importRecorded(at url: URL) async throws -> Imported {
         #if canImport(Darwin)
         return try await prepare(fileAt: url)

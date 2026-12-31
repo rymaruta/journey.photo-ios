@@ -5,7 +5,7 @@ import SwiftUI
 ///     ╭────────────────────────────────╮
 ///     │            ───                 │
 ///     │ ［行きたい場所 12］［旅行プラン 1］│
-///     │ 今日の日の入りと天気   この中から旅行プランを作る │
+///     │ 今日の日の入りと天気   旅行プランに入れる │
 ///     │ ▢ 伏見稲荷大社  日の入り 16:46、晴れ  ○ │
 ///     │ ▢ 高屋神社      日の入り 17:05、くもり ○ │
 ///     ╰────────────────────────────────╯
@@ -14,8 +14,8 @@ import SwiftUI
 /// - 地図は上に見えたまま（半分の高さ。上に引けば全部の高さ）。地図の見える所を減らす帯は足さない（札を押したときだけ開く）
 /// - 行きたい場所の側: 場所ごとに今日の日の入り（端末で計算）と、Pro の人には夕方の天気（光と天気の知らせと同じ口）。
 ///   写真と名前を押すとその場所のページ、右の丸を押すと選ぶ／外す（2026-12-28。前は行のどこを押しても選ぶだけで、
-///   ページまで4回かかった → 2回。選ぶのは1回のまま）。作る口は、何も選んでいなければ全部から、選んだらその場所で作る流れの日付の段を開く。
-///   押す回数: 行きたい場所から旅行プランを作るまで 3 → 2（札、作る）
+///   ページまで4回かかった → 2回。選ぶのは1回のまま）。「旅行プランに入れる」は、何も選んでいなければ全部、選んだらその場所（`WishlistTripEntry`・2026-12-30）。
+///   押す回数: 行きたい場所から旅行プランに入れる画面まで 3 → 2（札、旅行プランに入れる）
 /// - 2026-12-26: マップがもう現在地を知っていれば、行を**近い順**に並べて距離を添える（`SavedSpotsNearest`）。眉は「現在地から近い順」。
 ///   並びは開いたときの位置で決め、開いている間は動かさない（離れて戻った回に古ければ、1回だけ決め直す）。分からない回は今までのまま（ここでは位置を取らない・尋ねない）
 /// - 旅行プランの側: プランの一覧。押すとそのプランの日程を開く
@@ -67,11 +67,8 @@ struct MapWishlistSheet: View {
     @State private var weather: Weather = .unknown
     /// 日の入りを計算した時刻（開いたとき）
     @State private var now = Date()
-    /// 旅行プランを作るボタンを押した（ログインしていなければ先に聞く・`TripSignInGate`）
-    @State private var asksToCreate = false
-    @State private var showCreate = false
-    /// 作る流れで保存したプラン。**全画面が閉じ切ってから積む**
-    @State private var pendingPlanId: String?
+    /// 「旅行プランに入れる」を押してから、開く画面が決まるまで
+    @State private var tripStep = WishlistTripStep.idle
     @State private var openedPlanId: String?
     @State private var showMap = false
     /// 行から開いた場所の写しと、そのページを開いているか
@@ -150,21 +147,16 @@ struct MapWishlistSheet: View {
         // 半分の高さの間は、上の地図も触れる（地図を見ながら選ぶ）
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .accessibilityIdentifier("map.wishSheet")
-        .fullScreenCover(isPresented: $showCreate, onDismiss: {
-            guard let planId = pendingPlanId else { return }
-            pendingPlanId = nil
-            selection = SavedSpotsTrip.Selection()
-            open(planId)
-        }) {
-            createCover
-        }
         // 先の画面を開いたら全部の高さにする（半分のまま日程や地図を読ませない）
         .onChange(of: showMap) { _, shown in if shown { detent = .large } }
         .onChange(of: showAllPlans) { _, shown in if shown { detent = .large } }
         .onChange(of: findingSpots) { _, shown in if shown != nil { detent = .large } }
         .background {
             MapReturnWatcher { renewOrigin() }
-            TripSignInGate(isRequested: $asksToCreate) { showCreate = true }
+            WishlistTripEntry(step: $tripStep, plans: plans) { planId in
+                selection = SavedSpotsTrip.Selection()
+                if let planId { open(planId) }
+            }
         }
     }
 
@@ -255,15 +247,11 @@ struct MapWishlistSheet: View {
                 // 字が決まるまでは伏せる（「と天気」や「近い順」に後から替わって跳ねない）
                 .opacity(eyebrowSettled ? 1 : 0)
             Spacer(minLength: JPSpace.xs)
-            Button { startCreate() } label: {
-                Text(MapWishlistSheetText.createLabel(selected: selection.count))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.accent)
-                    .lineLimit(1)
-                    .webTappable(width: false, alignment: .trailing)
+            Button { tripStep = .asked(SavedSpotsTrip.draftPlaces(selectedItems)) } label: {
+                addLabel
             }
             .buttonStyle(.plain)
-            .disabled(split == nil || items.isEmpty)
+            .disabled(split == nil || items.isEmpty || tripStep == .working)
             .accessibilityIdentifier("map.wishSheet.create")
         }
         .viewTypeBoundary()
@@ -303,6 +291,17 @@ struct MapWishlistSheet: View {
         case .loading:
             JPLoadingState(kind: .rows)
         }
+    }
+
+    private var addLabel: some View {
+        HStack(spacing: JPSpace.xxs) {
+            if tripStep == .working { ProgressView().controlSize(.mini).tint(WebTheme.accent) }
+            Text(SavedSpotsTrip.addLabel(count: selection.count))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(WebTheme.accent)
+                .lineLimit(1)
+        }
+        .webTappable(width: false, alignment: .trailing)
     }
 
     /// 一覧の様子（マイページの行きたい場所と同じ決まり）
@@ -562,29 +561,7 @@ struct MapWishlistSheet: View {
         .accessibilityIdentifier("map.wishSheet.plan")
     }
 
-    // MARK: - 作る
-
-    /// 何も選んでいなければ行きたい場所を全部選んだ状態で、選んでいればその場所で、作る流れの日付の段を開く
-    @ViewBuilder
-    private var createCover: some View {
-        if selectedItems.isEmpty {
-            WishlistTripCreateCover(plans: plans) { planId in finishCreate(planId) }
-        } else {
-            TripCreateView(plans: plans, initial: SavedSpotsTrip.draftPlaces(selectedItems), startAtDates: true) { planId in
-                finishCreate(planId)
-            }
-        }
-    }
-
-    private func startCreate() {
-        pendingPlanId = nil
-        asksToCreate = true
-    }
-
-    private func finishCreate(_ planId: String) {
-        pendingPlanId = planId
-        showCreate = false
-    }
+    // MARK: - 開く
 
     private func open(_ planId: String) {
         detent = .large
@@ -723,7 +700,6 @@ extension MapWishlistSheet {
             ("linkRow", D.type { (v: V, a: String, b: String, c: String, d: @escaping () -> Void) in v.linkRow(a, systemImage: b, id: c, action: d) }),
             ("planList", D.type { (v: V) in v.planList }),
             ("planRow", D.type { (v: V, a: TripPlan) in v.planRow(a) }),
-            ("createCover", D.type { (v: V) in v.createCover }),
         ]
     }
 }

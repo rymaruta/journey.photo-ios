@@ -148,8 +148,6 @@ enum AccountLocalData {
         LeftoverCamperData.removeData(for: userId, defaults: defaults)
         // はじめてのいいね・コメントを祝った印（2026-11-08）
         FirstReaction.removeData(for: userId, defaults: defaults)
-        // お知らせの「コメントに続けて返す」で、返した・返さないと決めたコメント（2026-12-22）
-        SettledComments.removeData(for: userId, defaults: defaults)
         // 友達の行きたい場所の札の印と、「行きたい場所に行けました」を知らせた鍵（2026-11-23・札 #710）
         FriendWishMemory(defaults: defaults).removeAll(for: userId)
         WishVisitMemory(defaults: defaults).removeAll(for: userId)
@@ -204,5 +202,23 @@ enum LeftoverCamperData {
         guard !defaults.bool(forKey: deviceKeysClearedKey) else { return }
         for key in deviceKeys { defaults.removeObject(forKey: key) }
         defaults.set(true, forKey: deviceKeysClearedKey)
+    }
+}
+
+/// お知らせの、返していないコメントをまとめて返す画面が残した控え（返した、返さないと決めたコメントの id）。
+/// 画面は 2026-12-30 に消した。前の版で使った人の端末に残っているので、起動のときに1回だけ、全員の分を消す
+enum LeftoverCommentReplies {
+
+    /// 前の鍵は `comments.settled.<userId>`
+    nonisolated static let keyPrefix = "comments.settled."
+    /// 消し終えた印（2回目からは何もしない）
+    nonisolated static let clearedKey = "leftover.commentReplies.cleared.v1"
+
+    static func removeOnce(defaults: UserDefaults = .standard) {
+        guard !defaults.bool(forKey: clearedKey) else { return }
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(keyPrefix) {
+            defaults.removeObject(forKey: key)
+        }
+        defaults.set(true, forKey: clearedKey)
     }
 }

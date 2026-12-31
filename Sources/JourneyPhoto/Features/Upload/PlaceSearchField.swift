@@ -79,6 +79,11 @@ struct PlaceSearchField: View {
                     if isFocused { Task { await loadSpots() } } else if location.isEmpty { choices = PlaceChoices() }
                 }
                 .onAppear { if autoFocus { focused = true } }
+                // 欄が消えたら引かない（投稿を日常に替えたとき、打った字をあとから送らない）
+                .onDisappear {
+                    searchTask?.cancel()
+                    isSearching = false
+                }
                 .onChange(of: focusRequests) { _, _ in focused = true }
                 .onChange(of: externalPick?.wrappedValue) { _, chip in
                     guard let chip else { return }

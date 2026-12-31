@@ -86,7 +86,7 @@ struct TrunkTicket: Codable, Equatable, Hashable {
     /// 乗車券を選んであるときだけ**（電波の中身 `PassStore.payload` と同じ決まりに、本人の選びを重ねる）。
     /// どれかが外れたら nil（サーバーの1枚を外す・`TrunkTicketSync`）
     static func wanted(_ settings: PassSettings) -> TrunkTicket? {
-        guard settings.ticketInTrunk == true, settings.enabled else { return nil }
+        guard settings.ticketInTrunk == true, settings.enabled, settings.livePhotoId != nil else { return nil }
         return mine(settings)
     }
 

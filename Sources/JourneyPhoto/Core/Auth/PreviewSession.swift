@@ -57,6 +57,20 @@ enum PreviewSession {
         #endif
     }
 
+    /// 見本の利用者を管理者として扱う（Debug のみ・UI テストだけ）。`-JPPreviewAdmin YES`。設定に「管理画面」の行が出る。
+    /// 2026-12-30 判断: 見本の利用者は鍵を持たないので管理者になれず、管理画面の UI テストは毎回撮らずに抜けていた。
+    /// 中身は見本の通信（`-JPPreviewLocalBackend`・`PreviewBackend.adminReply`）が答える。**本物の許しは何も増えない**
+    /// （許すのはいつもサーバー。見本の鍵は本物の口に通らない）。Release では必ず false
+    static let adminKey = "JPPreviewAdmin"
+
+    static var admin: Bool {
+        #if DEBUG
+        return userId != nil && localBackend && UserDefaults.standard.bool(forKey: adminKey)
+        #else
+        return false
+        #endif
+    }
+
     /// ログイン画面を、登録の確認コードの画面（6桁の箱）から開く（Debug のみ・UI テストだけ）。`-JPPreviewVerificationCode YES`。
     /// 2026-11-23 判断: 本物の Cognito に登録せずに確認コードの画面の絵を撮り、見本の認証（`-JPPreviewLocalBackend`）と
     /// 合わせて「6桁で自動で確かめてログインする」流れを確かめるため。送り先は見本のメール（`PreviewBackend.email`）。Release では必ず false
@@ -331,7 +345,7 @@ enum PreviewSession {
     /// 移動量・速さ、留まった札の払い、横に送る札の行の送りの位置、選んだ札の替わり）を見えない要素 `mypage.tabs.probe` に出す
     /// （`-JPPreviewTabSwipeProbe YES`・Debug のみ・2026-11-13 #187 Mac run 1227・`ProfileTabSwipeLog`）。Release では必ず false
     /// UI テストの見本だけ: ログイン中の「行きたい場所」に観光スポットを5か所入れておく（`-JPPreviewWishlist YES`・Debug のみ）。
-    /// ホームの先頭の旅行プランの札の「旅行プランを作る」から日付の段までを撮る（2026-12-11 札 #875 の3）。
+    /// 行きたい場所のある人の画面を撮る（2026-12-11 札 #875 の3）。
     /// どれも公開の台帳に在るスポット（旅行プランの見本 `TripPlanFixture` と同じ場所）。Release では必ず空
     static var wishlistSample: [String] {
         #if DEBUG
@@ -698,6 +712,25 @@ enum PreviewSession {
     static var myPhotoCount: Int {
         #if DEBUG
         return max(0, UserDefaults.standard.integer(forKey: "JPPreviewMyPhotos"))
+        #else
+        return 0
+        #endif
+    }
+
+    /// 自分の日常の枚数（`-JPPreviewMyDaily 5`・Debug のみ・`PreviewBackend.dailyReply`）。付けない回は nil＝日常の口が無いサーバー
+    static var myDailyCount: Int? {
+        #if DEBUG
+        guard localBackend, UserDefaults.standard.object(forKey: "JPPreviewMyDaily") != nil else { return nil }
+        return max(0, UserDefaults.standard.integer(forKey: "JPPreviewMyDaily"))
+        #else
+        return nil
+        #endif
+    }
+
+    /// その自分の写真のうち、いいねの付いた枚数。`-JPPreviewMyLikes 14`（Debug のみ・札「人気」を出す）
+    static var myLikedCount: Int {
+        #if DEBUG
+        return max(0, UserDefaults.standard.integer(forKey: "JPPreviewMyLikes"))
         #else
         return 0
         #endif
@@ -1359,14 +1392,14 @@ enum PreviewSession {
         #endif
     }
 
-    /// 続けて撮って選ぶ画面を確かめる（`BurstShooting`・2026-12-22）。シミュレータにはカメラが無いので、「構図を重ねて撮る」の
-    /// カメラを、同梱の絵が撮れる見本に替える（`ComposeCamera`）。写真アプリには保存しない。`-JPPreviewBurst YES`。Release では必ず false
-    static let burstKey = "JPPreviewBurst"
+    /// シミュレータにはカメラが無いので、「写真を重ねて撮る」のカメラを、同梱の絵が撮れる見本に替える（`ComposeCamera`）。
+    /// 写真アプリには保存しない。`-JPPreviewComposeCamera YES`。Release では必ず false
+    static let composeCameraKey = "JPPreviewComposeCamera"
 
-    static var burst: Bool {
+    static var composeCamera: Bool {
         #if DEBUG
         guard userId != nil else { return false }
-        return UserDefaults.standard.bool(forKey: burstKey)
+        return UserDefaults.standard.bool(forKey: composeCameraKey)
         #else
         return false
         #endif
@@ -1376,13 +1409,13 @@ enum PreviewSession {
     ///
     /// - `-JPPreviewPhotoSave denied`: 許可を断られた形（2026-12-26 判断: 許可の窓は模擬機の状態で出たり出なかったりするため）
     /// - `-JPPreviewPhotoSave allowedLater`: はじめは断られ、前面に戻ったら許可されている形
-    /// - `-JPPreviewBurst YES`: いつも保存できた形
+    /// - `-JPPreviewComposeCamera YES`: いつも保存できた形
     static let photoSaveKey = "JPPreviewPhotoSave"
 
     static var photoSaveWriter: PhotoSaveWriter? {
         #if DEBUG
         let mode = UserDefaults.standard.string(forKey: photoSaveKey)
-        guard mode != nil || burst else { return nil }
+        guard mode != nil || composeCamera else { return nil }
         let left = PreviewBackgroundWatch()
         return PhotoSaveWriter(status: {
             switch mode {

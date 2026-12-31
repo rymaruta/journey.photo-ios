@@ -110,8 +110,8 @@ final class SpotThumbTests: XCTestCase {
                       "地図の一覧・探すの観光スポットの一覧の丸（OfficialSpotRow）")
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripCreateView.swift")
             .contains(".overlay(SpotThumbImage(image: photo))"), "旅の下書きの行")
-        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-            .contains("SpotThumbImage(image: photo, assumedRatioLimit: 2)"), "マイページの「行きたい」の行")
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Profile/SavedScreen.swift")
+            .contains("SpotThumbImage(image: photo, assumedRatioLimit: 2)"), "「保存」の「行きたい」の行")
         let saved = try AppSources.text("Sources/JourneyPhoto/Core/Text/SavedSpotsMap.swift")
         XCTAssertTrue(saved.contains("imageURL: row.spot?.photo?.smallURL"), "「行きたい場所」の地図のピン")
         XCTAssertTrue(saved.contains("imageFallbackURL: row.spot?.photo?.smallFallbackURL"), "「行きたい場所」の地図のピン")
@@ -127,7 +127,7 @@ final class SpotThumbTests: XCTestCase {
         let files = ["Features/Map/PhotoMapView.swift": 1,  // 札の頭（高さ 150pt）
                      "Core/Text/SavedSpotsMap.swift": 0,
                      "Features/Trips/TripCreateView.swift": 0,
-                     "Features/Profile/MyPageView.swift": 0,
+                     "Features/Profile/SavedScreen.swift": 0,
                      "Features/Map/SpotMapMarker.swift": 0]
         for (file, allowed) in files {
             let text = try AppSources.text("Sources/JourneyPhoto/" + file)

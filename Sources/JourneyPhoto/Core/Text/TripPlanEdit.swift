@@ -182,6 +182,24 @@ enum TripPlanEdit {
         return out
     }
 
+    /// 何か所かをまとめて入れる（行きたい場所の一覧から・2026-12-30）。その日にもう入っている場所は飛ばす。
+    /// 入れる場所が1つも残らない・その日に入りきらない・無い日・60日を越える日は nil（一部だけは入れない）
+    static func adding(_ items: [TripItem], to days: [TripDay], day: Int?) -> [TripDay]? {
+        let fresh = day.map { d in items.filter { !contains($0, in: days, day: d) } } ?? items
+        guard let first = fresh.first, var out = adding(first, to: days, day: day) else { return nil }
+        let target = day ?? out.count - 1
+        for item in fresh.dropFirst() {
+            guard let next = adding(item, to: out, day: target) else { return nil }
+            out = next
+        }
+        return out
+    }
+
+    /// まだ終わっていないプラン（日付の無いプランも）。消したばかりで元に戻すを待っているプランは除く
+    static func openPlans(_ plans: [TripPlan], removed: Set<String> = [], today: String) -> [TripPlan] {
+        plans.filter { !removed.contains($0.planId) && !TripStyle.isFinished(end: $0.endDate ?? $0.startDate, today: today) }
+    }
+
     /// 日程に入っている観光スポットの鍵
     static func spotIds(in days: [TripDay]) -> Set<String> {
         Set(days.flatMap(\.items).compactMap { item -> String? in
@@ -229,7 +247,7 @@ enum TripPlanEdit {
             if let s = p.startDate, !s.isEmpty { return (1, s) }
             return (2, "")
         }
-        return plans.filter { !TripStyle.isFinished(end: $0.endDate ?? $0.startDate, today: today) }
+        return openPlans(plans, today: today)
             .enumerated().min { a, b in
                 let (ra, rb) = (rank(a.element), rank(b.element))
                 return ra != rb ? ra < rb : a.offset < b.offset
@@ -247,10 +265,11 @@ enum TripPlanEdit {
     ///   場所がある日があり、今日にはすぐ近くの場所が無ければその日（近くへ行く日に寄せる）
     /// - 旅の前・日付の無いプラン: 今までどおり、入れる場所にいちばん近い場所がある日
     /// - 選べる日が全部「もう入っている日」なら、その日（主ボタンが「◯日目に入っています」になる）
-    static func suggestedDay(in plan: TripPlan, adding item: TripItem, coords: Photo.Coords?, today: String,
+    /// - 何か所かをまとめて入れるときは、全部が入っている日だけを「もう入っている日」とみなす
+    static func suggestedDay(in plan: TripPlan, adding items: [TripItem], coords: Photo.Coords?, today: String,
                              coordsOf: (TripItem) -> Photo.Coords?) -> Int? {
         let days = plan.days
-        let taken = days.indices.filter { contains(item, in: days, day: $0) }
+        let taken = items.isEmpty ? [] : days.indices.filter { di in items.allSatisfy { contains($0, in: days, day: di) } }
         let picked: Int?
         if isOnTrip(plan, today: today) {
             let ahead = days.indices.filter { di in

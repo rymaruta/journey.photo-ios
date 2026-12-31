@@ -244,6 +244,26 @@ enum PhotoTrip {
         }
     }
 
+    // MARK: - 場所の行の「行きたい」（2026-12-30）
+
+    /// 題の下の場所の行の右に置く物
+    enum WishSlot: Equatable {
+        case none
+        /// 行き先を読んでいる間（押せない。場所だけ空ける）
+        case reserved
+        case shown(Destination)
+    }
+
+    /// 「行きたい」を、**旗が指す場所の名前の行**に置く。観光スポットに結ばれた写真は「観光スポット」の行、それ以外は「撮影地」の行。
+    /// 2つが1行にまとまる写真（`joined`）では、その行に観光スポットの旗を置く
+    static func wishSlots(photo: Photo, stage: Stage, joined: Bool) -> (place: WishSlot, spot: WishSlot) {
+        if case .loading = stage {
+            return (destination(photo: photo, spot: nil) == nil ? .none : .reserved, .none)
+        }
+        guard let destination = sectionDestination(photo: photo, stage: stage) else { return (.none, .none) }
+        return destination.spot != nil && !joined ? (.none, .shown(destination)) : (.shown(destination), .none)
+    }
+
     // MARK: - いつ行く（1行）
 
     /// 「いつ」の1行。**台帳のスポットだけ**（撮影地の文字列には座標の確かさが無い）。

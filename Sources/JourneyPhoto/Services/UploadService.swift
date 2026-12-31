@@ -323,6 +323,8 @@ struct PhotoDraft {
     /// 自動の結びを外した印（`"off"` だけ・2026-10-31 #425）。**本人が投稿画面の切り替えを切った写真だけ**
     /// （`SpotUploadAuto.spotAutoToSend`）。自動の候補は `spotId` に書かない（Web の静的な生成が結ぶ）
     var spotAuto: String?
+    /// 日常の写真か（2026-12-31）。旅のときは何も送らない
+    var isDaily = false
 
     /// `POST /upload/save` に送る形。
     ///
@@ -350,7 +352,8 @@ struct PhotoDraft {
             audience: audience.wireValue,
             spotId: spotId,
             inspiredBy: InspiredBy.normalizedId(inspiredBy),
-            spotAuto: spotAuto == SpotAutoLink.off ? spotAuto : nil
+            spotAuto: spotAuto == SpotAutoLink.off ? spotAuto : nil,
+            kind: isDaily ? Photo.dailyKind : nil
         )
     }
 
@@ -380,6 +383,8 @@ struct PhotoDraft {
         let inspiredBy: String?
         /// 外した印。`"off"` のときだけ送る（`nil` はキーごと落ちる）
         let spotAuto: String?
+        /// 日常なら `daily`。旅は送らない（`nil` はキーごと落ちる）
+        let kind: String?
 
         struct Coords: Encodable {
             let lat: Double

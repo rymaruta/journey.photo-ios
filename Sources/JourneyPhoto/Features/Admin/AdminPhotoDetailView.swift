@@ -9,6 +9,8 @@ import SwiftUI
 /// - 失敗は管理トップが「もう一度」つきの知らせで出す（一覧からの操作と同じ）
 /// - 削除は「…」→ 確認（取り消せないと書く）→ 一覧から外して8秒待つ。待つ間は知らせの「元に戻す」で取りやめられる
 /// - 保存・共有・書き出し・長押しのメニューは置かない（他人の写真は、その人のもの）
+/// - 2026-12-30: 写真の下に説明（4行まで。続きは「続きを読む」）とタグ。名前を押すとその人のプロフィール、
+///   その人の初めての投稿には印
 struct AdminPhotoDetailView: View {
 
     @ObservedObject var model: AdminPhotosModel
@@ -94,10 +96,15 @@ struct AdminPhotoDetailView: View {
                     .foregroundStyle(WebTheme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
+                if let text = AdminPhotoText.description(row.photo) { AdminPhotoDescription(text: text) }
+                if let tags = AdminPhotoText.tags(row.photo) {
+                    Text(verbatim: tags)
+                        .font(JPFont.footnote)
+                        .foregroundStyle(WebTheme.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("admin.detail.tags")
+                }
                 facts(row, context)
-                Text(AdminText.viewOnly)
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.text3)
             }
             .padding(.horizontal, JPSpace.gutter)
             .padding(.top, JPSpace.xxs)
@@ -118,7 +125,7 @@ struct AdminPhotoDetailView: View {
             }
             Button(L("キャンセル", "Cancel"), role: .cancel) { model.cancelRepublish() }
         } message: {
-            Text(AdminPhotoText.republishMessage)
+            Text(AdminPhotoText.republishMessage(row))
         }
     }
 
@@ -132,13 +139,8 @@ struct AdminPhotoDetailView: View {
 
     private func facts(_ row: AdminPhotoRow, _ context: AdminFilterContext) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.xxs) {
-            HStack(spacing: JPSpace.xs) {
-                Text(AdminPhotoText.author(row.photo)).foregroundStyle(WebTheme.text2)
-                if let time = RelativeTime.ago(row.photo.createdAt, now: context.now) {
-                    Text(time).foregroundStyle(WebTheme.text3)
-                }
-            }
-            .font(JPFont.footnote)
+            AdminPhotoAuthorLine(photo: row.photo, time: RelativeTime.ago(row.photo.createdAt, now: context.now),
+                                 isFirstPost: model.isFirstPost(row.id))
             Text(AdminPhotoText.stateLine(row))
                 .font(JPFont.footnote)
                 .foregroundStyle(WebTheme.text2)
@@ -149,7 +151,7 @@ struct AdminPhotoDetailView: View {
                     .foregroundStyle(WebTheme.text2)
                     .accessibilityIdentifier("admin.detail.featuredAt")
             }
-            let marks = AdminPhotoText.marks(row, context)
+            let marks = AdminPhotoText.marks(row, context, omitsState: true)
             if !marks.isEmpty {
                 Text(marks.joined(separator: "、")).font(JPFont.footnote).foregroundStyle(WebTheme.accent)
             }
@@ -208,6 +210,14 @@ struct AdminPhotoDetailView: View {
             .accessibilityIdentifier("admin.detail.republish")
         }
         Menu {
+            // ふだんは要らない（印が無かった頃に運営が隠した写真に付ける）ので、「…」の中に置く
+            if row.mayBeHiddenByOwner && !row.isRestricted {
+                // 「古い下書き」の一覧からは外れるので、ほかの操作と同じく次へ進む
+                Button { perform(advance: false) { await model.setPublished(row.id, false) } } label: {
+                    Label(AdminPhotoText.hideByOperator, systemImage: "eye.slash")
+                }
+                .accessibilityIdentifier("admin.detail.hideByOperator")
+            }
             Button(role: .destructive) { model.requestDelete(row.id) } label: {
                 Label(L("削除", "Delete"), systemImage: "trash")
             }
@@ -219,5 +229,98 @@ struct AdminPhotoDetailView: View {
         .accessibilityLabel(AdminText.moreActions)
         .accessibilityHint(L("削除はここにあります。確認が出ます。削除すると元に戻せません", "Delete is here. It asks first, and can't be undone"))
         .accessibilityIdentifier("admin.detail.more")
+    }
+}
+
+/// 投稿した人の名前、時刻、「初めての投稿」。名前を押すとその人のプロフィールが開く（人が分からない写真は字だけ）。
+/// 1行に収まらないとき（長い名前、大きな文字）は縦に並べる
+private struct AdminPhotoAuthorLine: View {
+
+    let photo: Photo
+    let time: String?
+    let isFirstPost: Bool
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: JPSpace.xs) { parts }
+            VStack(alignment: .leading, spacing: JPSpace.xxs) { parts }
+        }
+        .font(JPFont.footnote)
+    }
+
+    @ViewBuilder
+    private var parts: some View {
+        if let userId = PhotoOwnership.ownerId(of: photo) {
+            NavigationLink { UserProfileView(userId: userId) } label: {
+                HStack(spacing: JPSpace.xxs) {
+                    Text(verbatim: AdminPhotoText.author(photo)).foregroundStyle(WebTheme.text)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(WebTheme.text3)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: WebTheme.minTapTarget)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(L("プロフィールを開きます", "Opens the profile"))
+            .accessibilityIdentifier("admin.detail.author")
+        } else {
+            Text(verbatim: AdminPhotoText.author(photo)).foregroundStyle(WebTheme.text2)
+        }
+        if let time { Text(time).foregroundStyle(WebTheme.text3) }
+        if isFirstPost {
+            Text(AdminPhotoText.firstPost)
+                .foregroundStyle(WebTheme.accent)
+                .accessibilityIdentifier("admin.detail.firstPost")
+        }
+    }
+}
+
+/// 写真の説明。4行を超えるときだけ「続きを読む」を出す。
+/// 🔴 利用者の原文なので**文字としてだけ出す**（`Text(verbatim:)`。リンクや書式にしない）
+private struct AdminPhotoDescription: View {
+
+    let text: String
+    @State private var expanded = false
+    /// 全部の高さと、いま出している高さ（同じ幅で測る）
+    @State private var fullHeight: CGFloat = 0
+    @State private var shownHeight: CGFloat = 0
+
+    private static let lines = 4
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            label
+                .lineLimit(expanded ? nil : Self.lines)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shownHeight = $0 }
+                .background(alignment: .top) {
+                    // 高さを測るだけの写し。見せず、読み上げない
+                    label
+                        .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
+                        .hidden()
+                        .accessibilityHidden(true)
+                }
+                .accessibilityIdentifier("admin.detail.description")
+            if !expanded, shownHeight > 0, fullHeight > shownHeight + 1 {
+                Button { expanded = true } label: {
+                    Text(AdminPhotoText.readMore)
+                        .font(JPFont.footnote.weight(.semibold))
+                        .foregroundStyle(WebTheme.text)
+                        .frame(minHeight: WebTheme.minTapTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("admin.detail.readMore")
+            }
+        }
+    }
+
+    private var label: some View {
+        Text(verbatim: text)
+            .font(JPFont.body)
+            .foregroundStyle(WebTheme.text2)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

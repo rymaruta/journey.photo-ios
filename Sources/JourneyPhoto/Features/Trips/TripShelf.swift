@@ -1,7 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// 旅の記録の棚（札 #714・2026-11-23 owner 決定）。マイページの「旅の記録」のタブと、人のページの「すべての旅」の中身。
+/// 本棚（札 #714・2026-11-23 owner 決定）。マイページの札「本棚」の中身。
+/// **見られるのは本人だけ**（2026-12-31 owner「本棚は自分しか見えないようにね」）
 ///
 /// **年ごとの段に写真集を並べる本棚**（2026-12-08 owner 承認・案の頁「旅の本棚の写真集」・数と決まりは `TripBookshelf`）。
 /// 投稿した旅と端末の旅を同じ棚に並べ、端末の旅は背に iPhone の印、自分だけの旅は鍵の印を付ける。
@@ -13,39 +14,35 @@ struct TripShelfList: View {
     let trips: [TripBook.Trip]
     /// 写真に個別ページが在るか（`TripBookView.isPublic`）
     var isPublic: (Photo) -> Bool = { _ in false }
-    /// 自分の棚か。人の棚（人のプロフィールの「すべての旅」）は偽——開いた一冊で「この一冊を送る」を出さず、
-    /// 空のときの次の一手も出さない（2026-10-16 判断）。
-    /// **既定の値を置かない**（2026-11-23 判断・`TripBookView.isMine` と同じ理由。呼び手が自分の棚か人の棚かを必ず言う）
-    var isMine: Bool
-    /// 端末の旅（マイページだけ・`DeviceTrips.books(isMine:)`）と、その地名
+    /// 端末の旅（`DeviceTrips.books(isMine:)`）と、その地名
     var deviceBooks: [LibraryTrip] = []
     var deviceNames: [String: String] = [:]
-    /// 端末の写真から旅が1つも見つからなかった理由（投稿した旅も無い自分の棚だけ・`DeviceTripShelfStore.notFound`）
+    /// 端末の写真から旅が1つも見つからなかった理由（投稿した旅も無いときだけ・`DeviceTripShelfStore.notFound`）
     var deviceNotFound: DeviceTripNotFound? = nil
-    /// これからの旅行プラン（マイページの自分の棚だけ・`TripPlanShelfLoader`）。人の棚は何も渡さない
+    /// これからの旅行プラン（`TripPlanShelfLoader`）
     var upcoming = TripPlanShelf.Shown()
-    /// 点線の背「旅を計画する」（自分の棚だけ）
+    /// 点線の背「旅を計画する」
     var onNewTrip: (() -> Void)? = nil
+    /// 棚の下の「旅した場所」の地図に出す数と、その持ち主。nil なら地図を出さない（写真を読み終えるまで）
+    var places: ProfileTravelRecord.Summary? = nil
+    var userId: String? = nil
+
+    /// 地図の県から選んだ一冊（棚が開く）
+    @State private var requested: TripBookshelf.Book?
 
     /// 0冊のときの次の一手の題（下の「投稿」の行と同じ語・2026-10-16）
     nonisolated static var startTripTitle: String { L("旅の写真からまとめて", "From a trip in your photos") }
 
-    nonisolated static var explanation: String { explanation(isMine: true) }
-
     /// 旅が無いときの1行（2026-11-23 owner「日本語として自然なのにして」・札 #714 のコメント）。
-    /// アプリは近い日に撮った写真を1つの旅にまとめるので「同じ場所」ではなく「同じ旅」。人の棚は本人の操作を言わない
-    nonisolated static func explanation(isMine: Bool) -> String {
-        guard isMine else {
-            return L("同じ旅で撮った写真が2枚以上載ると、旅の記録が一冊できます",
-                     "Two or more photos from the same trip make one travel book")
-        }
-        return L("同じ旅で撮った写真を2枚以上載せると、旅の記録が一冊できます",
-                 "Post two or more photos from the same trip to make a travel book")
+    /// アプリは近い日に撮った写真を1つの旅にまとめるので「同じ場所」ではなく「同じ旅」
+    nonisolated static var explanation: String {
+        L("同じ旅で撮った写真を2枚以上載せると、旅の記録が一冊できます",
+          "Post two or more photos from the same trip to make a travel book")
     }
 
-    /// 本のある自分の棚の下の1行（2026-12-10 owner「本棚は2枚以上写真ないとできない。その旨の注記を、ユーザがわかりやすいように」）。
+    /// 本のある棚の下の1行（2026-12-10 owner「本棚は2枚以上写真ないとできない。その旨の注記を、ユーザがわかりやすいように」）。
     /// 1枚だけ載せた旅が棚に無い理由を、棚を見たその場で分かるようにする。11-23 の「旅があるときは出さない」を改めた。
-    /// 人の棚では出さない（本人の操作の話なので）。枚数は `TripBook.minPhotos` から
+    /// 枚数は `TripBook.minPhotos` から
     nonisolated static var footnote: String {
         L("同じ旅で撮った写真が\(TripBook.minPhotos)枚以上になると、一冊として棚に並びます",
           "A trip joins the shelf once it has \(TripBook.minPhotos) or more photos")
@@ -87,8 +84,8 @@ struct TripShelfList: View {
     }
 
     private var activeMemo: TripBookshelf.BookMemo { sharedMemo ?? memo }
-    /// 棚に混ぜる旅行プラン（人の棚では空）
-    private var plans: [TripPlanShelf.Plan] { upcoming.plans(isMine: isMine) }
+    /// 棚に混ぜる旅行プラン
+    private var plans: [TripPlanShelf.Plan] { upcoming.plans }
 
     var body: some View {
         let input = ShelfInput(posted: trips, device: deviceBooks.filter(TripBookshelf.showsOnShelf), names: deviceNames)
@@ -145,11 +142,11 @@ struct TripShelfList: View {
     }
 
     /// 空の状態: 空の棚に点線の1冊を置き、今と同じ文と入口（v2 Components 06: 明朝 20 の見出し → 1行 → 次の一手）。
-    /// 次の一手は自分の棚だけ（下の「投稿」と同じ道 `TabRouter.openPost`）
+    /// 次の一手は下の「投稿」と同じ道（`TabRouter.openPost`）
     private var emptyShelf: some View {
         VStack(spacing: 0) {
             Group {
-                if let onNewTrip, isMine, TripPlanShelf.showsNewTrip([], plansKnown: upcoming.isKnown) {
+                if let onNewTrip, TripPlanShelf.showsNewTrip([], plansKnown: upcoming.isKnown) {
                     ShelfCase(spines: []) { NewTripSpine(action: onNewTrip) }
                 } else {
                     EmptyShelfCase()
@@ -159,10 +156,10 @@ struct TripShelfList: View {
             if let deviceNotFound {
                 DeviceTripNotFoundState(result: deviceNotFound, store: .shared)
             } else {
-                EmptyState(icon: nil, title: L("まだ旅はありません", "No trips yet"), message: Self.explanation(isMine: isMine),
-                           actionTitle: isMine ? Self.startTripTitle : nil,
+                EmptyState(icon: nil, title: L("まだ旅はありません", "No trips yet"), message: Self.explanation,
+                           actionTitle: Self.startTripTitle,
                            actionIdentifier: "trips.emptyStart",
-                           action: isMine ? { TabRouter.shared.openPost(.trip) } : nil)
+                           action: { TabRouter.shared.openPost(.trip) })
                     .padding(.horizontal, JPSpace.gutter)
             }
         }
@@ -170,12 +167,12 @@ struct TripShelfList: View {
 
     private func shelf(_ photoBooks: [TripBookshelf.Book]) -> some View {
         let books = TripPlanShelf.shelf(photoBooks, plans: plans)
-        let newTrip = isMine && TripPlanShelf.showsNewTrip(books, plansKnown: upcoming.isKnown) ? onNewTrip : nil
+        let newTrip = TripPlanShelf.showsNewTrip(books, plansKnown: upcoming.isKnown) ? onNewTrip : nil
         return VStack(spacing: 0) {
-            TripBookshelfView(books: books, isMine: isMine, onNewTrip: newTrip) { book in
+            TripBookshelfView(books: books, onNewTrip: newTrip, requested: $requested) { book in
                 switch book.source {
                 case .posted(let trip):
-                    TripBookView(trip: trip, isPublic: isPublic, isMine: isMine)
+                    TripBookView(trip: trip, isPublic: isPublic)
                 case .device(let trip):
                     DeviceTripBookView(trip: trip, name: book.name)
                 case .plan:
@@ -183,12 +180,12 @@ struct TripShelfList: View {
                     EmptyView()
                 }
             }
-            // 白い本の見開きは棚の下まで出るので、下の注記より手前に描く
-            .zIndex(plans.isEmpty ? 0 : 1)
+            // 開いた本の見開きは棚の下まで出るので、下の注記と地図より手前に描く
+            .zIndex(1)
             if let deviceNotFound {
                 // 旅行プランの白い本だけの棚でも、写真を許可したあとの答えを出す
                 DeviceTripNotFoundState(result: deviceNotFound, store: .shared)
-            } else if isMine {
+            } else {
                 Text(Self.footnote)
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
@@ -198,6 +195,10 @@ struct TripShelfList: View {
                     .padding(.horizontal, JPSpace.gutter)
                     .padding(.top, JPSpace.m)
                     .accessibilityIdentifier("trips.footnote")
+            }
+            if let places, !photoBooks.isEmpty {
+                TripPlacesMap(books: photoBooks, summary: places, userId: userId) { requested = $0 }
+                    .padding(.top, JPSpace.section)
             }
         }
     }
@@ -215,10 +216,10 @@ struct OpenedPlan: Hashable, Identifiable {
 struct TripBookshelfView<Opened: View>: View {
 
     let books: [TripBookshelf.Book]
-    /// 自分の棚か。開いた一冊の終わりの所の前と次の一冊を、人の棚では公開している一冊だけにする（`TripBookReading.neighbors`）
-    let isMine: Bool
     /// 点線の背「旅を計画する」。nil なら出さない（`TripPlanShelf.showsNewTrip`）
     var onNewTrip: (() -> Void)? = nil
+    /// 棚の外（「旅した場所」の地図）から選ばれた一冊。背が画面の外にあるので、背からの動きは無しで頁を開く
+    @Binding var requested: TripBookshelf.Book?
     @ViewBuilder let open: (TripBookshelf.Book) -> Opened
 
     @Namespace private var bookSpace
@@ -324,6 +325,11 @@ struct TripBookshelfView<Opened: View>: View {
                 if let next { openNeighbor(next) }
             }
         }
+        .onChange(of: requested) { _, book in
+            guard let book else { return }
+            requested = nil
+            if presented == nil, openedPlan == nil, !stage.isBusy, stage.stage == nil { presented = book }
+        }
         // UI テストの事実取り: 本棚が出てから2秒の、主の糸のいちばん長い塞がり（`ShelfBuildProbe.watchStalls`・Mac run 2236）
         .onAppear { if PreviewSession.pullProbe { ShelfBuildProbe.shared.watchStalls() } }
         .onDisappear { leaveShelf() }
@@ -350,7 +356,7 @@ struct TripBookshelfView<Opened: View>: View {
 
     /// 開いた一冊の終わりの所の道（前と次の一冊・棚に戻る）。前と次は撮った順の前後（`TripBookReading.neighbors`）
     private func links(for book: TripBookshelf.Book) -> TripBookShelfLinks {
-        let near = TripBookReading.neighbors(of: book.id, in: books, isMine: isMine)
+        let near = TripBookReading.neighbors(of: book.id, in: books)
         return TripBookShelfLinks(previous: near.previous, next: near.next,
                                   open: { other in
                                       // 閉じ始めたあとの押し（二度押し・動きを減らす設定・VoiceOver）は捨てる

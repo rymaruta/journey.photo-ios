@@ -70,7 +70,7 @@ enum WishlistSync {
         var removing = 0
     }
 
-    /// いくつかを続けて入れる（「スクショから見つける」・2026-12-22）。サーバーの口は1件ずつなので1件ずつ順に送り、
+    /// いくつかを続けて入れる（「スクショから見つける」と「いまから回る」）。サーバーの口は1件ずつなので1件ずつ順に送り、
     /// 途中の1件が失敗しても残りは送る。**途中で人が替わったら、残りはその人の控えに入れない**
     static func addAll(_ keys: [String], store: WishlistStore, service: SavedSpotService) async -> Batch {
         let owner = store.owner
@@ -102,6 +102,13 @@ enum WishlistSync {
         // 評価をお願いする頃合いは、何か所入れても1回と数える
         if sent { ReviewPromptStore.shared.noteHappyMoment() }
         return batch
+    }
+
+    /// まとめて入れられなかったときの文。全部入ったら nil
+    static func failureText(_ batch: Batch) -> String? {
+        // いっぱいのときは、もう一度押しても入らない。外す数を伝える（ほかの画面と同じ文）
+        if batch.removing > 0 { return notice(for: .full(removing: batch.removing))?.text }
+        return batch.failed.isEmpty ? nil : ScreenshotPlacesText.failed(count: batch.failed.count)
     }
 
     private static func apply(_ key: String, wanted: Bool,

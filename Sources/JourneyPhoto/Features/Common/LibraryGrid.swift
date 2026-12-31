@@ -35,7 +35,7 @@ struct LibraryGrid: View {
     /// カメラのマスの読み上げの補足（投稿とストーリーで言うことが違う）
     var cameraHint: String = L("撮ってストーリーにします", "Take a photo or video for your story")
     /// カメラを使える端末か（シミュレータでは押せない形で残す・マスの並びを端末で変えない）
-    var cameraAvailable: Bool = StoryCameraView.isAvailable
+    var cameraAvailable: Bool = CameraPicker.isAvailable
     let onCamera: () -> Void
     /// 「構図を重ねて撮る」のマス（投稿の入口だけ・2026-11-18 判断）。nil なら出さない。
     /// 前は投稿のシートの札だった（入口を増やさないよう、シートをやめた分を一覧の中へ移した）

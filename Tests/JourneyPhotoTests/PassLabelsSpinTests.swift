@@ -181,6 +181,9 @@ final class PassLabelsSpinTests: XCTestCase {
     /// メダルと同じ手触り（幅いっぱいで 1.5π・惰性の上限・減らす設定では弱く）
     func testSameFeelAsMedal() {
         XCTAssertEqual(SpinMotion.yawDelta(dx: 300, width: 300), 1.5 * .pi, accuracy: 1e-9)
+        // 指の速さは勢いの見込みから（見込みは離してからおよそ 0.25 秒ぶん。50 先まで見込めば 200pt/秒）
+        XCTAssertEqual(SpinMotion.fingerSpeed(translation: 30, predicted: 80), 200, accuracy: 1e-9)
+        XCTAssertEqual(SpinMotion.fingerSpeed(translation: -30, predicted: -80), -200, accuracy: 1e-9)
         XCTAssertEqual(SpinMotion.releaseVelocity(vx: 1e6, width: 300, reduceMotion: false), SpinMotion.velocityLimit)
         XCTAssertEqual(SpinMotion.releaseVelocity(vx: -1e6, width: 300, reduceMotion: true), -SpinMotion.reducedVelocityLimit)
     }

@@ -42,7 +42,7 @@ struct TrunkPartsBoxView: View {
         .webScreen()
         .navigationTitle(L("部品箱", "Parts box"))
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(isPresented: $showGacha) { TrunkGachaView(model: model) }
+        .navigationDestination(isPresented: $showGacha) { TrunkGachaView(model: model, ownerName: ownerName) }
         .sheet(item: $missing) { part in
             TrunkMissingPartSheet(model: model, part: part) {
                 missing = nil
@@ -281,7 +281,7 @@ struct TrunkPartsBoxView: View {
     private func dock(_ state: TrunkState) -> some View {
         HStack(spacing: 8) {
             NavigationLink {
-                TrunkGachaView(model: model)
+                TrunkGachaView(model: model, ownerName: ownerName)
             } label: {
                 HStack(spacing: 6) {
                     TrunkCoinMark(size: 14)

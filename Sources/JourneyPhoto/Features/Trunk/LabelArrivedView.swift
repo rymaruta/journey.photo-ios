@@ -361,7 +361,8 @@ struct LabelArrivedView: View {
         #endif
         sentence = ArrivalFact.sentence(label: label, photos: nil)
         if sentence != nil { return }
-        let mine = await ProfileImageFromPhoto.myPhotos(environment: environment)
+        // 一文は旅の写真から作る
+        let mine = await ProfileImageFromPhoto.myPhotos(environment: environment)?.filter { !$0.isDaily }
         sentence = ArrivalFact.sentence(label: label, photos: mine)
     }
 
@@ -639,7 +640,10 @@ enum TrunkArrivalLayout {
 
     /// 写真の大きさ。縦横比のまま、幅 132、高さ 200 の中にいちばん大きく（分からない間は 3:4 の場所だけ取る）
     static func photoSize(ratio: Double?) -> CGSize {
-        AgainPair.fitted(aspect: ratio ?? 0.75, width: photoWidth, height: photoMaxHeight)
+        let ratio = ratio ?? 0.75
+        guard ratio > 0 else { return .zero }
+        return photoWidth / photoMaxHeight <= ratio ? CGSize(width: photoWidth, height: photoWidth / ratio)
+                                                   : CGSize(width: photoMaxHeight * ratio, height: photoMaxHeight)
     }
 }
 

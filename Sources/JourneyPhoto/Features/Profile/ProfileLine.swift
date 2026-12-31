@@ -100,10 +100,13 @@ enum ProfileLine {
     ///
     /// **並びと名前はマイページと同じ「投稿・フォロワー・フォロー中」**（2026-10-21 判断・run 609 の 14 と 21）。
     /// 前は人のページだけ「フォロワー・フォロー中・写真」で、同じ部品なのに順も名前も違って見えた
-    static func counts(followers: PhotoCount, following: PhotoCount, photos: PhotoCount?) -> [Count] {
+    ///
+    /// `photosHaveMore`: 日常の続きをまだ読んでいない。読めた数に「+」を付ける（少ない数を、全部の数のように出さない）
+    static func counts(followers: PhotoCount, following: PhotoCount, photos: PhotoCount?, photosHaveMore: Bool = false) -> [Count] {
         var items: [Count] = []
         if let photos {
-            items.append(Count(kind: .photos, value: statValue(photos),
+            let more = photosHaveMore && photos.loadedValue != nil ? "+" : ""
+            items.append(Count(kind: .photos, value: statValue(photos).map { $0 + more },
                                label: L("投稿", photos.loadedValue == 1 ? "Post" : "Posts")))
         }
         items.append(Count(kind: .followers, value: statValue(followers),

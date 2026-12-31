@@ -64,9 +64,7 @@ enum PassBundleNotifier {
         // いま以前は trigger なし（すぐ出す）。後なら秒まで合わせる（分までだと、15 分の間の終わりより
         // 最大 59 秒早く鳴る）
         let trigger: UNNotificationTrigger? = date > now
-            ? UNCalendarNotificationTrigger(
-                dateMatching: calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date),
-                repeats: false)
+            ? UNCalendarNotificationTrigger(dateMatching: triggerParts(for: date, calendar: calendar), repeats: false)
             : nil
         // 前に積んだ取り消しが終わってから入れる（同じ識別子を消したあとに入れ直す順を崩さない・#647）
         await PendingNotificationRemoval.drained()
@@ -77,6 +75,12 @@ enum PassBundleNotifier {
         } catch {
             DevLog.print("[pass] 知らせを予約できませんでした: \(error)")
         }
+    }
+
+    /// 予約の時の部品。**時間帯も入れる**——入れないと、予約した後に違う時間帯の国へ動いた端末で、
+    /// 券が届く時（`deliverAt`）とずれて鳴る（2026-12-30）
+    static func triggerParts(for date: Date, calendar: Calendar) -> DateComponents {
+        calendar.dateComponents([.year, .month, .day, .hour, .minute, .second, .timeZone], from: date)
     }
 
     /// まだ鳴っていない、すぐ届く形の知らせを消す（束を開いた——古い枚数で後から鳴らさない）
@@ -91,8 +95,9 @@ enum PassBundleNotifier {
         PendingNotificationRemoval.remove(days(calendar: calendar, now: now).map(identifier(day:)))
     }
 
-    /// 予約を全部消す（オフにした・人が替わった・退会）。**今日と次の日の分**を消す
-    /// （予約は届く日ごとなので、それより先の日の予約は作られない）。すぐ届く形の分も
+    /// 予約を全部消す（オフにした・人が替わった・退会）。**前の日から次の日の分**を消す
+    /// （予約は届く日ごとなので、それより先の日の予約は作られない。前の日は、時間帯の違う国で予約した分）。
+    /// すぐ届く形の分も
     static func cancelAll(calendar: Calendar = .current, now: Date = Date()) {
         let days = days(calendar: calendar, now: now)
         // 主スレッドで消さない（`PendingNotificationRemoval`・#647）
@@ -100,7 +105,7 @@ enum PassBundleNotifier {
     }
 
     private static func days(calendar: Calendar, now: Date) -> [String] {
-        (0...1).compactMap { calendar.date(byAdding: .day, value: $0, to: now) }
+        (-1...1).compactMap { calendar.date(byAdding: .day, value: $0, to: now) }
             .map { PassExchange.dayKey($0, calendar: calendar) }
     }
 }

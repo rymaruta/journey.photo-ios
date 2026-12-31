@@ -65,11 +65,8 @@ enum PassPrivacyText {
           "After you tap Continue, iPhone will ask to use Bluetooth. You can turn it off anytime.")
     }
 
-    /// 知らせをまとめる間（分・`PassExchange.noticeInterval` から）
-    static var noticeMinutes: Int { Int(PassExchange.noticeInterval / 60) }
-
     /// 設定の「夕方にまとめて受け取る」の説明（2026-11-10）。2026-12-10 判断（設定の案 A）: 入切の説明はオンにしたときの動きだけ。
-    /// すぐ届くこと、知らせが `noticeMinutes` 分に1回までのことは、使い方の「すれちがい乗車券の使い方」（`/help/pass`）にある
+    /// すぐ届くこと、知らせが15分に1回まで（`PassExchange.noticeInterval`）のことは、使い方の「すれちがい乗車券の使い方」（`/help/pass`）にある
     /// （同じ日の長い説明の移し先で、オンにする前の説明からも使い方へ移した）
     static var eveningDetail: String {
         L("その日の分を、18時にまとめて受け取ります", "Get the day\u{2019}s tickets together at 6 PM")

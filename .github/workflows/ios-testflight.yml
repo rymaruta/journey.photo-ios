@@ -12,7 +12,9 @@
 name: TestFlight
 # ビルドだけの回（screens=build）は一覧で見分けられる名前にする（`Tools/wait-mac-run.sh` もこの名前で見分ける）。
 # 他の回は今までどおり「TestFlight」。workflow_call で呼ばれた回は呼んだ側の名前になる（ここは効かない）
-run-name: ${{ inputs.screens == 'build' && 'ビルドだけ' || 'TestFlight' }}
+# 2026-12-31: macos-26 の台で流した回は、後ろに（macos-26）を付ける。単体テストを流さない回（unit=false）は（単体なし）を付ける
+# （緑でもマージの条件を満たさない回を、一覧と `Tools/wait-mac-run.sh` の答えで見分ける）
+run-name: ${{ inputs.screens == 'build' && 'ビルドだけ' || 'TestFlight' }}${{ inputs.screens != 'build' && inputs.unit == false && '（単体なし）' || '' }}${{ inputs.runner == 'macos-26' && '（macos-26）' || '' }}
 
 on:
   workflow_call:
@@ -35,6 +37,12 @@ on:
       first:
         type: string
         default: ""
+      unit:
+        type: boolean
+        default: true
+      runner:
+        type: string
+        default: "xcode-27"
       ascVersion:
         type: string
         default: ""
@@ -88,6 +96,20 @@ on:
         description: "検証用：最初に実行するUIテスト（通常は空欄）"
         type: string
         default: ""
+      # 2026-12-31 判断（owner「Macの順番待ち解消したい」）: 名指しの画面の試験だけを Mac 1台で流す（単体テストの台を頼まない）。
+      # 同じ中身で単体テストがもう緑の、画面の試験の流し直しに使う。使えるのは screens に名指しした回だけ
+      # （全部・auto・上げる回などでは「UIテストの分割実行を判定」が赤で止める）。「全部のテストが通った」の印は付かない
+      unit:
+        description: "単体テストも流す（false は名指しした画面のテストだけ。screens の名指しが要る）"
+        type: boolean
+        default: true
+      # 2026-12-31 判断（同上）: xcode-27 の台が足りず、頼んだ job の約半分が来なかった（runner-images #15616）。組む・試験は
+      # macos-26（Xcode 26.6・iOS 26.5 のシミュレーター。版は Tools/toolchain.env）でも流せる。配る `build` の job はいつも xcode-27
+      runner:
+        description: "組む・テストする Mac（配信はいつも xcode-27）"
+        type: choice
+        options: [xcode-27, macos-26]
+        default: xcode-27
       # 2026-11-23 判断（札 #604・owner「仕組み作ろう」）: storeShots の回で作った絵を、その場から App Store Connect の
       # 「提出の準備中」の版に入れ替える（`Tools/asc-screenshots.py`）。owner は iPhone しか無く、Web では画面写真を足せない。
       # S3 から取り直さない（CI の役割は置くことしかできない）。空なら上げない。ascApply=false は下見（計画を出すだけ）
@@ -1120,13 +1142,24 @@ jobs:
   build-only:
     name: ビルドだけ（コンパイルの確認）
     if: ${{ inputs.screens == 'build' }}
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner == 'macos-26' && 'macos-26' || 'xcode-27' }}
+    # 選ぶ Xcode の版と、組んだ品の印を台ごとに分ける（`Tools/select-xcode.sh`・`mac-test-build`）
+    env:
+      JP_RUNNER: ${{ inputs.runner == 'macos-26' && 'macos-26' || 'xcode-27' }}
     # 🔴 **一時だけ 40分**（2026-11-19・#647）。Xcode 27 へ移した直後は控え（鍵に Xcode の版が入る）が無く、
     # 依存から組み直す。控えなしの回は Xcode 26 で job 19分49秒（run 1577）、Xcode 27 で 20分10秒（run 1578）で、
     # 20分の上限に当たる。xcode-27 の控えが `build` の job で一度できたら（`Xcode27.*` の鍵の控えが Actions の
     # caches に載ったら）20分に戻す
-    timeout-minutes: 40
+    # macos-26 は控えが無く、最初から組むと 24〜50 分かかる見込み（2026-12-31）なので 90 分
+    timeout-minutes: ${{ inputs.runner == 'macos-26' && 90 || 40 }}
     steps:
+      # 配る形の大きさは、配る台（Xcode 27）で測らないと意味がない
+      - name: 大きさを測る回は xcode-27 で流す
+        if: ${{ inputs.size && inputs.runner == 'macos-26' }}
+        run: |
+          echo "::error::size=true は runner=xcode-27 で流してください（配る版と同じ Xcode で測る）"
+          exit 1
+
       - uses: actions/checkout@v7
 
       # 選ぶ・控えを戻す（読むだけ）・プロジェクトを作る・組む・包む・置く（`test-products`）・エラーと警告をまとめの頁に並べるは
@@ -1246,6 +1279,7 @@ jobs:
       sharded: ${{ steps.decide.outputs.sharded }}
       split: ${{ steps.decide.outputs.split }}
       build-job: ${{ steps.decide.outputs.build-job }}
+      pre-parts: ${{ steps.decide.outputs.pre-parts }}
       products-run: ${{ steps.reuse.outputs.run }}
     steps:
       - uses: actions/checkout@v7
@@ -1261,9 +1295,12 @@ jobs:
           SCREENS: ${{ inputs.screens }}
           SUBMIT: ${{ inputs.submit }}
           STORE_SHOTS: ${{ inputs.storeShots }}
+          UNIT: ${{ inputs.unit }}
+          RUNNER_KIND: ${{ inputs.runner }}
         run: |
           set -euo pipefail
-          python3 Tools/pick-ui-tests.py --jobs "${SUBMIT:-}" "${STORE_SHOTS:-}" "${SCREENS:-}" | tee -a "$GITHUB_OUTPUT"
+          # unit=false・runner=macos-26 が効かない組み合わせ（上げる回・auto など）は、ここで理由を出して赤にする
+          python3 Tools/pick-ui-tests.py --jobs "${SUBMIT:-}" "${STORE_SHOTS:-}" "${SCREENS:-}" "${UNIT:-}" "${RUNNER_KIND:-}" | tee -a "$GITHUB_OUTPUT"
 
       # **何を先に流し、どう分けるかを最初に決める**（前は「テスト用ビルドを準備」の Mac の上で決めていた）。
       # 全部の回: 枝の差分（GitHub の比べる口 main...この sha）から `pick-ui-tests.py --plan`。読めなければ起動の見張りだけを先に流す。
@@ -1276,6 +1313,7 @@ jobs:
           FIRST: ${{ inputs.first }}
           SCREENS: ${{ inputs.screens }}
           SPLIT: ${{ steps.decide.outputs.split }}
+          UNIT: ${{ inputs.unit }}
         run: |
           set -euo pipefail
           if [ "$SPLIT" = "true" ]; then
@@ -1292,7 +1330,11 @@ jobs:
           else
             {
               echo "### UI テストを絞った回（screens: ${SCREENS}）"
-              echo "単体テスト（全部）と、名指しした UI テストを別々の Mac で同時に流します。この回は全件 UI テスト済みとは数えません。"
+              if [ "$UNIT" = "false" ]; then
+                echo "**単体テストは流しません**（unit=false）。名指しした UI テストだけを Mac 1台で流します。マージの前に、同じ中身で単体テストの緑が別に要ります。"
+              else
+                echo "単体テスト（全部）と、名指しした UI テストを別々の Mac で同時に流します。この回は全件 UI テスト済みとは数えません。"
+              fi
               python3 Tools/pick-ui-tests.py --narrow build/ui-plan "${SCREENS:-}"
             } >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -1307,21 +1349,23 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      # **同じ sha のビルドだけの回が組んだ品を探す**（2026-12-02・札 #811）。見つかれば「テスト用ビルドを準備」を飛ばし、
+      # **同じ sha の回が組んだ品を探す**（2026-12-02・札 #811。2026-12-31 からビルドだけの回に加えて、終わったテストの回の
+      # 「テスト用ビルドを準備」の品も）。台の種類と Xcode の版が同じ品だけ。見つかれば「テスト用ビルドを準備」を飛ばし、
       # 単体・UI の台はその回の `test-products` を落とす。見つからなければ空（今までどおり組む）
-      - name: ビルドだけの回の品を探す
+      - name: 同じ sha で組んだ品を探す
         id: reuse
         if: ${{ steps.decide.outputs.sharded == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          RUNNER_KIND: ${{ inputs.runner }}
         run: |
           set -euo pipefail
-          run="$(python3 Tools/test-products.py reuse "$GITHUB_REPOSITORY" "$GITHUB_SHA")"
+          run="$(python3 Tools/test-products.py reuse "$GITHUB_REPOSITORY" "$GITHUB_SHA" "${RUNNER_KIND:-xcode-27}")"
           echo "run=$run" >> "$GITHUB_OUTPUT"
           if [ -n "$run" ]; then
-            echo "### 組んだ品: 同じ sha のビルドだけの回（run id ${run}）の物を使い回します（組む段を飛ばす）" >> "$GITHUB_STEP_SUMMARY"
+            echo "### 組んだ品: 同じ sha・同じ台の回（run id ${run}）の物を使い回します（組む段を飛ばす）" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "### 組んだ品: 同じ sha のビルドだけの回の物が無いので、この回で組みます" >> "$GITHUB_STEP_SUMMARY"
+            echo "### 組んだ品: 同じ sha・同じ台で組んだ物が無いので、この回で組みます" >> "$GITHUB_STEP_SUMMARY"
           fi
 
   test-build:
@@ -1329,7 +1373,9 @@ jobs:
     needs: shard-plan
     # ビルドだけの回の品を使い回すときは組まない（下の pre・ui は skipped のこの job を通して進む）
     if: ${{ needs.shard-plan.outputs.sharded == 'true' && needs.shard-plan.outputs.products-run == '' }}
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner == 'macos-26' && 'macos-26' || 'xcode-27' }}
+    env:
+      JP_RUNNER: ${{ inputs.runner == 'macos-26' && 'macos-26' || 'xcode-27' }}
     # 控えが外れて依存を丸ごと組むと50分を超える（run #8）
     timeout-minutes: 90
     outputs:
@@ -1356,13 +1402,16 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner == 'macos-26' && 'macos-26' || 'xcode-27' }}
+    env:
+      JP_RUNNER: ${{ inputs.runner == 'macos-26' && 'macos-26' || 'xcode-27' }}
     timeout-minutes: 60
     strategy:
       # 片方が落ちても、もう片方は最後まで流す（どちらの失敗も1回で見える）
       fail-fast: false
       matrix:
-        part: [unit, first]
+        # いつもは ["unit","first"]。unit=false の回だけ ["first"]（`pick-ui-tests.py --jobs`）
+        part: ${{ fromJSON(needs.shard-plan.outputs.pre-parts || '["unit","first"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/mac-test-part
@@ -1385,7 +1434,9 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner == 'macos-26' && 'macos-26' || 'xcode-27' }}
+    env:
+      JP_RUNNER: ${{ inputs.runner == 'macos-26' && 'macos-26' || 'xcode-27' }}
     # 1台あたりの見積もりは約 34 分。1本ごとの上限（Tools/xcode-test.sh）に当たる詰まりが続いても抜けられる長さ
     timeout-minutes: 90
     strategy:
@@ -1421,7 +1472,8 @@ jobs:
 
       # 🔴 **「PR の検証」が数える印**（`build` の job の同じ名前の段の注記）。単体・先に流す分・分けた組の
       # 全部が通った回だけ success。分けた組は全部の回（`screens` 空・all）にしか走らないので、絞った回には付かない。
-      # 組んだ品の出どころ（この回・ビルドだけの回）は問わない（先に流す分と単体が通った＝品があって流れた）
+      # 🔴 **macos-26 の回には付けない**（2026-12-31）。配る版は Xcode 27 で組むので、Xcode 26 の全部の緑で PR の検証の Mac を飛ばさない。
+      # 組んだ品の出どころ（この回・ほかの回）は問わない（先に流す分と単体が通った＝品があって流れた）
       - name: 全部のテストが通った（PR の検証が数える印）
-        if: ${{ needs.pre.result == 'success' && needs.ui.result == 'success' }}
+        if: ${{ needs.pre.result == 'success' && needs.ui.result == 'success' && inputs.runner != 'macos-26' }}
         run: echo "単体テストと UI テスト（先に流す分と分けた組 3つ）を絞らずに全部流し、通りました"

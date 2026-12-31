@@ -41,21 +41,18 @@ final class TrunkGachaReadingTests: XCTestCase {
 
     /// 枚数は読めるまで「—」（nil）。前の画面が知っている数があれば先に使い、読めたらサーバーの数
     func testShownCoinsUntilRead() {
-        XCTAssertNil(TrunkGachaFlow.shownCoins(stored: nil, known: nil, phase: .idle, inserting: false))
-        XCTAssertEqual(TrunkGachaFlow.shownCoins(stored: nil, known: 12, phase: .idle, inserting: false), 12)
-        XCTAssertEqual(TrunkGachaFlow.shownCoins(stored: 3, known: 12, phase: .idle, inserting: false), 3)
-        XCTAssertEqual(TrunkGachaFlow.shownCoins(stored: 3, known: 12, phase: .turning, inserting: false), 2)
+        XCTAssertNil(TrunkGachaFlow.shownCoins(stored: nil, known: nil))
+        XCTAssertEqual(TrunkGachaFlow.shownCoins(stored: nil, known: 12), 12)
+        XCTAssertEqual(TrunkGachaFlow.shownCoins(stored: 3, known: 12), 3)
         XCTAssertNotEqual(TrunkGachaText.spinTitle(coins: nil), TrunkGachaText.spinTitle(coins: 0), "読む前に「硬貨がありません」と読み上げる")
     }
 
     /// 数を先に出しても、読めるまでは回せない
     func testCannotTurnUntilRead() {
         for reading in [TrunkGachaFlow.Reading.loading, .offline, .failed("x")] {
-            let idle = TrunkGachaFlow.idle(reading: reading, coins: 12, offline: false)
-            XCTAssertFalse(idle.canTurn, "\(reading)")
-            XCTAssertFalse(idle.crankTurns, "\(reading)")
+            XCTAssertFalse(TrunkGachaFlow.canTurn(reading: reading, coins: 12, offline: false), "\(reading)")
         }
-        XCTAssertTrue(TrunkGachaFlow.idle(reading: .ready, coins: 12, offline: false).canTurn)
+        XCTAssertTrue(TrunkGachaFlow.canTurn(reading: .ready, coins: 12, offline: false))
     }
 
     /// 読めなかったら、カプセルの機械も部品箱も、わけの文を持つ。圏外は圏外と言う。枚数の話にはしない（渡された枚数が出ている）

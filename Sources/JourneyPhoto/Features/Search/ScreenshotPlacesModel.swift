@@ -41,8 +41,6 @@ final class ScreenshotPlacesModel: ObservableObject {
     @Published private(set) var result = ScreenshotPlaces.Result()
     /// 選んでいる場所（`Found.id`）
     @Published private(set) var selected: Set<String> = []
-    /// この画面で行きたい場所に入れた場所
-    @Published private(set) var added: Set<String> = []
     @Published private(set) var isSending = false
     /// 直前に入れられなかった数
     @Published private(set) var failure: String?
@@ -75,7 +73,6 @@ final class ScreenshotPlacesModel: ObservableObject {
         self.capacity = capacity
         result = ScreenshotPlaces.Result()
         selected = []
-        added = []
         failure = nil
         reread(environment: environment)
     }
@@ -211,14 +208,8 @@ final class ScreenshotPlacesModel: ObservableObject {
         let batch = await WishlistSync.addAll(sending.map(\.wishKey), store: store, service: service)
         let done = Set(batch.added)
         let ids = sending.filter { done.contains($0.wishKey) }.map(\.id)
-        added.formUnion(ids)
         selected.subtract(ids)
-        if batch.removing > 0 {
-            // いっぱいのときは、もう一度押しても入らない。外す数を伝える（ほかの画面と同じ文）
-            failure = WishlistSync.notice(for: .full(removing: batch.removing))?.text
-        } else if !batch.failed.isEmpty {
-            failure = ScreenshotPlacesText.failed(count: batch.failed.count)
-        }
+        failure = WishlistSync.failureText(batch)
         return ids.count
     }
 }

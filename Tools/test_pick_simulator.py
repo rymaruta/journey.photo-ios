@@ -38,6 +38,17 @@ class UdidForTests(unittest.TestCase):
     def test_missing_name(self):
         self.assertIsNone(pick.udid_for("iPhone 99", payload()))
 
+    def test_macos_26_runner(self):
+        """macos-26 の台（2026-12-31）: iOS 26.2・26.4・26.5 に同じ機種がある。機種は 17 Pro Max、iOS は Xcode 26.6 の SDK と同じ 26.5"""
+        import json
+        names = ["iPhone 17", "iPhone 17 Pro", "iPhone 17 Pro Max", "iPhone 17e", "iPhone Air", "iPad mini (A17 Pro)"]
+        devices = {f"com.apple.CoreSimulator.SimRuntime.iOS-26-{minor}":
+                   [{"name": n, "udid": f"{minor}{i}", "isAvailable": True, "state": "Shutdown"} for i, n in enumerate(names)]
+                   for minor in (2, 5, 4)}
+        found = json.loads(json.dumps({"devices": devices}))
+        self.assertEqual(pick.newest(pick.available_iphones(found)), "iPhone 17 Pro Max")
+        self.assertEqual(pick.udid_for("iPhone 17 Pro Max", found), "52")
+
     def test_is_udid(self):
         self.assertTrue(pick.is_udid(A))
         self.assertFalse(pick.is_udid("iPhone 18 Pro"))

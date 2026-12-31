@@ -41,7 +41,7 @@ final class CommentNoticeTests: XCTestCase {
         }
     }
 
-    /// 上の帯は灰の地（真鍮の地が「コメントに続けて返す」と2つ続かない・札 #1055 の行11）。真鍮の字が読める濃さ
+    /// 上の帯は灰の地（札 #1055 の行11）。真鍮の字が読める濃さ
     func testPushBannerIsGray() {
         XCTAssertEqual(NotificationsView.pushBannerFill, BrandPalette.surface4)
         XCTAssertGreaterThanOrEqual(BrandPalette.contrast(BrandPalette.accent, NotificationsView.pushBannerFill), 4.5)

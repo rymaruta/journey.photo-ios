@@ -342,7 +342,8 @@ private struct AdminPhotoRowView: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(AdminPhotoText.rowLabel(row, context))
-        .accessibilityAddTraits(selecting && selected ? .isSelected : [])
+        // 子を畳む（`.ignore`）とボタンの印が落ちる（`DMSpotCard` の注記と同じ）。印を付け直す
+        .accessibilityAddTraits(selecting && selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint(selecting ? L("押すと選びます", "Tap to select")
                                      : L("開いて、非公開やおすすめにします", "Opens to hide or feature this photo"))
     }

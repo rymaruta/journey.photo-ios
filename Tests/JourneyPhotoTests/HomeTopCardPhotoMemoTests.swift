@@ -89,8 +89,8 @@ final class HomeTopCardPhotoMemoTests: XCTestCase {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
         XCTAssertTrue(view.contains("photoCards: memo.photoCards(.init(myPhotos: myPhotos, openedBookDays: openedBooks,"),
                       "一冊ができた・1年前を控えから渡していない")
-        XCTAssertTrue(view.contains("deviceTrips.books(posted: memo.postedShots(myPhotos)"),
+        XCTAssertTrue(view.contains("deviceTrips.books(posted: memo.postedShots(postedPhotos)"),
                       "投稿した写真の日と位置を控えから渡していない")
-        XCTAssertFalse(view.contains("LibraryTrips.postedShots(of: myPhotos)"), "body のたびに投稿した写真の日と位置を作っている")
+        XCTAssertFalse(view.contains("LibraryTrips.postedShots(of:"), "body のたびに投稿した写真の日と位置を作っている")
     }
 }

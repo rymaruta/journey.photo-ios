@@ -41,7 +41,7 @@ struct TripPostedView: View {
     @ViewBuilder
     private var page: some View {
         if let made = center.finished[plan.id] {
-            TripBookView(trip: made.book, isMine: true, arrival: made.arrival)
+            TripBookView(trip: made.book, arrival: made.arrival)
         } else {
             sending.viewTypeBoundary()
         }
@@ -254,7 +254,7 @@ struct TripPostedPresenter: ViewModifier {
                 Task { @MainActor in
                     guard await TabRouter.waitUntilFree(closing: closeSheets, isFree: isFree) else {
                         _ = center.takeRequested()
-                        toasts.show(L("いま開いている画面を閉じてから、マイページの旅の記録でご覧ください",
+                        toasts.show(L("いま開いている画面を閉じてから、マイページの本棚でご覧ください",
                                       "Close the current screen, then open it from your trips on your profile."), kind: .info)
                         return
                     }

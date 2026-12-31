@@ -1,60 +1,44 @@
 import Foundation
 
-/// プロフィールの表示切り替え。本人は 投稿 / 旅の記録 / 行きたい場所 / お気に入り
-/// （整理案 05c）、他人のページは 投稿 / マップ。
-///
-/// **年表は外した。** 同じ写真を日付で並べ直すだけの見せ方で、
-/// **「旅」の一冊**（`TripBook`——表紙・時間順のページ・足取り）が
-/// その役目をより強く果たす。マイページではタブの「旅の記録」から入る。
+/// プロフィールの札（2026-12-31 owner）。自分のページは 投稿 / 日常 / 人気 / 本棚、人のページは 投稿 / 日常 / 人気。
+/// 日常と人気は、中身がある人だけ。本棚（旅の一冊と旅した場所の地図）は自分にだけ見える。
+/// 保存した写真と行きたい場所は札に置かず、右上のしおりの画面（`SavedScreen`）
 enum ProfileTab: String, CaseIterable, Identifiable {
     case posts
-    /// 旅の一冊の棚（`TripBook`）。**本人のページだけ**——以前は写真の上に
-    /// 「旅の記録」の札を別に置いていた（整理案 05c でタブへ移した）
+    /// 旅に混ぜない、ふだんの写真
+    case daily
+    /// いいねの多い写真（`ProfilePopular`）
+    case popular
+    /// 本棚（`TripBook`）。**本人のページだけ**
     case trips
-    /// 行きたいスポット（`WishlistStore`）。**本人の一覧だけ**（`/user/spots` は本人しか読めない）
-    case wishlist
-    case map
-    case favorites
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .posts: return L("投稿", "Posts")
-        case .trips: return L("旅の記録", "Trips")
-        case .wishlist: return L("行きたい場所", "Want to go")
-        case .map: return L("マップ", "Map")
-        // 2026-10-16: 「お気に入り」→「保存」。メニューの「保存した写真」・写真の詳細のしおり（保存）と呼び名をそろえた
-        case .favorites: return L("保存", "Saved")
+        case .daily: return L("日常", "Daily")
+        case .popular: return GallerySort.popular.chipLabel
+        case .trips: return L("本棚", "Shelf")
         }
     }
 
-    var systemImage: String {
-        switch self {
-        case .posts: return "square.grid.2x2"  // 板 05c: 2×2 の格子
-        case .trips: return "book.closed"
-        // 2026-11-13（#187・案 B）: ハートから旗へ。ハートはいいねの印で意味が重なる。写真の詳細の「行きたい」も旗
-        case .wishlist: return "flag"
-        case .map: return "map"
-        case .favorites: return "bookmark"
-        }
+    /// 並べる札。`showsDaily`、`showsPopular` は、見せる中身があるか
+    static func tabs(isMe: Bool, showsDaily: Bool = false, showsPopular: Bool = false) -> [ProfileTab] {
+        [.posts] + (showsDaily ? [.daily] : []) + (showsPopular ? [.popular] : []) + (isMe ? [.trips] : [])
     }
+}
 
-    /// **行きたい場所とお気に入りは、その端末の持ち主にしか無い。**
-    ///
-    /// どちらも本人の控えで（`WishlistStore` / `FavoritesStore`）、サーバーも
-    /// 本人の一覧しか返さない（`/user/spots` は JWT の本人の行だけ）ので、
-    /// 他人のぶんは**取りようがない**。以前は他人の
-    /// ページにも「お気に入り」の札を出して、押すと「本人だけが見られます」と
-    /// 返していた——押しても何も出ない札は、壊れているのと見分けが付かない。
-    /// 出さない方が正直。
-    ///
-    /// **本人のページに「マップ」は出さない**（整理案 05c・2026-09-26）。
-    /// 下の札の「マップ」と入口が重なっていた。代わりに「旅の記録」を置く
-    /// ——旅の一冊にも足取りの地図がある。他人のページは今まで通り
-    static func tabs(isMe: Bool) -> [ProfileTab] {
-        isMe ? [.posts, .trips, .wishlist, .favorites] : [.posts, .map]
-    }
+/// 「投稿」と「日常」の札に並べる写真（2026-12-31 owner・マイページと人のページで同じ）。
+/// 「日常」の札は旅と日常の両方がある人だけ。日常だけの人は、「投稿」にそのまま並べる（中身の無い札を出さない）
+struct ProfileShelves: Equatable {
+    let trips: [Photo]
+    let daily: [Photo]
+
+    var showsDaily: Bool { !trips.isEmpty && !daily.isEmpty }
+    var posts: [Photo] { trips.isEmpty ? daily : trips }
+    /// 「日常」の札の中身（札を出さない人は空）
+    var dailyTab: [Photo] { showsDaily ? daily : [] }
 }
 
 /// 下線の札で切り替える区分（`ProfileTabBar`・`ProfileTabPager`・`ProfileTabSwipe`）。
@@ -68,27 +52,23 @@ protocol PagedTab: Hashable {
     var tabTitle: String { get }
     /// 札の目印（UI テスト・`ScreenshotTests`）。**位置で探させない**
     var tabIdentifier: String { get }
-    /// 札の印（SF Symbols の線の形の名前）。札の行「絵と字」（`ProfileTabBar.iconColumns`）だけが使う。無ければ nil
+    /// 札の印（SF Symbols の線の形の名前か、`ScatteredPhotosIcon.name`）。札の行「絵と字」（`ProfileTabBar.iconColumns`）だけが使う。無ければ nil
     var tabSymbol: String? { get }
-    /// 1行に入らないときの2行の名前（折る所に改行）。無ければ nil（1行のまま）
-    var tabTitleWrapped: String? { get }
 }
 
 extension PagedTab {
     var tabSymbol: String? { nil }
-    var tabTitleWrapped: String? { nil }
 }
 
 extension ProfileTab: PagedTab {
     var tabTitle: String { label }
     var tabIdentifier: String { "profile.tab.\(rawValue)" }
-    var tabSymbol: String? { systemImage }
-    /// 2026-11-13（#187・案 B）: 狭い幅・大きい字で「行きたい／場所」「旅の／記録」と言葉の切れ目で折る
-    var tabTitleWrapped: String? {
+    var tabSymbol: String? {
         switch self {
-        case .trips: return L("旅の\n記録", "Trips")
-        case .wishlist: return L("行きたい\n場所", "Want to\ngo")
-        case .posts, .map, .favorites: return nil
+        case .posts: return "square.grid.2x2"
+        case .daily: return ScatteredPhotosIcon.name
+        case .popular: return "heart"
+        case .trips: return "book.closed"
         }
     }
 }

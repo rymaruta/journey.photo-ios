@@ -140,7 +140,7 @@ final class MoreInfoLinkTests: XCTestCase {
     /// 旅行プランと旅の記録: 入っていないもの、実際の道のりではないことは言う。下書きは端末にだけ残ること
     func testHonestyLinesStay() {
         XCTAssertTrue(TripDraft.explanation.contains(L("移動時間は入っていません", "Travel time isn't included")))
-        XCTAssertTrue(ProfileTravelRecord.distanceNote(isMine: true).contains(L("実際の道のりではありません", "Not the route")))
+        XCTAssertTrue(ProfileTravelRecord.distanceNote.contains(L("実際の道のりではありません", "Not the route")))
         let facts = DraftsText.facts(count: 3, megabytes: 42).map(\.text)
         XCTAssertEqual(facts.count, 3)
         XCTAssertTrue(facts[0].contains(L("この端末にだけ", "this device only")))
@@ -155,7 +155,7 @@ final class MoreInfoLinkTests: XCTestCase {
         }
         XCTAssertFalse(LegalGateText.howToReport.contains("EXIF"))
         XCTAssertFalse(TripDraft.explanation.contains("時間帯の案内"))
-        XCTAssertFalse(ProfileTravelRecord.countriesNote(isMine: true).contains("推測"))
+        XCTAssertFalse(ProfileTravelRecord.countriesNote.contains("推測"))
         XCTAssertFalse(CoverOfferText.footnote(.firstPost).contains("また聞きます"))
     }
 }

@@ -61,7 +61,7 @@ final class ErgonomicsFollowupTests: XCTestCase {
         let expected: [(file: String, corner: String, count: Int)] = [
             ("Features/PhotoDetail/PhotoViewerView.swift", ".cornerTapArea(.topLeading)", 1),   // 写真を大きく見るの ×
             ("Features/Common/SheetCloseButton.swift", ".cornerTapArea(.topLeading)", 1),       // バーの外の「閉じる」
-            ("Features/Stories/StoryCameraView.swift", ".cornerTapArea(.topLeading)", 2),
+            ("Features/Stories/StoryCaptureView.swift", ".cornerTapArea(.topLeading)", 1),
             ("Features/Stories/StoryComposerView.swift", ".cornerTapArea(.topLeading)", 2),
             ("Features/Spots/ComposeGuideView.swift", "roundIcon(\"xmark\", corner: .topLeading)", 1),
             ("Features/Stories/StoryViewerView.swift", ".cornerTapArea(.topTrailing)", 1),       // ストーリーの ×

@@ -114,28 +114,28 @@ final class TabSwitchUnifyTests: XCTestCase {
 
     /// 離れた札を捨てる入れ物（`keepsDistantPages: false`）は、選んでいる札と左右の隣だけを持つ
     func testDistantPagesAreDropped() {
-        let tabs: [ProfileTab] = [.posts, .trips, .wishlist]
+        let tabs: [ProfileTab] = [.posts, .trips, .popular]
         var pages = ProfileTabPages<ProfileTab>(initial: .posts)
         pages.select(.trips)
-        pages.select(.wishlist)
-        pages.trim(around: .wishlist, in: tabs)
-        XCTAssertEqual(pages.built, [.trips, .wishlist], "2つ離れた札を持ち続けている")
+        pages.select(.popular)
+        pages.trim(around: .popular, in: tabs)
+        XCTAssertEqual(pages.built, [.trips, .popular], "2つ離れた札を持ち続けている")
         pages.trim(around: .trips, in: tabs)
-        XCTAssertEqual(pages.built, [.trips, .wishlist], "隣を捨てた（払って戻るたびに作り直す）")
+        XCTAssertEqual(pages.built, [.trips, .popular], "隣を捨てた（払って戻るたびに作り直す）")
         // 🔴 直前に選んでいた札は捨てない（滑っている最中に出ていく札が空になる・すぐ戻るとちらつく）
         var jump = ProfileTabPages<ProfileTab>(initial: .posts)
-        jump.select(.wishlist)
-        jump.trim(around: .wishlist, keeping: .posts, in: tabs)
+        jump.select(.popular)
+        jump.trim(around: .popular, keeping: .posts, in: tabs)
         XCTAssertTrue(jump.isBuilt(.posts), "飛んだとき、出ていく札を捨てた")
         jump.select(.trips)
-        jump.trim(around: .trips, keeping: .wishlist, in: tabs)
-        XCTAssertEqual(Set(jump.built), [.posts, .wishlist, .trips])
+        jump.trim(around: .trips, keeping: .popular, in: tabs)
+        XCTAssertEqual(Set(jump.built), [.posts, .popular, .trips])
     }
 
     /// 🔴 めくりの入れ物は、選び替えのたびに（直前の札を残して）捨てる
     func testPagerTrimsOnSelectionChange() throws {
         let pager = try source("Features/Profile/ProfileTabPager.swift")
-        let body = pager.components(separatedBy: "struct ProfileTabPager<")[1].components(separatedBy: "enum ProfileTabPrebuild")[0]
+        let body = pager.components(separatedBy: "struct ProfileTabPager<")[1].components(separatedBy: "struct ProfileTabSection<")[0]
         XCTAssertTrue(body.contains(".onChange(of: selection) { previous, next in\n            pages.select(next)\n            if !keepsDistantPages { pages.trim(around: next, keeping: previous, in: tabs) }\n        }"),
                       "選び替えたときに離れた札を捨てていない（または直前の札まで捨てる）")
     }
@@ -193,10 +193,10 @@ final class TabSwitchUnifyTests: XCTestCase {
         XCTAssertFalse(code.contains("UIAccessibilityTraits.tabBar"))
         XCTAssertTrue(bar.contains(".accessibilityValue(ProfileTabStyle.position(of: option, in: tabs) ?? \"\")"))
         // 「2/3」は分数と読まれうる。言葉で「3つのうち2つ目」
-        XCTAssertEqual(ProfileTabStyle.position(of: ProfileTab.trips, in: [ProfileTab.posts, .trips, .wishlist]), L("3つのうち2つ目", "2 of 3"))
-        XCTAssertEqual(ProfileTabStyle.position(of: ProfileTab.favorites, in: ProfileTab.tabs(isMe: true)), L("4つのうち4つ目", "4 of 4"))
+        XCTAssertEqual(ProfileTabStyle.position(of: ProfileTab.trips, in: [ProfileTab.posts, .trips, .popular]), L("3つのうち2つ目", "2 of 3"))
+        XCTAssertEqual(ProfileTabStyle.position(of: ProfileTab.trips, in: ProfileTab.tabs(isMe: true, showsDaily: true, showsPopular: true)), L("4つのうち4つ目", "4 of 4"))
         XCTAssertFalse(L("3つのうち2つ目", "2 of 3").contains("/"))
-        XCTAssertNil(ProfileTabStyle.position(of: ProfileTab.map, in: ProfileTab.tabs(isMe: true)))
+        XCTAssertNil(ProfileTabStyle.position(of: ProfileTab.trips, in: ProfileTab.tabs(isMe: false)))
     }
 
     /// 払いの枠を上へ広げる口（札の行が中身の上の見出しの画面）。広げた分も同じ1つの払いが受ける
@@ -255,7 +255,7 @@ final class TabSwitchUnifyTests: XCTestCase {
         let mine = try source("Features/Profile/MyPageView.swift")
         let pinned = mine.components(separatedBy: "private var pinnedTabRow: some View {")[1]
             .components(separatedBy: "\n    }\n")[0]
-        XCTAssertTrue(pinned.contains(".modifier(ProfileTabOverlaySwipe(tabs: ProfileTab.tabs(isMe: true), selection: $tab, control: tabPager))"),
+        XCTAssertTrue(pinned.contains(".modifier(ProfileTabOverlaySwipe(tabs: tabs, selection: $tab, control: tabPager))"),
                       "マイページの留まった札の上で払えない")
         XCTAssertTrue(mine.contains("control: tabPager) { page in"), "留まった札の払いが中身の箱を動かさない（指に付いてこない）")
     }

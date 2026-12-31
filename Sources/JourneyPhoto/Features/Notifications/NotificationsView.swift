@@ -52,7 +52,7 @@ struct NotificationsView: View {
                 SignInView(reason: L("お知らせを見るにはログインしてください", "Sign in to see your activity"),
                            signUpReason: SignInPrompt.notificationsSignUp)
             } else {
-                CommentAnswersHost(notifications: model) { list }
+                list
             }
         }
         .webScreen()
@@ -245,7 +245,6 @@ struct NotificationsView: View {
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
             }
-            CommentAnswersEntry()
             filterChips
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -422,8 +421,7 @@ extension NotificationsView {
 
     /// 「通知をオンにする」の帯。灰の地と細い縁、合図のアイコンと押す所の字は真鍮、文字は白。押せる所は 44pt。
     ///
-    /// 2026-12-23 判断（札 #1055 の行11・板 NotificationsTop）: 前は真鍮の地に真鍮の塗りのボタンで、すぐ下の
-    /// 「コメントに続けて返す」（真鍮の地）と2つ続き、どちらが大事か分からなかった
+    /// 2026-12-23 判断（札 #1055 の行11・板 NotificationsTop）: 前は真鍮の地に真鍮の塗りのボタンだった
     fileprivate func pushBanner(_ banner: ActivityPushBanner) -> some View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: "bell.badge")
@@ -1091,11 +1089,17 @@ final class NotificationsViewModel: ObservableObject {
         guard turn == findingTurn else { return nil }
         if mineState == .failed {
             let generation = self.generation
-            let reread = await Self.withinLimit { try await environment.photos.myPhotos() }
+            let reread = await Self.withinLimit { try await environment.photos.allMyPhotos() }
             guard turn == findingTurn else { return nil }
             settleMine(reread, generation: generation)
         }
         if let photo = mine.first(where: { $0.id == photoId }) { return found(photo, fromPublicFeed: false) }
+        // ほかの人の日常は、どの一覧にも無い。1枚だけ引く
+        if let answer = await Self.withinLimit({ try await environment.photos.photo(id: photoId).map { [$0] } ?? [] }) {
+            guard turn == findingTurn else { return nil }
+            if let photo = answer.first { return found(photo, fromPublicFeed: false) }
+        }
+        guard turn == findingTurn else { return nil }
         return fetched == nil || offline || mineState == .failed || mineState == .loading ? .failed : .gone
     }
 
@@ -1110,7 +1114,7 @@ final class NotificationsViewModel: ObservableObject {
         feedState = .loading
         mineState = .loading
         Task { settleFeed(await Self.withinLimit { try await environment.gallery.fetchPhotos() }, generation: generation) }
-        Task { settleMine(await Self.withinLimit { try await environment.photos.myPhotos() }, generation: generation) }
+        Task { settleMine(await Self.withinLimit { try await environment.photos.allMyPhotos() }, generation: generation) }
     }
 
     /// 写真の一覧を待つ上限（秒）。通信の時間切れ（20秒）より少し長く。**通信の手前（ログインの鍵など）で返らない回も

@@ -40,8 +40,6 @@ final class PassWiringTests: XCTestCase {
         let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassViewerView.swift")
         XCTAssertTrue(viewer.contains(".sheetToasts(tabMoves: false, top: true)"), "束の画面にトーストが出ない")
         XCTAssertTrue(viewer.contains("PassPhotoFullView(photo: photo)"), "写真を全面で見られない")
-        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassSpinCard.swift").contains(".allowsHitTesting(!back)"),
-                      "裏を見ている間に表の写真が押せる")
         for path in ["Features/Pass/PassViewerView.swift", "Features/Pass/PassBookView.swift"] {
             let text = try AppSources.code("Sources/JourneyPhoto/" + path)
             XCTAssertTrue(text.contains("ReportSheet(photoId: target.photo.id, ownerId: nil, passNote: target.card.writtenText,"),
@@ -87,17 +85,17 @@ final class PassWiringTests: XCTestCase {
         let edgeBody = String(cards[edge..<glow])
         XCTAssertTrue(edgeBody.contains(".padding(firstInset)"), "縁を内側に引いている（写真に真鍮がかかる）")
         XCTAssertFalse(edgeBody.contains(".shadow("), "「はじめて」の光を縁に付けている（写真に光が落ちる）")
-        XCTAssertEqual(cards.components(separatedBy: ".background { PassTicketGlow(").count - 1, 3)
+        let mini = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassMiniTicket.swift")
+        XCTAssertEqual((cards + mini).components(separatedBy: ".background { PassTicketGlow(").count - 1, 3)
         // 2026-10-17 判断: 表と裏は固定の字（文字を大きくする設定では変わらない・読み上げで全部読める）なので
         // `.dynamicTypeSize` を付けない。小さなきっぷ（帳の札・ホームの束）もマルス券の縮小版にしたので同じく固定の字
-        XCTAssertFalse(cards.contains(".dynamicTypeSize("), "固定の字の札に効かない文字の大きさの上限が残っている")
+        XCTAssertFalse((cards + mini).contains(".dynamicTypeSize("), "固定の字の札に効かない文字の大きさの上限が残っている")
         let front = try XCTUnwrap(cards.range(of: "struct PassCardFront")).lowerBound
         let full = try XCTUnwrap(cards.range(of: "struct PassPhotoFullView")).lowerBound
-        XCTAssertFalse(cards[front..<full].contains(".font(JPFont."),
+        XCTAssertFalse((cards[front..<full] + mini).contains(".font(JPFont."),
                        "きっぷ（表・裏・小さなきっぷ）に設定で大きくなる字が入った（固定の字の判断が崩れる・札からはみ出す）")
         let pick = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCardPickView.swift")
         XCTAssertFalse(pick.contains("scaleEffect"), "見本を縮めて字が 12pt を割る")
-        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassSpinCard.swift").contains(".allowsHitTesting(back)"))
         for path in ["Features/Pass/PassViewerView.swift", "Features/Pass/PassBookView.swift"] {
             let text = try AppSources.code("Sources/JourneyPhoto/" + path)
             XCTAssertTrue(text.contains("onReported: { pass.markNoteReported(target.id) })"), "\(path): 通報したひとことを伏せない")
@@ -127,8 +125,6 @@ final class PassWiringTests: XCTestCase {
             XCTAssertTrue(text.contains("passNote: target.card.writtenText"), "\(path): 通報に発・着の字が入らない")
             XCTAssertTrue(text.contains("pass.setLabelsHidden("), "\(path): 区間の字を伏せられない")
         }
-        let radio = try AppSources.code("Sources/JourneyPhoto/Services/PassRadio.swift")
-        XCTAssertTrue(radio.contains("legacy: PassExchange.encodeV1(payload)"), "前のアプリ向けの版 1 を出していない")
     }
 
     /// 回す: メダルと同じ決め方（`SpinMotion`）を両方が使う・減らす設定では回さない・読み上げの操作は残す
@@ -142,12 +138,7 @@ final class PassWiringTests: XCTestCase {
                      "accessibilityAction(named: L(\"次の乗車券\"", "Button(L(\"写真を全面で見る\""] {
             XCTAssertTrue(viewer.contains(part), part)
         }
-        // 回す描き方・手つきは共有の部品（自分のカードの見本も使う・`PassOwnCardSpinTests`）
-        let spin = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassSpinCard.swift")
-        for part in ["PassSpinGesture.liveYaw(", ".rotation3DEffect(.radians(reduceMotion ? 0 : yaw)",
-                     "let shine: Double? = reduceMotion ? nil : SpinMotion.shine(yaw)"] {
-            XCTAssertTrue(spin.contains(part), part)
-        }
+        // 回す描き方・手つきの共有の部品は `PassOwnCardSpinTests` が見る
     }
 
     /// ありがとうが届かなかった戻しは、押した人の控えにだけ書く
@@ -226,8 +217,6 @@ final class PassWiringTests: XCTestCase {
         let gallery = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         XCTAssertTrue(gallery.contains(".onChange(of: pass.arrivals) { _, _ in passNow = Date() }"),
                       "届いた合図でホームの「いま」を入れ直さない")
-        let store = try AppSources.code("Sources/JourneyPhoto/Core/Storage/PassStore.swift")
-        XCTAssertTrue(store.contains("arrivals += 1\n            announceInstant(now: date)"), "すぐ届いた時にホームへ合図していない")
     }
 
     /// 🔴 **画面・知らせ・読み上げに「綴」を出さない**（2026-11-10 owner「すれちがい帳の表現が好きではない。

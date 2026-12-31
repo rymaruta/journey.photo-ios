@@ -121,17 +121,6 @@ public struct ButtonStyleConfiguration {
     public let label: Label
     public let isPressed: Bool
 }
-/// 押し方そのものを自前にする形（本物と同じ）。押したことは `trigger()` で伝える
-@MainActor public protocol PrimitiveButtonStyle {
-    associatedtype Body: View
-    typealias Configuration = PrimitiveButtonStyleConfiguration
-    @ViewBuilder @MainActor func makeBody(configuration: Configuration) -> Body
-}
-public struct PrimitiveButtonStyleConfiguration {
-    public struct Label: View { public var body: Never { fatalError("模型") } }
-    public let label: Label
-    public func trigger() {}
-}
 public struct PrimitiveButtonStyleShim {
     public static let plain = PrimitiveButtonStyleShim()
     public static let bordered = PrimitiveButtonStyleShim()
@@ -391,7 +380,6 @@ extension View {
     public func buttonStyle(_ s: PrimitiveButtonStyleShim) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     /// 自前の押し方（本物と同じ）
     public func buttonStyle<S: ButtonStyle>(_ s: S) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
-    public func buttonStyle<S: PrimitiveButtonStyle>(_ s: S) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     public func pickerStyle(_ s: PickerStyleShim) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     public func datePickerStyle(_ s: DatePickerStyleShim) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     public func textFieldStyle(_ s: TextFieldStyleShim) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
@@ -399,6 +387,8 @@ extension View {
     public func labelsHidden() -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     /// 下へ払って閉じるのを止める（本物と同じ）
     public func interactiveDismissDisabled(_ isDisabled: Bool = true) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
+    /// 送れる枠の外まで描く（本物と同じ・iOS 17）
+    public func scrollClipDisabled(_ disabled: Bool = true) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     /// スクロールでキーボードを下げる（本物と同じ）
     /// 中身が枠に収まるときは弾ませない（iOS 16.4〜・メダルの全画面）
     public func scrollBounceBehavior(_ behavior: ScrollBounceBehavior, axes: Axis.Set = [.vertical]) -> some View { self }
@@ -538,6 +528,8 @@ extension View {
     /// 鳴らすかを古い値・新しい値で決める（本物と同じ・iOS 17）
     public func sensoryFeedback<T: Equatable>(_ feedback: SensoryFeedback, trigger: T,
                                               condition: @escaping (T, T) -> Bool) -> Self { self }
+    /// 震わせ方を、変わった値から決める（本物と同じ・iOS 17）
+    public func sensoryFeedback<T: Equatable>(trigger: T, _ feedback: @escaping (T, T) -> SensoryFeedback?) -> Self { self }
     /// 読み上げでの既定の操作（ダブルタップ）。本物と同じ形
     public func accessibilityAction(_ actionKind: AccessibilityActionKind = .default,
                                     _ handler: @escaping () -> Void) -> ModifiedContent<Self, Mod.Accessibility> { ModifiedContent() }

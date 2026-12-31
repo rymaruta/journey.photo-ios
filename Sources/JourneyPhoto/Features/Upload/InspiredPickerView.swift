@@ -247,7 +247,9 @@ struct InspiredPickerView: View {
     private func load() async {
         loading = true
         // 手元の束（公開一覧は 60秒の記憶・控えがあればすぐ返る）。自分の写真はログイン中だけ
-        let loaded = await PhotoPools.load(environment, signedIn: auth.userId != nil)
+        // 元の写真に選べるのは旅の写真だけ（日常は付かない）
+        var loaded = await PhotoPools.load(environment, signedIn: auth.userId != nil)
+        loaded.mine?.removeAll(where: \.isDaily)
         guard !Task.isCancelled else { return }
         pools = loaded
         loading = false

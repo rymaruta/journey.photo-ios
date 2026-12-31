@@ -76,6 +76,18 @@ final class AudioSceneTests: XCTestCase {
         XCTAssertEqual(played.count, 2)
     }
 
+    /// 鳴り残しを止めるときは、場の形に触らない（曲が使っていても止められる）。小さくしてから止める
+    func testQuietingEffectsLeavesTheShapeAlone() async {
+        let device = FakeAudioScene(), faded = Counter(), stopped = Counter()
+        let scene = AudioScene(driver: device)
+        scene.prepare(.song) { _ in }
+        await settle(scene)
+        let before = device.calls
+        scene.quietEffects(fade: { faded.add() }, stop: { if faded.count == 1 { stopped.add() } })
+        await wait("止まる") { stopped.count == 1 }
+        XCTAssertEqual(device.calls, before)
+    }
+
     /// 消音に従う形にできなければ鳴らさない
     func testEffectIsSilentWhenTheShapeIsRefused() async {
         let device = FakeAudioScene(), played = Counter()

@@ -23,6 +23,14 @@ enum SpinMotion {
         dx / max(1, width) * turnPerWidth
     }
 
+    /// SwiftUI の勢いの見込み（`predictedEndTranslation`）が、離してからおよそ何秒ぶんか
+    static let predictionSeconds = 0.25
+
+    /// 離したときの指の速さのおよそ（pt/秒・勢いの見込みから）
+    static func fingerSpeed(translation: Double, predicted: Double) -> Double {
+        (predicted - translation) / predictionSeconds
+    }
+
     /// 離したときの回りの速さ（指の速さから・上限つき）
     static func releaseVelocity(vx: Double, width: Double, reduceMotion: Bool) -> Double {
         let speed = vx / max(1, width) * turnPerWidth

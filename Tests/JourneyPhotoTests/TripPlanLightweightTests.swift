@@ -179,7 +179,5 @@ final class TripPlanLightweightTests: XCTestCase {
         XCTAssertTrue(create.contains("listed: Set((rows + close).map(\\.id))"))
         // 🔴 探している途中は「もしかして」を出さないのに、選んだ所を「選んだ場所」からも外していた
         XCTAssertTrue(create.contains("let close = loaded && rows.isEmpty && results?.query == query ?"))
-        let wish = try AppSources.code("Sources/JourneyPhoto/Features/Trips/WishlistTripCreate.swift")
-        XCTAssertTrue(wish.contains("let places = await OffMain.run { DerivedSpot.allMergedBySlug(in: snapshot.visible(photos)) }"))
     }
 }

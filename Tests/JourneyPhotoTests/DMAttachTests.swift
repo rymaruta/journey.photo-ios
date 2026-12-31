@@ -270,33 +270,12 @@ final class DMAttachTests: XCTestCase {
         XCTAssertEqual(model.spots.items?.map(\.slug), ["kenrokuen"], "戻っても「行きたい場所はまだありません」のまま")
     }
 
-    /// 0件のときの「旅行プランを作る」は、作れば送れる会話だけ（承認前は作っても共有できない）
-    func testMakePlanIsOfferedOnlyWhereItCanBeShared() {
-        XCTAssertTrue(DMAttach.offersMakePlan(lock: DMAttach.planShareLock(canShare: true)))
-        XCTAssertFalse(DMAttach.offersMakePlan(lock: DMAttach.planShareLock(canShare: false)))
-    }
-
     /// 索引をまだ読めていないときは作り直さない（読み込み中・失敗を「0件」にしない）
     @MainActor
     func testRebuildBeforeLoadKeepsState() {
         let model = DMAttachModel()
         model.rebuildSpots(keys: [SavedSpotKey.official("kenrokuen")], siteBase: site)
         XCTAssertEqual(model.spots, .loading)
-    }
-
-    /// 旅行プランを作る板が閉じた: 保存したらそのプランを開き、保存せずに閉じたら読み直す（返事だけを失うことがある）
-    @MainActor
-    func testClosingPlanCreationReloadsUnlessSaved() {
-        var opened: [String] = []
-        var reloads = 0
-        let exits = DMAttachExits(findingSpots: .constant(false), makingPlan: .constant(false), plans: TripPlansModel(),
-                                  owner: "me", onMade: { opened.append($0) }, onClosedUnsaved: { reloads += 1 })
-        exits.closed(made: "p1")
-        XCTAssertEqual(opened, ["p1"])
-        XCTAssertEqual(reloads, 0, "保存できたのに読み直す")
-        exits.closed(made: nil)
-        XCTAssertEqual(opened, ["p1"])
-        XCTAssertEqual(reloads, 1, "保存せずに閉じても読み直さない")
     }
 
     /// 旅行プランの札: 読めた分があれば、読み直しの途中や失敗でも出す。まだ何も無いなら読み込み中か失敗

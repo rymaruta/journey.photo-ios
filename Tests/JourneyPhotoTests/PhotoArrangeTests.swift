@@ -245,4 +245,96 @@ final class PhotoArrangeTests: XCTestCase {
         model.applyOrder(arrange.changes)
         XCTAssertEqual(model.photos.map(\.id), ["b", "a", "c", "d"], "元の順に戻したのに、並べた順のまま")
     }
+
+    // MARK: - 旅と日常（2026-12-31）
+
+    /// 旅 a b c と、日常 x y z が交互に並ぶ人
+    private func mixedModel(pinned: String = "") async -> MyPageViewModel {
+        let model = MyPageViewModel(api: api())
+        serveMixed(pinned: pinned)
+        await model.load(for: "me")
+        return model
+    }
+
+    private func serveMixed(pinned: String = "", delay: TimeInterval = 0) {
+        let rows = ["a", "x", "b", "y", "c", "z"].enumerated().map { index, id in
+            let kind = "xyz".contains(id) ? #","kind":"daily""# : ""
+            return #"{"id":"\#(id)","src":"/\#(id)","createdAt":"\#(stamp(9000 - index * 1000))","userId":"me"\#(kind)}"#
+        }
+        StubProtocol.reset()
+        StubProtocol.respond(path: "/user/profile", status: 200, body: #"{"userId":"me","pinnedPhotoIds":[\#(pinned)]}"#)
+        StubProtocol.respond(path: "/user/photos", status: 200, body: "[\(rows.joined(separator: ","))]", delay: delay)
+    }
+
+    /// 日常を並べ替えても旅は動かず、旅を並べ替えても日常は動かない。ピン留めはそれぞれの先頭のまま
+    func testTripsAndDailyAreArrangedApart() async throws {
+        let model = await mixedModel(pinned: #""c","z""#)
+        XCTAssertEqual(model.photos.map(\.id), ["c", "a", "b"])
+        XCTAssertEqual(model.daily.map(\.id), ["z", "x", "y"])
+
+        var arrange = PhotoArrange(profile: model.daily, pinned: model.pinnedIds)
+        XCTAssertEqual(arrange.photos.map(\.id), ["x", "y"])
+        arrange.move("y", to: 0)
+        model.applyOrder(arrange.changes)
+        XCTAssertEqual(model.daily.map(\.id), ["z", "y", "x"], "日常の並べ替えが効かない")
+        XCTAssertEqual(model.photos.map(\.id), ["c", "a", "b"], "日常を並べ替えたら旅が動いた")
+
+        arrange = PhotoArrange(profile: model.photos, pinned: model.pinnedIds)
+        arrange.move("b", to: 0)
+        model.applyOrder(arrange.changes)
+        XCTAssertEqual(model.photos.map(\.id), ["c", "b", "a"])
+        XCTAssertEqual(model.daily.map(\.id), ["z", "y", "x"], "旅を並べ替えたら日常が動いた")
+    }
+
+    /// 読み直しの途中で日常に移し、日常を並べ替えた。古い答えが着いても、移した札にも並べた順にも残り、消えず、二重にならない。
+    /// 元に戻しても1枚のまま
+    func testArrangingRightAfterMovingKeepsBoth() async throws {
+        let model = await mixedModel()
+        serveMixed(delay: 0.5)
+        let loading = Task { await model.load() }
+        for _ in 0..<400 where !StubProtocol.requests.contains("GET /user/photos") { try await Task.sleep(nanoseconds: 2_000_000) }
+
+        let toasts = ToastCenter()
+        let trip = try XCTUnwrap(model.photos.first { $0.id == "b" })
+        await DailyMove.shared.run([trip], toDaily: true, ledger: PhotoEditLedger(), toasts: toasts) { _, _ in }
+        model.applyMoves()
+        XCTAssertEqual(model.photos.map(\.id), ["a", "c"])
+        XCTAssertEqual(model.daily.map(\.id), ["x", "b", "y", "z"], "移した写真が、投稿した順の場所に入らない")
+        var arrange = PhotoArrange(profile: model.daily, pinned: [])
+        arrange.move("b", to: 0)
+        arrange.move("z", to: 1)
+        model.applyOrder(arrange.changes)
+        await loading.value
+        XCTAssertEqual(model.photos.map(\.id), ["a", "c"], "読み直しが、移した写真を旅へ戻した")
+        XCTAssertEqual(model.daily.map(\.id), ["b", "z", "x", "y"], "読み直しが、並べる前の順に戻した")
+
+        // 次の答えもまだ古い: 移した写真は、手元の姿と並べた順のまま
+        serveMixed()
+        await model.load()
+        XCTAssertEqual(model.photos.map(\.id), ["a", "c"])
+        XCTAssertEqual(model.daily.map(\.id), ["b", "x", "y", "z"], "移した写真だけ、並べた順を失った")
+
+        let undone = await toasts.undo?.run()
+        XCTAssertEqual(undone, true)
+        model.applyMoves()
+        XCTAssertEqual(model.photos.map(\.id), ["a", "b", "c"], "元に戻したら、消えるか、二重になった")
+        XCTAssertEqual(model.photos[1].profileAt, stamp(8001), "元に戻したら、並べた時刻を失った")
+        XCTAssertEqual(model.daily.map(\.id), ["x", "y", "z"])
+    }
+
+    /// 長押しのメニュー: 入れ替え、ピン留め、並べ替え、の順。同じ操作は詳細の「…」と同じ言葉
+    func testLongPressMenu() throws {
+        let trips = try [photo("a", at: 3000, group: "g"), photo("b", at: 2000, group: "g"), photo("c", at: 1000)]
+        let daily = try ["x", "y"].map { try decode(["id": $0, "kind": "daily"]) }
+        func menu(_ photo: Photo, _ shelf: [Photo], pinned: [String] = [], multiple: Bool = false, moves: Bool = true) -> [MyPagePhotoMenu.Item] {
+            MyPagePhotoMenu.items(photo, in: shelf, pinned: pinned, multiple: multiple, movesKind: moves)
+        }
+        let full = menu(trips[0], trips, multiple: true)
+        XCTAssertEqual(full.map(\.title), ["日常に移す", "プロフィールの先頭にピン留め", "並び順を変える", "写真の順番を変える"])
+        XCTAssertEqual(Set(full.map(\.identifier)).count, 4)
+        XCTAssertEqual(menu(daily[0], daily, pinned: ["x"]).map(\.title), ["旅に移す", "ピン留めを解除"], "動かせる写真が1枚なのに並べ替えが出る")
+        XCTAssertEqual(menu(trips[2], trips, moves: false), [.pin(true), .arrange], "日常の口が無いのに入れ替えが出る")
+        // 日常だけの人は「投稿」に日常が並ぶ。そこでも並べ替えられる
+        XCTAssertTrue(menu(daily[0], ProfileShelves(trips: [], daily: daily).posts).contains(.arrange))
+    }
 }

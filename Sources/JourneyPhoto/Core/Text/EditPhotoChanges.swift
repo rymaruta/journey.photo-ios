@@ -26,10 +26,12 @@ enum EditPhotoChanges {
         var removeInspired: Bool
         /// 付けた曲（2026-12-21）。無ければ nil
         var song: Photo.Song?
+        /// 運営が非公開にした写真（2026-12-30）。公開と公開範囲は選べないので送らない
+        var hiddenByOperator: Bool
 
         init(title: String, caption: String, location: String, pickedCoords: Photo.Coords?,
              tagsText: String, category: String, date: String, published: Bool, audience: Audience,
-             removeInspired: Bool = false, song: Photo.Song? = nil) {
+             removeInspired: Bool = false, song: Photo.Song? = nil, hiddenByOperator: Bool = false) {
             self.title = title
             self.caption = caption
             self.location = location
@@ -41,6 +43,7 @@ enum EditPhotoChanges {
             self.audience = audience
             self.removeInspired = removeInspired
             self.song = song
+            self.hiddenByOperator = hiddenByOperator
         }
 
         /// 開いたときの欄（画面の初期値）。**知らない公開範囲は「全体」で置く**
@@ -57,9 +60,9 @@ enum EditPhotoChanges {
                       tagsText: (photo.tags ?? []).joined(separator: ", "),
                       category: photo.category ?? "",
                       date: EditDay.field(date: photo.date),
-                      published: posting || photo.published != false,
+                      published: (posting && !photo.isHiddenByAdmin) || photo.published != false,
                       audience: EditPhotoChanges.openedAudience(photo) ?? .everyone,
-                      song: photo.song)
+                      song: photo.song, hiddenByOperator: photo.isHiddenByAdmin)
         }
     }
 
@@ -71,8 +74,8 @@ enum EditPhotoChanges {
 
     /// 公開範囲の行の下の一言。選んだものが何を起こすかを言う（投稿の画面と同じ言葉）
     /// - Parameter audience: 知らない公開範囲の写真なら nil（範囲のことは言わない）
-    static func visibilityNote(openedPublished: Bool, published: Bool, audience: Audience?) -> String? {
-        if published { return audience?.photoNote }
+    static func visibilityNote(openedPublished: Bool, published: Bool, audience: Audience?, daily: Bool = false) -> String? {
+        if published { return audience?.photoNote(daily: daily) }
         // 出していた写真を下げる回だけ、サイトから消えることと時間を言う
         return openedPublished
             ? L("非公開にすると、サイトの一覧と個別ページから消えます（反映まで数分）。", "Making it private removes it from the site within a few minutes.")
@@ -125,11 +128,13 @@ enum EditPhotoChanges {
         }
         // 公開と公開範囲も**変えたときだけ**（`EditVisibilityRules`）。知らない値の写真では
         // 範囲を送らない——キーを外せばサーバーは既にある印を残す
-        let visibility = EditVisibilityRules.patch(openedPublished: photo.published != false,
-                                                   openedAudience: openedAudience,
-                                                   published: f.published, audience: f.audience)
-        patch.published = visibility.published
-        patch.audience = visibility.audience
+        if !f.hiddenByOperator {
+            let visibility = EditVisibilityRules.patch(openedPublished: photo.published != false,
+                                                       openedAudience: openedAudience,
+                                                       published: f.published, audience: f.audience)
+            patch.published = visibility.published
+            patch.audience = visibility.audience
+        }
         // **触っていなければ送らない**（時刻付きの撮影日を日付だけに落とさない）。
         // 入っていた日付を消したら空文字を送る（サーバーが撮影日を消す）
         patch.date = EditDay.toSend(opened: EditDay.field(date: photo.date), field: f.date)

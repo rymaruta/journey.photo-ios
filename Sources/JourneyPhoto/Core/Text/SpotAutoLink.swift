@@ -97,7 +97,8 @@ struct SpotPhotoLinks: Equatable, Sendable {
 
     /// 自動で結んだ撮影スポット（`spotId` を持つ写真・外した写真は nil）
     func autoSpotId(for photo: Photo) -> String? {
-        guard SpotAutoLink.explicitSpotId(photo) == nil, !isOff(photo) else { return nil }
+        // 日常の写真は観光スポットに結ばない（日常へ移した写真が、作り直す前の表に残っていることがある）
+        guard SpotAutoLink.explicitSpotId(photo) == nil, !photo.isDaily, !isOff(photo) else { return nil }
         if case .on(let id) = overrides[photo.id] { return id }
         return links[photo.id]
     }
@@ -106,13 +107,13 @@ struct SpotPhotoLinks: Equatable, Sendable {
     /// 表に載らない）に決まりで求めた先（`SpotMatcher`）。`spotId` を持つ写真・非公開の写真は nil
     /// （Web の `page.tsx` の `rule` と同じ守り）
     func candidate(for photo: Photo, rule: String? = nil) -> String? {
-        guard SpotAutoLink.explicitSpotId(photo) == nil, photo.published != false else { return nil }
+        guard SpotAutoLink.explicitSpotId(photo) == nil, !photo.isDaily, photo.published != false else { return nil }
         return overrides[photo.id]?.spotId ?? links[photo.id] ?? rule
     }
 
     /// 外した写真で、表にも、この端末で変えた分にも先が無い（決まりで求め直さないと名前が出せない）
     func needsRule(for photo: Photo) -> Bool {
-        SpotAutoLink.explicitSpotId(photo) == nil && photo.published != false
+        SpotAutoLink.explicitSpotId(photo) == nil && !photo.isDaily && photo.published != false
             && overrides[photo.id] == nil && links[photo.id] == nil && photo.spotAutoMark == SpotAutoLink.off
     }
 

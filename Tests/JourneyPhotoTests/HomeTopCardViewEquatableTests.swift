@@ -17,7 +17,7 @@ final class HomeTopCardViewEquatableTests: XCTestCase {
     private func card(theme: [Photo], mine: [Photo] = [], known: Bool = true, token: Int = 0,
                       friends: [Photo]? = nil, following: Set<String> = ["u1"], away: Bool = false, census: FirstPhotoInvite.Census = .init(),
                       shelf: Binding<HomeSeasonShelfSlot?> = .constant(nil)) -> HomeTopCardView {
-        HomeTopCardView(themePhotos: theme.map { $0 }, myPhotos: mine.map { $0 }, myPhotosKnown: known,
+        HomeTopCardView(themePhotos: theme.map { $0 }, myPhotos: mine.map { $0 }, postedPhotos: mine.map { $0 }, myPhotosKnown: known,
                         reloadToken: token, seasonShelf: shelf, friendPhotos: (friends ?? theme).map { $0 },
                         followingIds: following, inviteCensus: census, scrolledAway: away)
     }
@@ -58,7 +58,7 @@ final class HomeTopCardViewEquatableTests: XCTestCase {
             .filter { $0.hasPrefix("    let ") || $0.hasPrefix("    var ") || $0.hasPrefix("    @Binding var ") }
             .filter { !$0.hasSuffix("{") }
             .map { $0.trimmingCharacters(in: .whitespaces).components(separatedBy: ":").first ?? "" }
-        XCTAssertEqual(passed, ["let themePhotos", "let myPhotos", "var myPhotosKnown = false", "var reloadToken",
+        XCTAssertEqual(passed, ["let themePhotos", "let myPhotos", "let postedPhotos", "var myPhotosKnown = false", "var reloadToken",
                                 "@Binding var seasonShelf", "var friendPhotos", "var followingIds", "var inviteCensus",
                                 "var scrolledAway"],
                        "HomeTopCardView が親から受け取る値が変わった。HomeTopCardViewInputs も見直す")

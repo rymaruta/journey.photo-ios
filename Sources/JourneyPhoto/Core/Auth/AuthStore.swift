@@ -268,6 +268,7 @@ final class AuthStore: ObservableObject {
         // 渡す値は公開 API が返している `userId` そのもので、資格情報ではない。
         if let previewId = PreviewSession.userId {
             state = .signedIn(userId: previewId)
+            isAdmin = PreviewSession.admin
             return
         }
         #endif

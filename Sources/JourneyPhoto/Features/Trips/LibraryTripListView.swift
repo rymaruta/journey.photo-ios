@@ -49,7 +49,7 @@ struct LibraryTripListView: View {
             let photos = environment.photos
             await model.load {
                 guard signedIn else { return [] }
-                return (try? await photos.myPhotos()) ?? []
+                return (try? await photos.allMyPhotos()) ?? []
             }
             // 端末の一冊から来たら、その旅の選ぶ画面へ（一度だけ・見つからなければ一覧のまま）
             if let opening, !didAutoOpen {

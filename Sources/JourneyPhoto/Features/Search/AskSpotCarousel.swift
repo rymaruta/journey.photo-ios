@@ -616,29 +616,11 @@ struct AskSpotTags: View {
     }
 }
 
-/// 行動の札「行きたい」の小さい形（模型 `.wish.sm`: 見た目の高さ 36、当たり 44、白 8% の地、印だけ真鍮。
-/// 入れたら真鍮 16% の地と真鍮の字。Components 01 と今の作りのまま・owner 承認済み）
+/// 行動の札「行きたい」の小さい形（`SmallWishFace`）
 struct AskWishButton: View {
     let spot: OfficialSpot
 
     var body: some View {
-        SpotWishButton(spot: spot, identifier: "search.ask.wish") { wanted in
-            HStack(spacing: 5) {
-                Image(systemName: wanted ? "flag.fill" : "flag")
-                    .jpSystemFont(13, weight: .semibold, relativeTo: .footnote)
-                    .foregroundStyle(WebTheme.accent)
-                    .accessibilityHidden(true)
-                Text(L("行きたい", "Want to go"))
-                    .jpSystemFont(13, weight: .semibold, relativeTo: .footnote)
-                    .foregroundStyle(wanted ? WebTheme.accent : WebTheme.text)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 36)
-            .background(wanted ? WebTheme.accent.opacity(0.16) : Color.white.opacity(0.08), in: Capsule())
-            .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
-            .contentShape(Rectangle())
-        }
-        .fixedSize()
+        SpotWishButton(spot: spot, identifier: "search.ask.wish") { SmallWishFace(wanted: $0) }
     }
 }

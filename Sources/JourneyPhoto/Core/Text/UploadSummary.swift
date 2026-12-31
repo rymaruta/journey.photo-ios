@@ -110,8 +110,17 @@ enum UploadSummary {
         serverMessage.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("この写真は保存済み")
     }
 
-    /// 前の公開範囲で投稿済みだった写真の知らせを、結果の一言に足す
-    static func withSavedEarlier(_ summary: String?, savedEarlier: Int) -> String? {
+    static func isSavedAlready(_ error: APIError) -> Bool {
+        if case .server(409, let message) = error { return isSavedAlready(message) }
+        return false
+    }
+
+    /// 前の公開範囲で投稿済みだった写真と、そのあと運営が非公開にした写真の知らせを、結果の一言に足す
+    static func withSavedEarlier(_ summary: String?, savedEarlier: Int, hiddenByAdmin: Bool = false) -> String? {
+        if hiddenByAdmin {
+            let rest = withSavedEarlier(summary, savedEarlier: savedEarlier)
+            return [rest, APIError.hiddenByAdminText()].compactMap { $0 }.joined(separator: L("　", " "))
+        }
         guard savedEarlier > 0 else { return summary }
         let note = savedEarlier == 1
             ? L("前に選んだ公開範囲で投稿済みです。公開範囲は写真の編集から変えられます",

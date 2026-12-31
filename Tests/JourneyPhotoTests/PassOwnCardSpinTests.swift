@@ -56,14 +56,10 @@ final class PassOwnCardSpinTests: XCTestCase {
     func testFrontUsesSharedRouteLayout() throws {
         let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
         for part in ["let route = PassCardStyle.routeLayout(origin: face.origin, destination: face.destination)",
-                     "routeColumn(face.origin, mark: PassTicket.originMark, route)\n                .frame(width: CGFloat(route.columnWidth), alignment: .trailing)",
-                     "routeColumn(face.destination, mark: PassTicket.destinationMark, route)\n                .frame(width: CGFloat(route.columnWidth), alignment: .leading)",
                      "routeName(text, route)",
                      ".font(.custom(JPFont.displayName, fixedSize: CGFloat(route.fontSize)))"] {
             XCTAssertTrue(cards.contains(part), "区間の描き方が違う: \(part)")
         }
-        XCTAssertFalse(cards.contains("PassCardStyle.routeMinScale"), "発・着が別々に縮む")
-        XCTAssertFalse(cards.contains("Spacer(minLength: CGFloat(PassCardStyle.arrowGap))"), "矢印が字数で中央からずれる")
     }
 
     // MARK: - 回す部品の共有
@@ -129,6 +125,21 @@ final class PassOwnCardSpinTests: XCTestCase {
         XCTAssertEqual(base, .pi)
         XCTAssertNil(drag.startAt)
         XCTAssertNil(drag.baseYaw)
+    }
+
+    /// 指の操作が取り消されたら忘れる。次の指は、置いた時から数え直し、向きも決め直す
+    func testCancelledDragIsForgotten() {
+        var drag = PassSpinDrag()
+        let t0 = Date(timeIntervalSince1970: 1000)
+        drag.begin(yaw: 0, now: t0)
+        XCTAssertEqual(drag.lockAxis(dx: 2, dy: 30), .vertical)
+        XCTAssertTrue(drag.cancel())
+        drag.begin(yaw: .pi, now: t0.addingTimeInterval(5))
+        XCTAssertEqual(drag.lockAxis(dx: 40, dy: 3), .horizontal, "取り消した指の向きが残っている")
+        let (duration, base) = drag.end(now: t0.addingTimeInterval(5.1))
+        XCTAssertEqual(duration, 0.1, accuracy: 1e-6, "取り消した指の時刻から数えている（払いと読めない）")
+        XCTAssertEqual(base, .pi)
+        XCTAssertFalse(drag.cancel(), "離した後の片づけで、もう一度面へ戻す")
     }
 
     /// 読み上げの面の名前

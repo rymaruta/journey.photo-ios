@@ -44,6 +44,8 @@ struct EditPhotoView: View {
     /// 古いアプリが**意図しない範囲へ広げる**。
     @State private var audience: Audience
     private let audienceKnown: Bool
+    /// 運営が非公開にした写真（2026-12-30）。公開範囲を選ばせない。印を知らずに送って断られた回にも立てる（`stopSaving`）
+    @State private var hiddenByOperator: Bool
     /// 開いたときの範囲（知らない値なら nil）。変えたときだけ送るために覚える
     private let openedAudience: Audience?
     @State private var isSaving = false
@@ -120,7 +122,7 @@ struct EditPhotoView: View {
     init(photo: Photo, posting: Bool = false, post: [Photo]? = nil,
          onSaved: @escaping ([String]) -> Void = { _ in }) {
         self.photo = photo
-        self.posting = posting
+        self.posting = posting && !photo.isHiddenByAdmin
         self.onSaved = onSaved
         let mates = Self.mates(of: photo, in: post)
         _mates = State(initialValue: mates)
@@ -137,6 +139,7 @@ struct EditPhotoView: View {
         _published = State(initialValue: opened.published)
         _audience = State(initialValue: opened.audience)
         _song = State(initialValue: opened.song)
+        _hiddenByOperator = State(initialValue: opened.hiddenByOperator)
         let known = EditPhotoChanges.openedAudience(photo)
         audienceKnown = known != nil
         openedAudience = known
@@ -285,7 +288,8 @@ struct EditPhotoView: View {
                 photoHeader
                 notices
                 postSection
-                placeFields
+                // 日常の写真は、ひとことと撮影日、曲、公開範囲だけ（題、撮影地、カテゴリ、タグは持たない・2026-12-31 owner）
+                if !photo.isDaily { placeFields }
                 textFields
                 dateField
                 // 「この写真を見て撮影」の元の写真（付いている写真だけ）。外すだけ（付け直しは投稿の画面から）
@@ -293,7 +297,7 @@ struct EditPhotoView: View {
                     inspiredSection.viewTypeBoundary()
                 }
                 settingsCard.viewTypeBoundary()
-                TagField(tagsText: $tagsText)
+                if !photo.isDaily { TagField(tagsText: $tagsText) }
             }
             .padding(16)
             .viewTypeBoundary()
@@ -363,6 +367,19 @@ struct EditPhotoView: View {
     /// 題と説明（欄の上に 12pt の名前・`JPField`）。見本の字も投稿の画面と同じ
     @ViewBuilder
     private var textFields: some View {
+        if !photo.isDaily { titleField }
+        JPField(photo.isDaily ? L("ひとこと", "A few words") : L("説明", "Description"), multiline: true) {
+            // 🔴 **説明は欄で止めない**（Web の `/user/edit` と同じ）。送る形で上限が変わり、
+            // 全体を 2000 で切ると英語の説明がある写真で後ろの段落が消えた。超えていれば
+            // 保存の前に知らせる（`LocalizedEdit.descriptionOverLimit`）
+            JPTextField(photo.isDaily ? L("書かなくてもかまいません", "Optional") : L("どんな写真ですか", "What is this photo about?"),
+                        text: $caption, axis: .vertical)
+                .lineLimit(3...8)
+        }
+        .accessibilityIdentifier("editPhoto.caption")
+    }
+
+    private var titleField: some View {
         JPField(L("題", "Title")) {
             // 題は投稿の画面と同じ上限で止める（超えたぶんはサーバーが黙って切る）
             JPTextField(L("例: 高屋神社の雲海", "e.g. Sea of clouds at Takaya"), text: $title)
@@ -372,14 +389,6 @@ struct EditPhotoView: View {
                 }
         }
         .accessibilityIdentifier("editPhoto.title")
-        JPField(L("説明", "Description"), multiline: true) {
-            // 🔴 **説明は欄で止めない**（Web の `/user/edit` と同じ）。送る形で上限が変わり、
-            // 全体を 2000 で切ると英語の説明がある写真で後ろの段落が消えた。超えていれば
-            // 保存の前に知らせる（`LocalizedEdit.descriptionOverLimit`）
-            JPTextField(L("どんな写真ですか", "What is this photo about?"), text: $caption, axis: .vertical)
-                .lineLimit(3...8)
-        }
-        .accessibilityIdentifier("editPhoto.caption")
     }
 
     /// 曲、公開範囲、カテゴリの札（投稿の「詳しい設定」の中と同じ行・`PostSettingRows`）。
@@ -391,27 +400,31 @@ struct EditPhotoView: View {
                     .disabled(isBusy)
                     .accessibilityIdentifier("editPhoto.song")
                 JPCardDivider()
-                PostVisibilityRow(published: published, audience: audience, audienceKnown: audienceKnown) { choice in
+                PostVisibilityRow(published: published, audience: audience, audienceKnown: audienceKnown,
+                                  hiddenByOperator: hiddenByOperator) { choice in
                     published = choice.published
                     if let picked = choice.audience { audience = picked }
                 }
                 .disabled(isBusy)
-                .accessibilityIdentifier("editPhoto.audience")
+                .accessibilityIdentifier(hiddenByOperator ? "editPhoto.hiddenByOperator" : "editPhoto.audience")
                 if published && audienceKnown && audience == .closeFriends {
                     JPCardDivider()
                     // 保存・差し替えの最中は開かせない（左上の「閉じる」と同じ）
                     PostCloseFriendsRow { openSheet = .closeFriends }
                         .disabled(isBusy)
                 }
-                JPCardDivider()
-                PostCategoryRow(category: $category) { openSheet = .category }
-                    .disabled(isBusy)
-                    .accessibilityIdentifier("editPhoto.category")
+                if !photo.isDaily {
+                    JPCardDivider()
+                    PostCategoryRow(category: $category) { openSheet = .category }
+                        .disabled(isBusy)
+                        .accessibilityIdentifier("editPhoto.category")
+                }
             }
             // 付けた曲は試し聴きできる形で出す
             if let song { SongRow(song: song) }
-            if let note = EditPhotoChanges.visibilityNote(openedPublished: photo.published != false, published: published,
-                                                          audience: audienceKnown ? audience : nil) {
+            if !hiddenByOperator,
+               let note = EditPhotoChanges.visibilityNote(openedPublished: photo.published != false, published: published,
+                                                          audience: audienceKnown ? audience : nil, daily: photo.isDaily) {
                 Text(note)
                     .font(.caption)
                     .foregroundStyle(WebTheme.text3)
@@ -537,7 +550,7 @@ struct EditPhotoView: View {
     /// 同じ投稿のほかの写真を、**自分の一覧から**引く（開いた一覧には一部しか居ないことがある）
     private func loadMates() async {
         guard mates == .loading else { return }
-        let loaded = try? await environment.photos.myPhotos()
+        let loaded = try? await environment.photos.allMyPhotos()
         guard !Task.isCancelled, mates == .loading else { return }
         guard let loaded else {
             mates = .failed
@@ -736,7 +749,7 @@ struct EditPhotoView: View {
         EditPhotoChanges.Fields(title: title, caption: caption, location: location,
                                 pickedCoords: pickedCoords, tagsText: tagsText, category: category,
                                 date: date, published: published, audience: audience,
-                                removeInspired: removeInspired, song: song)
+                                removeInspired: removeInspired, song: song, hiddenByOperator: hiddenByOperator)
     }
 
     /// 「閉じる」・下へ払うの扱い（`EditPhotoChanges.leave`）
@@ -1009,21 +1022,33 @@ struct EditPhotoView: View {
     /// 読めなければ投げる——公開か分からないまま範囲だけを送ると、一覧に出ない写真になる
     private func publicIds(for jobs: [EditPhotoChanges.Job]) async throws -> Set<String> {
         guard jobs.contains(where: { EditVisibilityRules.needsCurrentVisibility($0.patch) }) else { return [] }
-        return EditVisibilityRules.publicIds(try await environment.photos.myPhotos())
+        return EditVisibilityRules.publicIds(try await environment.photos.allMyPhotos())
     }
 
-    /// 送れずに残った写真（`left`）を知らせる
+    /// 送れずに残った写真（`left`）を知らせる。
+    /// 運営が非公開にした写真だと断られたら（印を知らずに公開を押した回）、公開の選びだけを元へ戻す。
+    /// 直した題や説明は欄に残し、もう一度「保存」で送れる
     private func stopSaving(_ left: [EditPhotoChanges.Job], total: Int, error: Error) {
         let reason = (error as? LocalizedError)?.errorDescription ?? L("もう一度お試しください", "Please try again")
+        let isHidden = (error as? APIError)?.isHiddenByAdmin == true
         if left.count == total {
+            if isHidden {
+                hiddenByOperator = true
+                published = false
+                audience = openedAudience ?? .everyone
+            }
             saveError = reason
         } else {
-            stopped = StoppedSave(jobs: left, total: total, reason: reason)
+            // 断られたのは先頭の写真。続けるときに同じ断りで止まらないよう、公開だけ外す
+            let rest = isHidden ? left.prefix(1).map { $0.withoutVisibility() } + left.dropFirst() : left
+            stopped = StoppedSave(jobs: rest, total: total, reason: reason)
             showStopped = true
         }
     }
 
     private func send(_ job: EditPhotoChanges.Job, publicNow: Set<String>, owner: String?) async throws {
+        // 公開を外したら何も残らなかった写真（`stopSaving`）
+        guard !job.patch.isEmpty else { return }
         let patch = EditVisibilityRules.patchToSend(job.patch, isPublicNow: publicNow.contains(job.photo.id))
         let dealt: TrunkDealt
         do {
@@ -1031,6 +1056,11 @@ struct EditPhotoView: View {
         } catch where job.photo.id != photo.id && SocialService.isNotFound(error) {
             // 別の端末で先に消したほかの写真。残りを止めない
             return
+        }
+        // 乗車券に選んだ写真を全員に見せなくなったら配るのを止め、全員に戻したらまた配る（範囲だけを変えた回も）
+        if let open = EditVisibilityRules.isOpenToEveryone(after: job.patch, photo: job.photo,
+                                                           isPublicNow: publicNow.contains(job.photo.id)) {
+            PassCoordinator.shared.ownPhotoSaved(job.photo.id, openToEveryone: open, for: owner)
         }
         // 本人が公開を切り替えた回だけ（範囲だけを変えて `published` を添えた回は含めない）
         guard let published = job.patch.published else { return }

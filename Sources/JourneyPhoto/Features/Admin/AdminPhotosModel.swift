@@ -114,13 +114,16 @@ final class AdminPhotosModel: ObservableObject {
 
     private let service: any AdminPhotoServing
     private let store: AdminDeviceStore
+    /// 自分の id（自分の写真は確認待ちに入れない）
+    private let me: String?
     private let now: () -> Date
     private let deleteDelay: Duration
 
     init(service: any AdminPhotoServing, store: AdminDeviceStore = AdminDeviceStore(userId: nil),
-         now: @escaping () -> Date = Date.init, deleteWait: Duration = .seconds(AdminPhotosModel.deleteWait)) {
+         me: String? = nil, now: @escaping () -> Date = Date.init, deleteWait: Duration = .seconds(AdminPhotosModel.deleteWait)) {
         self.service = service
         self.store = store
+        self.me = me
         self.now = now
         self.deleteDelay = deleteWait
         let review = store.review(now: now())
@@ -145,6 +148,9 @@ final class AdminPhotosModel: ObservableObject {
     }
 
     func isPending(_ row: AdminPhotoRow) -> Bool { review.isPending(row) }
+
+    /// その人の初めての投稿か（1枚の画面が印を出す）
+    func isFirstPost(_ id: String) -> Bool { book?.firstPostIds.contains(id) ?? false }
 
     var summary: AdminSummary? { derived.summary }
 
@@ -205,7 +211,8 @@ final class AdminPhotosModel: ObservableObject {
         let token = loadToken
         if book == nil { phase = .loading }
         do {
-            let book = try await service.list()
+            var book = try await service.list()
+            book.markOwn(me)
             // 操作の最中に返った一覧は古い（行が戻る・巻き戻しを上書きする）ので捨てる
             guard token == loadToken else { return }
             // 操作の最中に返った一覧は古い（行が戻る・巻き戻しを上書きする）ので捨てて、操作が済んでから読み直す
@@ -318,12 +325,18 @@ final class AdminPhotosModel: ObservableObject {
 
     // MARK: - 非公開・おすすめ
 
+    /// 公開を切り替える。もう非公開で印の無い写真に `false` を送ると、公開に戻さず運営の印だけが付く。
+    /// 🔴 本人が隠した物かもしれない写真（`mayBeHiddenByOwner`）では「元に戻す」を出さない
+    /// ——公開に戻したあとなら運営の印が付いて本人が公開できなくなり、印を付けたあとなら公開になる
     func setPublished(_ id: String, _ published: Bool) async {
+        let mayBeHiddenByOwner = row(id)?.mayBeHiddenByOwner == true
         guard let page = await sendPublished(id, published) else { return }
         record(published ? .republished : .hidden, [id])
         successTick += 1
-        post(published ? L("公開に戻しました", "Published again") : page.notice(L("非公開にしました", "Made private")),
-             undo: .setPublished([id], !published))
+        let text = published ? L("公開に戻しました", "Published again")
+            : mayBeHiddenByOwner ? AdminPhotoText.hiddenByOperator
+            : page.notice(L("非公開にしました", "Made private"))
+        post(text, undo: mayBeHiddenByOwner ? nil : .setPublished([id], !published))
     }
 
     func setFeatured(_ id: String, _ featured: Bool) async {
@@ -339,7 +352,7 @@ final class AdminPhotosModel: ObservableObject {
             try await self.service.setPublished(id, published)
         } apply: { book in
             // 下書きに戻した写真のおすすめは、サーバーでは残る（公開に戻すと出る）。印は触らない
-            book.update(id) { $0.published = published }
+            book.update(id) { $0.setPublished(published) }
         }
     }
 

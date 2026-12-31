@@ -103,11 +103,12 @@ final class TripPlanPhotosTests: XCTestCase {
     func testScreenPassesOnlyMyPhotos() throws {
         let text = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(text.contains("TripPlanPhotos.mine(for: item, on: ymd, mine: myPhotos)"))
-        XCTAssertTrue(text.contains("environment.photos.myPhotos()"))
+        XCTAssertTrue(text.contains("environment.photos.allMyPhotos()"))
         // 🔴 読んだ写真は持ち主を `PhotoOwnership` で確かめてから入れる（2026-11-23・他人の写真は、その人のもの）
-        XCTAssertEqual(text.components(separatedBy: "myPhotos = PhotoOwnership.mine(mine, me: auth.userId)").count - 1, 2,
+        XCTAssertEqual(text.components(separatedBy: "setMine(PhotoOwnership.mine(mine, me: auth.userId))").count - 1, 2,
                        "自分の写真の読み込みが持ち主を確かめていない")
-        XCTAssertFalse(text.contains("if let mine { myPhotos = mine }"), "持ち主を確かめずに入れている")
+        XCTAssertTrue(text.contains("myPhotos = all.filter { !$0.isDaily }"), "日程に日常の写真を並べている")
+        XCTAssertFalse(text.contains("setMine(mine)"), "持ち主を確かめずに入れている")
     }
 
     /// 持ち主の確かめ（`PhotoOwnership.mine`）: 自分の写真だけ残り、他人の写真・持ち主の分からない写真は落ちる

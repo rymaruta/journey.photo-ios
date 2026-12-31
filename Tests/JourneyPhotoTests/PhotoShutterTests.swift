@@ -1,7 +1,7 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// 1枚頼んで答えを待つ所（`PhotoShutter`。撮影の画面とストーリーのカメラで同じもの）
+/// 1枚頼んで答えを待つ所（`PhotoShutter`・写真を重ねて撮るカメラ）
 @MainActor
 final class PhotoShutterTests: XCTestCase {
 
@@ -31,10 +31,5 @@ final class PhotoShutterTests: XCTestCase {
     func testFinishedWithoutAPhoto() async {
         let missed = await PhotoShutter().take { $0.finish(nil) }
         XCTAssertNil(missed)
-    }
-
-    /// 写真を待つ間は、前後のカメラを切り替えない
-    func testFlipIsLockedWhileTakingAPhoto() {
-        XCTAssertFalse(StoryCameraRules.allowsModeAndFlip(isRecording: false, counting: false, takingPhoto: true))
     }
 }

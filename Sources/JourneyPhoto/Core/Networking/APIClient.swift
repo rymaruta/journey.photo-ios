@@ -421,12 +421,16 @@ actor APIClient {
         return code
     }
 
-    /// `APIError.server` に入れる文。**言葉の判定で断られた（`content_rejected`）回だけ、アプリの決まった文に替える**
+    /// `APIError.server` に入れる文。**言葉の判定の断り（`content_rejected`）と、運営が非公開にした写真の断り
+    /// （`HIDDEN_BY_ADMIN`）だけ、アプリの決まった文に替える**
     /// （2026-11-26 判断）。`APIError.server` は `code` を持たないので、ここで決まった文にしておけば
-    /// どの送り口も `APIError.isContentRejected` で見分けられ、画面の文（日本語・英語）も1か所で決まる
+    /// どの送り口も `APIError.isContentRejected`（`isHiddenByAdmin`）で見分けられ、画面の文（日本語・英語）も1か所で決まる
     static func failureMessage(from data: Data) -> String {
-        if errorCode(from: data) == APIError.contentRejectedCode { return APIError.contentRejectedMessage }
-        return errorMessage(from: data)
+        switch errorCode(from: data) {
+        case APIError.contentRejectedCode: return APIError.contentRejectedMessage
+        case APIError.hiddenByAdminCode: return APIError.hiddenByAdminMessage
+        default: return errorMessage(from: data)
+        }
     }
 
     /// api-user のエラー本文は `{ "error": "..." }`（`http.ts` の `jsonError`）。

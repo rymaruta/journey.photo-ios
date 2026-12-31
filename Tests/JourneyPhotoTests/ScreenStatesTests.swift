@@ -97,7 +97,7 @@ final class ScreenStatesTests: XCTestCase {
             ("Features/Map/NearbyPhotosSheet.swift", "EmptyState(icon: nil, title: L(\"この範囲には、まだ写真がありません\""),
             ("Features/Trips/TripPlanPickSheet.swift", "EmptyState(icon: nil, title: L(\"行きたい場所はまだありません\""),
             ("Features/Profile/BadgeShelfView.swift", "EmptyState(icon: nil, message: L(\"まだメダルはありません。"),
-            ("Features/Profile/MyPhotosMap.swift", "EmptyState(icon: nil, message: Self.emptyMessage(isMine: isMine))"),
+            ("Features/Profile/MyPhotosMap.swift", "EmptyState(icon: nil, message: Self.emptyMessage)"),
             ("Features/Notifications/NotificationsView.swift", "EmptyState(icon: \"bell\""),
             ("Features/Profile/FollowListView.swift", "EmptyState(icon: \"person.2\""),
             ("Features/Messages/DMInboxView.swift", "EmptyState(icon: \"bubble.left.and.bubble.right\""),

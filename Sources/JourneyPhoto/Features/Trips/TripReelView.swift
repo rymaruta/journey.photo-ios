@@ -4,8 +4,8 @@ import SwiftUI
 /// 旅を縦の動画にする（2026-12-13 判断・次のおすすめ6案の案2・デザインの頁20 ReelMake）。
 ///
 /// 開くとすぐ作り始め、できたら繰り返し流す。下に「動画を保存」（真鍮）と「送る」。
-/// 中身は `TripReel`、書き出しは `TripReelRenderer`。**開けるのは自分の一冊だけ**（入口の `TripBookView` が
-/// `TripBook.canShare(_:isMine:)` で出し分ける）。載せるのは全体に公開した写真だけ（`TripReel.plan`）。
+/// 中身は `TripReel`、書き出しは `TripReelRenderer`。**自分だけの一冊では開けない**（入口の `TripBookView` が
+/// `TripBook.canShare(_:)` で出し分ける）。載せるのは全体に公開した写真だけ（`TripReel.plan`）。
 ///
 /// ストーリーに載せる口は、ストーリーを作る画面の手直し（PR #888）が入ってから足す。いまは「送る」の共有シートから
 /// ほかの SNS のストーリーにも渡せる

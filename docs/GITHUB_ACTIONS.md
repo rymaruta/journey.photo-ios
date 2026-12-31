@@ -1,108 +1,118 @@
-# GitHub Actions で TestFlight に上げる
+# GitHub Actions（TestFlight・Mac のテスト）
 
-owner の選択（2026-09-21）:「Actions にしよう！」
+owner の選択（2026-09-21）:「Actions にしよう！」。`codemagic.yaml` も残してある（どちらでも回せる・`docs/NO_MAC.md`）。
 
-`codemagic.yaml` も残してあります（どちらでも回せます）。
-
----
-
-## ⚠️ 最初に: リポジトリを **public** にする
-
-macOS ランナーは **private だと分数が10倍**で課金され、枠は owner の
-アカウント共通です。`photo-gallery` のデプロイ（毎回18分）が何回分も消え、
-CLAUDE.md が書いている「枠切れ＝何も出せなくなる」状態に直行します
-（2026-08 に実際に20日間止まっています）。
-
-**public なら標準ランナーは無料**（分数を消費しません）。
-
-- GitHub → `journey.photo-ios` → **Settings** → 最下部 **Danger Zone** →
-  **Change repository visibility** → **Public**
-
-このリポジトリに秘密はありません（Cognito の ID などは公開識別子で、
-アプリのバイナリからも読めるもの）。**Secrets は公開されません**。
-
-> public にしたくない場合は Codemagic を使ってください（`docs/NO_MAC.md`）。
-> そちらは無料枠が別勘定で、photo-gallery の枠に影響しません。
+リポジトリは公開なので、標準の台（macOS を含む）は無料。**非公開に変えると macOS は分数10倍で枠を食う**（2026-08 に20日間止まった）。
+非公開にするなら、先に `ios-pr.yml` の `on:` から `pull_request` を外す。
 
 ## 手順1: App Store Connect の API キー
 
-<https://appstoreconnect.apple.com/access/integrations/api> →
-**チームキー** → **＋** → 名前 `GitHubActions` / アクセス **App Manager**
-
-控えるもの（`.p8` は一度しか落とせません）:
-
-| もの | Secrets の名前 |
-|---|---|
-| Issuer ID | `APP_STORE_CONNECT_ISSUER_ID` |
-| Key ID | `APP_STORE_CONNECT_KEY_ID` |
-| `AuthKey_XXXX.p8` の**中身**（全文・`-----BEGIN` から `-----END` まで） | `APP_STORE_CONNECT_PRIVATE_KEY` |
+<https://appstoreconnect.apple.com/access/integrations/api> → **チームキー** → **＋** → 名前 `GitHubActions` / アクセス **App Manager**
+（`.p8` は一度しか落とせない）。
 
 ## 手順2: 署名用の秘密鍵（`CERTIFICATE_PRIVATE_KEY`）
 
-**これが無いと、実行のたびに新しい配布証明書が作られます**——Apple の上限
-（配布証明書は2枚）にすぐ当たり、そこから先は毎回落ちます。
-
-RSA の鍵を1つ作って Secrets に入れます。Mac は要りません:
+無いと、流すたびに新しい配布証明書が作られ、Apple の上限（2枚）に当たって毎回落ちる。
 
 ```bash
-ssh-keygen -t rsa -b 2048 -m PEM -f jp-signing-key -q -N ""
-cat jp-signing-key   # この全文を Secrets へ
+ssh-keygen -t rsa -b 2048 -m PEM -f jp-signing-key -q -N ""   # できたファイルの全文を Secrets へ（チャットに貼らない）
 ```
-
-手元に端末が無ければ、この会話で「署名用の鍵を作って」と言ってください
-（私が作ってファイルで渡します。**チャットには貼りません**）。
 
 ## 手順3: Secrets を入れる
 
-GitHub → `journey.photo-ios` → **Settings** → **Secrets and variables** →
-**Actions** → **New repository secret** で4つ:
+GitHub → `journey.photo-ios` → **Settings** → **Secrets and variables** → **Actions**:
 
-- `APP_STORE_CONNECT_ISSUER_ID`
-- `APP_STORE_CONNECT_KEY_ID`
-- `APP_STORE_CONNECT_PRIVATE_KEY`
-- `CERTIFICATE_PRIVATE_KEY`
-
-## 手順4: 流す
-
-GitHub → **Actions** → **TestFlight** → **Run workflow** →
-ブランチ **`main`** → **Run**（作業は main にマージ済み）
-
-- 「ビルドだけ試す」なら `submit` を **false** に（TestFlight へは上げません）
-- 所要 20〜40分（初回は道具の取得ぶん長め）
-- 落ちたらログをそのまま貼ってください
-
-## この構成の中身
-
-| 段 | すること |
+| 名前 | 中身 |
 |---|---|
-| 設定の検査 | `Tools/check-config.py`（Bundle ID の食い違い・版番号の二重管理などを先に弾く） |
-| 道具 | `xcodegen` と `codemagic-cli-tools`（Codemagic が公開している CLI。**Mac も Keychain も要らない**署名の要） |
-| テスト | 実機の SDK で `xcode-project run-tests`。**本物の SwiftUI に当たる最初の機会** |
-| 署名 | API キーから証明書とプロファイルを**作って**取り込む |
-| ビルド番号 | **TestFlight にある最大 + 1**（上げ忘れではねられない） |
-| ビルド | `xcode-project build-ipa` |
-| 提出 | `app-store-connect publish --testflight`（**審査には自動で出さない**） |
+| `APP_STORE_CONNECT_ISSUER_ID` | Issuer ID |
+| `APP_STORE_CONNECT_KEY_ID` | Key ID |
+| `APP_STORE_CONNECT_PRIVATE_KEY` | `AuthKey_XXXX.p8` の全文（`-----BEGIN` から `-----END` まで） |
+| `CERTIFICATE_PRIVATE_KEY` | 手順2の鍵の全文 |
 
----
+## 流し方（`ios-testflight.yml`）
 
-## プッシュ通知を動かすための追加設定（サーバー側）
+GitHub → **Actions** → **TestFlight** → **Run workflow**、または:
 
-アプリ側は入っています（設定 →「プッシュ通知を受け取る」）。**届くようにするには
-`photo-gallery` 側に鍵を1つ入れて、api-user を配り直します。**
+```bash
+D=repos/rymaruta/journey.photo-ios/actions/workflows/ios-testflight.yml/dispatches
+gh api -X POST $D -f ref=main -f 'inputs[submit]=true'                                            # TestFlight に上げる
+gh api -X POST $D -f ref=<枝> -f 'inputs[screens]=build'                                          # ビルドだけ
+gh api -X POST $D -f ref=<枝> -f 'inputs[submit]=false' -f 'inputs[screens]=<画面>'               # 単体（全部）＋名指しの画面
+gh api -X POST $D -f ref=<枝> -f 'inputs[submit]=false' -f 'inputs[screens]=<画面>' -f 'inputs[unit]=false'       # 名指しの画面だけ（Mac 1台）
+gh api -X POST $D -f ref=<枝> -f 'inputs[screens]=build' -f 'inputs[runner]=macos-26'             # macos-26 の台で組む
+gh api -X POST $D -f ref=<枝> -f 'inputs[submit]=false' -f 'inputs[screens]=<画面>' -f 'inputs[runner]=macos-26'  # macos-26 の台で試す
+bash Tools/wait-mac-run.sh <sha7> [build|test] [xcode-27|macos-26]                                # 終わるのを待つ
+```
 
-1. `photo-gallery` → **Settings → Secrets and variables → Actions** →
-   **New repository secret**
-   - 名前: `APNS_PRIVATE_KEY`
-   - 中身: Apple Developer で作った **APNs キー（`AuthKey_DDYJB5893J.p8`）の全文**
-     （`-----BEGIN PRIVATE KEY-----` から `-----END PRIVATE KEY-----` まで）
-2. `api-user/**` を含む変更が `main`（本番）か `develop`（staging）に入れば、
-   `Deploy API Lambdas` が自動で配ります（約4.5分）
+- 上げる回は、版とビルド番号を決めて署名し、上げるだけ（テストは流さない。審査には自動で出さない）
+- テストの回は「組む1台 → 単体の台と画面の台を同時に」。手順の決まりは `/mac-check`
 
-Key ID（`DDYJB5893J`）と Team ID（`5428GX5UM8`）は**秘密ではない**ので
-ワークフローに直書きしてあります。**鍵が未設定でも通知は積まれます**
-（アプリを開けば読める）——端末に飛ばないだけです。
+## Mac の順番待ちを減らす（2026-12-31 owner「Macの順番待ち解消したい」）
 
-### 届かないときの見かた
+`xcode-27` の台は GitHub 全体で足りず、15分待って取り消されることがある（runner-images の #15616）。3日で頼んだ約240 のうち約半分が来なかった。
+
+- **頼む台を減らす**
+  - `unit=false`: 単体テストがもう緑の中身で、画面の試験だけを流し直すとき。`screens` の名指しが要る（全部・auto・上げる回では赤で止まる）。
+    **この回だけではマージの条件（単体が緑）を満たさない**（回の名前に「（単体なし）」が付く）
+  - 組んだ品の使い回し（`Tools/test-products.py reuse`）: 同じ sha の終わった回が組んだ品を落として、組む台を飛ばす。
+    ビルドだけの回と、テストの回の「テスト用ビルドを準備」の品が対象。テストが落ちた回や、台が来ずに取り消された回の品も使う。
+    使うのは、組む job が success・台の種類と Xcode の版が同じ（成果物 `built-<台>-<版>`）・20時間以内の品だけ。
+    組み直したいときは、ビルドだけの回を流す（新しい品を選ぶ）
+- **別の台で流す**: `runner=macos-26`（Xcode 26.6・Swift 6.3・iOS 26.5 の iPhone 17 Pro Max。版は `Tools/toolchain.env`）。
+  組む・単体・画面の台だけが替わる。**配信の `build` の job はいつも `xcode-27`**（App Store Connect は iOS 27 SDK の品だけを受け取る）。
+  上げる回・`auto`・`小さい画面`・`storeShots`・`size` では赤で止まる
+  - 全部の回（`screens=all`）が macos-26 で緑でも、「全部のテストが通った」の印は付かない（PR の検証の Mac は飛ばない）
+  - 台は個人の契約で同時に5台まで。この数は両方の台を合わせた数
+
+### macos-26 で答えが変わりうる所
+
+- 許可の札: iOS 27 はボタンが入れ子（`PhotoAccessPrompt.swift` は言葉で探して最初の1つを押すので、両方で動く作り）
+- 部品の大きさと置き場所: ナビバー・タブバー・シートの縮み方・キーボードの高さ（枠の数字を比べる試験は約380か所。多くは `ScreenshotTests`）
+- 写真選びの格子の識別子（`PXGGridLayout-…`・`StoryPickerTests`）、プライベートアクセスの札が出るか
+- 端末の AI: iOS 26 のシミュレーターでは使えないことがある（計測 `OnDeviceAIProbeTests`・`TripAIDeviceEvalTests` は名指しの回だけ）
+- 絵の画素を読む単体テスト（`ImageRenderer`・`CIFilter`）、App Store 用の絵の寸法（`storeShots` は xcode-27 だけなので影響なし）
+
+macos-26 だけで落ちたら、アプリの不具合（iOS 26 の人にも起きる）か、試験の数字が iOS 27 に合わせてあるだけかを見分ける。落ちた試験を飛ばさない。
+
+### macos-26 の控え（まだ無い）
+
+控えの鍵には Xcode の版が入るので、xcode-27 の控えと混ざらない。今は控えが無く、組むのに 24〜50分の見込み（上限 90分）。
+
+**選んだ案: 依存だけの控えを、main の回が、依存か Xcode の版が替わったときだけ書く。** 入れるのは `SourcePackages` と、依存の組み立ての結果だけ
+（アプリと試験の中間物は入れない）。鍵に回の番号を付けず、大きさが 2GB を超えたら書かない。理由:
+
+- 置き場は 10GB で、main の xcode-27 の控えが約7GB。同じ形の控えをもう1つ書くと、main の控えが追い出される
+- 控えは枝ごとに区切られ、ほかの枝から読めるのは main の分だけ。枝の回が書いても役に立たない
+- 組む時間のほとんどは依存（Amplify → aws-sdk-swift → smithy-swift）で、めったに替わらない
+
+まず控え無しで流し、組む秒数と依存だけの大きさを測ってから入れる。
+
+## PR の検証（`ios-pr.yml`）
+
+main へ入れる前に、本物の Xcode で組んでテストする。署名も配信もしない。
+
+| 段 | 台 | 中身 |
+|---|---|---|
+| 静的な検査 | ubuntu | 構文・参照・設定・道具の試験 |
+| 単体テスト（Linux・模型） | ubuntu（`swift:<版>-noble`） | `Shims/` に向けた組み立てと単体テスト |
+| 流すテストを決める | ubuntu | 単体の対象と画面の試験の一覧（`Tools/pick-ui-tests.py --pr`） |
+| 組む・単体テスト | xcode-27 | 組んで品を置き、同じ台で単体テスト（上限 40分。project.yml か Package.swift が変わった PR は 60分） |
+| UI テスト | xcode-27（組む台と同時に起こす） | 品を待って落とし、起動の見張りと変えた画面だけ（10分の枠。上限は組む台＋15分） |
+
+- 目標は押してから結果まで30分（見込み 28〜34分）。Mac は静的な検査が通ってから起こす。下書きの PR と文書だけの変更では起こさない
+- 同じ PR に押し直すと、前の回は止まる
+- 同じコミットの全部のテストが TestFlight の回（xcode-27）でもう緑で、main が動いていなければ、Mac の段は飛ばす（2026-10-09 owner「同じテスト2度としないように」）
+- 結果は各 job の「まとめ」に、件数と落ちたテストの名前と理由が出る。公開リポジトリなので、xcresult・画面の絵・生ログは成果物に置かない
+- Web 版との突き合わせは CI では飛ぶ。手元の `verify.sh` で見る
+- main を守るには、Settings → Branches で「組む・単体テスト」を必須のチェックにする（人の操作）
+
+細かい理由と測った数は、それぞれのワークフローの注記に書いてある。
+
+## プッシュ通知の鍵（サーバー側）
+
+`photo-gallery` の Secrets に `APNS_PRIVATE_KEY`（APNs キー `AuthKey_DDYJB5893J.p8` の全文）を入れ、`api-user/**` を含む変更を
+`main` か `develop` に入れると `Deploy API Lambdas` が配る。Key ID と Team ID（`5428GX5UM8`）は秘密ではない。
+鍵が無くても通知は積まれる（端末に飛ばないだけ）。
 
 | 症状 | 見るところ |
 |---|---|
@@ -111,43 +121,3 @@ Key ID（`DDYJB5893J`）と Team ID（`5428GX5UM8`）は**秘密ではない**�
 | `400 BadDeviceToken` | ビルドの `aps-environment` と `apnsHost` のずれ（`check-config.py` が見張る） |
 | `403 InvalidProviderToken` | `APNS_PRIVATE_KEY` の中身が `.p8` の全文か（改行ごと貼る） |
 | 通知に `NOTIF_LIKE` と出る | `Localizable.strings` に鍵が無い（`check-config.py` が見張る） |
-
-## PR の検証（`ios-pr.yml`・2026-10-03）
-
-**main へ入れる前に、本物の Xcode でコンパイルとテストを通す。** 以前は TestFlight を
-流すまで、本物の SwiftUI での型検査が1回も無かった。
-
-| 段 | ランナー | 中身 | 目安 |
-|---|---|---|---|
-| 静的な検査 | ubuntu | 構文・参照・import の組・設定（`verify.sh` と同じ道具） | 1分 |
-| 単体テスト（Linux・模型） | ubuntu（`swift:<版>-noble`・版は `Tools/toolchain.env`） | `Shims/` に向けたビルドと単体テスト | 5分 |
-| 流すテストを決める | ubuntu | 単体テストの対象と、UI テストの一覧（`Tools/pick-ui-tests.py --pr`）を決めて成果物 `ui-plan` に置く | 1分未満 |
-| 組む・単体テスト | xcode-27（1台） | 本物の Xcode で組み、組んだ品を成果物 `test-products` に置いて、同じ台で単体テストを流す（`.github/actions/mac-test-build` → `mac-test-part` の `products: local`）。シミュレーターは組み終わってから起こす（組む前や組む間に起こすと組む段が 12 分 → 25 分超・PR #855 の run 47778285371） | 見込み 27〜32分（上限 40 分。project.yml か Package.swift が変わった PR だけ 60 分） |
-| UI テスト | xcode-27（1台・組む台と同時に起こす） | 組む台が品を置くのを待って落とし、起動の見張りと変えた画面だけ流す（10分の枠・`mac-test-part` の `wait-job`） | 品を待つ 12〜16分＋落とす 2.3〜5.3分＋UI 7〜10分（上限は組む台の上限＋15 分：ふだん 55 分、控えが外れる PR は 75 分） |
-
-- **macOS は、静的な検査が通ってから起こす。** 構文の壊れで macOS の分を使わない。Linux の単体テストは待たない——
-  Linux の通信部品（swift-corelibs-foundation）の弱点で、終わった通信を取り消すと落ちることがあり
-  （`TaskRegistry` の Fatal error。iOS には無い）、それで本物の Xcode の段まで止めないため
-- Linux の単体テストは、落ちたときの書き出しを止めている（`SWIFT_BACKTRACE=enable=no`。コンテナの中では書き出しで止まり、
-  run 1 は30分の時間切れまで待った）。テストの段は10分で切る
-- **同じ PR に押し直すと、前の回は止まる**（`concurrency`）。文書だけの変更（`docs/**`・`*.md`）では回らない。下書きの PR では macOS を起こさない
-- **結果の読み方**: 組む・単体テストと UI テストの job の「まとめ」に、件数と**落ちたテストの名前と理由**が出る（`Tools/xcresult-summary.py`）。公開リポジトリなので、xcresult・画面の絵・生ログは成果物に置かない
-- **組む台がそのまま単体テストを流し、UI の台は組む台と同時に起こす**（2026-12-07・札 #848。CLAUDE.md「Mac のテストは毎回30分以内」）。
-  - **目標は押してから結果まで30分。実測は 28〜34 分の見込みで、上限 40 分は時間切れで赤にしないための余白（2026-12-07 判断）。30 分に収めるには、静的な検査を待たずに組み始めるなどの owner の判断が要る**
-  組む・単体テストの台は上限 40 分（project.yml か Package.swift が変わった PR は 60 分。控えが外れて部品から組み直すため）。
-  UI の台は起きた時から品を待つ間も上限に数えるので、組む台の上限＋15 分（ふだん 55 分・75 分。手で `full_ui` を付けた回だけ 240 分）
-  - 前は1台で順に流し 44〜47 分。次の形（PR #853。組む台 → 単体の台と UI の台）は通しで約38分で、単体の台（24 分）のうち
-    品を落としてほどくのが 5.6 分、テストの頭の通知の窓口の最初の1回が 3.5 分だった（2026-12-06〜07 の 8 回で、落とすのは 2.3〜5.3 分、通知の1回は 0.01〜6.4 分）。
-    今は単体を組んだ台で流し（落とさない）、単体テストは通知の窓口に触らない（`Tools/xcode-test.sh` の `TEST_RUNNER_JP_NO_SYSTEM_NOTIFICATIONS`）。見込みは通しで 28〜34 分（組む 12〜13 分＋シミュレーターの初めての起動 2.5〜3.7 分＋単体 12〜16 分）
-  - UI の台は `needs` で組む台を待たない（待つと単体テストが終わるまで動けない）。組む台が成果物を置くのを REST で見て待ち（`Tools/test-products.py fetch` の待つ形）、
-    組む台が置かずに終わったら（組むのが落ちた）待つのをやめて赤になる。品が置かれてから、落とす 2.3〜5.3 分＋起こす・温める＋UI 10 分前後で終わる
-  - 2026-10-09 に2台へ分けて試したときは、**両方の台で組んだ**ので遅くなった（約42分・PR #198 の run 37935783814）。今は組むのは1回だけで、組んだ品を成果物で渡す
-  - Mac は2台（初めから）。Mac は同時5台までで、TestFlight に上げる回は1台なので、PR の検証が2本重なっても収まる。TestFlight の全部の回（多いとき4台）と重なると、あとから来た方が順番待ちになる
-- **`/mac-check` で同じコミットを Mac でテスト済みなら、この Xcode の段は飛ばす**（2026-10-09 owner「同じテスト2度としないように」）。条件は、PR を作ってから main が動いていない（マージの木が PR の先頭の木と同じ）ことと、PR の先頭のコミットで TestFlight の回のテストの段が success だったこと。どちらか欠ける・読めないときは回す。回したいときはワークフローを手で流す
-- **TestFlight（`ios-testflight.yml`）ではこのテストを2度回さない**（2026-10-09 owner のルール）。回すのは `tests: true`・`submit: false`・`storeShots: true` のときだけ
-- **Web 版との突き合わせは CI では飛ぶ。** `photo-gallery` が非公開で読めないため（「見ていない」と表示される）。手元の `verify.sh` で見る
-- **費用**: このリポジトリは公開なので、標準ランナー（macOS を含む）は無料。**非公開に変えたら、この段は無料枠を大きく食う**（macOS は分数10倍）——そのときは `on:` から `pull_request` を外す
-- **署名も TestFlight も無い。** 本番には何も出さない（出すのは `ios-testflight.yml`）
-
-main を守るには、GitHub の Settings → Branches で `main` に保護の規則を作り、
-「組む・単体テスト」を必須のチェックにする（人の操作。Claude からは変えない）。UI テストも同じ条件で起きるが、手で全部を流す回は長いので、必須にするのは組む・単体テストだけを勧める

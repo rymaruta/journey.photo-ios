@@ -283,9 +283,14 @@ enum PassExchange {
 
     /// 乗車券にできる写真か（**全体に公開している写真だけ**）。公開範囲を絞った写真は
     /// 公開一覧（`photos.json`）に載らず、相手の端末で引けない
+    /// 日常の写真は入れない（旅の一覧に載らない・2026-12-31）
     static func isPublicCard(_ photo: Photo) -> Bool {
-        guard photo.published != false else { return false }
-        let audience = photo.audience?.trimmingCharacters(in: .whitespaces) ?? ""
+        !photo.isDaily && isPublicCard(published: photo.published != false, audience: photo.audience)
+    }
+
+    static func isPublicCard(published: Bool, audience: String?) -> Bool {
+        guard published else { return false }
+        let audience = audience?.trimmingCharacters(in: .whitespaces) ?? ""
         return audience.isEmpty || audience == "everyone"
     }
 
@@ -329,7 +334,7 @@ enum PassExchange {
     /// すぐ届く形の知らせの間（**15 分**・2026-11-10 判断）。最初の1枚はすぐ知らせ、その後この間に届いた分は
     /// 間の終わりに1回だけ（枚数を書き換えて）知らせる。すれちがうたびに鳴らさない。
     ///
-    /// 15 分にした訳: 同じ端末を読み直す間（`PassRadio.retryInterval` 10 分）より長く、人の多い所で
+    /// 15 分にした訳: 同じ端末を読み直す間（`PassPeerLedger.retryInterval` 10 分）より長く、人の多い所で
     /// 1日の上限（`dailyLimit` 30 枚）まで受けても、知らせは1時間に4回まで。歩いて通り過ぎる一続きの
     /// すれちがいが1回の知らせにまとまる
     static let noticeInterval: TimeInterval = 15 * 60
@@ -338,9 +343,11 @@ enum PassExchange {
     /// - 前に鳴らした（予約した）時が無い、または `noticeInterval` 以上前: **いま**
     /// - まだ鳴っていない予約がある（`last` がいまより後）: **その予約に足す**（同じ時・枚数だけ書き換え）
     /// - 鳴らしてから `noticeInterval` たっていない: **鳴らした時 + `noticeInterval`**
+    /// - `last` が `noticeInterval` より先: **いま**。予約は間の長さより先には入らないので、端末の時計を進めて
+    ///   戻した跡（そのまま足すと、その時まで知らせが来ない・2026-12-30）
     static func noticeDate(now: Date, last: Date?) -> Date {
         guard let last else { return now }
-        if last > now { return last }
+        if last > now { return last.timeIntervalSince(now) <= noticeInterval ? last : now }
         if now.timeIntervalSince(last) >= noticeInterval { return now }
         return last.addingTimeInterval(noticeInterval)
     }
@@ -356,15 +363,6 @@ enum PassExchange {
         let cal = calendar.gregorianKeepingZone
         let c = cal.dateComponents([.year, .month, .day, .hour], from: date)
         return cal.date(from: c) ?? date
-    }
-
-    /// 裏の時刻（板「2026.10.16 · 15 時ごろ」）。**分は出さない**
-    static func timeLabel(_ date: Date, calendar: Calendar) -> String {
-        let c = calendar.gregorianKeepingZone.dateComponents([.year, .month, .day, .hour], from: date)
-        let y = c.year ?? 0, m = c.month ?? 0, d = c.day ?? 0, h = c.hour ?? 0
-        let day = String(format: "%04d.%02d.%02d", y, m, d)
-        let hour12 = h % 12 == 0 ? 12 : h % 12
-        return L("\(day)\u{2002}\(h)時ごろ", "\(day)\u{2002}around \(hour12) \(h < 12 ? "AM" : "PM")")
     }
 
     /// 帳の日の見出し（板「2026.10.16 · 京都」）
@@ -387,12 +385,6 @@ enum PassExchange {
 
     /// 位置を使ってよい新しさ（これより古い位置は「取れなかった」とみなす）
     static let placeFreshness: TimeInterval = 30 * 60
-
-    /// 「〇〇のあたり」（取れたときだけ・市区町村の名前）
-    static func placeLabel(_ name: String?) -> String? {
-        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
-        return L("\(name)のあたり", "around \(name)")
-    }
 
     /// すれちがった所の地名を引くときに Apple の地図（`CLGeocoder`）へ渡す座標。
     ///

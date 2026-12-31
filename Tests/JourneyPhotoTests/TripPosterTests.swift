@@ -18,7 +18,6 @@ final class TripPosterTests: XCTestCase {
         .appendingPathComponent("TripPosterTests-\(UUID().uuidString)", isDirectory: true)
 
     override func setUp() async throws {
-        try await super.setUp()
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [ScriptedProtocol.self]
         session = URLSession(configuration: config)
@@ -35,7 +34,6 @@ final class TripPosterTests: XCTestCase {
         BackgroundWindow.endTask = { UIApplication.shared.endBackgroundTask($0) }
         defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: directory)
-        try await super.tearDown()
     }
 
     private func trip() -> LibraryTrip {
@@ -190,11 +188,12 @@ final class TripPosterTests: XCTestCase {
         XCTAssertEqual(center.heldShotIds, Set(plan.shotIds))
         XCTAssertFalse(center.trips.done.contains(plan.id))
         let revision = center.tripDrafts.revision
-        let model = try XCTUnwrap(center.takeForEditing())
+        // 名前を `model` にしない: 上の閉包の `model()`（作る関数）が、Swift 6.3 ではこの変数と読まれて組めない（2026-12-31）
+        let taken = try XCTUnwrap(center.takeForEditing())
         XCTAssertTrue(center.heldShotIds.isEmpty)
         XCTAssertGreaterThan(center.tripDrafts.revision, revision, "札に戻す知らせが出ない")
-        XCTAssertEqual(model.items.first?.location, "御釜", "直すために開いたら、決めた場所が消えていた")
-        XCTAssertEqual(model.items.first?.caption, plan.word)
+        XCTAssertEqual(taken.items.first?.location, "御釜", "直すために開いたら、決めた場所が消えていた")
+        XCTAssertEqual(taken.items.first?.caption, plan.word)
     }
 
     // MARK: - 2026-12-29 の直し
@@ -231,7 +230,8 @@ final class TripPosterTests: XCTestCase {
         let poster = TripPoster()
         var plan = plan()
         plan.places = [:]
-        let posting = Task { await poster.post(plan, userId: "me", center: center) { self.model(discovery: silent) } }
+        let made = model(discovery: silent)  // 閉包に試験のクラスを持ち込まない（Swift 6.3・2026-12-31）
+        let posting = Task { await poster.post(plan, userId: "me", center: center) { made } }
         while poster.progress?.done != 2 { await Task.yield() }
         try? await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertTrue(poster.isWorking, "地名を待っていない")

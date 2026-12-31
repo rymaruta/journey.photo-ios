@@ -134,8 +134,8 @@ struct FavoritesView: View {
                 .font(JPFont.screenTitle)
                 .foregroundStyle(WebTheme.foreground)
                 .accessibilityAddTraits(.isHeader)
-            Text(L("ハートを押した写真。作者に届き、ほかの端末や Web でも同じ一覧が見られます。保存した写真はマイページの「保存」に。",
-                   "Photos you liked. The photographer is notified, and the same list appears on your other devices and the web. Saved photos are under Saved on your page."))
+            Text(L("ハートを押した写真。作者に届き、ほかの端末や Web でも同じ一覧が見られます。保存した写真はマイページの右上の「保存」に。",
+                   "Photos you liked. The photographer is notified, and the same list appears on your other devices and the web. Saved photos are under the bookmark on your page."))
                 .font(JPFont.footnote)
                 .lineSpacing(4)
                 .foregroundStyle(WebTheme.text2)
@@ -178,7 +178,16 @@ struct FavoritesView: View {
         // 取れなかった回は、同じ人なら前の一覧を残す（圏外で戻っても、ほかの端末の
         // いいねを消さない）。人が替わった直後は残さない（`LikedPhotosScreen.Materials.absorbing`）。
         // 画面に出ていなければ取っておき、戻ったときに入れる（詳細を閉じない）
-        let fetch = LikedPhotosScreen.Fetch(user: user, feed: pools.feed, mine: pools.mine,
+        // ほかの人の日常は一覧に無いので、1枚ずつ引く
+        var mine = pools.mine
+        if let feed = pools.feed, let own = mine {
+            let photos = environment.photos
+            let loose = await LoosePhotos.shared.photos(favorites.listedIds(server: fetched), missingFrom: [feed, own],
+                                                        owner: user, force: force) { try await photos.photo(id: $0) }
+            guard !Task.isCancelled else { return }
+            mine = own + hidden.visible(loose)
+        }
+        let fetch = LikedPhotosScreen.Fetch(user: user, feed: pools.feed, mine: mine,
                                             serverIds: fetched, serverFailed: failed)
         if screen.receive(fetch, key: key) { refilter() }
     }

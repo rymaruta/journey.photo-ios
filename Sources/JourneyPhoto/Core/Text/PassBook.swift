@@ -38,13 +38,25 @@ struct PassEncounter: Codable, Equatable, Identifiable {
     /// 相手が選んだ券面の電波の番号（2026-10-17・版 3 の中身だけが持つ）。無ければマルス券。
     /// **見せるのは相手が Pro だと確かめられたときだけ**（`PassTicketFaceStyle.shown`・`PassCardContent.faceStyle`）
     var face: UInt8? = nil
+    /// 公開一覧を読めた時に、写真が一覧に無かった（消した・非公開にした。一覧に戻れば nil に戻す・2026-12-30）。
+    /// **使うのは知らせの枚数だけ**（`PassStore.instantNoticeCount`）。見せるかは今までどおり `isVisible` が決め、
+    /// カードも消さない
+    var photoMissing: Bool? = nil
+    /// 受け取った所の時差（秒・UTC から・2026-12-30）。券面の日付と帳の日の見出しを、受け取った所の時刻で出す。
+    /// 前の記録には無いので、無ければ端末の今の時間帯で出す
+    var metOffset: Int? = nil
 
-    /// 見せるひとこと（伏せていれば空）
+    /// 受け取った所の時刻で日付を出す暦（`metOffset` が無ければ `base` のまま）
+    func metCalendar(_ base: Calendar) -> Calendar {
+        guard let metOffset, let zone = TimeZone(secondsFromGMT: metOffset) else { return base }
+        var calendar = base
+        calendar.timeZone = zone
+        return calendar
+    }
+
     /// 見せるひとこと（伏せていれば空）。**連絡先の形（URL・メール・電話番号）を含む字は出さない**
     /// （2026-10-16 owner の決定・`ContactText`。前のアプリや手を加えた端末からは届きうる）
     var shownNote: String { noteHidden == true || noteHasContact ? "" : note }
-
-    /// 区間に出す、相手が書いた字（伏せた・書いていない・連絡先の形なら nil＝自動の形）
 
     /// 連絡先の形の印（**受け取った時に一度だけ判定して持つ**・`PassStore.record`）。前の記録には無いので、
     /// 無ければその場で判定する
@@ -57,6 +69,7 @@ struct PassEncounter: Codable, Equatable, Identifiable {
     private var destinationHasContact: Bool { destinationContact ?? PassExchange.containsContact(destinationLabel ?? "") }
     var labelsHaveContact: Bool { originHasContact || destinationHasContact }
 
+    /// 区間に出す、相手が書いた字（伏せた・書いていない・連絡先の形なら nil＝自動の形）
     var shownOrigin: String? { shownLabel(originLabel, contact: originHasContact) }
     var shownDestination: String? { shownLabel(destinationLabel, contact: destinationHasContact) }
 
@@ -109,6 +122,12 @@ struct PassSettings: Codable, Equatable {
     /// 夕方 18 時は本人が選んだ値ではなかった（設定の JSON にこの欄が無い＝選んでいない）。owner の決めた既定に
     /// そろえる。上げた時にまだ届いていなかった夕方の分は、その場で届いた扱いにする（`PassStore.catchUpInstant`）
     var delivery: PassExchange.Delivery? = nil
+    /// 配るのを止めた写真の id（2026-12-30）。乗車券に選んでいる写真を**この端末で**消した・非公開にした時に入る
+    /// （`PassStore.holdTicket`）。選んだ写真（`cardPhotoId`）は残し、公開に戻したら配るのも戻す
+    var heldPhotoId: String? = nil
+
+    /// 人に渡してよい乗車券の写真（選んでいない・止めてあるなら nil）
+    var livePhotoId: String? { cardPhotoId == heldPhotoId ? nil : cardPhotoId }
 
     /// いまの届き方（選んでいなければ「すぐ」）
     var deliveryMode: PassExchange.Delivery { delivery ?? .instant }
@@ -153,8 +172,7 @@ struct PassSettings: Codable, Equatable {
 /// すれちがい帳の並べ方と数え方（板 PassBook）。
 enum PassBook {
 
-    /// 帳のタブ（板「綴じた順・場所ごと・よく会う人」）
-    /// 並べ方の札（2026-10-31 #426: マイページと同じ下線の札・`PagedTab`）
+    /// 帳の並べ方の札（2026-10-31 #426: マイページと同じ下線の札・`PagedTab`）
     enum Order: String, CaseIterable, Identifiable, PagedTab {
         case bound, place, person
         var id: String { rawValue }
@@ -185,22 +203,17 @@ enum PassBook {
         return rest == 0 ? 0 : pageSlots - rest
     }
 
-    /// 届いたものだけ（**届く前のカードは帳にも出さない**——「夕方にまとめて受け取る」の人には、夕方まで見せない。
-    /// すぐ届く形のカードは綴じた時点で届いている）
-    static func delivered(_ cards: [PassEncounter], now: Date) -> [PassEncounter] {
-        cards.filter { $0.deliverAt <= now }
-    }
-
     /// 並べる。`names` は持ち主の名前（よく会う人の見出し）
     static func sections(_ cards: [PassEncounter], order: Order, names: [String: String],
                          calendar: Calendar) -> [Section] {
         switch order {
         case .bound:
-            let groups = Dictionary(grouping: cards) { PassExchange.dayKey($0.metHour, calendar: calendar) }
+            let groups = Dictionary(grouping: cards) { PassExchange.dayKey($0.metHour, calendar: $0.metCalendar(calendar)) }
             return groups.keys.sorted(by: >).map { key in
                 let list = groups[key]!.sorted { $0.number < $1.number }
                 return Section(id: "day-\(key)",
-                               title: PassExchange.dayLabel(list[0].metHour, place: mostCommonPlace(list), calendar: calendar),
+                               title: PassExchange.dayLabel(list[0].metHour, place: mostCommonPlace(list),
+                                                            calendar: list[0].metCalendar(calendar)),
                                cards: list)
             }
         case .place:
@@ -296,10 +309,19 @@ enum PassBook {
         return Stats(cards: cards.count, prefectures: seen.count, farthestKm: farthest)
     }
 
-    /// 同じ人と何回すれちがったか（この1枚までを数える）
-    static func meetingCount(of card: PassEncounter, in cards: [PassEncounter]) -> Int {
-        guard let owner = card.ownerId else { return 1 }
-        return cards.filter { $0.ownerId == owner && $0.number <= card.number }.count
+    /// 券の id → 同じ人と何度目か（番号がその券までの枚数）。持ち主の分からない券は 1。
+    /// 1枚ごとに全部を数え直さず、まとめて1回で作る（帳は開いている間に何度も描き直す）
+    static func meetingCounts(_ cards: [PassEncounter]) -> [String: Int] {
+        var counts: [String: Int] = [:]
+        var met: [String: Int] = [:]
+        let byNumber = Dictionary(grouping: cards, by: \.number)
+        for number in byNumber.keys.sorted() {
+            let list = byNumber[number] ?? []
+            // 同じ番号の券は、どちらも両方を数える
+            for owner in list.compactMap(\.ownerId) { met[owner, default: 0] += 1 }
+            for card in list { counts[card.id] = card.ownerId.flatMap { met[$0] } ?? 1 }
+        }
+        return counts
     }
 
     /// 束の札の一行（板「清水寺・祇園のあたりで すれちがい」）。場所が1つも無ければ人数だけ
