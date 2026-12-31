@@ -80,9 +80,7 @@ struct TripPlansView: View {
         .navigationBarTitleDisplayMode(.inline)
         // 題は画面の中の明朝の大見出しに出す（v2 の板 TripPlans）。上のバーには出さない
         // （同じ語を2度並べない）。戻るの「‹ 旅行プラン」には `navigationTitle` が要るので残す
-        .toolbar {
-            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-        }
+        .emptyBarTitle()
         .onChange(of: auth.userId) { _, _ in
             model.forget()
             aiSuggestions = nil
@@ -485,10 +483,7 @@ struct TripPlansView: View {
     }
 
     private var chevron: some View {
-        Image(systemName: "chevron.right")
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(WebTheme.text3)
-            .accessibilityHidden(true)
+        RowChevron()
     }
 
     /// 端末に保存した旅の札（一覧の札と同じ面）
@@ -551,9 +546,7 @@ struct TripPlansView: View {
                     }
                     .foregroundStyle(WebTheme.accent)
                     .frame(minHeight: WebTheme.minTapTarget)
-                    .overlay(alignment: .top) {
-                        Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-                    }
+                    .hairline(.top)
                     .viewTypeBoundary()
                     .padding(.horizontal, 14)
                     .contentShape(Rectangle())

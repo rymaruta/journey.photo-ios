@@ -224,10 +224,7 @@ struct TrunkTagsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if chevron {
-                Image(systemName: "chevron.right")
-                    .font(JPFont.footnote.weight(.semibold))
-                    .foregroundStyle(TrunkStyle.muted)
-                    .accessibilityHidden(true)
+                RowChevron(font: JPFont.footnote.weight(.semibold), color: TrunkStyle.muted)
             }
         }
         .padding(.horizontal, 16)

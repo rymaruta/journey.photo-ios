@@ -595,3 +595,11 @@ extension DownsampledRemoteImage {
         FaceImage.missing.removeAll()
     }
 }
+
+extension DownsampledRemoteImage {
+    /// 一覧の写真（一覧用の絵を、写真の縦横比と切り抜きの中心で枠いっぱいに）
+    init(grid photo: Photo) {
+        self.init(url: photo.gridImageURL, contentMode: .fill, aspectRatio: photo.aspectRatio.map { CGFloat($0) },
+                  alignment: photo.gridAlignment, assumedRatioLimit: PhotoFrame.assumedRatioLimit)
+    }
+}

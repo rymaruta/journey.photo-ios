@@ -304,15 +304,10 @@ struct SiteMenuRow: View {
                 CountBadge(count: badge, maximum: 99)
             }
             if let accessory { accessory }
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(WebTheme.text3)
-                .accessibilityHidden(true)
+            RowChevron()
         }
         .frame(minHeight: Self.height)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -331,10 +326,7 @@ struct SiteMenuPlainRow: View {
                 .foregroundStyle(isQuiet ? WebTheme.text2 : WebTheme.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !isQuiet {
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron()
             }
         }
         .frame(minHeight: JPHeight.row)

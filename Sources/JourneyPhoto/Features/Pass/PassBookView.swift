@@ -144,9 +144,7 @@ struct PassBookView: View {
         .webScreen()
         .navigationTitle(L("すれちがい帳", "Pass book"))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-        }
+        .emptyBarTitle()
         // 開いている間に届いたら引き直す
         .task(id: "\(hidden.revision):\(attempt):\(pass.deliveredCount())") {
             let read = await pass.resolve(gallery: environment.gallery, profiles: environment.profiles)

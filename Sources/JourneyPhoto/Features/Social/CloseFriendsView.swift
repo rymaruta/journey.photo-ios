@@ -191,9 +191,7 @@ struct CloseFriendsView: View {
             }
             // v2 CloseFriends: 人の行は 64（`JPHeight.tallRow`）。下に白 8% の区切り線（ブロックした人と同じ）
             .frame(minHeight: JPHeight.tallRow)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-            }
+            .hairline(.bottom)
             .contentShape(Rectangle())
             .viewTypeBoundary()
         }

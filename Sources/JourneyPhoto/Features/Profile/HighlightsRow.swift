@@ -243,10 +243,7 @@ struct HighlightCreateSection: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(WebTheme.text3)
-                        .accessibilityHidden(true)
+                    RowChevron(font: .system(size: 13, weight: .semibold))
                 }
                 .frame(minHeight: JPHeight.tallRow)
                 .contentShape(Rectangle())

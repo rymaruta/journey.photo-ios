@@ -85,10 +85,7 @@ struct ProfileTripsLine: View {
                         Text(L("すべての旅\u{2002}\(shelf.trips.count)冊", "All trips\u{2002}\(shelf.trips.count)"))
                             .font(JPFont.footnote)
                             .foregroundStyle(WebTheme.text2)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(WebTheme.text3)
-                            .accessibilityHidden(true)
+                        RowChevron(font: .system(size: 11, weight: .semibold))
                     }
                     .frame(minHeight: WebTheme.minTapTarget)
                     .contentShape(Rectangle())
@@ -131,10 +128,7 @@ struct ProfileTripsLine: View {
                 .lineLimit(1)
                 .fixedSize()
                 .layoutPriority(1)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.35))
-                .accessibilityHidden(true)
+            RowChevron(font: .system(size: 13, weight: .semibold), color: Color.white.opacity(0.35))
         }
         .padding(.trailing, 12)
         .frame(minHeight: Self.cardHeight)

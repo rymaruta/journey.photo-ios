@@ -157,9 +157,7 @@ struct TrunkPartsBoxView: View {
             }
             .padding(.horizontal, 20)
         }
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
     }
 
     // MARK: 格子
@@ -282,10 +280,7 @@ struct TrunkPartsBoxView: View {
                     Text(TrunkPartsBoxText.coinsTitle(state.coins))
                         .font(JPFont.footnote)
                         .foregroundStyle(WebTheme.foreground)
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(TrunkStyle.muted)
-                        .accessibilityHidden(true)
+                    RowChevron(font: .caption2.weight(.semibold), color: TrunkStyle.muted)
                 }
                 // 線のチップ（丸いボタンの面 `jpCapsuleFace` を通す・見た目 34＋上下 5 で当たり 44）
                 .jpCapsuleFace(font: JPFont.footnote, text: WebTheme.foreground, fill: Color.clear, border: WebTheme.line,

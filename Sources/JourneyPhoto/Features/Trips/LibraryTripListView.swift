@@ -340,10 +340,7 @@ struct LibraryTripCard: View {
     }
 
     private var chevron: some View {
-        Image(systemName: "chevron.right")
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(Color.white.opacity(0.3))
-            .accessibilityHidden(true)
+        RowChevron(color: Color.white.opacity(0.3))
     }
 }
 

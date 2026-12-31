@@ -1685,10 +1685,7 @@ struct PhotoMapView: View {
                     pinCardPhoto(pin).viewTypeBoundary()
                     VStack(alignment: .leading, spacing: JPSpace.xxs) { pinCardTitle(pin) }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(WebTheme.muted2)
-                        .accessibilityHidden(true)
+                    RowChevron(color: WebTheme.muted2)
                 }
                 .contentShape(Rectangle())
                 .viewTypeBoundary()
@@ -1747,10 +1744,7 @@ struct PhotoMapView: View {
         } label: {
             HStack(spacing: 4) {
                 ForEach(samples.photos) { photo in
-                    DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill,
-                                           aspectRatio: photo.aspectRatio.map { CGFloat($0) },
-                                           alignment: photo.gridAlignment,
-                                           assumedRatioLimit: PhotoFrame.assumedRatioLimit)
+                    DownsampledRemoteImage(grid: photo)
                         .frame(width: 36, height: 36)
                         .clipShape(RoundedRectangle(cornerRadius: JPRadius.xs))
                 }
@@ -1895,16 +1889,11 @@ struct PhotoMapView: View {
                         Text(L("観光スポットを見る", "See photo spot"))
                             .font(JPFont.bodyEmphasis)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(WebTheme.muted2)
-                            .accessibilityHidden(true)
+                        RowChevron(color: WebTheme.muted2)
                     }
                     .foregroundStyle(WebTheme.foreground)
                     .frame(minHeight: WebTheme.minTapTarget)
-                    .overlay(alignment: .top) {
-                        Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-                    }
+                    .hairline(.top)
                     .contentShape(Rectangle())
                     .viewTypeBoundary()
                 }
@@ -2166,10 +2155,7 @@ struct PhotoMapView: View {
                             NavigationLink {
                                 PhotoDetailView(photo: photo, context: photos)
                             } label: {
-                                DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill,
-                                                aspectRatio: photo.aspectRatio.map { CGFloat($0) },
-                                                alignment: photo.gridAlignment,
-                                                assumedRatioLimit: PhotoFrame.assumedRatioLimit)
+                                DownsampledRemoteImage(grid: photo)
                                     .frame(width: Self.placePhotoSize, height: Self.placePhotoSize)
                                     .clipped()
                             }

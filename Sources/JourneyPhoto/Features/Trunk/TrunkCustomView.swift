@@ -122,9 +122,7 @@ struct TrunkCustomView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
     }
 
     /// 札の名前（読み上げ・番号ではなく名前で言う）

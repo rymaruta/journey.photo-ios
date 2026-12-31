@@ -104,10 +104,7 @@ struct VisitedMapEntryCard: View {
                 VisitedMapThumbnail(counts: record.counts)
                     .frame(width: Self.thumbnailSize.width, height: Self.thumbnailSize.height)
                     .accessibilityHidden(true)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: .system(size: 12, weight: .semibold))
             }
             .padding(.horizontal, JPSpace.m)
             .frame(maxWidth: .infinity, minHeight: JPHeight.tallRow, alignment: .leading)

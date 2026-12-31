@@ -263,17 +263,11 @@ struct SeasonFrontCard: View {
                 } label: {
                     HStack(spacing: JPSpace.xxs) {
                         ForEach(photos.prefix(2)) { photo in
-                            DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill,
-                                                   aspectRatio: photo.aspectRatio.map { CGFloat($0) },
-                                                   alignment: photo.gridAlignment,
-                                                   assumedRatioLimit: PhotoFrame.assumedRatioLimit)
+                            DownsampledRemoteImage(grid: photo)
                                 .frame(width: 44, height: 44)
                                 .clipShape(RoundedRectangle(cornerRadius: JPRadius.xs))
                         }
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(WebTheme.muted)
-                            .accessibilityHidden(true)
+                        RowChevron(font: .caption.weight(.semibold), color: WebTheme.muted)
                     }
                     .frame(minHeight: WebTheme.minTapTarget)
                     .contentShape(Rectangle())

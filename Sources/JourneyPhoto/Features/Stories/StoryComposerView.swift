@@ -958,10 +958,7 @@ struct StoryComposerView: View {
                     .foregroundStyle(WebTheme.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 CountBadge(count: draftCount)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron()
             }
             .padding(.horizontal, JPSpace.m)
             .frame(minHeight: WebTheme.minTapTarget)

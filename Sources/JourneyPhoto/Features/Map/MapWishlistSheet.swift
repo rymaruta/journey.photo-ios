@@ -316,9 +316,7 @@ struct MapWishlistSheet: View {
             selectButton(item).viewTypeBoundary()
         }
         .fixedSize(horizontal: false, vertical: true)   // 大きな文字で行が伸びても、丸の当たりは行の高さいっぱい
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
     }
 
     private func placeButton(_ item: SavedSpotsMap.Item, forecast: LightForecast.Place?) -> some View {
@@ -465,10 +463,7 @@ struct MapWishlistSheet: View {
                     .font(.subheadline)
                     .foregroundStyle(WebTheme.text)
                 Spacer(minLength: JPSpace.xs)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: .caption.weight(.semibold))
             }
             .webTappable(width: false)
             .padding(.vertical, JPSpace.xxs)
@@ -534,18 +529,13 @@ struct MapWishlistSheet: View {
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: .caption.weight(.semibold))
             }
             .frame(minHeight: MapWishlistSheet.rowHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
         .accessibilityIdentifier("map.wishSheet.plan")
     }
 

@@ -59,9 +59,7 @@ struct PassSettingsView: View {
         .webScreen()
         .navigationTitle(PassTicket.featureName)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-        }
+        .emptyBarTitle()
         .sheet(isPresented: $showIntro) {
             PassIntroSheet {
                 showIntro = false
@@ -216,10 +214,7 @@ struct PassSettingsView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .font(.system(size: JPRowStyle.chevronSize, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(JPRowStyle.chevronOpacity))
-                .accessibilityHidden(true)
+            RowChevron(font: .system(size: JPRowStyle.chevronSize, weight: .semibold), color: Color.white.opacity(JPRowStyle.chevronOpacity))
         }
         // 設定の行と同じ端（左右 14・上下 13）。
         .padding(.horizontal, 14)

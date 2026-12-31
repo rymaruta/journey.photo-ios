@@ -137,9 +137,7 @@ private struct TripBookTopLayer: View {
             TopBarScrim(topInset: topInset, shade: TripStyle.bookTopShadeStops, fade: TripStyle.bookTopShadeBelowBar)
             Color.black
                 .frame(height: topInset)
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-                }
+                .hairline(.bottom)
                 .opacity(model.barOpacity)
                 .animation(reduceMotion ? nil : .linear(duration: TripBookChromeMotion.fade), value: model.barOpacity)
                 .offset(y: -topInset)

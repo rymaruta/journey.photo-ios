@@ -274,9 +274,7 @@ struct FollowListView: View {
                 .followFailure(followErrors[user.id], identifier: "followList.followError")
                 // 板 v2 Components 05 の人の行: 64・アイコン 44・区切りは白 8%
                 .frame(minHeight: JPHeight.tallRow)
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-                }
+                .hairline(.bottom)
         }
 
         // **一覧の長さと数え札は一致しない。** 50人で切ったぶん・一覧が

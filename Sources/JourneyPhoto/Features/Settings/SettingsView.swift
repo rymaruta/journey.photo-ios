@@ -173,9 +173,7 @@ struct SettingsView: View {
         .navigationBarBackButtonHidden(isSigningOut)
         .sheetSwipeGuard(.busy(isSigningOut))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-        }
+        .emptyBarTitle()
     }
 
     private func section<Content: View>(_ title: String?, @ViewBuilder content: () -> Content) -> some View {
@@ -483,9 +481,7 @@ struct SettingsPage<Content: View>: View {
         .webScreen()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-        }
+        .emptyBarTitle()
     }
 }
 
@@ -623,10 +619,7 @@ struct SettingsActionLabel: View {
                 .foregroundStyle(color)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if chevron {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.35))
-                    .accessibilityHidden(true)
+                RowChevron(font: .system(size: 13, weight: .semibold), color: Color.white.opacity(0.35))
             }
         }
         .padding(.horizontal, 14)

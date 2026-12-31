@@ -88,9 +88,7 @@ struct ChangePasswordView: View {
         // なので、戻って開き直すと何も押していないのに赤い文が出ていた
         .onAppear { auth.errorMessage = nil }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-        }
+        .emptyBarTitle()
     }
 
     private func submit() {

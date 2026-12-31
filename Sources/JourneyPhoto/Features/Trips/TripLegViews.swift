@@ -155,10 +155,7 @@ struct TripLegRow: View {
                 .tint(WebTheme.accent)
                 .accessibilityHidden(true)
         } else if state == .long {
-            Image(systemName: "chevron.right")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(WebTheme.text3)
-                .accessibilityHidden(true)
+            RowChevron(font: .caption2.weight(.semibold))
         } else {
             Image(systemName: "arrow.up.right")
                 .font(.caption2.weight(.semibold))

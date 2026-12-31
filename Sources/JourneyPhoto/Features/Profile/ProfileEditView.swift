@@ -421,9 +421,7 @@ struct ProfileEditView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
         .listRowInsets(EdgeInsets(top: 0, leading: ProfileV2.gutter, bottom: 0, trailing: ProfileV2.gutter))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
@@ -450,10 +448,7 @@ struct ProfileEditView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.35))
-                .accessibilityHidden(true)
+            RowChevron(font: .system(size: 13, weight: .semibold), color: Color.white.opacity(0.35))
         }
         .frame(minHeight: JPHeight.tallRow)
         .contentShape(Rectangle())

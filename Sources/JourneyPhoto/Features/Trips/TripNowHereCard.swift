@@ -331,10 +331,7 @@ struct TripNowHereCard: View {
                 }
                 Spacer(minLength: 0)
                 if opens {
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(WebTheme.text3)
-                        .accessibilityHidden(true)
+                    RowChevron()
                 }
             }
             .padding(.horizontal, JPSpace.m)

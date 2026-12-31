@@ -48,10 +48,7 @@ struct NowRouteEntryRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(WebTheme.text3)
-                .accessibilityHidden(true)
+            RowChevron(font: .system(size: 13, weight: .semibold))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, JPSpace.s)

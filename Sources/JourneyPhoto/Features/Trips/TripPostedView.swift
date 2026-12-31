@@ -218,10 +218,7 @@ struct NewPrefectureLine: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(JPFont.footnote)
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: JPFont.footnote)
             }
             .padding(.horizontal, JPSpace.gutter)
             .frame(minHeight: WebTheme.minTapTarget)

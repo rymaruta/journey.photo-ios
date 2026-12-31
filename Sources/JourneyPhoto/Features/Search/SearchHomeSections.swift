@@ -65,10 +65,7 @@ struct SearchNearRow: View {
                         .foregroundStyle(WebTheme.text3)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: .system(size: 13, weight: .semibold))
             }
             .padding(.leading, 10)
             .padding(.trailing, JPSpace.s)

@@ -209,9 +209,7 @@ struct PlaceCoverCreditsSheet: View {
                             .padding(.vertical, JPSpace.xs)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .overlay(alignment: .bottom) {
-                            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-                        }
+                        .hairline(.bottom)
                     }
                 }
                 .padding(.horizontal, JPSpace.gutter)

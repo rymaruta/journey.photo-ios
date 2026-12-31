@@ -207,16 +207,11 @@ struct DMNewMessageView: View {
                 PersonNameLines(user: user)
                     .foregroundStyle(WebTheme.foreground)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(JPFont.caption.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: JPFont.caption.weight(.semibold))
             }
             .frame(minHeight: JPHeight.tallRow)
             .contentShape(Rectangle())
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-            }
+            .hairline(.bottom)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L("\(user.displayName)さんにメッセージ", "Message \(user.displayName)"))
@@ -247,9 +242,7 @@ struct DMNewMessageView: View {
             .frame(minHeight: JPHeight.tallRow)
             .contentShape(Rectangle())
             .opacity(full || notMutual ? DMLook.unreachableFaceOpacity : 1)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-            }
+            .hairline(.bottom)
         }
         .buttonStyle(.plain)
         .disabled(full || working)
@@ -321,9 +314,7 @@ struct DMNewMessageView: View {
         .padding(.top, JPSpace.s)
         .padding(.bottom, JPSpace.xs)
         .background(WebTheme.background, ignoresSafeAreaEdges: .bottom)
-        .overlay(alignment: .top) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.top)
     }
 
     /// 主ボタン: 1人なら1対1の会話、2人以上ならグループを作る、グループに足すなら足す

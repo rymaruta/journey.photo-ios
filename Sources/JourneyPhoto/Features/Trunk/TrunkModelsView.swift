@@ -52,10 +52,7 @@ struct TrunkModelsView: View {
                                 .font(JPFont.footnote)
                                 .foregroundStyle(TrunkStyle.muted)
                             Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(JPFont.footnote.weight(.semibold))
-                                .foregroundStyle(TrunkStyle.muted)
-                                .accessibilityHidden(true)
+                            RowChevron(font: JPFont.footnote.weight(.semibold), color: TrunkStyle.muted)
                         }
                         .padding(.horizontal, 16)
                         .frame(minHeight: 52)

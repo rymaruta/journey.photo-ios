@@ -84,9 +84,7 @@ struct BlockedUsersView: View {
                 }
                 // 板 v2: 人の行は 64、下に白 8% の区切り線
                 .frame(minHeight: JPHeight.tallRow)
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-                }
+                .hairline(.bottom)
                 .jpPlainListRow(top: 0, bottom: 0)
             }
         }
@@ -95,9 +93,7 @@ struct BlockedUsersView: View {
         // 戻るボタンの文言のために題は持つが、バーの中央には出さない（板は左寄せの大見出しだけ・設定と同じ）
         .navigationTitle(L("ブロックした人", "Blocked people"))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-        }
+        .emptyBarTitle()
         .task { await load() }
         .refreshable { await load() }
     }

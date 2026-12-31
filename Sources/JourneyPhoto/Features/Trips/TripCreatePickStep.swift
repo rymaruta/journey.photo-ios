@@ -321,9 +321,7 @@ struct TripCreateTabs: View {
                 item(.map, TripMapLasso.tabTitle, count: nil, identifier: "tripCreate.tab.map")
             }
         }
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
     }
 
     private func item(_ value: TripCreateModel.Tab, _ title: String, count: Int?, identifier: String) -> some View {
@@ -391,9 +389,7 @@ struct TripChoiceRow: View {
             }
             .padding(.vertical, JPSpace.xs)
             .frame(minHeight: TripStyle.pickRowMinHeight)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-            }
+            .hairline(.bottom)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -393,10 +393,7 @@ struct MapListSheet: View {
                     NavigationLink {
                         PhotoDetailView(photo: photo, context: photos)
                     } label: {
-                        DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill,
-                                                aspectRatio: photo.aspectRatio.map { CGFloat($0) },
-                                                alignment: photo.gridAlignment,
-                                                assumedRatioLimit: PhotoFrame.assumedRatioLimit)
+                        DownsampledRemoteImage(grid: photo)
                             .frame(width: PhotoStrip.width(photo.aspectRatio, height: Self.regionPhotoHeight), height: Self.regionPhotoHeight)
                             .clipShape(RoundedRectangle(cornerRadius: JPRadius.field))
                             .contentShape(RoundedRectangle(cornerRadius: JPRadius.field))

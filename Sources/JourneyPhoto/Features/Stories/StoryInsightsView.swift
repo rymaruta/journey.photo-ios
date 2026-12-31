@@ -341,9 +341,7 @@ struct StoryInsightsView: View {
             }
         }
         .frame(minHeight: Self.rowHeight)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
     }
 
     /// 行の2行目（時刻・返信の一言）

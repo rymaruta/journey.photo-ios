@@ -99,10 +99,7 @@ struct TripBookOwnerRow: View {
                     .foregroundStyle(WebTheme.text)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(JPFont.caption.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: JPFont.caption.weight(.semibold))
             }
             .frame(minHeight: 52)
             .contentShape(Rectangle())
@@ -313,19 +310,14 @@ struct TripBookRouteCard: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .font(JPFont.caption.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: JPFont.caption.weight(.semibold))
             }
             .padding(.horizontal, 2)
             .frame(minHeight: Self.rowHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
         .accessibilityLabel("\(index + 1)\u{2002}\(Self.spokenDay(stop.day))\u{2002}\(LocationMatch.display(stop.place))")
         .accessibilityHint(L("その日へ移ります", "Goes to that day"))
         .accessibilityIdentifier("trips.stop.\(index + 1)")
@@ -530,9 +522,7 @@ struct TripBookColophon: View {
                 .padding(.top, JPSpace.xxs)
         }
         .padding(.top, JPSpace.xl)
-        .overlay(alignment: .top) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.top)
         // 終わりの所が近づいたら、いまの日の表示を下げる
         .onGeometryChange(for: Bool.self) { proxy in
             // 見えている高さ。取れないとき（スクロールの外）は、終わりとみなさない

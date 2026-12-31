@@ -250,9 +250,7 @@ struct TripPlanPickSheet: View {
             }
             .padding(.vertical, JPSpace.xs)
             .frame(minHeight: TripStyle.pickRowMinHeight)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-            }
+            .hairline(.bottom)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

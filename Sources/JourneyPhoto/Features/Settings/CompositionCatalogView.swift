@@ -54,9 +54,7 @@ struct CompositionCatalogView: View {
                                 }
                                 .padding(.vertical, 10)
                                 .frame(minHeight: JPHeight.tallRow)
-                                .overlay(alignment: .bottom) {
-                                    Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-                                }
+                                .hairline(.bottom)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(JPRowButtonStyle())
@@ -75,9 +73,7 @@ struct CompositionCatalogView: View {
         // 題は戻るボタン（説明の画面の「< 構図一覧」）のために持つが、バーの中央には出さない（設定の下の画面と同じ）
         .navigationTitle(CompositionCatalogText.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-        }
+        .emptyBarTitle()
     }
 }
 
@@ -351,9 +347,7 @@ struct CompositionExplanationView: View {
                     .padding(.bottom, JPSpace.s)
             }
         }
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
     }
 
     @ViewBuilder

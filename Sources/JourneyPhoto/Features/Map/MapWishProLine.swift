@@ -15,10 +15,7 @@ struct MapWishProLine: View {
                     .foregroundStyle(WebTheme.text2)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: .caption.weight(.semibold))
             }
             .webTappable(width: false, alignment: .leading)
         }

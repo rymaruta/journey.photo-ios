@@ -483,16 +483,11 @@ struct DMInboxView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 CountBadge(count: requestCount, maximum: 99)
-                Image(systemName: "chevron.right")
-                    .font(JPFont.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: JPFont.footnote.weight(.semibold))
             }
             .frame(minHeight: DMLook.requestEntryHeight)
             .contentShape(Rectangle())
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-            }
+            .hairline(.bottom)
             .viewTypeBoundary()
         }
         .buttonStyle(.plain)

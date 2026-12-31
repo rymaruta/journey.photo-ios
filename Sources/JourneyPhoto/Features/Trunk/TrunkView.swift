@@ -407,10 +407,7 @@ struct TrunkView: View {
                 .font(JPFont.caption)
                 .foregroundStyle(link ? WebTheme.accent : TrunkStyle.muted)
             if link {
-                Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(WebTheme.accent)
-                    .accessibilityHidden(true)
+                RowChevron(font: .caption2.weight(.semibold), color: WebTheme.accent)
             }
         }
         .lineLimit(1)

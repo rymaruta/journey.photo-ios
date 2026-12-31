@@ -71,9 +71,7 @@ struct OfficialSpotRow: View {
         }
         .padding(.vertical, JPSpace.s)
         .frame(minHeight: JPHeight.tallRow)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
         .contentShape(Rectangle())
     }
 
@@ -133,9 +131,7 @@ struct PlaceSpotRow: View {
         }
         .padding(.vertical, JPSpace.xs)
         .frame(minHeight: Self.rowHeight)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

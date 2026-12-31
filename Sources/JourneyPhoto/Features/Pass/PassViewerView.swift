@@ -547,10 +547,7 @@ struct PassViewerView: View {
                         .foregroundStyle(PassPhotoLink.canOpen(state) ? WebTheme.text : WebTheme.text3)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if PassPhotoLink.canOpen(state) {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(WebTheme.text2)
-                            .accessibilityHidden(true)
+                        RowChevron(font: .system(size: 13, weight: .semibold), color: WebTheme.text2)
                     }
                 }
                 .padding(.horizontal, JPSpace.s)

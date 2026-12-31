@@ -77,12 +77,7 @@ struct FavoritesView: View {
         .navigationTitle(Labels.Navigation.favorites)
         .navigationBarTitleDisplayMode(.inline)
         // 題は下の明朝の見出しが受け持つ（板 v2）。バーの中央は空けておく（戻る文字と読み上げには題を持つ）
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Color.clear.frame(width: 1, height: 1)
-                    .accessibilityHidden(true)
-            }
-        }
+        .emptyBarTitle()
         // **ログイン状態が決まってから**聞く。確認中（`isResolving`）を
         // 未ログインと同じに扱わない。決まったら id が変わって読み直す
         // 鍵に戻ってきた回数を入れる——戻るたびに読み直す（消した自分の写真を落とす・H-2）

@@ -44,9 +44,7 @@ struct RegionFoldHeader: View {
             }
             .padding(.vertical, JPSpace.xxs)
             .frame(minHeight: Self.height)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-            }
+            .hairline(.bottom)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

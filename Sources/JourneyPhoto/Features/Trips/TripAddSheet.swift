@@ -239,9 +239,7 @@ struct TripAddSheet: View {
                     .padding(.bottom, JPSpace.s)
             }
         }
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
     }
 
     private func dayChips(_ plan: TripPlan) -> some View {
@@ -335,10 +333,7 @@ struct TripAddSheet: View {
                         .lineLimit(2)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron()
             }
             .foregroundStyle(WebTheme.accent)
             .frame(minHeight: TripStyle.pickRowMinHeight)

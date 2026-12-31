@@ -32,10 +32,7 @@ extension SearchView {
                                 .font(JPFont.bodyEmphasis)
                                 .foregroundStyle(WebTheme.text)
                             Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption)
-                                .foregroundStyle(WebTheme.text3)
-                                .accessibilityHidden(true)
+                            RowChevron(font: .caption)
                         }
                         // v2: 人の行は 64（`JPHeight.tallRow`）
                         .frame(minHeight: JPHeight.tallRow)

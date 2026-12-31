@@ -46,10 +46,7 @@ struct MichiStampCoverBlock: View {
                             MichiCounts(stations: store.ledger.known(stations).count,
                                         prefectures: store.ledger.prefectures(stations: stations).count)
                         }
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(StampInk.swiftUIColor(StampInk.sumiSoft))
-                            .accessibilityHidden(true)
+                        RowChevron(color: StampInk.swiftUIColor(StampInk.sumiSoft))
                     }
                     .padding(.horizontal, JPSpace.xxs)
                     .frame(minHeight: JPHeight.secondaryButton)

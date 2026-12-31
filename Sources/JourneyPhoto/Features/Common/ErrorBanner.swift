@@ -535,9 +535,7 @@ struct JPLoadingState: View {
                     Spacer(minLength: 0)
                 }
                 .frame(minHeight: 72)
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-                }
+                .hairline(.bottom)
             }
         }
     }

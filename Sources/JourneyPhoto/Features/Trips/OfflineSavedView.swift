@@ -79,9 +79,7 @@ struct OfflineSavedView: View {
         .navigationTitle(OfflineTripText.featureName)
         .navigationBarTitleDisplayMode(.inline)
         // 題は画面の中の明朝の大見出し（同じ語を上のバーに2度出さない）。戻るの名前に `navigationTitle` は残す
-        .toolbar {
-            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-        }
+        .emptyBarTitle()
         .task { freeSpace = Self.freeSpace() }
         .navigationDestination(isPresented: $showPlans) { TripPlansView() }
         .confirmationDialog(L("「\(removing?.displayTitle ?? "")」を端末から削除しますか？", "Remove \"\(removing?.displayTitle ?? "")\" from this iPhone?"),
@@ -182,9 +180,7 @@ struct OfflineSavedView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(L("「\(manifest.displayTitle)」を端末から削除", "Remove \(manifest.displayTitle) from iPhone"))
         }
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
     }
 }
 

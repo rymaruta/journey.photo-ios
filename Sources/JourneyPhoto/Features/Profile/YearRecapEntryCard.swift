@@ -30,10 +30,7 @@ struct YearRecapEntryCard: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                         .accessibilityHidden(true)
                 }
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: .system(size: 12, weight: .semibold))
             }
             .padding(.horizontal, JPSpace.m)
             .padding(.vertical, JPSpace.xs)

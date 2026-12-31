@@ -75,12 +75,7 @@ struct BadgeShelfView: View {
         .navigationTitle(L("バッジ", "Badges"))
         .navigationBarTitleDisplayMode(.inline)
         // 題は上の明朝の見出しが受け持つ。中央は空けておく（戻る文字と読み上げには題を持つ）
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Color.clear.frame(width: 1, height: 1)
-                    .accessibilityHidden(true)
-            }
-        }
+        .emptyBarTitle()
         .task(id: auth.userId) { await load() }
         .refreshable { await load() }
         .fullScreenCover(item: $viewing, onDismiss: {

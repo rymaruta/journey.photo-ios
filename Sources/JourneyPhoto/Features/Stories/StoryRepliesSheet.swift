@@ -156,10 +156,7 @@ struct StoryRepliesSheet: View {
                 } label: {
                     HStack(alignment: .center, spacing: JPSpace.xs) {
                         replyBody(item, isRequest: isRequest(conversationId))
-                        Image(systemName: "chevron.right")
-                            .font(JPFont.caption.weight(.semibold))
-                            .foregroundStyle(WebTheme.text3)
-                            .accessibilityHidden(true)
+                        RowChevron(font: JPFont.caption.weight(.semibold))
                     }
                     .contentShape(Rectangle())
                 }

@@ -325,9 +325,7 @@ struct AskScreen: View {
         .background(WebTheme.background)
         // 知らせ（トースト）を下の欄の実際の高さの上に出す（決め打ちの 96 は2行の注意書きで重なった）
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
-        .overlay(alignment: .top) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.top)
     }
 
     // MARK: - 頼む

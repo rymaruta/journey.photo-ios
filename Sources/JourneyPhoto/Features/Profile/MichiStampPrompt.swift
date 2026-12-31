@@ -335,10 +335,7 @@ struct MichiStampReadSheet: View {
                         .foregroundStyle(WebTheme.accent)
                         .accessibilityHidden(true)
                 } else {
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(WebTheme.text3)
-                        .accessibilityHidden(true)
+                    RowChevron()
                 }
             }
             .padding(.horizontal, JPSpace.s)
@@ -523,10 +520,7 @@ private struct MichiStationRow: View {
                         .foregroundStyle(WebTheme.text3)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron()
             }
             .padding(.horizontal, JPSpace.s)
             .frame(minHeight: 56)

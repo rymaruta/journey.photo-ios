@@ -223,10 +223,7 @@ struct MichiStampMapView: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(WebTheme.text3)
-                .accessibilityHidden(true)
+            RowChevron()
         }
         .padding(.horizontal, JPSpace.m)
         .frame(minHeight: JPHeight.row)

@@ -281,16 +281,11 @@ struct OfflineTripContent: View {
                 }
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(WebTheme.text3)
-                .accessibilityHidden(true)
+            RowChevron()
         }
         .padding(.vertical, 10)
         .frame(minHeight: JPHeight.tallRow)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel([String(stop.number), stop.name, stop.travel, stop.light?.line].compactMap { $0 }.joined(separator: L("、", ", ")))
@@ -425,9 +420,7 @@ struct OfflineSpotView: View {
                             .foregroundStyle(WebTheme.text)
                     }
                     .frame(minHeight: TripStyle.lightRowMinHeight)
-                    .overlay(alignment: .bottom) {
-                        Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-                    }
+                    .hairline(.bottom)
                     .accessibilityElement(children: .combine)
                 }
             }

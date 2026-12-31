@@ -336,10 +336,7 @@ struct GroupDetailView: View {
                     .font(JPFont.body)
                     .foregroundStyle(WebTheme.text)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron()
             }
             .frame(minHeight: GroupLook.infoRowHeight)
             .contentShape(Rectangle())

@@ -194,10 +194,7 @@ struct VisitedPrefectureCard: View {
                         Text(VisitedMapText.stampRatio(here.count, total: total))
                             .font(JPFont.number(JPTypeScale.footnote, weight: .regular, relativeTo: .footnote))
                             .foregroundStyle(WebTheme.text2)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(WebTheme.text2)
-                            .accessibilityHidden(true)
+                        RowChevron(font: .system(size: 13, weight: .semibold), color: WebTheme.text2)
                     }
                     .frame(minHeight: Self.tapTarget)
                     .contentShape(Rectangle())

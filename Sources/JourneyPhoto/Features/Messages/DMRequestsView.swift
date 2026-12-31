@@ -304,10 +304,7 @@ struct DMRequestsView: View {
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .font(JPFont.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: JPFont.footnote.weight(.semibold))
             }
             .frame(minHeight: DMLook.rowHeight)
             .contentShape(Rectangle())

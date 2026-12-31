@@ -396,10 +396,7 @@ struct SavedSpotsMapView: View {
             }
             Spacer(minLength: 8)
             if item.canOpen {
-                Image(systemName: "chevron.right")
-                    .font(.footnote)
-                    .foregroundStyle(WebTheme.faint)
-                    .accessibilityHidden(true)
+                RowChevron(font: .footnote, color: WebTheme.faint)
             }
         }
         .frame(minHeight: 56)

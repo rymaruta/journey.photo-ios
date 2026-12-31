@@ -419,9 +419,7 @@ struct DMComposer<Notes: View>: View {
         .padding(.top, JPSpace.xs)
         .padding(.bottom, DMLook.composerBottomGap)
         .background(WebTheme.background, ignoresSafeAreaEdges: .bottom)
-        .overlay(alignment: .top) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.top)
     }
 }
 

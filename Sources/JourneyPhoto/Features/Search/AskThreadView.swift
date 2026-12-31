@@ -372,10 +372,7 @@ struct AskThreadView: View {
                     NavigationLink {
                         PhotoDetailView(photo: photo, context: shown)
                     } label: {
-                        DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill,
-                                               aspectRatio: photo.aspectRatio.map { CGFloat($0) },
-                                               alignment: photo.gridAlignment,
-                                               assumedRatioLimit: PhotoFrame.assumedRatioLimit)
+                        DownsampledRemoteImage(grid: photo)
                             .frame(minWidth: 0, maxWidth: .infinity)
                             .aspectRatio(1, contentMode: .fill)
                             .clipShape(RoundedRectangle(cornerRadius: 4))

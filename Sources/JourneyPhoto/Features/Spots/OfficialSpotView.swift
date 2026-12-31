@@ -966,10 +966,7 @@ struct OfficialSpotView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.faint)
-                    .accessibilityHidden(true)
+                RowChevron(color: WebTheme.faint)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, JPSpace.s)
@@ -1491,10 +1488,7 @@ struct OfficialSpotView: View {
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: JPSpace.xs)
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundStyle(WebTheme.text3)
-                        .accessibilityHidden(true)
+                    RowChevron(font: .caption)
                 }
                 .frame(minHeight: Self.nearbyRowHeight)
                 .contentShape(Rectangle())
@@ -1540,10 +1534,7 @@ struct OfficialSpotView: View {
             Text(NearbyPhotos.label(km: km))
                 .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
                 .foregroundStyle(WebTheme.text3)
-            Image(systemName: "chevron.right")
-                .font(.caption)
-                .foregroundStyle(WebTheme.text3)
-                .accessibilityHidden(true)
+            RowChevron(font: .caption)
         }
         .frame(minHeight: Self.nearbyRowHeight)
         .contentShape(Rectangle())

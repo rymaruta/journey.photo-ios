@@ -226,9 +226,7 @@ struct DMAttachTray: View {
             }
             .frame(minHeight: DMLook.attachRowHeight)
             .contentShape(Rectangle())
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-            }
+            .hairline(.bottom)
         }
         .buttonStyle(.plain)
         .disabled(!enabled)

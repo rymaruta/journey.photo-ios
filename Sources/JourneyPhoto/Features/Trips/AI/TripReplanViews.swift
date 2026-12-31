@@ -224,9 +224,7 @@ struct TripReplanPreview: View {
         .padding(.horizontal, changed ? JPSpace.xs : 0)
         .frame(maxWidth: .infinity, minHeight: JPHeight.row, alignment: .leading)
         .background(changed ? WebTheme.accent.opacity(0.06) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
         .accessibilityElement(children: .combine)
         // 色だけで伝えない（読み上げで「入れ替えた」）
         .accessibilityValue(changed ? L("入れ替えた", "Changed") : "")
