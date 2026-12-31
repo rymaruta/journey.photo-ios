@@ -118,6 +118,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Pro/SupporterCardTextures.swift": "サポーター証の貼り絵（写真ではない）",
         "Features/Profile/MedalTextures.swift": "硬貨の貼り絵（写真ではない）",
         "Features/Profile/MedalViewerView.swift": "硬貨の貼り絵（写真ではない）",
+        "Features/Trunk/TrunkGachaArt.swift": "カプセルの機械の絵（写真ではない）",
         "Features/Trunk/TrunkOpenView.swift": "トランクの絵（写真ではない）",
         "Features/Trunk/TrunkPerfMeter.swift": "表示の刻みの計測（写真ではない）",
         "Features/Trunk/TrunkSpinDiskCache.swift": "回すトランクの絵の置き場（写真ではない）",
