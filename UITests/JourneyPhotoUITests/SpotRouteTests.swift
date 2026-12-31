@@ -1,7 +1,7 @@
 import XCTest
 
-/// **経路の画面**（2026-12-23）。観光スポットの地図の「経路」から開き、車、電車、現在地なし、圏外の形を撮る。
-/// 時間と道すじは Debug の見本（`SpotRouteFixture`）で、地図の係にも位置の許可の窓にも触らない
+/// **経路の画面**。観光スポットの地図の「経路」から開き、車、電車、現在地なし、圏外の形を撮る。時間と道すじは Debug の
+/// 見本（`SpotRouteFixture`）で、地図の係にも位置の許可の窓にも触らない
 final class SpotRouteTests: JPUITestCase {
 
     func testRouteScreen() {
@@ -42,9 +42,6 @@ final class SpotRouteTests: JPUITestCase {
         // 画面が下から上がり終わり、下のボタンの枠が止まるまで。地図の絵（通信で届く）は、出たことを外から知る口が無いので待たない
         let maps = app.buttons["spotRoute.maps"].firstMatch
         XCTAssertTrue(waitUntilStill(maps), "\(name): 下のボタンの枠が止まらない")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "87-経路の画面（\(name)）"
-        shot.lifetime = .keepAlways
-        add(shot)
+        shoot(app, "87-経路の画面（\(name)）")
     }
 }

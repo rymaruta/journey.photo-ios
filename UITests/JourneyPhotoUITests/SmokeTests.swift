@@ -6,14 +6,12 @@ import XCTest
 /// 同意画面 → タブ、と実際に触る。ここでしか捕まらないのは:
 ///
 ///   - Info.plist の値が欠けていて `AppConfig` が `fatalError` で落ちる
-///   - `@EnvironmentObject` を配り忘れていて描画時に落ちる
-///     （`Tools/check-swift-refs.js` は静的に見るが、取りこぼす）
+///   - `@EnvironmentObject` を配り忘れていて描画時に落ちる（`Tools/check-swift-refs.js` は静的に見るが、取りこぼす）
 ///   - `Amplify` の初期化が実機で投げる
 ///   - タブの1つが body の型検査を通っても描けない
 ///
-/// Web 側が「実ブラウザのスモーク（Chromium）」を必ず通しているのと同じ役目
-/// （`photo-gallery/CLAUDE.md`）。**通信は当てにしない**——staging には
-/// 写真が1枚も無いので、中身ではなく「落ちずに描けたか」だけを見る。
+/// Web 側が「実ブラウザのスモーク（Chromium）」を必ず通しているのと同じ役目（`photo-gallery/CLAUDE.md`）。**通信は
+/// 当てにしない**——staging には写真が1枚も無いので、中身ではなく「落ちずに描けたか」だけを見る。
 final class SmokeTests: JPUITestCase {
 
     override func setUp() {
@@ -24,14 +22,13 @@ final class SmokeTests: JPUITestCase {
         let app = XCUIApplication.jp()
         // **毎回まっさらから。** 同意の記録が残っていると初回の道を通らない
         app.launchArguments += ["-legal.consent.version", "0"]
-        // 起動直後の動きの記録（失敗したら終わりにログと添付へ残す・札 #435・`PerfProbeSupport`）
+        // 起動直後の動きの記録（失敗したら終わりにログと添付へ残す・`PerfProbeSupport`）
         enablePerfProbe(app)
         app.launch()
         attachPerfProbeOnFailure(app)
 
-        // 同意画面 → タブ
-        // **名札で指す。** 並び順で掴むと「利用規約」のリンクを押して
-        // Safari が開き、以後の判定が全部無意味になる
+        // 同意画面 → タブ。**名札で指す。** 並び順で掴むと「利用規約」のリンクを押してSafari が開き、以後の判定が
+        // 全部無意味になる
         let agree = app.buttons["legal.agree"]
         XCTAssertTrue(agree.waitForExistence(timeout: 30), "起動画面が出ない（落ちている可能性）")
         agree.tap()
@@ -53,29 +50,25 @@ final class SmokeTests: JPUITestCase {
             XCTAssertTrue(tab.exists, "タブ \(index) が無い")
             tab.tap()
 
-            // **「生きているか」では見ない。** `runningForeground` は
-            // 呼んだ瞬間に真なので、固い落ち方しか捕まらない。
-            // どのタブも `navigationTitle` を持つので、**題が描けたか**を見る
-            // ——描けないタブはここで落ちる
+            // **「生きているか」では見ない。** `runningForeground` は呼んだ瞬間に真なので、固い落ち方しか捕まらない。
+            // どのタブも `navigationTitle` を持つので、**題が描けたか**を見る——描けないタブはここで落ちる
             XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 15),
                           "タブ \(index) の中身が描けない")
         }
 
-        // **中央のタブも触る。** 触らないと「押しても何も出ない」が
-        // 見張られない（投稿の入口はここだけになった）
+        // **中央のタブも触る。** 触らないと「押しても何も出ない」が見張られない（投稿の入口はここだけになった）
         tabBar.buttons.element(boundBy: postTab).tap()
         XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: 15)
                       || app.buttons["投稿"].waitForExistence(timeout: 5),
                       "投稿の2択が出ない")
     }
 
-    /// **お知らせは開いたら閉じられること。** タブからシートへ移したときに
-    /// 閉じるボタンを付け忘れ、「開いたら閉じられない」になった（2026-09-25）。
-    /// ログインしていなくても同じシートが出る（中身がログインの案内になるだけ）
+    /// **お知らせは開いたら閉じられること。** タブからシートへ移したときに閉じるボタンを付け忘れ、「開いたら
+    /// 閉じられない」になった。ログインしていなくても同じシートが出る（中身がログインの案内になるだけ）
     func testNotificationsSheetCloses() {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0"]
-        // 起動直後の動きの記録（失敗したら終わりにログと添付へ残す・札 #435・`PerfProbeSupport`）
+        // 起動直後の動きの記録（失敗したら終わりにログと添付へ残す・`PerfProbeSupport`）
         enablePerfProbe(app)
         app.launch()
         attachPerfProbeOnFailure(app)
@@ -97,14 +90,14 @@ final class SmokeTests: JPUITestCase {
         XCTAssertTrue(bell.isHittable, "閉じた後にホームへ戻っていない")
     }
 
-    /// **見出しの絵は、絵の外でも 44pt の高さの中なら押せること**（2026-10-14 絵を小さくしたとき）。
-    /// 当たりは 44×44（2026-10-21・絵の箱は幅 24 のまま）。絵の中心から 19pt 下（17pt の絵の端から約 10pt 外）を押して開くか見る。
-    /// 🔴 run 432: 箱を 28 角にして外へ当たりを広げた作りでは、ここを押しても開かなかった。
-    /// 横（隣の絵との間）を押したときの結果は、決まりにせず記録だけ残す（システム次第のため）
+    /// **見出しの絵は、絵の外でも 44pt の高さの中なら押せること**（2026-10-14 絵を小さくしたとき）。当たりは 44×44
+    /// （絵の箱は幅 24 のまま）。絵の中心から 19pt 下（17pt の絵の端から約 10pt 外）を押して開くか見る。🔴 run 432:
+    /// 箱を 28 角にして外へ当たりを広げた作りでは、ここを押しても開かなかった。横（隣の絵との間）を押したときの結果は、
+    /// 決まりにせず記録だけ残す（システム次第のため）
     func testHeaderIconHitAreaReachesBeyondTheDrawnBox() {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0"]
-        // 起動直後の動きの記録（失敗したら終わりにログと添付へ残す・札 #435・`PerfProbeSupport`）
+        // 起動直後の動きの記録（失敗したら終わりにログと添付へ残す・`PerfProbeSupport`）
         enablePerfProbe(app)
         app.launch()
         attachPerfProbeOnFailure(app)
@@ -125,10 +118,7 @@ final class SmokeTests: JPUITestCase {
         XCTAssertGreaterThanOrEqual(bell.frame.width, 44, "当たりの幅が 44 に足りない")
         center.withOffset(CGVector(dx: 19, dy: 0)).tap()
         let sideOpened = close.waitForExistence(timeout: 15)
-        let note = XCTAttachment(string: "箱: \(bell.frame) / 絵の中心から横に 19pt を押して開いたか: \(sideOpened)")
-        note.name = "見出しの絵の横の当たり"
-        note.lifetime = .keepAlways
-        add(note)
+        attach("箱: \(bell.frame) / 絵の中心から横に 19pt を押して開いたか: \(sideOpened)", as: "見出しの絵の横の当たり")
         XCTAssertTrue(sideOpened, "絵の外（44pt の幅の中）を押してもお知らせが開かない")
         if sideOpened {
             close.tap()
@@ -141,12 +131,12 @@ final class SmokeTests: JPUITestCase {
                       "絵の外（44pt の高さの中）を押してもお知らせが開かない")
     }
 
-    /// 見出しの「メニュー（≡）」でメニューが出て、「設定」へ進める（板 01d・2026-09-26）。
-    /// 2026-11-12（案 第10章）: 「撮影地マップ」の行はタブと重なるので外した——メニューに残っていないことも見る
+    /// 見出しの「メニュー（≡）」でメニューが出て、「設定」へ進める（板 01d）。2026-11-12（案 第10章）: 「撮影地マップ」
+    /// の行はタブと重なるので外した——メニューに残っていないことも見る
     func testHeaderMenuOpensAndRoutesToSettings() {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0"]
-        // 起動直後の動きの記録（失敗したら終わりにログと添付へ残す・札 #435・`PerfProbeSupport`）
+        // 起動直後の動きの記録（失敗したら終わりにログと添付へ残す・`PerfProbeSupport`）
         enablePerfProbe(app)
         app.launch()
         attachPerfProbeOnFailure(app)

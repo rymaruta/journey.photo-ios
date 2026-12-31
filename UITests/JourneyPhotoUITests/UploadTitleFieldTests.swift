@@ -1,6 +1,6 @@
 import XCTest
 
-/// **投稿の画面で題の欄に打っている間、欄がキーボードと下の主ボタンの帯の上に見えているか**（札 #607・2026-11-14）。
+/// **投稿の画面で題の欄に打っている間、欄がキーボードと下の主ボタンの帯の上に見えているか**。
 ///
 /// 統合の枝の回 1317・1321 の `[uploadFieldProbe]` で、「秋の兼六園」と打つと題の欄が
 /// 標準の文字で y=520 → 621（帯の裏）、大きい文字（AX5）で y=468.7 → 1214.7（画面の外）へ動いた。
@@ -16,7 +16,6 @@ import XCTest
 /// 見本の1枚（`-JPPreviewUploadSample`）と端末の中の通信（`-JPPreviewLocalBackend`）で開く。
 final class UploadTitleFieldTests: JPUITestCase {
 
-    private static let previewUserId = "67d49a68-80f1-7083-b0e0-c767886ef868"
     /// 打つ題。兼六園は撮影スポットの名前（題から撮影スポットを選ぶ道に当たる）
     private static let typedTitle = "秋の兼六園"
 
@@ -54,7 +53,7 @@ final class UploadTitleFieldTests: JPUITestCase {
         log(tag, "tapped " + frames(app, title, submit))
         let before = above(app, title)
         dump(tag, "tapped", before)
-        shoot(app, "\(tag)-打つ前")
+        shoot(app, "UPLOADTITLE-\(tag)-打つ前")
 
         title.typeText(Self.typedTitle)
         var after: [Item] = []
@@ -65,7 +64,7 @@ final class UploadTitleFieldTests: JPUITestCase {
             dump(tag, "typed+\(wait)s", after)
         }
         diff(tag, before, after)
-        shoot(app, "\(tag)-打った後")
+        shoot(app, "UPLOADTITLE-\(tag)-打った後")
 
         // 打っている欄が、スクロールの領域の中で、キーボードと下の主ボタンの帯（主ボタンの上 12pt）より上に全部見えていること。
         // 「投稿する」が右上（ナビの帯）にある版では、下の帯は無い（main 7b95b3b・回 1324 で submit y=86）
@@ -87,21 +86,11 @@ final class UploadTitleFieldTests: JPUITestCase {
     // MARK: - 道具
 
     private func openUpload(extra: [String]) -> XCUIApplication? {
-        let app = XCUIApplication.jp()
-        app.launchArguments += ["-legal.consent.version", "0"]
-        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
-        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        let app = XCUIApplication.jpPreview()
         app.launchArguments += ["-JPPreviewLocalBackend", "YES", "-JPPreviewUploadSample", "YES"]
         app.launchArguments += extra
-        app.launch()
-        let agree = app.buttons["legal.agree"]
-        if agree.waitForExistence(timeout: 60) { agree.tap() }
-        let tabBar = app.tabBars.firstMatch
-        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 2 else { return nil }
-        tabBar.buttons.element(boundBy: 2).tap()
+        launchAndAgree(app, timeout: 60)
+        guard openTab(app, 2) else { return nil }
         // 2026-11-18（案 B1）: 下の「投稿」で写真の一覧が開き、見本の1枚（`-JPPreviewUploadSample`）はそのまま欄の段に入る
         // （前の選ぶシートの「写真を投稿」を押す手は無くなった）
         guard app.buttons["upload.thumb.0"].firstMatch.waitForExistence(timeout: 60) else { return nil }
@@ -124,8 +113,8 @@ final class UploadTitleFieldTests: JPUITestCase {
         }
     }
 
-    /// 下の帯の上端（2026-11-15 札 #409: 主ボタンの左か上に「プレビュー」が並ぶ。大きい文字では上に積むので、
-    /// 帯の上端は2つのボタンの上の方）
+    /// 下の帯の上端（主ボタンの左か上に「プレビュー」が並ぶ。大きい文字では上に積むので、帯の上端は2つのボタンの上の
+    /// 方）
     private func barTop(_ app: XCUIApplication, _ submit: XCUIElement) -> CGFloat {
         let preview = app.buttons["upload.preview"].firstMatch
         guard preview.exists, preview.frame.minY > app.windows.firstMatch.frame.midY else { return submit.frame.minY }
@@ -205,12 +194,5 @@ final class UploadTitleFieldTests: JPUITestCase {
 
     private func log(_ tag: String, _ line: String) {
         print("UPLOADTITLE [\(tag)] \(line)")
-    }
-
-    private func shoot(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "UPLOADTITLE-\(name)"
-        shot.lifetime = .keepAlways
-        add(shot)
     }
 }

@@ -10,15 +10,6 @@ final class ComposeCameraUITests: JPUITestCase {
         continueAfterFailure = false
     }
 
-    private static let previewUserId = "67d49a68-80f1-7083-b0e0-c767886ef868"
-
-    private func shoot(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
-
     /// 撮る画面を開く。「投稿」の一覧の「構図」のマスはカメラの無い端末では並ばないので、カメラが無くても開ける
     /// 設定の「構図一覧」→ 三分割 →「この構図で撮る」から入る（撮る画面も「投稿する」までの流れも同じ部品）
     private func openCamera(_ app: XCUIApplication, _ tabBar: XCUIElement) {
@@ -42,17 +33,10 @@ final class ComposeCameraUITests: JPUITestCase {
 
     /// 見本のカメラで起動し、撮る画面を開く
     private func launchCamera(_ extra: [String] = []) -> XCUIApplication {
-        let app = XCUIApplication.jp()
-        app.launchArguments += ["-legal.consent.version", "0"]
-        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        let app = XCUIApplication.jpPreview(userApi: false)
         app.launchArguments += ["-JPPreviewComposeCamera", "YES"] + extra
         logMainStalls(app, "composeCamera")
-        app.launch()
-        let agree = app.buttons["legal.agree"]
-        if agree.waitForExistence(timeout: 25) { agree.tap() }
+        launchAndAgree(app, timeout: 25)
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 20), "下のタブが出ない")
         openCamera(app, tabBar)
@@ -60,8 +44,8 @@ final class ComposeCameraUITests: JPUITestCase {
     }
 
     /// **写真への保存を断られていたら、消えない知らせから設定を開け、許可して戻ると押し直さずに保存する**
-    /// （2026-12-26・`PhotoSaveCenter`）。許可は見本（`-JPPreviewPhotoSave allowedLater`・はじめは断られ、戻ったら許可されている）。
-    /// 前は文が4秒で消えるだけだった
+    /// （`PhotoSaveCenter`）。許可は見本（`-JPPreviewPhotoSave allowedLater`・はじめは断られ、戻ったら
+    /// 許可されている）。前は文が4秒で消えるだけだった
     func testDeniedSaveOffersSettingsAndSavesOnReturn() {
         let app = launchCamera(["-JPPreviewPhotoSave", "allowedLater"])
         let shutter = app.buttons["composeGuide.shutter"].firstMatch

@@ -3,8 +3,8 @@ import XCTest
 /// 写真の許可の札（SpringBoard）に「すべて許可」で答える手順（投稿の入口 `CreateFlowLibraryTests` と
 /// ストーリーの＋ `StoryLibraryFirstTests` で共通・2026-11-30 に2つの写しを1つにした）。
 ///
-/// iOS の組み込みの写真選び（`PhotosPicker` の inline）は、アプリの中に「写真へのプライベートアクセス」の札
-/// （ボタンは「OK」だけ）を出すことがある（run 1854）。SpringBoard の札ではないので、待っても許可の札が来ない。
+/// iOS の組み込みの写真選び（`PhotosPicker` の inline）は、アプリの中に「写真へのプライベートアクセス」の札（ボタンは
+/// 「OK」だけ）を出すことがある。SpringBoard の札ではないので、待っても許可の札が来ない。
 ///
 /// 2026-11-30 判断（run 1966 の `testPostTabOpensLibraryFirst` の記録から）: プライベートアクセスの札は、
 /// 許可の1行を押す**前**の確かめ（3 秒）では出ず、押した**後**に出ていた。許可の札（`kTCCServicePhotos-staged-alert`）は
@@ -16,12 +16,11 @@ import XCTest
 /// そこで、**この手順の間だけ割り込みの見張りを置き、許可の札が操作を塞いだら「フルアクセスを許可」で答える**
 /// （既定の「許可しない」より先に呼ばれる）。見張りが答えた回は、答えたものとして扱う
 ///
-/// 2026-12-04 判断（札 #835・run 2154・2157・2161 の記録から）: 見張りは「OK」を押す途中の割り込みの確かめで呼ばれ、
-/// 「Allow Full Access」を押して許可は決まっていた（`Confirmed successful handling`）。ところが許可が決まると
-/// プライベートアクセスの札がそのまま消え、続きの「OK」の押しが「Failed to compute hit point … label: 'OK'」→
-/// 「no matches found」で試験ごと落ちていた（3回とも同じ。「OK」が見つからなかったのではない）。
-/// そこで「OK」の前に、画面の上の端（ステータスバー）を1回押して割り込みの確かめだけを先に起こす。見張りが答えたら、
-/// 札は消えるので「OK」を押さない
+/// 見張りは「OK」を押す途中の割り込みの確かめで呼ばれ、「Allow Full Access」を押して許可は決まっていた
+/// （`Confirmed successful handling`）。ところが許可が決まるとプライベートアクセスの札がそのまま消え、続きの「OK」の
+/// 押しが「Failed to compute hit point … label: 'OK'」→「no matches found」で試験ごと落ちていた（3回とも同じ。「OK」が
+/// 見つからなかったのではない）。そこで「OK」の前に、画面の上の端（ステータスバー）を1回押して割り込みの確かめだけを
+/// 先に起こす。見張りが答えたら、札は消えるので「OK」を押さない
 extension JPUITestCase {
 
     /// 許可の札の「すべて許可」の言葉。シミュレータの言葉（英語・日本語）と iOS の版で違うので、知っている言葉を順に探す
@@ -52,7 +51,8 @@ extension JPUITestCase {
                     note("許可の札の言葉", seen.joined(separator: " / "))
                     return false
                 }
-                // iOS 27 の許可の札はボタンが入れ子で同じ識別子を2つ持つ（`kTCCServicePhotos-allow-button`・run 1855）。1つに絞って押す
+                // iOS 27 の許可の札はボタンが入れ子で同じ識別子を2つ持つ（`kTCCServicePhotos-allow-button`）。1つに
+                // 絞って押す
                 alert.buttons[label].firstMatch.tap()
                 answered = true
                 Thread.sleep(forTimeInterval: 1)

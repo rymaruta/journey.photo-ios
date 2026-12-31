@@ -1,7 +1,7 @@
 import XCTest
 
 /// 札 #594「アプリ全体を軽くする」の下調べ（`PerformanceTests.testUsageSurveyProbe`）で、アプリの通しの記録
-/// （`PerfTimeline`・見えない要素 `perf.timeline`）を読んで、**段ごとの数**にする道具（2026-11-13）。
+/// （`PerfTimeline`・見えない要素 `perf.timeline`）を読んで、**段ごとの数**にする道具。
 ///
 /// 値の形（アプリの `PerfTimeline.summary()` と同じ。変えるときは両方と `PerfTimelineTests`）:
 ///
@@ -77,7 +77,7 @@ struct PerfTimelineReading {
         return out
     }
 
-    /// いまの値（`gauge=[img.decodedKB:51200,urlcache.memKB:3000]`・2026-11-14）
+    /// いまの値（`gauge=[img.decodedKB:51200,urlcache.memKB:3000]`）
     var gauges: [String: Int] {
         var out: [String: Int] = [:]
         for part in section("gauge").split(separator: ",") {
@@ -112,7 +112,7 @@ struct PerfSurveyStage {
     let memEndMB: Int
     /// 段の間に増えた body の評価回数（名前ごと・0 は除く）
     let bodies: [(String, Int)]
-    /// 段の間に増えた「評価し直した理由」（`chg.<画面>.<理由>`・`_printChanges`・多い順・2026-11-14）
+    /// 段の間に増えた「評価し直した理由」（`chg.<画面>.<理由>`・`_printChanges`・多い順）
     let changes: [(String, Int)]
     /// 段の間に増えた処理の 回数・合計 ms（`dur=`）
     let durations: [(String, Int, Int)]
@@ -131,8 +131,8 @@ struct PerfSurveyStage {
     /// 見本の種類（どれか 1 枚でも読み上げの木なら `ax`。次にログ、アプリの段）
     static func kind(of stacks: [String]) -> String {
         guard !stacks.isEmpty else { return "none" }
-        // 2026-11-14（run 1238）: `log` に数えていた標準エラーへの写しは、呼び手がどれも `XCTAutomationSupport`
-        // （XCUITest が画面の要素を読む所）だった。XCUITest の分として `ax` に数える
+        // `log` に数えていた標準エラーへの写しは、呼び手がどれも `XCTAutomationSupport`（XCUITest が画面の要素を読む
+        // 所）だった。XCUITest の分として `ax` に数える
         if stacks.contains(where: { $0.contains("UIAccessibility") || $0.contains("AXRuntime") || $0.contains("AXCoreUtilities")
             || $0.contains("XCTAutomationSupport") }) {
             return "ax"
@@ -213,7 +213,7 @@ final class PerfSurveyMetric: NSObject, XCTMetric, @unchecked Sendable {
                                                      doubleValue: Double(value), unitSymbol: unit))
             }
             add("stallTotal", "stall total", s.stallTotalMs, "ms")
-            // XCUITest が画面を読んでいる最中の止まり（`ax`）を除いた合計（2026-11-14）
+            // XCUITest が画面を読んでいる最中の止まり（`ax`）を除いた合計
             let axMs = s.stallKinds.first { $0.0 == "ax" }?.2 ?? 0
             add("stallNoAX", "stall total without ax", s.stallTotalMs - axMs, "ms")
             add("stallMax", "stall max", s.stallMaxMs, "ms")
@@ -226,7 +226,7 @@ final class PerfSurveyMetric: NSObject, XCTMetric, @unchecked Sendable {
     }
 }
 
-/// 主スレッドの積みのファイル（`-JPMainSampleFile`・アプリの `PerfMainTrace.line`）の 1 行（2026-11-14・札 #594）。
+/// 主スレッドの積みのファイル（`-JPMainSampleFile`・アプリの `PerfMainTrace.line`）の 1 行。
 ///
 ///     ms=1234 t=9440 ping=pending | 段 ; 段 ; … ; 段
 ///
@@ -257,6 +257,22 @@ struct PerfMainTraceLine {
         pingMs = pending ? nil : ping
         frames = parts.count > 1 ? parts[1...].joined(separator: " | ").components(separatedBy: " ; ") : []
         raw = line
+    }
+
+    /// ファイルの中身を行ごとに読む
+    static func lines(_ text: String) -> [PerfMainTraceLine] {
+        text.split(separator: "\n").compactMap { PerfMainTraceLine(String($0)) }
+    }
+
+    /// `lines` に出る段（頭の `chars` 字）を、出た行の多い順に。`own` はこのアプリの段だけ
+    static func topFrames(_ lines: [PerfMainTraceLine], own: Bool = false, chars: Int = .max) -> [(key: String, value: Int)] {
+        var counts: [String: Int] = [:]
+        for line in lines {
+            for frame in Set(line.frames) where !own || frame.hasPrefix("JourneyPhoto") {
+                counts[String(frame.prefix(chars)), default: 0] += 1
+            }
+        }
+        return counts.sorted { $0.value > $1.value }
     }
 
     /// 主スレッドが止まっていた行（0.3 秒で戻らない・または 200ms 以上）

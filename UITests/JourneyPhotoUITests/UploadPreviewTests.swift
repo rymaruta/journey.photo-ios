@@ -1,17 +1,16 @@
 import XCTest
 
-/// **投稿の前のプレビュー**（札 #409・案A・2026-11-15）。投稿の画面の下の帯の「プレビュー」から、投稿したあとの
-/// 「詳細」「ホーム」「マイページ」を左右に払って見て、そのまま投稿できるか。
+/// **投稿の前のプレビュー**（案A）。投稿の画面の下の帯の「プレビュー」から、投稿したあとの「詳細」「ホーム」
+/// 「マイページ」を左右に払って見て、そのまま投稿できるか。
 ///
 /// - 絵: 標準の文字・大きい文字（AX5）・非公開（ホームのページに「ホームには出ません」）
 /// - 帯の2つのボタンが横に収まるか、収まらなければ縦に積んでいるかを数で確かめる（`[uploadPreviewBar]` の行）
 /// - プレビューの中の「投稿する」で上がり、共有カードが出る
 ///
-/// 見本の1枚（`-JPPreviewUploadSample`）と端末の中の通信（`-JPPreviewLocalBackend`）で開く。
-/// **出なければ落とす**（撮る画面まで届かないまま黙って緑にしない・札 #531）
+/// 見本の1枚（`-JPPreviewUploadSample`）と端末の中の通信（`-JPPreviewLocalBackend`）で開く。**出なければ落とす**（撮る
+/// 画面まで届かないまま黙って緑にしない）
 final class UploadPreviewTests: JPUITestCase {
 
-    private static let previewUserId = "67d49a68-80f1-7083-b0e0-c767886ef868"
     /// 投稿のあとのカードを閉じた回数の鍵（`CriticalFlowTests.postedCardHabitKey` と同じ）
     private static let postedCardHabitKey = "postedCard.closedWithoutSharing"
     private static let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
@@ -32,9 +31,9 @@ final class UploadPreviewTests: JPUITestCase {
         capture(extra: Self.largeText, tag: "大きい文字", expectStacked: true)
     }
 
-    // 英語の回は置かない（2026-11-15 Mac run 1341）: アプリは日本語に固定で（`Locale.preferredAppLanguage` が "ja"）、
-    // `-AppleLanguages (en)` で起動しても帯の字は「プレビュー」「投稿する」のままだった。英語の字が画面に出る日が来たら、
-    // 帯は `ViewThatFits` が横に入らなければ縦に積む（`UploadView.submitBar`）
+    // 英語の回は置かない: アプリは日本語に固定で（`Locale.preferredAppLanguage` が "ja"）、`-AppleLanguages (en)` で
+    // 起動しても帯の字は「プレビュー」「投稿する」のままだった。英語の字が画面に出る日が来たら、帯は `ViewThatFits` が
+    // 横に入らなければ縦に積む（`UploadView.submitBar`）
 
     /// 非公開: ホームのページに「ホームには出ません」、マイページは右上に鍵の印
     func testCapturesUploadPreviewPrivate() {
@@ -57,8 +56,8 @@ final class UploadPreviewTests: JPUITestCase {
         shoot(app, "409f-投稿のプレビュー（非公開、マイページ）")
     }
 
-    /// 閉じて開き直すと、画像の置き場が替わる（縮めた絵の控えの鍵が替わり、前の写真が出ない・2026-11-15 確かめ役の指摘）。
-    /// 見本は1枚の絵しか無いので、絵が替わったことは画面では見分けられない。置き場の値で確かめ、2回目のマイページも撮る
+    /// 閉じて開き直すと、画像の置き場が替わる（縮めた絵の控えの鍵が替わり、前の写真が出ない）。見本は1枚の絵しか
+    /// 無いので、絵が替わったことは画面では見分けられない。置き場の値で確かめ、2回目のマイページも撮る
     func testReopenedPreviewUsesNewFiles() {
         guard let app = openUpload(extra: []) else { return fail(nil, "投稿の画面（見本の1枚）まで行けない") }
         guard openPreview(app) else { return fail(app, "「プレビュー」を押してもシートが出ない") }
@@ -91,8 +90,8 @@ final class UploadPreviewTests: JPUITestCase {
         // ページの中は読み上げから外してあるので、ページのまとめの言葉（題を含む）で見る
         XCTAssertTrue(waitForPredicate(detail, "label CONTAINS '\(title)'", timeout: 15),
                       "詳細のページに打った題「\(title)」が出ない（\(detail.label)）")
-        // 左へ払ってホームへ（払いで替わる）。今回の投稿は本物のホームと同じ並べ方（並べた後に新しい投稿を
-        // 2・5・8 番目へ混ぜる・札 #537）で、いちばん新しい投稿なので2枚目（1.1.92 の統合で #409 と #537 を合わせた）
+        // 左へ払ってホームへ（払いで替わる）。今回の投稿は本物のホームと同じ並べ方（並べた後に新しい投稿を2・5・8
+        // 番目へ混ぜる）で、いちばん新しい投稿なので2枚目（1.1.92 の統合で #409 と #537 を合わせた）
         swipePage(app, left: true)
         XCTAssertTrue(waitSelected(app, "home"), "左へ払ってもホームのページにならない")
         let home = app.descendants(matching: .any)["postPreview.page.home"].firstMatch
@@ -128,8 +127,7 @@ final class UploadPreviewTests: JPUITestCase {
         let sideBySide = abs(p.midY - s.midY) < 1 && p.maxX <= s.minX + 0.5
         let line = "[uploadPreviewBar] \(tag) preview=\(p) submit=\(s) window=\(window) stacked=\(stacked) sideBySide=\(sideBySide)"
             + " previewLabel=\(preview.label) submitLabel=\(submit.label)"
-        print(line)
-        XCTContext.runActivity(named: line) { _ in }
+        logLine(line)
         XCTAssertTrue(stacked || sideBySide, "[\(tag)] 帯の2つのボタンが重なっている（\(line)）")
         XCTAssertGreaterThanOrEqual(p.height, 44, "[\(tag)] 「プレビュー」の的が 44pt 未満")
         XCTAssertGreaterThanOrEqual(s.height, 44, "[\(tag)] 「投稿する」の的が 44pt 未満")
@@ -169,24 +167,14 @@ final class UploadPreviewTests: JPUITestCase {
     // MARK: - 道具
 
     private func openUpload(extra: [String]) -> XCUIApplication? {
-        let app = XCUIApplication.jp()
-        app.launchArguments += ["-legal.consent.version", "0"]
-        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
-        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        let app = XCUIApplication.jpPreview()
         app.launchArguments += ["-JPPreviewLocalBackend", "YES", "-JPPreviewUploadSample", "YES"]
         app.launchArguments += ["-\(Self.postedCardHabitKey)", "0"]
         // 左右の払いの記録（`ProfileTabSwipeLog`・Debug のみ）。払っても替わらなかった回に値で残す
         app.launchArguments += ["-JPPreviewTabSwipeProbe", "YES"]
         app.launchArguments += extra
-        app.launch()
-        let agree = app.buttons["legal.agree"]
-        if agree.waitForExistence(timeout: 60) { agree.tap() }
-        let tabBar = app.tabBars.firstMatch
-        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 2 else { return nil }
-        tabBar.buttons.element(boundBy: 2).tap()
+        launchAndAgree(app, timeout: 60)
+        guard openTab(app, 2) else { return nil }
         // 2026-11-18（案 B1）: 下の「投稿」で写真の一覧が開き、見本の1枚（`-JPPreviewUploadSample`）はそのまま欄の段に入る
         // （前の選ぶシートの「写真を投稿」を押す手は無くなった）
         guard app.buttons["upload.thumb.0"].firstMatch.waitForExistence(timeout: 60) else { return nil }
@@ -284,26 +272,15 @@ final class UploadPreviewTests: JPUITestCase {
             // 払い・押しの記録（`mypage.tabs.probe` の値）を残す
             let probe = app.descendants(matching: .any)["mypage.tabs.probe"].firstMatch
             let text = "[uploadPreviewSwipe] want=\(name) probe=\(probe.exists ? "\(probe.value ?? "nil")" : "none")"
-            print(text)
-            XCTContext.runActivity(named: text) { _ in }
+            logLine(text)
         }
         return ok
-    }
-
-    private func shoot(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
     }
 
     private func fail(_ app: XCUIApplication?, _ step: String, file: StaticString = #filePath, line: UInt = #line) {
         if let app {
             shoot(app, "届かない（\(step)）")
-            let tree = XCTAttachment(string: app.debugDescription)
-            tree.name = "要素の木（\(step)）"
-            tree.lifetime = .keepAlways
-            add(tree)
+            attach(app.debugDescription, as: "要素の木（\(step)）")
         }
         XCTFail("撮る画面まで届かない: \(step)", file: file, line: line)
     }

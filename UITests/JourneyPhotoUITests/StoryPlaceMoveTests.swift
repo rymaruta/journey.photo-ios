@@ -1,6 +1,6 @@
 import XCTest
 
-/// **ストーリーで場所・文字などを入力した後、札を動かせるか**を数で測る（札 #499・2026-11-08）。
+/// **ストーリーで場所・文字などを入力した後、札を動かせるか**を数で測る。
 ///
 /// owner の報告（TestFlight 1.1.72 の実機）:「ストーリーで場所などを入力した後に、自由に場所（位置）を移動できない」。
 /// 原因を推定で直さず（CLAUDE.md）、見えない要素 `story.probe`（`-JPPreviewStoryProbe YES`・`StoryComposeProbe`）の値と、
@@ -19,7 +19,6 @@ final class StoryPlaceMoveTests: JPUITestCase {
         continueAfterFailure = true
     }
 
-    private static let previewUserId = "67d49a68-80f1-7083-b0e0-c767886ef868"
     /// 動いたとみなす移動量（pt）。指で 90pt 運ぶ
     private static let movedThreshold: CGFloat = 20
     private static let trials = 6
@@ -28,20 +27,10 @@ final class StoryPlaceMoveTests: JPUITestCase {
 
     // MARK: - 道具
 
-    private func shoot(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
-
     private func log(_ line: String) {
         print("STORYMOVE \(line)")
         XCTContext.runActivity(named: "STORYMOVE \(line)") { _ in }
-        let a = XCTAttachment(string: line)
-        a.name = "STORYMOVE"
-        a.lifetime = .keepAlways
-        add(a)
+        attach(line, as: "STORYMOVE")
     }
 
     private func probe(_ app: XCUIApplication) -> String {
@@ -51,22 +40,13 @@ final class StoryPlaceMoveTests: JPUITestCase {
     }
 
     private func launch() -> XCUIApplication? {
-        let app = XCUIApplication.jp()
-        app.launchArguments += ["-legal.consent.version", "0"]
-        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        let app = XCUIApplication.jpPreview(userApi: false)
         app.launchArguments += ["-JPPreviewStorySong", "YES", "-story.songSticker.style", "glass"]
         app.launchArguments += ["-JPPreviewStoryProbe", "YES"]
         // 入口の案内・「指で動かす」の案内は出さない（押す所に被らないように）
         app.launchArguments += ["-story.captionHintShown", "YES"]
-        app.launch()
-        let agree = app.buttons["legal.agree"]
-        if agree.waitForExistence(timeout: 30) { agree.tap() }
-        let tabBar = app.tabBars.firstMatch
-        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 2 else { return nil }
-        tabBar.buttons.element(boundBy: 2).tap()
+        launchAndAgree(app)
+        guard openTab(app, 2) else { return nil }
         let toStory = app.buttons["post.choice.story"].firstMatch
         guard toStory.waitForExistence(timeout: 5), toStory.isHittable else { return nil }
         toStory.tap()
@@ -74,7 +54,7 @@ final class StoryPlaceMoveTests: JPUITestCase {
             shoot(app, "作る画面が開けない")
             return nil
         }
-        // 2026-12-17 判断（札 #961）: 決まった 1 秒ではなく、曲の札が押せる形になるまで待つ（遅い Mac では 1 秒で足りない）
+        // 決まった 1 秒ではなく、曲の札が押せる形になるまで待つ（遅い Mac では 1 秒で足りない）
         _ = waitUntil(app.descendants(matching: .any)["story.songSticker"].firstMatch, "isHittable == true", timeout: 10)
         return app
     }
@@ -95,8 +75,8 @@ final class StoryPlaceMoveTests: JPUITestCase {
         return condition()
     }
 
-    /// 右の丸から道具を開き、押す先を返す（2026-12-21 案6: 写真の下の名前つきの札は無くなった）。
-    /// 「文字」は丸そのもの（押したらすぐ書く・2026-12-22）、ほか（スタンプ・撮影地）は「追加」の一覧の行
+    /// 右の丸から道具を開き、押す先を返す（2026-12-21 案6: 写真の下の名前つきの札は無くなった）。「文字」は丸そのもの
+    /// （押したらすぐ書く）、ほか（スタンプ・撮影地）は「追加」の一覧の行
     private func tool(_ app: XCUIApplication, _ name: String) -> XCUIElement {
         let text = name == "文字"
         let rail = app.buttons[text ? "story.rail.text" : "story.rail.add"].firstMatch
@@ -107,8 +87,8 @@ final class StoryPlaceMoveTests: JPUITestCase {
 
     /// 打つ画面に文字を入れて「完了」。入れられなければ false
     ///
-    /// 2026-12-17 判断（札 #522・#961）: **キーボードが出ただけでは打たない。** 欄にピントが来てから打ち、打った字が
-    /// 欄に入ったことを確かめる（`typeIntoFocusedField`）。入っていなければ（run 42886441355 は完了の後の札に `Texttest` が無く、`typing=0` で
+    /// **キーボードが出ただけでは打たない。** 欄にピントが来てから打ち、打った字が欄に入ったことを確かめる
+    /// （`typeIntoFocusedField`）。入っていなければ（run 42886441355 は完了の後の札に `Texttest` が無く、`typing=0` で
     /// キーボードも残っていた）、ピントを取り直して 1 回だけ打ち直し、何が起きたかを `STORYMOVE` に残す
     private func typeAndDone(_ app: XCUIApplication, _ text: String) -> Bool {
         guard app.keyboards.firstMatch.waitForExistence(timeout: 8) else { return false }
@@ -121,9 +101,9 @@ final class StoryPlaceMoveTests: JPUITestCase {
         guard done.waitForExistence(timeout: 3) else { return false }
         done.tap()
         let tappedAt = Date()
-        // 札 #522（2026-11-14）: 「完了」の後にキーボードが 6 秒で消えない回を数で見る。押した直後と、待ちが切れた時に、
-        // アプリの記録（`typing.finish`・`typing.focus`・キーボードの `kb.*`・指の `touch.*`）と、キーボードの
-        // ピントを持つ要素を残す。待ちの長さ（押してから 6 秒・記録を読んだ時間も含める）・落とし方は変えない
+        // 「完了」の後にキーボードが 6 秒で消えない回を数で見る。押した直後と、待ちが切れた時に、アプリの記録
+        // （`typing.finish`・`typing.focus`・キーボードの `kb.*`・指の `touch.*`）と、キーボードのピントを持つ要素を
+        // 残す。待ちの長さ（押してから 6 秒・記録を読んだ時間も含める）・落とし方は変えない
         log("完了を押した直後(\(text)) focus=\(keyboardFocus(app)) probe=\(probe(app))")
         let gone = NSPredicate(format: "exists == false")
         let keyboardGone = expectation(for: gone, evaluatedWith: app.keyboards.firstMatch)
@@ -133,7 +113,7 @@ final class StoryPlaceMoveTests: JPUITestCase {
             shoot(app, "完了の後もキーボードが残る")
             XCTFail("「完了」を押して 6 秒たってもキーボードが消えない（\(text)）")
         }
-        // 打つ画面が閉じて、作る画面に戻るまで待つ（前は 0.6 秒寝ていた）
+        // 打つ画面が閉じて、作る画面に戻るまで待つ
         _ = done.waitForNonExistence(timeout: 5)
         return true
     }
@@ -170,13 +150,13 @@ final class StoryPlaceMoveTests: JPUITestCase {
             let start = target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             let offset = horizontal ? CGVector(dx: dy, dy: 0) : CGVector(dx: 0, dy: dy)
             let end = start.withOffset(offset)
-            // 2026-11-12: 空振りの回（run 1124）を数で見るため、運ぶ直前の前面（キーボード・アラート・シート）と
-            // 指の始点・終点の画面座標、札の枠を残す。届き先はアプリの `touch.*`（`StoryTouchProbe`）で見る
+            // 空振りの回を数で見るため、運ぶ直前の前面（キーボード・アラート・シート）と指の始点・終点の画面座標、札の
+            // 枠を残す。届き先はアプリの `touch.*`（`StoryTouchProbe`）で見る
             let front = "kb=\(app.keyboards.count) alerts=\(app.alerts.count) sheets=\(app.sheets.count)"
             let from = start.screenPoint, to = end.screenPoint
             let frame = "frame=\(Int(before.minX)),\(Int(before.minY)),\(Int(before.width))x\(Int(before.height))"
             start.press(forDuration: 0.1, thenDragTo: end)
-            // 2026-12-17 判断（札 #961）: 決まった 0.7 秒ではなく、札が動き終えるまで（最長 3 秒）。動かなければ 3 秒で「動かない」と数える
+            // 決まった 0.7 秒ではなく、札が動き終えるまで（最長 3 秒）。動かなければ 3 秒で「動かない」と数える
             func delta() -> CGFloat {
                 let f = find().frame
                 return abs(f.midY - before.midY) + abs(f.midX - before.midX)
@@ -207,7 +187,7 @@ final class StoryPlaceMoveTests: JPUITestCase {
         let placeTool = tool(app, "撮影地")
         guard placeTool.waitForExistence(timeout: 5) else { log("場所の道具が無い"); return }
         placeTool.tap()
-        // 2026-11-14: 撮影地は候補つきの欄のシート（`StoryPlaceSheet`）。候補に無い名前は打って「決める」
+        // 撮影地は候補つきの欄のシート（`StoryPlaceSheet`）。候補に無い名前は打って「決める」
         let field = app.textFields["story.place.field"].firstMatch
         guard field.waitForExistence(timeout: 5) else { log("撮影地の入力欄が出ない"); shoot(app, "入力欄なし"); return }
         if app.keyboards.firstMatch.waitForExistence(timeout: 3) {
@@ -218,7 +198,7 @@ final class StoryPlaceMoveTests: JPUITestCase {
         }
         app.buttons["story.place.set"].firstMatch.tap()
         _ = field.waitForNonExistence(timeout: 5)
-        // 札が写真の上に出るまで待つ（前は 0.8 秒寝ていた）
+        // 札が写真の上に出るまで待つ
         _ = element(app, label: "Capetest").waitForExistence(timeout: 5)
         log("場所を入れた probe=\(probe(app))")
         shoot(app, "場所を入れた")
@@ -228,9 +208,8 @@ final class StoryPlaceMoveTests: JPUITestCase {
         finish(app)
     }
 
-    /// **「場所」で数文字打つと候補が出て、押すと撮影地に入りシートが閉じる**（2026-11-14 判断・`StoryPlaceSheet`）。
-    /// 前は字を打つだけの窓で、地名を最後まで打って「決める」を押していた。
-    /// 開いたらすぐ打てる（欄を押さない）・候補を押したら決まる（「決める」を押さない）まで、出なければ落とす
+    /// **「場所」で数文字打つと候補が出て、押すと撮影地に入りシートが閉じる**（`StoryPlaceSheet`）。開いたらすぐ打てる
+    /// （欄を押さない）・候補を押したら決まる（「決める」を押さない）まで、出なければ落とす
     func testPlaceToolPicksSuggestion() {
         guard let app = launch() else { XCTFail("作る画面まで行けない"); return }
         let placeTool = tool(app, "撮影地")

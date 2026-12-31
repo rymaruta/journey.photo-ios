@@ -1,13 +1,12 @@
 import XCTest
 import Darwin
 
-/// UI テストの共通の基（2026-11-21・札 #681「UI テストが前のアプリの終わりに気づかず Failed to terminate で落ちる」）。
+/// UI テストの共通の基（札 #681「UI テストが前のアプリの終わりに気づかず Failed to terminate で落ちる」）。
 ///
 /// run 1696 の数字: 前の試験のアプリ（pid 53045）は、閉じろと言われて 5 秒以内に消えていた（見張り `Tools/hang-sample.sh`）。
 /// それでも次の試験の `app.launch()` が「前のアプリを閉じる」仕事で約 60 秒待ち、「Failed to terminate」で落とした。
 /// XCTest が、前のアプリの終わりに気づいていない。2026-11-21 は run 1677・1681・1683・1696 で、落ちる試験は毎回ちがった。
 ///
-/// 2026-11-21 判断:
 /// - **自分の試験で起動したアプリは、自分の試験の終わりに閉じる。** `XCUIApplication.jp()` が作ったアプリを覚え、
 ///   試験の後始末（teardown block）で `terminate()` し、`wait(for: .notRunning, timeout: 15)` で止まったことを確かめる。
 ///   次の試験の `launch()` に、前のアプリを閉じる仕事を残さない
@@ -33,8 +32,10 @@ class JPUITestCase: XCTestCase {
         super.invokeTest()
     }
 
-    /// 下の高さのシートの中の当たりの下限（札 #768）。浮いたシートは 0.9636 倍に縮んで描かれ、画面の上の大きさで
-    /// 当たりが決まる。アプリは 46pt で組む（46 × 0.9636 = 44.3）ので、縮んだあとの値で 43.5 以上を見る
+    static let previewUserId = XCUIApplication.previewUserId
+
+    /// 下の高さのシートの中の当たりの下限。浮いたシートは 0.9636 倍に縮んで描かれ、画面の上の大きさで当たりが決まる。
+    /// アプリは 46pt で組む（46 × 0.9636 = 44.3）ので、縮んだあとの値で 43.5 以上を見る
     static let sheetTapFloor: CGFloat = 43.5
 
     /// 下の高さのシートの中の押せる部品の当たりを確かめ、値をログに出す（`measured [sheet-tap]`）
@@ -50,15 +51,15 @@ class JPUITestCase: XCTestCase {
         }
     }
 
-    /// 主スレッドの積みを 0.3 秒ごとにファイルへ書かせ（`-JPMainSampleFile`・`PerfMainSampler`・Debug のみ）、試験の終わりに、
-    /// 返事が遅かった行を同じ積みごとに数えてログへ出す（`measured [main-stall]`）。起動の前に呼ぶ。
-    /// 画面の木が取れないほど主スレッドが塞がっていても読める（2026-12-25・PR #1044）
+    /// 主スレッドの積みを 0.3 秒ごとにファイルへ書かせ（`-JPMainSampleFile`・`PerfMainSampler`・Debug のみ）、試験の
+    /// 終わりに、返事が遅かった行を同じ積みごとに数えてログへ出す（`measured [main-stall]`）。起動の前に呼ぶ。画面の
+    /// 木が取れないほど主スレッドが塞がっていても読める
     func logMainStalls(_ app: XCUIApplication, _ name: String) {
         let path = ScreenshotTests.mainSamplePath(name)
         app.launchArguments += ["-JPPreviewPerfProbe", "YES", "-JPMainSampleFile", path]
         addTeardownBlock {
             let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-            let lines = text.split(separator: "\n").compactMap { PerfMainTraceLine(String($0)) }
+            let lines = PerfMainTraceLine.lines(text)
             let slow = lines.filter(\.isSlow)
             print("measured [main-stall] \(name) 行=\(lines.count) 遅い行=\(slow.count)")
             var stacks: [String: (count: Int, first: String)] = [:]
@@ -91,11 +92,97 @@ class JPUITestCase: XCTestCase {
     }
 }
 
+// MARK: - 起動、下のタブ、送り、残す絵と字
+
+extension JPUITestCase {
+
+    /// 起動して、規約の画面が出たら同意する
+    func launchAndAgree(_ app: XCUIApplication, timeout: TimeInterval = 30) {
+        app.launch()
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: timeout) { agree.tap() }
+    }
+
+    /// 下の帯の `index` 番目（0 から）を押す。帯が出なければ false（落とすか抜けるかは呼ぶ側が決める）
+    func openTab(_ app: XCUIApplication, _ index: Int, timeout: TimeInterval = 20) -> Bool {
+        let tabBar = app.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: timeout), tabBar.buttons.count > index else { return false }
+        tabBar.buttons.element(boundBy: index).tap()
+        return true
+    }
+
+    /// 積んだ画面から1つ戻る。標準の戻るボタン → 見出しのボタン（`header.*`）を除いた最初のボタン → 左端から払う、の順。
+    /// 🔴 `navigationBars.buttons.element(boundBy: 0)` で戻らない。下に残っている画面の帯のボタンもまとめて数えられ、
+    /// 1番目がお知らせのベルになって、開いた札が次の画面をふさぐ
+    func goBack(_ app: XCUIApplication) {
+        let standard = app.navigationBars.buttons["BackButton"].firstMatch
+        if standard.exists, standard.isHittable {
+            standard.tap()
+            return
+        }
+        let notHeader = NSPredicate(format: "NOT (identifier BEGINSWITH 'header.')")
+        let other = app.navigationBars.buttons.matching(notHeader).firstMatch
+        if other.exists, other.isHittable {
+            other.tap()
+            return
+        }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
+    }
+
+    /// `ready` が成り立つまで、画面を上へ払って送る（多くて `limit` 回、毎回 `pause` 秒あける）。
+    /// 届いたかは返さない。送ったあとに呼ぶ側が確かめる
+    func swipeUp(_ app: XCUIApplication, upTo limit: Int, pause: TimeInterval = 0, until ready: () -> Bool) {
+        var pushes = 0
+        while !ready(), pushes < limit {
+            pushes += 1
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: pause)
+        }
+    }
+
+    /// `swipeUp` の、短い引きで少しずつ送る形（払うと行き過ぎて、目当てが画面の外へ抜ける所で使う）。
+    /// `from` と `to` は画面の高さの割合
+    func dragUp(_ app: XCUIApplication, from: CGFloat, to: CGFloat, upTo limit: Int, pause: TimeInterval = 0,
+                until ready: () -> Bool) {
+        var pushes = 0
+        while !ready(), pushes < limit {
+            pushes += 1
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
+            start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)))
+            Thread.sleep(forTimeInterval: pause)
+        }
+    }
+
+    /// 画面（または部品）の絵を残す。`name` は `Tools/export-screenshots.sh` が絵を取り出す名前
+    func shoot(_ element: XCUIElement, _ name: String) {
+        keep(XCTAttachment(screenshot: element.screenshot()), name)
+    }
+
+    /// ログと、試験の記録（xcresult の段）の両方に1行残す
+    func logLine(_ line: String) {
+        print(line)
+        XCTContext.runActivity(named: line) { _ in }
+    }
+
+    /// 字を添付に残す
+    func attach(_ text: String, as name: String) {
+        keep(XCTAttachment(string: text), name)
+    }
+
+    /// 既定は「落ちた時だけ残す」なので、緑の回にも残るように `.keepAlways` にする
+    private func keep(_ attachment: XCTAttachment, _ name: String) {
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
+
 // MARK: - 待つ道具と、メニューやシートを閉じる道具（2026-12-17・札 #961）
 
-/// 2026-12-17 判断（札 #961）: UI テストの「決まった時間を眠る」と「画面の割合で決め打ちした座標」を、この道具に替える。
-/// 同じ日に、長押しのメニューを閉じる決め打ちの座標（`withNormalizedOffset(dx: 0.5, dy: 0.08)`）が、375pt の iPhone SE では
-/// メニューの中に入り、「一覧」が押せずに落ちた。
+/// UI テストの「決まった時間を眠る」と「画面の割合で決め打ちした座標」を、この道具に替える。同じ日に、長押しの
+/// メニューを閉じる決め打ちの座標（`withNormalizedOffset(dx: 0.5, dy: 0.08)`）が、375pt の iPhone SE ではメニューの中に
+/// 入り、「一覧」が押せずに落ちた。
 /// - **待つ道具は、上限の秒で必ず終わる。** 条件が成り立った瞬間に返る（成り立っていれば待たない）。眠る時間を固定しない。
 ///   上限は「この条件が通常かかる時間の数倍」にし、通すために延ばさない
 /// - **閉じる道具は、画面の大きさに頼らない。** 閉じたい部品の枠を避けた外の帯の中心を、広い順に押し、閉じたかを毎回確かめる
@@ -179,14 +266,13 @@ extension JPUITestCase {
             parts.append("tapped=\(tapped.exists ? "\(tapped.identifier)\(tapped.frame) hittable=\(tapped.isHittable)" : "none")")
         }
         let line = "measured whatIsOnTop " + parts.joined(separator: " ")
-        print(line)
-        XCTContext.runActivity(named: line) { _ in }
+        logLine(line)
         print("measured whatIsOnTop tree " + app.debugDescription)
     }
 
-    /// キーボードのピントを持つ欄に打ち、**打った字が欄に入ったこと**まで確かめる。入れば true。
-    /// 遅い Mac では、欄にピントが来ていても打った字が落ちることがある（run 42886441355・札 #522）。
-    /// 入っていなければピントを取り直して1回だけ打ち直し、何が起きたかを `log` に渡す
+    /// キーボードのピントを持つ欄に打ち、**打った字が欄に入ったこと**まで確かめる。入れば true。遅い Mac では、欄に
+    /// ピントが来ていても打った字が落ちることがある。入っていなければピントを取り直して1回だけ打ち直し、何が起きたかを
+    /// `log` に渡す
     func typeIntoFocusedField(_ app: XCUIApplication, _ text: String, log: (String) -> Void) -> Bool {
         let field = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
         guard field.waitForExistence(timeout: 8) else {
@@ -266,10 +352,10 @@ enum JPAppClose {
         app.terminate()
         let stopped = app.wait(for: .notRunning, timeout: goneTimeout)
         let ms = Int(Date().timeIntervalSince(started) * 1000)
-        // 2026-11-21 判断（run 1700・札 #681）: `.notRunning` になっても、本当のプロセスはまだ消えていないことがある
-        // （グループの会話の画面の後のアプリは 7 秒で `.notRunning`、見張りでは 9 秒で消えた）。その直後に次の試験が
-        // 起動すると、XCTest が新しいアプリを掴めず「does not have a process ID」で 200 秒止まった。
-        // pid が分かれば、それが消えるまで待ってから次へ進む。分からなければ今の形（`.notRunning` まで）のまま
+        // `.notRunning` になっても、本当のプロセスはまだ消えていないことがある（グループの会話の画面の後のアプリは 7
+        // 秒で `.notRunning`、見張りでは 9 秒で消えた）。その直後に次の試験が起動すると、XCTest が新しいアプリを掴めず
+        // 「does not have a process ID」で 200 秒止まった。pid が分かれば、それが消えるまで待ってから次へ進む。
+        // 分からなければ今の形（`.notRunning` まで）のまま
         guard let pid else {
             print("measured [terminate] 試験の終わりに閉じた \(ms)ms stopped=\(stopped) pid=不明")
             return

@@ -1,7 +1,7 @@
 import XCTest
 
-/// 起動直後の動きの記録（アプリの `PerfRecorder`・見えない要素 `perf.probe`）を、UI テストから読む・残す道具
-/// （2026-11-04・札 #435 起動直後に操作が効かない／ホームに戻される・#429 アプリの重さ）。
+/// 起動直後の動きの記録（アプリの `PerfRecorder`・見えない要素 `perf.probe`）を、UI テストから読む・残す道具（札 #435
+/// 起動直後に操作が効かない／ホームに戻される・#429 アプリの重さ）。
 ///
 /// **使い方**
 /// - 起動の引数に `enablePerfProbe(app)` を足す（`-JPPreviewPerfProbe YES`・Debug のみ。足さなければ要素は出ない）
@@ -41,12 +41,8 @@ extension JPUITestCase {
     func notePerfProbe(_ app: XCUIApplication, label: String) -> String {
         let value = perfProbeValue(app) ?? "perf.probe が読めない"
         let line = "PERF-PROBE label=\(label) test=\(perfTestName) \(value)"
-        print(line)
-        XCTContext.runActivity(named: line) { _ in }
-        let note = XCTAttachment(string: line)
-        note.name = "perf.probe \(label)"
-        note.lifetime = .keepAlways
-        add(note)
+        logLine(line)
+        attach(line, as: "perf.probe \(label)")
         return value
     }
 
@@ -84,18 +80,18 @@ struct PerfProbeReading {
         section("sel").split(separator: ";").map(String.init).filter { !$0.isEmpty }
     }
 
-    /// 100ms を超えた停止の一覧（`+1750ms 1634ms` の並び・起動から止まり始めた時刻と長さ・2026-11-07）
+    /// 100ms を超えた停止の一覧（`+1750ms 1634ms` の並び・起動から止まり始めた時刻と長さ）
     var stalls: [String] {
         section("stalls").split(separator: ";").map(String.init).filter { !$0.isEmpty }
     }
 
-    /// 時刻付きの出来事の一覧（`+812 app.body` の並び・起動からの ms と名前・起きた順・2026-11-07）。
-    /// 末尾の `+Ndropped` は溢れた数
+    /// 時刻付きの出来事の一覧（`+812 app.body` の並び・起動からの ms と名前・起きた順）。末尾の `+Ndropped` は溢れた数
     var events: [String] {
         section("ev").split(separator: ";").map(String.init).filter { !$0.isEmpty }
     }
 
-    /// 止まっている最中のメインスレッドの積みの見本（`+5300 SwiftUI`xxx^JourneyPhoto`yyy` の並び・撮った ms と浅い方からの段・2026-11-07）
+    /// 止まっている最中のメインスレッドの積みの見本（`+5300 SwiftUI`xxx^JourneyPhoto`yyy` の並び・撮った ms と浅い
+    /// 方からの段）
     var samples: [String] {
         section("samples").split(separator: ";").map(String.init).filter { !$0.isEmpty }
     }

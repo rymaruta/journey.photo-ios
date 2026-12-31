@@ -1,6 +1,6 @@
 import XCTest
 
-/// **ホームの発見フィード**（頁31・2026-12-16）。「一覧 | フィード」の切り替えで、全画面の写真を縦にめくる。
+/// **ホームの発見フィード**（頁31）。「一覧 | フィード」の切り替えで、全画面の写真を縦にめくる。
 ///
 /// 確かめること: (1) フィードで開くと写真のページ（無ければ空の状態）が出る (2) 上へ払うと次の写真へ進む
 /// (2') 題の行を押すと写真のページが開き、戻ると同じ写真 (3) 長押しでメニューが出る (4)「一覧」に切り替えると今までのホームに戻り、「フィード」でまた戻る。
@@ -11,32 +11,15 @@ final class DiscoverFeedUITests: JPUITestCase {
         continueAfterFailure = false
     }
 
-    /// 巡回（`ScreenshotTests`）と同じ、鍵を持たないログインの利用者
-    private static let previewUserId = "67d49a68-80f1-7083-b0e0-c767886ef868"
-
-    private func shoot(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
-
     private func launchOnFeed() -> XCUIApplication {
-        let app = XCUIApplication.jp()
+        let app = XCUIApplication.jpPreview(userApi: false)
         // `jp()` は既定で一覧を渡す。この試験だけフィードに替える（同じ鍵を2回渡さない）
         if let index = app.launchArguments.firstIndex(of: "-JPHomeSide"), index + 1 < app.launchArguments.count {
             app.launchArguments[index + 1] = "feed"
         }
-        app.launchArguments += ["-legal.consent.version", "0"]
         // 見えている写真の形（縦か横）と文字の段の左右の端、題の行の中心を、見えない要素 `discover.probe` に出す
         app.launchArguments += ["-JPDiscoverProbe", "YES"]
-        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
-        app.launch()
-        let agree = app.buttons["legal.agree"]
-        if agree.waitForExistence(timeout: 30) { agree.tap() }
+        launchAndAgree(app)
         return app
     }
 
@@ -45,7 +28,7 @@ final class DiscoverFeedUITests: JPUITestCase {
         let feedTab = app.buttons["home.side.feed"].firstMatch
         XCTAssertTrue(feedTab.waitForExistence(timeout: 30), "ホームの上に「一覧 | フィード」が出ていない")
         XCTAssertTrue(feedTab.isSelected, "フィードで開いていない")
-        // 並びは左に「一覧」、右に「フィード」（2026-12-16 owner「一覧が左、フィードは右」）
+        // 並びは左に「一覧」、右に「フィード」（owner「一覧が左、フィードは右」）
         let listTab = app.buttons["home.side.list"].firstMatch
         XCTAssertLessThanOrEqual(listTab.frame.maxX, feedTab.frame.minX + 1, "「一覧」が「フィード」の左にない")
 
@@ -63,7 +46,7 @@ final class DiscoverFeedUITests: JPUITestCase {
         guard let top = assertOnePageFills(app, when: "開いたところ") else { return }
         var shapes = Set<String>()
         assertTextInsideMargins(app, when: "開いたところ", shapes: &shapes)
-        // 右の列のボタンは控えめな大きさで、押せる高さ 44 は保つ（2026-12-16 owner「ボタンもなんか大きすぎる」）
+        // 右の列のボタンは控えめな大きさで、押せる高さ 44 は保つ（owner「ボタンもなんか大きすぎる」）
         for id in ["discover.wish", "discover.place", "discover.share"] {
             let button = app.buttons[id].firstMatch
             guard button.exists else { continue }

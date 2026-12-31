@@ -1,6 +1,6 @@
 import XCTest
 
-/// **ストーリー作成で文字を書く入口**（#404・2026-10-29、2026-12-22 に「文字」1つにまとめた）。
+/// **ストーリー作成で文字を書く入口**（2026-12-22 に「文字」1つにまとめた）。
 ///
 /// (1) 書いていない欄が写真の上に見えない (2) 写真の何も無い所を押すと、そのまま打つ画面が開く
 /// (3) 書いて「完了」すると文字が残り、もう一度写真を押してもキーボードが出ない
@@ -14,16 +14,6 @@ final class StoryCaptionTests: JPUITestCase {
         continueAfterFailure = false
     }
 
-    /// 巡回（`ScreenshotTests`）と同じ、鍵を持たないログインの利用者
-    private static let previewUserId = "67d49a68-80f1-7083-b0e0-c767886ef868"
-
-    private func shoot(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
-
     /// 欄が見えているか（在って、高さが 1pt を超える）
     private static func isShown(_ element: XCUIElement) -> Bool {
         element.exists && element.frame.height > 1
@@ -35,21 +25,12 @@ final class StoryCaptionTests: JPUITestCase {
     }
 
     func testTappingThePhotoOrTheTextButtonStartsWriting() {
-        let app = XCUIApplication.jp()
-        app.launchArguments += ["-legal.consent.version", "0"]
-        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        let app = XCUIApplication.jpPreview(userApi: false)
         app.launchArguments += ["-JPPreviewStorySong", "YES", "-story.songSticker.style", "glass"]
         // 入口の案内は出さない（押す所に被らないように）
         app.launchArguments += ["-story.captionHintShown", "YES"]
-        app.launch()
-        let agree = app.buttons["legal.agree"]
-        if agree.waitForExistence(timeout: 30) { agree.tap() }
-        let tabBar = app.tabBars.firstMatch
-        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 2 else { return }
-        tabBar.buttons.element(boundBy: 2).tap()
+        launchAndAgree(app)
+        guard openTab(app, 2) else { return }
         let toStory = app.buttons["post.choice.story"].firstMatch
         guard toStory.waitForExistence(timeout: 5), toStory.isHittable else { return }
         toStory.tap()

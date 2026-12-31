@@ -1,7 +1,7 @@
 import XCTest
 import CoreLocation
 
-/// **利用者の大事な流れを、画面を押して確かめる**（2026-10-22）。
+/// **利用者の大事な流れを、画面を押して確かめる**。
 ///
 /// `ScreenshotTests` は「出なければ撮らずに抜ける」決まりで、押した結果が画面に出たかは見ていない。
 /// ここは逆に、**押せない・結果が出ないなら必ず落とす**:
@@ -11,8 +11,8 @@ import CoreLocation
 ///   3. コメント: 書いて送る → 一覧に出る（送れなかった知らせは `PhotoDetailViewModel` の単体テストが見る）
 ///   4. ログアウト → ログイン（見本の認証）→ マイページに戻れる
 ///
-/// 2026-10-22 判断: **書き込みは端末の中だけ**（`-JPPreviewLocalBackend`・`PreviewBackend`）。CI は資格情報を
-/// 持たないので staging の試験用の利用者でも入れず、持たせるには Actions の秘密に触る。鍵の要る口だけを端末の中で答え、
+/// **書き込みは端末の中だけ**（`-JPPreviewLocalBackend`・`PreviewBackend`）。CI は資格情報を持たないので staging の
+/// 試験用の利用者でも入れず、持たせるには Actions の秘密に触る。鍵の要る口だけを端末の中で答え、
 /// 画面・ViewModel・Service・`APIClient` は本物の道を通る。**サーバー（staging・本番）には何も書かない**——読むのは
 /// 公開の一覧・いいね数だけ（`ScreenshotTests` と同じ本番の公開の口）。後片付けも要らない（アプリを終えると消える）。
 ///
@@ -20,8 +20,6 @@ import CoreLocation
 /// 決まりが逆なので使い回さない
 final class CriticalFlowTests: JPUITestCase {
 
-    /// 見本の利用者（`ScreenshotTests.previewUserId` と同じ・公開 API が誰にでも返している値で資格情報ではない）
-    private static let previewUserId = "67d49a68-80f1-7083-b0e0-c767886ef868"
     /// 見本の認証で通るメールアドレスとパスワード（`PreviewBackend.email`・`password`。端末の中だけ）
     private static let previewEmail = "preview@journey-photo.test"
     private static let previewPassword = "Preview-1234"
@@ -35,29 +33,22 @@ final class CriticalFlowTests: JPUITestCase {
     /// 見本の利用者・見本の通信で起動し、同意を済ませてタブまで出す
     /// - Parameter showsEditHint: 投稿の「写真を押すと編集できます」の案内を出す（`XCUIApplication.jp` は出したことにしている）
     private func launch(_ extra: [String] = [], showsEditHint: Bool = false) -> XCUIApplication {
-        let app = XCUIApplication.jp()
+        let app = XCUIApplication.jpPreview()
         if showsEditHint, let index = app.launchArguments.firstIndex(of: "-\(XCUIApplication.uploadEditHintKey)") {
             app.launchArguments[index + 1] = "NO"
         }
-        app.launchArguments += ["-legal.consent.version", "0"]
-        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        // 公開のいいね数を読む口（読むだけ。書く口は `PreviewBackend` が端末の中で答える）
-        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
-        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
         app.launchArguments += ["-JPPreviewLocalBackend", "YES"]
         // 投稿のあとの共有カードを、閉じた回数に関係なく毎回出す（`PostedCardHabit`）。引数の値は起動の間ずっと
         // 端末に覚えた回数より先に読まれる——同じ模擬機で投稿を3回するとカードが出ず知らせだけになる道をふさぐ
         app.launchArguments += ["-\(Self.postedCardHabitKey)", "0"]
         app.launchArguments += extra
-        // 起動直後の動きの記録（失敗したら終わりにログと添付へ残す・札 #435・`PerfProbeSupport`）
+        // 起動直後の動きの記録（失敗したら終わりにログと添付へ残す・`PerfProbeSupport`）
         enablePerfProbe(app)
         let launched = Date()
         app.launch()
         attachPerfProbeOnFailure(app)
-        // 規約の同意は 60 秒まで待ち、同意の画面が消えるまで 3 回まで押し直す（`ScreenshotTests.agreeToTerms` と同じ考え方・
-        // 2026-10-22: Mac で起動から同意の画面まで 20 秒を超える回があり、30 秒で切ると別の所で落ちた・run 686・689）
+        // 規約の同意は 60 秒まで待ち、同意の画面が消えるまで 3 回まで押し直す（`ScreenshotTests.agreeToTerms` と同じ
+        // 考え方・2026-10-22: Mac で起動から同意の画面まで 20 秒を超える回があり、30 秒で切ると別の所で落ちた・689）
         let agree = app.buttons["legal.agree"]
         XCTAssertTrue(agree.waitForExistence(timeout: 60),
                       "起動から \(Int(Date().timeIntervalSince(launched))) 秒たっても同意の画面が出ない（落ちている可能性）")
@@ -94,12 +85,11 @@ final class CriticalFlowTests: JPUITestCase {
 
     /// 欄を押し、**その欄に**キーボードの焦点が来てから打つ。来なければ押し直す（最長 `timeout` 秒）。
     ///
-    /// 2026-10-22 判断: PR の検証で、題を打った直後に撮影地の欄を押しても焦点が移らず、
-    /// `typeText` が「Neither element nor any descendant has keyboard focus」で落ちた
-    /// （鍵盤が出てくる途中で画面がずれ、押した所が欄から外れる）。2つ目の欄では
-    /// 「鍵盤が出ている」は焦点の手がかりにならないので、欄そのものの `hasKeyboardFocus` を見る。
-    /// 非公開の属性なので**在るときだけ**読む（無い名前を KVC で読むと ObjC の例外で落ちる・
-    /// `ScreenshotTests.waitForKeyboardFocus` と同じ扱い）。読めない環境では今までどおり押してすぐ打つ
+    /// PR の検証で、題を打った直後に撮影地の欄を押しても焦点が移らず、`typeText` が「Neither element nor any descendant
+    /// has keyboard focus」で落ちた（鍵盤が出てくる途中で画面がずれ、押した所が欄から外れる）。2つ目の欄では「鍵盤が
+    /// 出ている」は焦点の手がかりにならないので、欄そのものの `hasKeyboardFocus` を見る。非公開の属性なので
+    /// **在るときだけ**読む（無い名前を KVC で読むと ObjC の例外で落ちる・`ScreenshotTests.waitForKeyboardFocus` と同じ
+    /// 扱い）。読めない環境では今までどおり押してすぐ打つ
     private func enter(_ text: String, into field: XCUIElement, _ what: String, timeout: TimeInterval = 8) {
         let readable = field.responds(to: NSSelectorFromString("hasKeyboardFocus"))
         func focused() -> Bool { (field.value(forKey: "hasKeyboardFocus") as? Bool) == true }
@@ -261,11 +251,7 @@ final class CriticalFlowTests: JPUITestCase {
         send.tap()
 
         let row = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-        var pushes = 0
-        while !row.waitForExistence(timeout: 3), pushes < 6 {
-            app.swipeUp()
-            pushes += 1
-        }
+        swipeUp(app, upTo: 6) { row.waitForExistence(timeout: 3) }
         XCTAssertTrue(row.exists, "送ったコメント「\(text)」が一覧に出ない")
         XCTAssertFalse((field.value as? String ?? "").contains(text), "送ったのに欄に文が残っている")
     }
@@ -340,27 +326,27 @@ final class CriticalFlowTests: JPUITestCase {
     /// 見本の1枚を選んだ投稿画面で、題と撮影地を打って投稿 → 画面が閉じ、マイページの格子にその題の1枚が並ぶ
     func testPostPhotoAppearsOnMyPage() {
         let app = launch(["-JPPreviewUploadSample", "YES"])
-        // 🔴 マイページを**出したまま**「投稿」を押す（2026-10-22 確かめ役の指摘）。投稿はシートで、閉じたとき出ている
-        // マイページが上がった写真を先に並べる（`MyPageView` の `postSheetsClosed` → `showPosted`・`justPosted`）。
-        // 後から開くと公開の一覧の読み直しの順番次第になり、並ぶ所が決まらない
+        // 🔴 マイページを**出したまま**「投稿」を押す。投稿はシートで、閉じたとき出ているマイページが上がった写真を先に
+        // 並べる（`MyPageView` の `postSheetsClosed` → `showPosted`・`justPosted`）。後から開くと公開の一覧の読み直しの
+        // 順番次第になり、並ぶ所が決まらない
         tab(app, 4)
         XCTAssertTrue(app.descendants(matching: .any)["mypage.nameLine"].firstMatch.waitForExistence(timeout: 20),
                       "ログイン中のマイページが出ない")
-        // 札 #435（2026-11-14）: 起動直後にマイページを押した回の selection の履歴を、通った回も残す（冷えた起動の比べる元）
+        // 起動直後にマイページを押した回の selection の履歴を、通った回も残す（冷えた起動の比べる元）
         notePerfProbe(app, label: "mypageShown")
         tab(app, 2)
         // 2026-11-18（案 B1）: 下の「投稿」で写真の一覧が開き、見本の1枚（`-JPPreviewUploadSample`）はそのまま欄の段に入る
         // （前の選ぶシートの「写真を投稿」を押す手は無くなった）
         let thumb = app.buttons["upload.thumb.0"].firstMatch
         XCTAssertTrue(thumb.waitForExistence(timeout: 20), "見本の1枚が投稿画面に入らない")
-        // 2026-11-14（#188）: 「投稿する」は下の帯の主ボタン（板の投稿画面）。キーボードが出る前に、画面の下の方に
-        // 幅いっぱい・高さ 44 以上で在るかを見る（右上の字に戻ると落ちる）
+        // 「投稿する」は下の帯の主ボタン（板の投稿画面）。キーボードが出る前に、画面の下の方に幅いっぱい・高さ 44
+        // 以上で在るかを見る（右上の字に戻ると落ちる）
         let bottomSubmit = app.buttons["upload.submit"].firstMatch
         XCTAssertTrue(bottomSubmit.waitForExistence(timeout: 5), "下の「投稿する」が無い")
         let screen = app.windows.firstMatch.frame
         XCTAssertGreaterThan(bottomSubmit.frame.minY, screen.height * 0.8,
                              "「投稿する」が下に無い（frame \(bottomSubmit.frame)・画面 \(screen)）")
-        // 2026-11-15（札 #409・案A）: 主ボタンの左に線の副ボタン「プレビュー」。帯の2つで幅いっぱい、主ボタンが広い方
+        // 主ボタンの左に線の副ボタン「プレビュー」。帯の2つで幅いっぱい、主ボタンが広い方
         let preview = app.buttons["upload.preview"].firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 5), "下の帯に「プレビュー」が無い")
         let barWidth = max(preview.frame.maxX, bottomSubmit.frame.maxX) - min(preview.frame.minX, bottomSubmit.frame.minX)
@@ -414,17 +400,14 @@ final class CriticalFlowTests: JPUITestCase {
                 + " nameLine=\(name.exists ? "\(name.frame)" : "none")"
                 + " postedCard=\(app.buttons["postedCard.close"].exists) uploadOpen=\(app.buttons["upload.submit"].exists)"
             print(line)
-            let note = XCTAttachment(string: line)
-            note.name = "postProbe"
-            note.lifetime = .keepAlways
-            add(note)
+            attach(line, as: "postProbe")
         }
         XCTAssertTrue(posted.exists, "投稿した「\(title)」がマイページに並ばない")
     }
 
-    /// 2026-12-29: 投稿の「写真を押すと編集できます」の案内が、何も押していないのに消えて下の欄を動かさない。
-    /// 前は4秒で消えて欄が 58pt 上へ動き、題を押そうとした指が外れた（run 2906）。押せば閉じ、そのときだけ動く。
-    /// 題の欄は撮影地の候補の置き場でも動くので、案内のすぐ下の写真の帯で見る
+    /// 投稿の「写真を押すと編集できます」の案内が、何も押していないのに消えて下の欄を動かさない。前は4秒で消えて欄が
+    /// 58pt 上へ動き、題を押そうとした指が外れた。押せば閉じ、そのときだけ動く。題の欄は撮影地の候補の置き場でも
+    /// 動くので、案内のすぐ下の写真の帯で見る
     func testUploadEditHintDoesNotMoveFieldsByItself() {
         let app = launch(["-JPPreviewUploadSample", "YES"], showsEditHint: true)
         tab(app, 2)
@@ -443,8 +426,8 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertLessThan(thumb.frame.minY, before - 40, "案内を閉じても場所が空いたまま")
     }
 
-    /// 2026-11-14（#188・点検「直すべき 1」）: 書きかけ（見本の1枚を選んだ）の投稿画面を下へ払うと、跳ね返るだけでなく
-    /// 左上の「キャンセル」と同じ閉じる確認が出る。画面は閉じない（書きかけが消えない）
+    /// 書きかけ（見本の1枚を選んだ）の投稿画面を下へ払うと、跳ね返るだけでなく左上の「キャンセル」と同じ閉じる確認が
+    /// 出る。画面は閉じない（書きかけが消えない）
     func testSwipeDownOnUploadDraftAsksBeforeClosing() {
         let app = launch(["-JPPreviewUploadSample", "YES"])
         // 2026-11-18（案 B1）: 下の「投稿」は画面いっぱいの覆い（払って閉じない）になったので、払って閉じるシートの投稿画面は
@@ -471,10 +454,7 @@ final class CriticalFlowTests: JPUITestCase {
                 + " buttons=\(app.sheets.firstMatch.buttons.allElementsBoundByIndex.map(\.label))"
                 + " bar=\(bar.exists ? "\(bar.frame)" : "none")"
             print(line)
-            let note = XCTAttachment(string: line)
-            note.name = "swipeProbe"
-            note.lifetime = .keepAlways
-            add(note)
+            attach(line, as: "swipeProbe")
         }
         XCTAssertTrue(asked, "書きかけの投稿画面を下へ払っても閉じる確認が出ない")
         XCTAssertTrue(app.buttons["下書きに保存"].firstMatch.exists, "閉じる確認が「キャンセル」と違う（下書きに保存が無い）")
@@ -649,10 +629,7 @@ final class CriticalFlowTests: JPUITestCase {
     private func attachSwipeLog(_ log: [String], _ name: String) {
         let text = log.map { "[swipeLog \(name)] \($0)" }.joined(separator: "\n")
         print(text)
-        let note = XCTAttachment(string: text)
-        note.name = "swipeLog-\(name)"
-        note.lifetime = .keepAlways
-        add(note)
+        attach(text, as: "swipeLog-\(name)")
     }
 
     // MARK: - 1b. 投稿 → ストーリーに載せる → 見る（札 #596・2026-11-13）
@@ -704,8 +681,8 @@ final class CriticalFlowTests: JPUITestCase {
     }
 
     /// 開く途中の不備（輪がもう一度押せない・「写真を見る」が出ない）は**その場で止めず**、最後にまとめて落とす。
-    /// `continueAfterFailure = false` の組なので、途中で落とすとマイページから開く記録が残らなかった（run 1272）。
-    /// アプリが落ちた（前に居ない）ときだけはその場で落とす
+    /// `continueAfterFailure = false` の組なので、途中で落とすとマイページから開く記録が残らなかった。アプリが落ちた
+    /// （前に居ない）ときだけはその場で落とす
     private var storyProblems: [String] = []
 
     private func storyProblem(_ text: String) {
@@ -734,8 +711,8 @@ final class CriticalFlowTests: JPUITestCase {
         executionTimeAllowance = 900
         var extra = ["-JPPreviewUploadSample", "YES", "-JPPreviewStories", "YES", "-JPPreviewFeedProbe", "YES"]
         if let kind { extra += ["-JPPreviewUploadSampleKind", kind] }
-        // 事実取り（札 #972）: 主スレッドの積みを、画面の木を読まずにファイルへ書かせ、落ちたら終わりにログへ出す。
-        // 主スレッドが止まると UI の問い合わせが時間切れになる（Mac の回 2612・2613・2623）ので、画面の木には頼らない
+        // 事実取り: 主スレッドの積みを、画面の木を読まずにファイルへ書かせ、落ちたら終わりにログへ出す。主スレッドが
+        // 止まると UI の問い合わせが時間切れになる（Mac の回 2612・2613・2623）ので、画面の木には頼らない
         let base = ProcessInfo.processInfo.environment["SIMULATOR_SHARED_RESOURCES_DIRECTORY"] ?? NSTemporaryDirectory()
         let samplePath = (base as NSString).appendingPathComponent("jp-main-samples-story-\(perfTestName).txt")
         try? FileManager.default.removeItem(atPath: samplePath)
@@ -749,8 +726,8 @@ final class CriticalFlowTests: JPUITestCase {
         return app
     }
 
-    /// 事実取り（札 #972）: アプリの通しの記録（`perf.timeline`・`PerfTimeline`）の止まり（`st=`）・メモリ（`mem=`）・
-    /// 止まっている最中の積み（`rs=`）を `[timeline] <段>` の行に出す。読めなければ「読めない」と書く（落とさない）
+    /// 事実取り: アプリの通しの記録（`perf.timeline`・`PerfTimeline`）の止まり（`st=`）・メモリ（`mem=`）・止まっている
+    /// 最中の積み（`rs=`）を `[timeline] <段>` の行に出す。読めなければ「読めない」と書く（落とさない）
     private func noteTimeline(_ app: XCUIApplication, _ step: String) {
         guard app.state == .runningForeground else { return print("[timeline] \(step) state=\(app.state.rawValue)") }
         let element = app.descendants(matching: .any)["perf.timeline"].firstMatch
@@ -773,8 +750,7 @@ final class CriticalFlowTests: JPUITestCase {
         let t = value.components(separatedBy: " | ").first { $0.hasPrefix("t=") } ?? "t=?"
         let line = "[timeline] \(step) \(t) stalls=\(stalls.count)/\(stalls.reduce(0) { $0 + $1.v })ms top=[\(top)] recent=[\(recent)]"
             + " memMax=\(memory.map(\.v).max() ?? 0) memLast=\(memory.last.map { "\($0.at):\($0.v)" } ?? "-")"
-        print(line)
-        XCTContext.runActivity(named: line) { _ in }
+        logLine(line)
     }
 
     /// 主スレッドの積みのファイル（`-JPMainSampleFile`・`PerfMainSampler`）を、短い行にしてログへ出す。
@@ -783,21 +759,13 @@ final class CriticalFlowTests: JPUITestCase {
         guard let text = try? String(contentsOfFile: path, encoding: .utf8) else {
             return print("[mainSamples] ファイルが読めない \(path)")
         }
-        let lines = text.split(separator: "\n").map(String.init)
-        let slow = lines.filter { line in
-            guard let ping = line.components(separatedBy: "ping=").dropFirst().first?.split(separator: " ").first else { return false }
-            return ping == "pending" || (Int(ping) ?? 0) >= 200
-        }
-        var counts: [String: Int] = [:]
-        for line in slow {
-            let frames = (line.components(separatedBy: " | ").dropFirst().first ?? "").components(separatedBy: " ; ")
-            for frame in Set(frames) where frame.hasPrefix("JourneyPhoto") { counts[String(frame.prefix(120)), default: 0] += 1 }
-        }
-        print("[mainSamples] 行=\(lines.count) 遅い行=\(slow.count) 最初=\(slow.first.map { String($0.prefix(90)) } ?? "-") 最後=\(slow.last.map { String($0.prefix(90)) } ?? "-")")
-        for (i, item) in counts.sorted(by: { $0.value > $1.value }).prefix(15).enumerated() {
+        let lines = PerfMainTraceLine.lines(text)
+        let slow = lines.filter(\.isSlow)
+        print("[mainSamples] 行=\(lines.count) 遅い行=\(slow.count) 最初=\(slow.first.map { String($0.raw.prefix(90)) } ?? "-") 最後=\(slow.last.map { String($0.raw.prefix(90)) } ?? "-")")
+        for (i, item) in PerfMainTraceLine.topFrames(slow, own: true, chars: 120).prefix(15).enumerated() {
             print("[mainSamples] 段 \(i + 1): \(item.value)x \(item.key)")
         }
-        for line in slow.suffix(3) { print("[mainSamples] 遅い行の最後: \(String(line.prefix(480)))") }
+        for line in slow.suffix(3) { print("[mainSamples] 遅い行の最後: \(String(line.raw.prefix(480)))") }
     }
 
     /// 見本の1枚を投稿 → 共有カードの「ストーリーに載せる」→ 作る画面の「載せる」を `shares` 回 → カードを閉じる、まで。
@@ -808,9 +776,9 @@ final class CriticalFlowTests: JPUITestCase {
         // 2026-11-18（案 B1）: 下の「投稿」で写真の一覧が開き、見本の1枚（`-JPPreviewUploadSample`）はそのまま欄の段に入る
         // （前の選ぶシートの「写真を投稿」を押す手は無くなった）
         let thumb = app.buttons["upload.thumb.0"].firstMatch
-        // 実寸の HEIC は作って整えるのに数秒かかる
-        // 2026-12-17 事実取り（札 #972・Mac の回 2612・2613）: 2回目の投稿でここを60秒待って「UI の問い合わせが時間切れ」になる。
-        // 待つ上限は同じ60秒のまま、5秒ごとに止まりとメモリの記録（`perf.timeline`）を読んで残す
+        // 実寸の HEIC は作って整えるのに数秒かかる。2026-12-17 事実取り（Mac の回 2612・2613）: 2回目の投稿でここを
+        // 60秒待って「UI の問い合わせが時間切れ」になる。待つ上限は同じ60秒のまま、5秒ごとに止まりとメモリの記録
+        // （`perf.timeline`）を読んで残す
         var thumbShown = false
         for slice in 1...12 where !thumbShown {
             thumbShown = thumb.waitForExistence(timeout: 5)
@@ -901,9 +869,8 @@ final class CriticalFlowTests: JPUITestCase {
     /// 開いたストーリーを、開いた瞬間・見終わるまで・**もう一度開いた瞬間**（2回目は「見た」の輪）と区切って見張る。
     /// 落ちていたら（`app.state != .runningForeground`）その段の名前で落とす。
     ///
-    /// 2026-11-14（Mac run 1236）: 前の版は開いて5秒たってから「写真を見る」を探していた。出した1本は5秒で終わり、
-    /// 束が1本だけなので閲覧画面が閉じていた。**開いている間に**探す。
-    /// 閲覧画面の中身は 0.5 秒ごとに `story.viewer.probe`（id の並び・位置・メモリ）を読み、変わったら `[storyCrash]` の行に出す
+    /// 出した1本は5秒で終わり、束が1本だけなので閲覧画面が閉じていた。**開いている間に**探す。閲覧画面の中身は 0.5
+    /// 秒ごとに `story.viewer.probe`（id の並び・位置・メモリ）を読み、変わったら `[storyCrash]` の行に出す
     private func watchStoryViewer(_ app: XCUIApplication, entry: String, rounds: Int, ring: () -> XCUIElement) {
         let viewPhoto = app.buttons["story.viewer.sharedPhoto"].firstMatch
         let probe = app.descendants(matching: .any)["story.viewer.probe"].firstMatch
@@ -946,12 +913,13 @@ final class CriticalFlowTests: JPUITestCase {
                 app.swipeDown(velocity: .fast)
                 pollUntil(timeout: 1.5, what: "閲覧画面の印が消える") { probeValue() == "-" }
             }
-            // 2026-12-17 判断（札 #961）: 印が消えたのは閉じる動きの途中のことがある（元は 1.5 秒の固定待ちが動きの終わりまで待っていた）。
-            // 次に押す下のタブの帯が、押せる状態で止まるまで待ってから進む。
-            // 🔴 「ログイン中のマイページが出ない」（`openFromMyPage`）で `testTwoPostsSharedToStoryOpen`・`testPostedPhotoSharedTwiceFromSameCardOpens`
-            // が落ちる原因は、この待ちではない: 同じ 2 本は origin/main（f242bb1b・run 2602）でも同じ文で落ちる。ホームの輪から開いた閲覧画面で
-            // 印（`story.viewer.probe`）が読めず「写真を見る」も出ない（`home.open1.first sharedPhotoButton=false probe=-`）ため、閉じる払いが
-            // 行われず、閲覧画面が下のタブを覆ったまま（タブの帯は 3 秒、輪は 10 秒待っても押せない）。直すのは別の仕事
+            // 印が消えたのは閉じる動きの途中のことがある（元は 1.5 秒の固定待ちが動きの終わりまで待っていた）。次に押す
+            // 下のタブの帯が、押せる状態で止まるまで待ってから進む。🔴 「ログイン中のマイページが出ない」
+            // （`openFromMyPage`）で `testTwoPostsSharedToStoryOpen`・`testPostedPhotoSharedTwiceFromSameCardOpens`が
+            // 落ちる原因は、この待ちではない: 同じ 2 本は origin/main（f242bb1b）でも同じ文で落ちる。ホームの輪から
+            // 開いた閲覧画面で印（`story.viewer.probe`）が読めず「写真を見る」も出ない
+            // （`home.open1.first sharedPhotoButton=false probe=-`）ため、閉じる払いが行われず、閲覧画面が下のタブを
+            // 覆ったまま（タブの帯は 3 秒、輪は 10 秒待っても押せない）。直すのは別の仕事
             waitUntilStill(app.tabBars.firstMatch, timeout: 3, hittable: true)
             print("[storyCrash] \(label).closed probe=\(probeValue()) state=\(app.state.rawValue)")
             if app.state != .runningForeground {
@@ -984,10 +952,7 @@ final class CriticalFlowTests: JPUITestCase {
         }
         print(line)
         guard state == .runningForeground else { return }
-        let attachment = XCTAttachment(string: app.debugDescription)
-        attachment.name = "storyCrash-\(step)"
-        attachment.lifetime = .keepAlways
-        add(attachment)
+        attach(app.debugDescription, as: "storyCrash-\(step)")
     }
 
     // MARK: - 4. ログアウト → ログイン
@@ -1005,11 +970,7 @@ final class CriticalFlowTests: JPUITestCase {
         menu.tap()
         let logout = app.buttons["menu.logout"].firstMatch
         XCTAssertTrue(logout.waitForExistence(timeout: 10), "メニューにログアウトが無い（ログイン中なのに）")
-        var pushes = 0
-        while !logout.isHittable, pushes < 5 {
-            app.swipeUp()
-            pushes += 1
-        }
+        swipeUp(app, upTo: 5) { logout.isHittable }
         logout.tap()
         XCTAssertTrue(logout.waitForNonExistence(timeout: 10), "ログアウトを押してもメニューが閉じない")
 
@@ -1039,9 +1000,8 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(form.waitForNonExistence(timeout: 10), "ログインしたのにログイン画面が残っている")
     }
 
-    /// **キーボードの右下のキーだけでログインできる**（2026-11-14 判断・`AuthFieldFlow`）:
-    /// メールを打って右下のキー → パスワードの欄に焦点が移る → 打って右下のキー → ログインしてマイページに戻る。
-    /// 前は右下のキーを押してもキーボードが閉じるだけで、パスワードの欄へ指で移り「ログイン」を押していた
+    /// **キーボードの右下のキーだけでログインできる**（`AuthFieldFlow`）:メールを打って右下のキー → パスワードの欄に
+    /// 焦点が移る → 打って右下のキー → ログインしてマイページに戻る。
     func testSignInMovesWithReturnKey() {
         let app = launch()
         let (nameLine, form) = signOutToForm(app)
@@ -1064,10 +1024,10 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(form.waitForNonExistence(timeout: 10), "ログインしたのにログイン画面が残っている")
     }
 
-    /// **確認コードは6桁そろったら自動で確かめる**（2026-11-23・模型 NL2x「登録の確認コード」・`VerificationCodeEntry`）。
-    /// 見本の認証で登録の確認コードの画面から開き（`-JPPreviewVerificationCode`・見本のコードは `PreviewBackend.verificationCode`）:
-    /// 違う6桁 → 押さずに確かめて「コードが違います」が箱の上に出る → 箱が空に戻る → 正しい6桁 → 押さずに確かめてログインし、
-    /// マイページに戻る（「登録を完了する」のボタンは無い）
+    /// **確認コードは6桁そろったら自動で確かめる**（模型 NL2x「登録の確認コード」・`VerificationCodeEntry`）。見本の
+    /// 認証で登録の確認コードの画面から開き（`-JPPreviewVerificationCode`・見本のコードは
+    /// `PreviewBackend.verificationCode`）:違う6桁 → 押さずに確かめて「コードが違います」が箱の上に出る → 箱が空に戻る
+    /// → 正しい6桁 → 押さずに確かめてログインし、マイページに戻る（「登録を完了する」のボタンは無い）
     func testVerificationCodeConfirmsAtSixDigits() {
         let app = launch(["-JPPreviewVerificationCode", "YES"])
         let (nameLine, form) = signOutToForm(app)
@@ -1089,9 +1049,9 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(form.waitForNonExistence(timeout: 10), "ログインしたのに確認コードの画面が残っている")
     }
 
-    /// **確認コードを入れる前にアプリが終わっても、続きから登録できる**（2026-12-26・`SignUpResume`）。
-    /// 登録の続きが端末に残った形で、ログインしていないまま起動する（`-JPPreviewResumeSignUp`）: マイページを開くと確認コードの
-    /// 画面 → 正しい6桁 → 失敗の文を出さずに、メールの入ったログインの欄へ移り、パスワードの欄を打てる
+    /// **確認コードを入れる前にアプリが終わっても、続きから登録できる**（`SignUpResume`）。登録の続きが端末に残った
+    /// 形で、ログインしていないまま起動する（`-JPPreviewResumeSignUp`）: マイページを開くと確認コードの画面 → 正しい6桁
+    /// → 失敗の文を出さずに、メールの入ったログインの欄へ移り、パスワードの欄を打てる
     func testRelaunchResumesSignUpAtTheCode() {
         let app = launch(["-JPPreviewResumeSignUp", "YES"])
         tab(app, 4)
@@ -1099,7 +1059,7 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 20), "登録の続きがあるのに、確認コードの画面から始まらない")
         XCTAssertTrue(app.staticTexts["登録の続きです。届いているコードを使えます。"].exists, "続きだと言っていない")
         XCTAssertTrue(app.buttons["signin.code.resend"].exists, "5分前のコードなのに、送り直せない")
-        attach(app, "登録の続き（確認コード）")
+        shoot(app, "登録の続き（確認コード）")
         enter("482913", into: field, "確認コードの欄")
 
         let email = app.textFields["signin.email"].firstMatch
@@ -1114,13 +1074,13 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "キーボードが出ない")
         let submit = app.buttons["signin.submit"].firstMatch
         XCTAssertTrue(waitUntilStill(submit, timeout: 5, hittable: true), "ログインのボタンがキーボードに隠れた")
-        attach(app, "登録の続き（パスワードを入れる）")
+        shoot(app, "登録の続き（パスワードを入れる）")
         app.typeText(Self.previewPassword)
         XCTAssertTrue(waitForPredicate(submit, "enabled == true", timeout: 5), "パスワードを入れてもログインを押せない")
     }
 
-    /// **続きから開いた確認コードの画面で、出口が無くならない**（2026-12-26 確かめ役の指摘）。画面いっぱいのストーリーの側で
-    /// 「閉じる」が押せて、閉じても続きは残る。「ログイン」を押すとログインの欄へ移り、先に開いていたマイページもそろう
+    /// **続きから開いた確認コードの画面で、出口が無くならない**。画面いっぱいのストーリーの側で「閉じる」が押せて、
+    /// 閉じても続きは残る。「ログイン」を押すとログインの欄へ移り、先に開いていたマイページもそろう
     func testResumedSignUpKeepsCloseAndSignIn() {
         let app = launch(["-JPPreviewResumeSignUp", "YES"])
         let code = app.textFields["signin.code"].firstMatch
@@ -1129,7 +1089,7 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(code.waitForExistence(timeout: 20), "確認コードの画面から始まらない")
         XCTAssertFalse(app.buttons["signin.code.back"].exists, "続きの画面に左上の丸が出ている")
         XCTAssertFalse(app.keyboards.firstMatch.exists, "開いただけでキーボードが下のタブを隠した")
-        attach(app, "登録の続き（マイページ）")
+        shoot(app, "登録の続き（マイページ）")
 
         for closes in [true, false] {
             tab(app, 2)
@@ -1140,7 +1100,7 @@ final class CriticalFlowTests: JPUITestCase {
             XCTAssertTrue(close.waitForExistence(timeout: 10), "画面いっぱいの確認コードの画面に「閉じる」が無い")
             XCTAssertTrue(close.isHittable)
             if closes {
-                attach(app, "登録の続き（画面いっぱい）")
+                shoot(app, "登録の続き（画面いっぱい）")
             } else {
                 XCTAssertTrue(code.exists, "閉じただけで続きが消えた")
                 let signIn = app.buttons["signin.switch"].firstMatch
@@ -1156,10 +1116,10 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertFalse(code.exists)
     }
 
-    /// **ログインに失敗した文は、欄のすぐ上に見える所で出る**（2026-11-23・模型 NL2x「失敗の文が下端より下に押し出されて見えない」）。
-    /// 違うパスワードでログイン → 失敗の文（`signin.error`）が出る・キーボードを下ろした1画面で送らずに見える・メールの欄のすぐ上・
-    /// 主ボタンも1画面に残る。
-    /// 標準の字と大きい字（アクセシビリティ XL）の両方で見る。375×667 の寸法は単体テスト（`SignInLayoutTests`）の見積もりで見る
+    /// **ログインに失敗した文は、欄のすぐ上に見える所で出る**（模型 NL2x「失敗の文が下端より下に押し出されて
+    /// 見えない」）。違うパスワードでログイン → 失敗の文（`signin.error`）が出る・キーボードを下ろした1画面で送らずに
+    /// 見える・メールの欄のすぐ上・主ボタンも1画面に残る。標準の字と大きい字（アクセシビリティ XL）の両方で見る。
+    /// 375×667 の寸法は単体テスト（`SignInLayoutTests`）の見積もりで見る
     func testSignInFailureIsVisibleAboveFields() {
         for (extra, tag) in [([String](), ""), (["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"], "（大きい字）")] {
             let app = launch(extra)
@@ -1187,8 +1147,8 @@ final class CriticalFlowTests: JPUITestCase {
                   + "keyboard=\(keyboard.exists ? "\(keyboard.frame)" : "無し")")
             XCTAssertTrue(error.isHittable, "失敗の文が画面の外にある\(tag)（\(error.frame)）")
             XCTAssertLessThanOrEqual(error.frame.maxY, window.maxY, "失敗の文が下端より下\(tag)")
-            // 測るのは欄のまとまり（欄の名前の行＋箱・`signin.email.field`）の上端。箱の内側の打つ所（`signin.email`）を測ると、
-            // 模型 NL2x どおりの間 12 でも名前の行と箱の内側の余白が足されて 47.67pt になる（Mac run 1769・2026-11-23）
+            // 測るのは欄のまとまり（欄の名前の行＋箱・`signin.email.field`）の上端。箱の内側の打つ所（`signin.email`）
+            // を測ると、模型 NL2x どおりの間 12 でも名前の行と箱の内側の余白が足されて 47.67pt になる
             let field = app.descendants(matching: .any)["signin.email.field"].firstMatch
             XCTAssertTrue(field.exists, "メールの欄のまとまりが無い\(tag)")
             print("[signin-error]\(tag) field=\(field.frame)")
@@ -1198,10 +1158,7 @@ final class CriticalFlowTests: JPUITestCase {
             XCTAssertLessThanOrEqual(submit.frame.maxY, window.maxY, "主ボタンが下端より下\(tag)")
             // 違った欄の赤い縁（札 #1055 の行10）は絵で見る
             let attach = { (name: String) in
-                let shot = XCTAttachment(screenshot: app.screenshot())
-                shot.name = name
-                shot.lifetime = .keepAlways
-                self.add(shot)
+                self.shoot(app, name)
             }
             attach("N10-ログインの失敗（欄の赤い縁）\(tag)")
             // 再設定の最初の画面に題がある
@@ -1218,7 +1175,7 @@ final class CriticalFlowTests: JPUITestCase {
 
     // MARK: - 4b. 探す: 最近の検索
 
-    /// **前に探した言葉が欄の下に残り、押すとその言葉で探せる。1つずつ消せる**（2026-11-14 判断・`RecentSearchesStore`）
+    /// **前に探した言葉が欄の下に残り、押すとその言葉で探せる。1つずつ消せる**（`RecentSearchesStore`）
     func testSearchRemembersRecentWords() {
         let app = launch()
         tab(app, 1)
@@ -1230,7 +1187,7 @@ final class CriticalFlowTests: JPUITestCase {
         let clear = app.buttons["search.clear"].firstMatch
         XCTAssertTrue(clear.waitForExistence(timeout: 5), "打っても欄の「消す」が出ない")
         clear.tap()
-        // 2026-12-02（札 #797・案A）: 最近の検索は欄を押した後の候補の中に出す
+        // 最近の検索は欄を押した後の候補の中に出す
         field.tap()
 
         let recent = app.buttons["\(word)で探す"].firstMatch
@@ -1239,10 +1196,7 @@ final class CriticalFlowTests: JPUITestCase {
         let near = app.buttons["search.suggest.near"].firstMatch
         XCTAssertTrue(near.waitForExistence(timeout: 5), "候補に「近くの観光スポット」が無い")
         XCTAssertLessThanOrEqual(recent.frame.maxY, near.frame.minY, "最近の検索が候補のいちばん上に無い")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "最近の検索"
-        shot.lifetime = .keepAlways
-        add(shot)
+        shoot(app, "最近の検索")
         recent.tap()
         XCTAssertTrue(waitForPredicate(field, "value == %@", [word], timeout: 5), "最近の言葉を押しても、その言葉で探さない")
 
@@ -1256,9 +1210,9 @@ final class CriticalFlowTests: JPUITestCase {
 
     // MARK: - 4b2. 探す: AI に頼む（札 #652）
 
-    /// **ホーム → 上の帯の「✦ AI に頼む」→ 例の札を押す → 送る → 答え**（札 #675・2026-11-21 判断・案1）。
-    /// 例の札は欄に入れるだけで、送るのは送信のボタン。答えの上に残りの回数、続けて作りの質問を送ると断りの1行（回数を使わない）。
-    /// 見本の口（`-JPAskFixture`・サーバーへは送らず、端末の AI も呼ばない）で流す
+    /// **ホーム → 上の帯の「✦ AI に頼む」→ 例の札を押す → 送る → 答え**（案1）。例の札は欄に入れるだけで、送るのは
+    /// 送信のボタン。答えの上に残りの回数、続けて作りの質問を送ると断りの1行（回数を使わない）。見本の口
+    /// （`-JPAskFixture`・サーバーへは送らず、端末の AI も呼ばない）で流す
     func testSearchAskOpensFromHomeAndAnswers() {
         let app = launch(["-JPAskFixture", "YES"])
         let entry = app.buttons["header.ask"].firstMatch
@@ -1282,11 +1236,8 @@ final class CriticalFlowTests: JPUITestCase {
         let usage = app.staticTexts["ask.usage"].firstMatch
         XCTAssertTrue(usage.waitForExistence(timeout: 5), "残りの回数の行が無い")
         XCTAssertTrue(usage.label.contains("今日はあと2回"), "残りの回数の文が違う: \(usage.label)")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "AI に頼む（答え）"
-        shot.lifetime = .keepAlways
-        add(shot)
-        // 答えの形（札 #675・版3）: 一手と次に頼めることはアプリが出す。次に頼めることは欄に入るだけ（AI を呼ばない）
+        shoot(app, "AI に頼む（答え）")
+        // 答えの形（版3）: 一手と次に頼めることはアプリが出す。次に頼めることは欄に入るだけ（AI を呼ばない）
         XCTAssertTrue(app.buttons["ask.act.share"].firstMatch.waitForExistence(timeout: 5), "答えの下に「仲間に送る」が無い")
         let chip = app.buttons["ask.next"].firstMatch
         XCTAssertTrue(chip.waitForExistence(timeout: 5), "答えの下に次に頼めることが無い")
@@ -1312,8 +1263,8 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "閉じても AI の画面が残る")
     }
 
-    /// **探すで頼みの形を打つ → 結果の上に「✦ AI に頼む」の1行 → 押すと AI の画面に字を持って移る**（札 #675）。
-    /// 探すは打つたびに結果を出し、AI は呼ばない。AI の画面でも送るまでは答えを出さない
+    /// **探すで頼みの形を打つ → 結果の上に「✦ AI に頼む」の1行 → 押すと AI の画面に字を持って移る**。探すは打つたびに
+    /// 結果を出し、AI は呼ばない。AI の画面でも送るまでは答えを出さない
     func testSearchAskRowCarriesTheWords() {
         let app = launch(["-JPAskFixture", "YES"])
         tab(app, 1)
@@ -1335,8 +1286,8 @@ final class CriticalFlowTests: JPUITestCase {
     }
 
     /// 今日の分を使い切ったら、答えの上に帯1本（確かめのダイアログは出さない）。答えは言葉の表で出し続ける
-    /// **ログインしていない人の旅行プランの頼み**（札 #675・確かめ役の指摘）: シートの「この内容で作る」で黙って止まらず、
-    /// 今のログインの画面で案内する。打った字は欄に残る。押しても AI は呼ばない
+    /// **ログインしていない人の旅行プランの頼み**（確かめ役の指摘）: シートの「この内容で作る」で黙って止まらず、今の
+    /// ログインの画面で案内する。打った字は欄に残る。押しても AI は呼ばない
     func testSearchAskTripPlanSignedOutShowsSignIn() {
         let app = launch(["-JPAskFixture", "YES"])
         _ = signOutToForm(app)
@@ -1355,10 +1306,7 @@ final class CriticalFlowTests: JPUITestCase {
                       "ログインしていないのに旅行プランの頼みでログインの案内が出ない")
         XCTAssertTrue(app.descendants(matching: .any)["signin.form"].firstMatch.exists, "ログインの画面が開かない")
         XCTAssertFalse(app.descendants(matching: .any)["search.ask.loading"].firstMatch.exists, "ログインしていないのに旅行プランを作り始めた")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "AI に頼む（ログインしていない旅行プランの頼み）"
-        shot.lifetime = .keepAlways
-        add(shot)
+        shoot(app, "AI に頼む（ログインしていない旅行プランの頼み）")
     }
 
     func testSearchAskUsedUpShowsOneBand() {
@@ -1368,7 +1316,7 @@ final class CriticalFlowTests: JPUITestCase {
         entry.tap()
         let field = app.textFields["ask.field"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "AI に頼むの画面が開かない")
-        // 前の試験と同じ頼みだと、同じ日の控え（回数を使わない）から答えて帯が出ない（run 1608）。毎回ちがう頼みにする
+        // 前の試験と同じ頼みだと、同じ日の控え（回数を使わない）から答えて帯が出ない。毎回ちがう頼みにする
         enter("金沢でおすすめの観光スポットを教えて \(Int(Date().timeIntervalSince1970) % 100000)", into: field, "AI の欄")
         let send = app.buttons["ask.send"].firstMatch
         XCTAssertTrue(send.waitForExistence(timeout: 5), "欄の右に送信のボタンが無い")
@@ -1379,13 +1327,10 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(answer.waitForExistence(timeout: 30), "使い切ったときに答えが出ない（段: \(stageText())）")
         let band = app.buttons["search.ask.band"].firstMatch
         XCTAssertTrue(band.waitForExistence(timeout: 5), "使い切っても帯が出ない（段: \(stageText())）")
-        // 無料の1日の上限（`AskLimits.freeDay`。2026-12-15 に 3 → 20、札 #935）
+        // 無料の1日の上限（`AskLimits.freeDay`。2026-12-15 に 3 → 20）
         XCTAssertTrue(band.label.contains("今日の AI は20回使いました"), "帯の文が違う: \(band.label)")
         XCTAssertEqual(app.alerts.count, 0, "確かめのダイアログを出した")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "AI に頼む（今日の分を使い切った）"
-        shot.lifetime = .keepAlways
-        add(shot)
+        shoot(app, "AI に頼む（今日の分を使い切った）")
     }
 
     // MARK: - 4b3. AI に頼む: 会話を残す（札 #678）
@@ -1416,8 +1361,8 @@ final class CriticalFlowTests: JPUITestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
     }
 
-    /// **無料: 頼む → 閉じる → 開く → 会話が残る → 新しく頼む（確かめ）→ 空に戻る → 開き直しても空**（札 #678）。
-    /// owner「閉じたら AI との会話履歴消えちゃうんだね」（2026-11-21）。見本の口（`-JPAskFixture`）で、無料の見本の利用者
+    /// **無料: 頼む → 閉じる → 開く → 会話が残る → 新しく頼む（確かめ）→ 空に戻る → 開き直しても空**。owner「閉じたら
+    /// AI との会話履歴消えちゃうんだね」。見本の口（`-JPAskFixture`）で、無料の見本の利用者
     func testSearchAskKeepsConversationFreeNewClears() {
         let app = launch(["-JPAskFixture", "YES"])
         var field = openAsk(app)
@@ -1425,7 +1370,7 @@ final class CriticalFlowTests: JPUITestCase {
         askAndWait(app, words, field: field)
         app.buttons["ask.close"].firstMatch.tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "閉じても AI の画面が残る")
-        // 探すの最近の検索には AI に頼んだ文を出さない（2026-11-21 owner「探すの方にまで AI で頼んだ履歴出てくるのいやだな」）
+        // 探すの最近の検索には AI に頼んだ文を出さない（owner「探すの方にまで AI で頼んだ履歴出てくるのいやだな」）
         tab(app, 1)
         let searchField = app.textFields["search.field"].firstMatch
         XCTAssertTrue(searchField.waitForExistence(timeout: 20), "探すの欄が無い")
@@ -1447,10 +1392,7 @@ final class CriticalFlowTests: JPUITestCase {
         let confirm = app.staticTexts["無料プランでは会話を1つだけ残せます。新しく頼むと今の会話は消えます"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "無料で新しく頼むのに確かめが出ない")
         XCTAssertTrue(app.buttons["Pro で会話を分けて残す"].firstMatch.exists, "確かめに Pro の案内が無い")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "AI に頼む（無料の新しく頼む）"
-        shot.lifetime = .keepAlways
-        add(shot)
+        shoot(app, "AI に頼む（無料の新しく頼む）")
         let sheetButton = app.sheets.buttons["新しく頼む"].firstMatch
         if sheetButton.exists {
             sheetButton.tap()
@@ -1468,8 +1410,8 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertFalse(app.descendants(matching: .any)["search.ask.answer"].firstMatch.exists, "無料で消した会話が開き直すと戻った")
     }
 
-    /// **Pro: 頼む → 新しく頼む（確かめなし）→ 前の会話に残る → 別の頼み → 閉じて開くと続き → 上の帯の「前の会話」から前の会話を開く**（札 #678）。
-    /// 見本の Pro（`-JPPreviewPro`、回数の見本も `pro`）
+    /// **Pro: 頼む → 新しく頼む（確かめなし）→ 前の会話に残る → 別の頼み → 閉じて開くと続き → 上の帯の「前の会話」から
+    /// 前の会話を開く**。見本の Pro（`-JPPreviewPro`、回数の見本も `pro`）
     func testSearchAskProKeepsConversations() {
         let app = launch(["-JPAskFixture", "YES", "-JPAskFixtureMode", "pro", "-JPPreviewPro", "YES"])
         var field = openAsk(app)
@@ -1483,10 +1425,7 @@ final class CriticalFlowTests: JPUITestCase {
         let row = app.buttons["ask.conversation"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5), "Pro なのに前の会話が一覧に無い")
         XCTAssertTrue(row.label.contains(first), "前の会話の行が違う: \(row.label)")
-        let listShot = XCTAttachment(screenshot: app.screenshot())
-        listShot.name = "AI に頼む（Pro の前の会話）"
-        listShot.lifetime = .keepAlways
-        add(listShot)
+        shoot(app, "AI に頼む（Pro の前の会話）")
 
         let second = "京都で紅葉がきれいな所は？"
         askAndWait(app, second, field: field)
@@ -1521,8 +1460,8 @@ final class CriticalFlowTests: JPUITestCase {
 
     // MARK: - 4c. 見つける（使い勝手の見直し 2026-11-16 A1・A4・A7・A9・A10。A1 は 2026-11-18 に2回たたくいいねだけ）
 
-    /// A1: 写真を2回たたくといいね（大きく見る画面は開かない）、1回押すと今までどおり大きく見る。
-    /// （2026-11-18 owner の判断で、操作の段を写真のすぐ下へ移す案は取りやめ。並びは板どおり）
+    /// A1: 写真を2回たたくといいね（大きく見る画面は開かない）、1回押すと今までどおり大きく見る。（owner の判断で、
+    /// 操作の段を写真のすぐ下へ移す案は取りやめ。並びは板どおり）
     func testDetailDoubleTapLikes() {
         let app = launch()
         openFirstFeedPhoto(app)
@@ -1556,10 +1495,7 @@ final class CriticalFlowTests: JPUITestCase {
         // もう一度2回たたいても外れない
         hero.doubleTap()
         XCTAssertTrue(holdsFor(seconds: 2) { like.isSelected }, "2回たたき直したら、いいねが外れた")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "A1-写真の詳細（2回たたいていいね）"
-        shot.lifetime = .keepAlways
-        add(shot)
+        shoot(app, "A1-写真の詳細（2回たたいていいね）")
         // 1回押すと大きく見る
         hero.tap()
         XCTAssertTrue(app.buttons["viewer.close"].firstMatch.waitForExistence(timeout: 10), "1回押しても大きく見る画面が開かない")
@@ -1578,17 +1514,14 @@ final class CriticalFlowTests: JPUITestCase {
         like.tap()
         XCTAssertTrue(app.staticTexts["登録すると、いいねできます"].firstMatch.waitForExistence(timeout: 10),
                       "いいねを押しても登録の側のログインの画面が開かない")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "A4-いいねから登録の画面"
-        shot.lifetime = .keepAlways
-        add(shot)
+        shoot(app, "A4-いいねから登録の画面")
         switchToLoginAndSignIn(app)
         XCTAssertTrue(app.staticTexts["登録すると、いいねできます"].firstMatch.waitForNonExistence(timeout: 30),
                       "ログインしてもログインの画面が閉じない")
         XCTAssertTrue(waitForPredicate(like, "selected == true", timeout: 20), "ログインしても、押したいいねが済んでいない（押し直しが要る）")
     }
 
-    /// 大きく見る画面でも、ログインしていない人にハートが出て、押すと登録の側のログインの画面が開く（2026-12-28）
+    /// 大きく見る画面でも、ログインしていない人にハートが出て、押すと登録の側のログインの画面が開く
     func testSignedOutViewerHeartAsksToSignIn() {
         let app = launch()
         _ = signOutToForm(app)
@@ -1603,7 +1536,7 @@ final class CriticalFlowTests: JPUITestCase {
                       "ハートを押しても登録の側のログインの画面が開かない")
     }
 
-    /// ホームの「登録するとできること」の「写真を載せる」から入ると、押し直さずに写真の一覧が開く（2026-12-25・`SignUpNextStep`）
+    /// ホームの「登録するとできること」の「写真を載せる」から入ると、押し直さずに写真の一覧が開く（`SignUpNextStep`）
     func testHomeBenefitOpensLibraryAfterSignIn() {
         let app = launch()
         _ = signOutToForm(app)
@@ -1621,7 +1554,7 @@ final class CriticalFlowTests: JPUITestCase {
 
     /// 登録の側で開いたログインの画面を、ログインの側に替えて見本の認証で入る
     private func switchToLoginAndSignIn(_ app: XCUIApplication) {
-        // 2026-11-23: 枠つきの「ログインに戻る」をやめ、切り替えの一行（「アカウントをお持ちの方は ログイン」）に
+        // 枠つきの「ログインに戻る」をやめ、切り替えの一行（「アカウントをお持ちの方は ログイン」）に
         let back = app.buttons["signin.switch"].firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 5), "登録の画面に切り替えの一行（ログイン）が無い")
         back.tap()
@@ -1636,7 +1569,7 @@ final class CriticalFlowTests: JPUITestCase {
         submit.tap()
     }
 
-    /// マップで名前を打ち間違えても、「もしかして」を1回押せばその所の札が開く（2026-12-26・`MapDidYouMean`）
+    /// マップで名前を打ち間違えても、「もしかして」を1回押せばその所の札が開く（`MapDidYouMean`）
     func testMapDidYouMeanOpensSpotCard() {
         let app = launch()
         tab(app, 3)
@@ -1650,10 +1583,7 @@ final class CriticalFlowTests: JPUITestCase {
         let row = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@", "map.didYouMean", "兼六園")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 25), "打ち間違えても「もしかして」に兼六園が出ない")
         XCTAssertGreaterThanOrEqual(row.frame.height, 44, "「もしかして」の行の当たりが 44pt 未満")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "マップのもしかして"
-        shot.lifetime = .keepAlways
-        add(shot)
+        shoot(app, "マップのもしかして")
         row.tap()
         let card = app.descendants(matching: .any).matching(identifier: "map.officialCard").firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 15), "「もしかして」を押しても観光スポットの札が開かない")
@@ -1661,7 +1591,7 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "札がキーボードの裏に隠れる")
     }
 
-    /// A7・A9: 一覧は地図の下の「リストで見る」（2026-12-11 札 #875 の案4）。「このエリアを検索」は地図を動かした後だけ。
+    /// A7・A9: 一覧は地図の下の「リストで見る」（札 #875 の案4）。「このエリアを検索」は地図を動かした後だけ。
     /// 観光スポットの札に「行きたい」があり、押すと入る。札の × は無く、地図を押すと閉じる
     func testMapSpotCardWishAndTapMapToClose() {
         if #available(iOS 16.4, *) {
@@ -1678,7 +1608,7 @@ final class CriticalFlowTests: JPUITestCase {
                 .map { alert.buttons[$0] }.first { $0.exists }
             (allow ?? alert.buttons.element(boundBy: 0)).tap()
         }
-        // 2026-12-11（札 #875 の案4）: 上の「地図 / スポット / リスト」の札はやめ、地図の下の「リストで見る」にまとめた
+        // 上の「地図 / スポット / リスト」の札はやめ、地図の下の「リストで見る」にまとめた
         let listButton = app.buttons["map.listButton"].firstMatch
         XCTAssertTrue(listButton.waitForExistence(timeout: 20), "マップの「リストで見る」が無い")
         XCTAssertEqual(listButton.label, "リストで見る")
@@ -1712,20 +1642,17 @@ final class CriticalFlowTests: JPUITestCase {
         let wantedBefore = wish.isSelected
         wish.tap()
         XCTAssertTrue(waitForPredicate(wish, "selected == %@", [!wantedBefore], timeout: 10), "「行きたい」を押しても入らない")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "A7-地図の観光スポットの札（行きたい）"
-        shot.lifetime = .keepAlways
-        add(shot)
+        shoot(app, "A7-地図の観光スポットの札（行きたい）")
         wish.tap()
         XCTAssertTrue(waitForPredicate(wish, "selected == %@", [wantedBefore], timeout: 10), "もう一度押しても「行きたい」が戻らない")
 
-        // 札の名前を押しても観光スポットの頁が開き、戻ると札はそのまま（2026-12-30）
+        // 札の名前を押しても観光スポットの頁が開き、戻ると札はそのまま
         let name = app.buttons["map.officialCard.name"].firstMatch
         XCTAssertTrue(name.exists && name.isHittable, "札の名前が押せない")
         XCTAssertGreaterThanOrEqual(name.frame.height, 44, "札の名前の当たりが 44pt 未満")
         name.tap()
         XCTAssertTrue(app.buttons["spot.official.wish"].firstMatch.waitForExistence(timeout: 20), "札の名前を押しても観光スポットの頁が開かない")
-        goBack(app)
+        backOrSwipe(app)
         XCTAssertTrue(card.waitForExistence(timeout: 10), "観光スポットの頁から戻ったら札が消えた")
         waitUntilStill(pin, timeout: 3)
 
@@ -1811,9 +1738,8 @@ final class CriticalFlowTests: JPUITestCase {
         }
     }
 
-    /// A10: 探すの範囲のチップは字を打ってから出る。明朝の「探す」は字を打つと畳む。
-    /// 0件は「見つかりませんでした」と「地図で撮影地を探す」。
-    /// 2026-12-02（札 #797・案A）: 打っている間は候補（「合う場所と観光スポットはありません」と出口）。
+    /// A10: 探すの範囲のチップは字を打ってから出る。明朝の「探す」は字を打つと畳む。0件は「見つかりませんでした」と
+    /// 「地図で撮影地を探す」。2026-12-02（案A）: 打っている間は候補（「合う場所と観光スポットはありません」と出口）。
     /// キーボードの「検索」で送ると、今までの結果（0件の文と地図への出口・範囲のチップ）
     func testSearchHeaderAndZeroHit() {
         let app = launch()
@@ -1839,16 +1765,13 @@ final class CriticalFlowTests: JPUITestCase {
             XCTAssertLessThan(toMap.frame.maxY, keyboard.frame.minY, "「地図で撮影地を探す」がキーボードの裏にある")
         }
         XCTAssertGreaterThanOrEqual(toMap.frame.height, 44, "「地図で撮影地を探す」の当たりが 44pt 未満")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "A10-探す（0件）"
-        shot.lifetime = .keepAlways
-        add(shot)
+        shoot(app, "A10-探す（0件）")
     }
 
     // MARK: - 探す: 場所から探す（札 #797・2026-12-02・案A）
 
     /// 積んだ画面から1つ戻る（標準の戻るボタン → 左端から払う）
-    private func goBack(_ app: XCUIApplication) {
+    private func backOrSwipe(_ app: XCUIApplication) {
         let standard = app.navigationBars.buttons["BackButton"].firstMatch
         if standard.exists, standard.isHittable {
             standard.tap()
@@ -1877,8 +1800,8 @@ final class CriticalFlowTests: JPUITestCase {
                       "\(prefecture)の札を押しても県の一覧が開かない")
     }
 
-    /// **季節の一覧でも並びを替えられる**（2026-12-30）。県の一覧で選んだ並びは季節の一覧にも効くので、ここで戻せないと困る。
-    /// 並びは覚えるので、最後に おすすめ へ戻す
+    /// **季節の一覧でも並びを替えられる**。県の一覧で選んだ並びは季節の一覧にも効くので、ここで戻せないと困る。並びは
+    /// 覚えるので、最後に おすすめ へ戻す
     func testSeasonListCanBeSorted() {
         let app = launch()
         tab(app, 1)
@@ -1898,9 +1821,8 @@ final class CriticalFlowTests: JPUITestCase {
         }
     }
 
-    /// **探す → 北海道 → 冬 → 観光スポット → 行きたい → 戻る**（札 #797）。
-    /// 戻ったら、選んだ季節のチップと見ていた行がそのまま。行きたいは「行きたい場所に入れました」と「見る」、
-    /// もう一度押すと「元に戻す」（確かめのダイアログは出さない）
+    /// **探す → 北海道 → 冬 → 観光スポット → 行きたい → 戻る**。戻ったら、選んだ季節のチップと見ていた行がそのまま。
+    /// 行きたいは「行きたい場所に入れました」と「見る」、もう一度押すと「元に戻す」（確かめのダイアログは出さない）
     func testSearchPlaceToWishAndBack() {
         let app = launch()
         // ログインしていない人で見る（行きたい場所は端末に残るだけ・見本の通信は保存の口を持たない。地図の札の試験と同じ・回 2080）
@@ -1924,23 +1846,20 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(added.waitForExistence(timeout: 10), "「行きたい場所に入れました」と知らせない")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'toast.action' AND label == '見る'")).firstMatch.exists,
                       "知らせに「見る」が無い")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "探す-行きたい（入れた）"
-        shot.lifetime = .keepAlways
-        add(shot)
+        shoot(app, "探す-行きたい（入れた）")
         // もう一度押すと外れ、「元に戻す」（ダイアログは出さない）
         wish.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'toast.undo' AND label == '元に戻す'"))
             .firstMatch.waitForExistence(timeout: 10), "外したのに「元に戻す」が無い")
         XCTAssertEqual(app.alerts.count, 0, "確かめのダイアログを出した")
 
-        goBack(app)
+        backOrSwipe(app)
         XCTAssertTrue(app.descendants(matching: .any)["placeList.header"].firstMatch.waitForExistence(timeout: 10), "一覧に戻らない")
         XCTAssertTrue(app.buttons["placeList.chip.season.winter"].firstMatch.isSelected, "戻ったら冬のチップが外れた")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'placeList.row' AND label BEGINSWITH %@", name))
             .firstMatch.exists, "戻ったら見ていた行が無い")
 
-        // 一覧の行の旗だけを押す: 頁は開かず、その場で「行きたい」に入る。もう一度押すと外れる（2026-12-22）
+        // 一覧の行の旗だけを押す: 頁は開かず、その場で「行きたい」に入る。もう一度押すと外れる
         let flag = app.buttons.matching(identifier: "spotRow.wish").firstMatch
         XCTAssertTrue(flag.waitForExistence(timeout: 10), "一覧の行に「行きたい」の旗が無い")
         flag.tap()
@@ -1950,7 +1869,7 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(waitForPredicate(flag, "value == '未保存'", timeout: 10), "もう一度押しても外れない")
     }
 
-    /// **ホームで写真を開いたままログアウトしたら、ホームは根に戻る**（2026-12-28）。開いていた写真を次の人に残さない
+    /// **ホームで写真を開いたままログアウトしたら、ホームは根に戻る**。開いていた写真を次の人に残さない
     func testSignOutClosesPagesStackedInHome() {
         let app = launch()
         openFirstFeedPhoto(app)
@@ -1987,16 +1906,16 @@ final class CriticalFlowTests: JPUITestCase {
         return pushes
     }
 
-    /// **探す → 海外の国と地域から選ぶ → アジアへ跳ぶ → 台湾 → 種類で絞る → 地図で見る**（2026-12-23）。
-    /// 海外は「47都道府県」の中に入れず、探すの「場所から探す」に別の入口を持つ（札 #1057）。
-    /// 国の札は「国の名前、観光スポット◯件」と読み、国の一覧は「観光スポット一覧」と種類のチップを持つ
+    /// **探す → 海外の国と地域から選ぶ → アジアへ跳ぶ → 台湾 → 種類で絞る → 地図で見る**。海外は「47都道府県」の中に
+    /// 入れず、探すの「場所から探す」に別の入口を持つ。国の札は「国の名前、観光スポット◯件」と読み、国の一覧は
+    /// 「観光スポット一覧」と種類のチップを持つ
     func testOverseasCountries() {
         let app = launch()
         tab(app, 1)
         let countries = app.buttons["search.countries"].firstMatch
         XCTAssertTrue(countries.waitForExistence(timeout: 20), "「海外の国と地域から選ぶ」が無い")
         reveal(countries, in: app, "「海外の国と地域から選ぶ」")
-        attach(app, "海外-探すの入口")
+        shoot(app, "海外-探すの入口")
         countries.tap()
 
         let header = app.descendants(matching: .any)["countries.header"].firstMatch
@@ -2007,7 +1926,7 @@ final class CriticalFlowTests: JPUITestCase {
         let france = app.buttons["countries.tile.フランス"].firstMatch
         XCTAssertTrue(france.waitForExistence(timeout: 10), "フランスの札が無い")
         XCTAssertTrue(france.label.hasPrefix("フランス、観光スポット") && france.label.hasSuffix("か所"), "札の読み上げ: \(france.label)")
-        attach(app, "海外-国の一覧")
+        shoot(app, "海外-国の一覧")
 
         let asia = app.buttons["countries.jump.アジア"].firstMatch
         _ = bringChipOnScreen(asia, app, identifiers: "countries.jump.")
@@ -2022,7 +1941,7 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(waitForPredicate(place, "label CONTAINS '観光スポット一覧'", timeout: 10), "頭に「観光スポット一覧」が無い: \(place.label)")
         let rows = app.buttons.matching(identifier: "placeList.row")
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 20), "台湾の一覧に行が無い")
-        attach(app, "海外-国の画面（台湾）")
+        shoot(app, "海外-国の画面（台湾）")
         // 種類のチップ（「すべて」の次）で絞る
         let chips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'placeList.chip.'"))
         XCTAssertGreaterThan(chips.count, 2, "種類のチップが並ばない")
@@ -2035,18 +1954,10 @@ final class CriticalFlowTests: JPUITestCase {
                       "「\(kindName)」で絞ったのに、ほかの種類の行が先頭: \(rows.firstMatch.label)")
         app.buttons["placeList.map"].firstMatch.tap()
         XCTAssertTrue(waitUntilGone(rows.firstMatch, timeout: 10), "「地図で見る」で地図が開かない")
-        attach(app, "海外-国の地図（種類で絞った）")
+        shoot(app, "海外-国の地図（種類で絞った）")
     }
 
-    /// 画面の絵を残す
-    private func attach(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
-
-    /// **47都道府県 → 地方のチップ「沖縄」→ 沖縄県 → 一覧**。流すと今の地方のチップに印が移る（札 #797）
+    /// 画面の絵を残す**47都道府県 → 地方のチップ「沖縄」→ 沖縄県 → 一覧**。流すと今の地方のチップに印が移る
     func testPrefectureGridJumpsToOkinawa() {
         let app = launch()
         tab(app, 1)
@@ -2083,16 +1994,13 @@ final class CriticalFlowTests: JPUITestCase {
         waitUntilStill(okinawa, timeout: 3)
         XCTAssertTrue(window.contains(CGPoint(x: okinawa.frame.midX, y: okinawa.frame.midY)), "沖縄県の札が画面に出ない")
         XCTAssertTrue(waitForPredicate(okinawaChip, "isSelected == true", timeout: 5), "沖縄へ跳んでも沖縄のチップに印が移らない")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "探す-47都道府県（沖縄へ跳んだ）"
-        shot.lifetime = .keepAlways
-        add(shot)
+        shoot(app, "探す-47都道府県（沖縄へ跳んだ）")
         okinawa.tap()
         XCTAssertTrue(app.descendants(matching: .any)["placeList.header"].firstMatch.waitForExistence(timeout: 20),
                       "沖縄県の札を押しても一覧が開かない")
     }
 
-    /// 大きな文字では場所の札を2列にして、名前を切らない（札 #797・案の「大きな文字」）
+    /// 大きな文字では場所の札を2列にして、名前を切らない（案の「大きな文字」）
     func testPlaceTilesTwoColumnsWithLargeText() {
         let app = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL"])
         tab(app, 1)
@@ -2103,10 +2011,7 @@ final class CriticalFlowTests: JPUITestCase {
         print("measured placeTiles large first=\(first) second=\(second) third=\(third)")
         XCTAssertEqual(first.minY, second.minY, accuracy: 1, "1段目に2枚並ばない")
         XCTAssertGreaterThan(third.minY, first.maxY - 1, "大きな文字でも3列のまま")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "探す-場所の札（大きな文字）"
-        shot.lifetime = .keepAlways
-        add(shot)
+        shoot(app, "探す-場所の札（大きな文字）")
     }
 
     // MARK: - 人間工学の見直し（2026-11-25・案 1 と案 4）
@@ -2115,8 +2020,9 @@ final class CriticalFlowTests: JPUITestCase {
     func testErgo1125AskPullDownCloses() {
         // `-JPPreviewPullProbe`: 離したときの量・速さ・閉じると決めたか（`detail.pull.probe`・Mac の回 1796 で外したあとの事実取り）
         let app = launch(["-JPAskFixture", "YES", "-JPPreviewPullProbe", "YES"])
-        // 試験の側の時刻（端末が起きてからの ms）。アプリの probe の `originUp` と同じ時計なので、試験の道具が画面を読んだ時刻と
-        // アプリの止まり（timeline の hitch）を並べて見られる（2026-12-04 札 #837・試験の前提「読む間、アプリの合図が止まる」を数で確かめる）
+        // 試験の側の時刻（端末が起きてからの ms）。アプリの probe の `originUp` と同じ時計なので、試験の道具が画面を
+        // 読んだ時刻とアプリの止まり（timeline の hitch）を並べて見られる（試験の前提「読む間、アプリの合図が止まる」を
+        // 数で確かめる）
         var clock: [String] = []
         func note(_ label: String) { clock.append("\(label)@\(Int((ProcessInfo.processInfo.systemUptime * 1000).rounded()))") }
         func probe() -> String {
@@ -2138,19 +2044,20 @@ final class CriticalFlowTests: JPUITestCase {
         let opened = probe()
         print("measured askOpen tapToFieldMs=\(Int(Date().timeIntervalSince(tapped) * 1000)) clock=\(clock) probe=\(opened)")
         XCTAssertTrue(app.buttons["ask.close"].firstMatch.exists, "左上の × を外した")
-        // 少しだけ（50pt）ゆっくり引いて 1.5 秒止めて離す: 戻る（写真の詳細の `testDetailPull…` の「少し引いて離す」と同じ指）。
-        // Mac の回 1798: 正規の座標どうしの引き＋0.5 秒では probe が moves=2;moveAgeMs=0;endVy=235 で、止めた指になっていなかった
-        // （止めずに 235pt/秒で払った指は、写真の詳細と同じく 40 + 235 × 0.499 ≒ 157pt で閉じる＝正しい）。
-        // 写真の詳細と同じ「座標からのずらし」で引き、止めた指になったか（moveAgeMs > 100・endVy=0）を先に確かめる
-        // 2026-12-01〜02（AI に頼むの枝の回 2020、2025、2031、2051）: 止めた指の知らせが離す直前にまとめて届き、止めた指にならない回があった。
-        // 回 2051 では3回とも、引いた直後にメインの流れの合図が 1.7〜3.1 秒止まっていた（hitchMs）。
-        // 回 2066 の timeline で見ると、守りの判定（`AskGuard`）は開くときも引くときも走っていない（送るときだけ。今は裏の流れ）。
-        // 長い止まり（開いた直後 3.6 秒、離した直後 2.8 秒、1字打つごとに 0.9〜2.4 秒）は、この試験が画面の要素を読みに行く
-        // 時（欄を待つ、probe を読む、字を打つ）に重なっていた。
-        // 2026-12-04（札 #837・回 2179 と 2181 の timeline と、試験の側の時刻 clock）: 1〜3 秒の止まりの正体は試験の道具ではなく、
-        // 画面の body で行き先の札（6,043 件の台帳を読む）を作り直していたこと（描き直すたびに 0.9〜1.3 秒）。メインの外に移して、
-        // 1回目で止めた指になった（moveAgeMs=1523、endVy=0）。試験の道具が押す前に画面を読む間の止まりは 100〜250ms ずつ
-        // （回 2181: press< から touch までの 1.6 秒に hitch178〜242 が続く）。引き直しは残し、1回目で止めた指になることを最後に確かめる
+        // 少しだけ（50pt）ゆっくり引いて 1.5 秒止めて離す: 戻る（写真の詳細の `testDetailPull…` の「少し引いて離す」と
+        // 同じ指）。Mac の回 1798: 正規の座標どうしの引き＋0.5 秒では probe が moves=2;moveAgeMs=0;endVy=235 で、止めた
+        // 指になっていなかった（止めずに 235pt/秒で払った指は、写真の詳細と同じく 40 + 235 × 0.499 ≒ 157pt で閉じる
+        // ＝正しい）。写真の詳細と同じ「座標からのずらし」で引き、止めた指になったか（moveAgeMs > 100・endVy=0）を先に
+        // 確かめる2026-12-01〜02（AI に頼むの枝の回 2020、2025、2031、2051）: 止めた指の知らせが離す直前にまとめて
+        // 届き、止めた指にならない回があった。回 2051 では3回とも、引いた直後にメインの流れの合図が 1.7〜3.1
+        // 秒止まっていた（hitchMs）。回 2066 の timeline で見ると、守りの判定（`AskGuard`）は開くときも引くときも
+        // 走っていない（送るときだけ。今は裏の流れ）。長い止まり（開いた直後 3.6 秒、離した直後 2.8 秒、1字打つごとに
+        // 0.9〜2.4 秒）は、この試験が画面の要素を読みに行く時（欄を待つ、probe を読む、字を打つ）に重なっていた。
+        // 2026-12-04（回 2179 と 2181 の timeline と、試験の側の時刻 clock）: 1〜3 秒の止まりの正体は試験の
+        // 道具ではなく、画面の body で行き先の札（6,043 件の台帳を読む）を作り直していたこと（描き直すたびに 0.9〜1.3
+        // 秒）。メインの外に移して、1回目で止めた指になった（moveAgeMs=1523、endVy=0）。試験の道具が押す前に画面を読む
+        // 間の止まりは 100〜250ms ずつ（回 2181: press< から touch までの 1.6 秒に hitch178〜242 が続く）。引き直しは
+        // 残し、1回目で止めた指になることを最後に確かめる
         var small = "-"
         func number(_ key: String) -> Int? {
             small.components(separatedBy: ";").first { $0.hasPrefix(key + "=") }.flatMap { Int($0.dropFirst(key.count + 1)) }
@@ -2222,9 +2129,6 @@ final class CriticalFlowTests: JPUITestCase {
             XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY + 1, "打つ間、探すの欄がキーボードの裏に隠れる")
             XCTAssertLessThan(keyboard.frame.minY - field.frame.maxY, 60, "打つ間、探すの欄がキーボードから離れている")
         }
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "Ergo1125-探す（欄は下）"
-        shot.lifetime = .keepAlways
-        add(shot)
+        shoot(app, "Ergo1125-探す（欄は下）")
     }
 }

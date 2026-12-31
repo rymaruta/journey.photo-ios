@@ -1,6 +1,6 @@
 import XCTest
 
-/// **撮影地の欄（`PlaceSearchField`）の候補の行の当たりが 44pt あり、隣の行と重ならないか**（2026-11-15・人間工学の点検）。
+/// **撮影地の欄（`PlaceSearchField`）の候補の行の当たりが 44pt あり、隣の行と重ならないか**（人間工学の点検）。
 ///
 /// 候補の行は字（12pt）の行で、当たりは縦に 22pt しかなかった（決まりは 44pt。見た目は大きくせず当たりだけ広げる）。
 /// 見本の1枚の投稿画面（`-JPPreviewUploadSample`・端末の中の通信）で撮影地の欄に「神社」などと打ち、撮影スポットの候補を出して、
@@ -12,14 +12,13 @@ import XCTest
 /// - `probe row=<i> dy=<ずらした量> -> self|row<j>|none`: 押した結果
 /// - `extent row=<i> up=<上へ届いた量> down=<下へ届いた量>`: 自分の行が選ばれた一番遠い所
 ///
-/// **確かめること（2026-11-15 判断・run 1355・1360 の数から）**: 行は 44pt おきに並び（`pitch`）、どの行も真ん中から上 21pt・下 16pt までは
-/// 自分の行が選ばれる。真ん中から下 20・21pt（当たりの境目＝真ん中から 22pt の手前）は、自分の行か下の行のどちらかならよい（押して何も起きない所が無い）。
-/// 測った数: 直した後は2回とも上 21・下 16 が自分の行（run 1360 では下 17〜20 も自分の行）。下 21 は下の行が選ばれ、
-/// 下に行の無い3行目の下 21 は自分の行だった（当たりは 44pt あり、境目の 1pt 手前だけ下の行に取られる）。
-/// 直す前（run 1353）は行が 22pt おきで、下 8pt で下の行が選ばれた
+/// **確かめること（1360 の数から）**: 行は 44pt おきに並び（`pitch`）、どの行も真ん中から上 21pt・下 16pt までは自分の
+/// 行が選ばれる。真ん中から下 20・21pt（当たりの境目＝真ん中から 22pt の手前）は、自分の行か下の行のどちらかならよい
+/// （押して何も起きない所が無い）。測った数: 直した後は2回とも上 21・下 16 が自分の行（run 1360 では下 17〜20 も自分の
+/// 行）。下 21 は下の行が選ばれ、下に行の無い3行目の下 21 は自分の行だった（当たりは 44pt あり、境目の 1pt 手前だけ下の
+/// 行に取られる）。直す前は行が 22pt おきで、下 8pt で下の行が選ばれた
 final class PlaceSuggestionHitTests: JPUITestCase {
 
-    private static let previewUserId = "67d49a68-80f1-7083-b0e0-c767886ef868"
     /// 撮影スポットの名前に多い語。2件以上の候補が出るものを前から使う
     private static let queries = ["神社", "公園", "寺", "城"]
     /// 押す所（行の真ん中からのずれ・pt）。自分の行が選ばれなければならない所
@@ -168,9 +167,9 @@ final class PlaceSuggestionHitTests: JPUITestCase {
         let window = app.windows.firstMatch.frame
         let start = field.frame
         var pushes = 0
-        // run 1511（2026-11-18・案 B1 で投稿の画面が全画面になった後）: 1回の送り（画面の 20%）で欄が y=85 まで上がり、
-        // 上のバーの裏に入って押せず（`isHittable` が偽のまま 4 語×8 秒）、語を打てずに落ちた。
-        // run 1360 では送ったあと y=205 で押せていた。送りを 10% に細かくし、上がりすぎたら少し戻す
+        // run 1511（案 B1 で投稿の画面が全画面になった後）: 1回の送り（画面の 20%）で欄が y=85 まで上がり、上のバーの
+        // 裏に入って押せず（`isHittable` が偽のまま 4 語×8 秒）、語を打てずに落ちた。run 1360 では送ったあと y=205 で
+        // 押せていた。送りを 10% に細かくし、上がりすぎたら少し戻す
         while field.exists, field.frame.minY > window.height * 0.3, pushes < 12 {
             let before = field.frame.minY
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
@@ -192,20 +191,10 @@ final class PlaceSuggestionHitTests: JPUITestCase {
     }
 
     private func openUpload() -> XCUIApplication? {
-        let app = XCUIApplication.jp()
-        app.launchArguments += ["-legal.consent.version", "0"]
-        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
-        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        let app = XCUIApplication.jpPreview()
         app.launchArguments += ["-JPPreviewLocalBackend", "YES", "-JPPreviewUploadSample", "YES"]
-        app.launch()
-        let agree = app.buttons["legal.agree"]
-        if agree.waitForExistence(timeout: 60) { agree.tap() }
-        let tabBar = app.tabBars.firstMatch
-        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 2 else { return nil }
-        tabBar.buttons.element(boundBy: 2).tap()
+        launchAndAgree(app, timeout: 60)
+        guard openTab(app, 2) else { return nil }
         // 2026-11-18（案 B1）: 下の「投稿」で写真の一覧が開き、見本の1枚（`-JPPreviewUploadSample`）はそのまま欄の段に入る
         // （前の選ぶシートの「写真を投稿」を押す手は無くなった）
         guard app.buttons["upload.thumb.0"].firstMatch.waitForExistence(timeout: 60) else { return nil }
