@@ -116,7 +116,8 @@ enum DerivedSpot {
             guard !other.isEmpty, key != needle, seen.insert(key).inserted else { continue }
             // 「この撮影地の写真は、そちらのページにも載るか」
             // 名前として含むときだけ（`LocationMatch.photoIsIn`・「福岡八宮」は「福岡」ではない）
-            if LocationMatch.photoIsIn(label, other) { out.append(other) }
+            // 互いに含むのは同じ場所の別の書き方（「富士吉田市（山梨県）」と「富士吉田市, 山梨県, 日本」）なので出さない
+            if LocationMatch.photoIsIn(label, other), !LocationMatch.photoIsIn(other, label) { out.append(other) }
         }
         return out
     }

@@ -131,12 +131,13 @@ struct PhotoEditOverlay: Equatable {
     }
 
     /// 中身の一致を見るとき、**編集では変わらない表示用の項目**は比べない
-    /// （いいねの数・表示名は別の口・建て直しで替わる）
+    /// （いいねの数・表示名は別の口・建て直しで替わる。並び順も別の口で、比べると前の順の控えが一覧に重なり続ける）
     private static func withoutCounts(_ photo: Photo) -> Photo {
         var out = photo
         out.likes = nil
         out.likesAsOf = nil
         out.displayName = nil
+        (out.profileAt, out.postOrder) = (nil, nil)
         return out
     }
 

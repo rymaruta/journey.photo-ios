@@ -204,13 +204,15 @@ struct MichiNearby: Equatable, Identifiable, Sendable {
     /// 起点から近い順に、まだの駅を選ぶ（遠すぎる駅は出さない）
     static func nearest(from origin: Photo.Coords, ledger: MichiStampLedger, stations: MichiStations,
                         limit: Int = 3, maxKm: Double = 150) -> [MichiNearby] {
-        stations.all
+        // 2026-12-31: 1つの式で繋げると Swift 6.3.3（Xcode 26 の系統）が型の確かめを諦めて組めない（macos-26 の台でも組むため）。型を書いて分ける
+        let near: [MichiNearby] = stations.all
             .filter { !ledger.has($0.id) }
             .map { MichiNearby(station: $0, km: MichiStampMatcher.km(origin, $0.coords)) }
             .filter { $0.km <= maxKm }
-            .sorted { $0.km != $1.km ? $0.km < $1.km : $0.station.id < $1.station.id }
-            .prefix(limit)
-            .map { $0 }
+        let sorted: [MichiNearby] = near.sorted { (a: MichiNearby, b: MichiNearby) -> Bool in
+            a.km != b.km ? a.km < b.km : a.station.id < b.station.id
+        }
+        return Array(sorted.prefix(limit))
     }
 
     /// 最後に押した駅（表にある駅だけ）。今いる所が分からないときの起点

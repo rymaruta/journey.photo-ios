@@ -1,13 +1,12 @@
 import Foundation
 
 /// UI テストで旅の記録の本棚を決まった中身で撮る（Debug のみ）。
-/// `-JPPreviewTripShelf empty|many|spread|states|others|lots|trace`。
+/// `-JPPreviewTripShelf empty|many|spread|states|lots|trace`。
 ///
 /// - `empty`: 旅が無いとき（投稿の旅も端末の旅も出さない）。旅が無いときの1行と、頭の荷札の列を撮る
 /// - `many`: 旅が増えたとき。見本の利用者の写真から、3年に分けた14冊を作る（背の厚さ・高さ・段の折り返しを撮る）
 /// - `spread`: `many` と同じ棚で、離して開くと最初の見開きで止める（一冊の頁へ移らない・2026-12-08 写真集の棚の見開きを撮る）
-/// - `states`: 開いた一冊の状態を撮る4冊（長い題・撮影地なし・ふつう・自分だけ。）
-/// - `others`: `states` と同じ4冊を、人の棚として開く（持ち主の行・前と次の一冊は公開している一冊だけ。）
+/// - `states`: 開いた一冊の状態を撮る4冊（長い題・撮影地なし・ふつう・自分だけ）
 /// - `lots`: 80冊（16年に分けた、画面の外まで続く棚）。背の絵の控えの上限（60冊）より多い。見えている段だけ組むか、
 ///   控えが上限で止まるかを数で見る
 /// - `trace`: たどった場所が4つある1冊（撮影地と撮影日時も見本）。線を指でなぞって写真をめくる
@@ -36,9 +35,6 @@ extension PreviewSession {
     static var shelfSkipsDrawingGroup: Bool { shelfCostMode == "nogroup" }
     static var shelfSkipsArt: Bool { shelfCostMode == "noart" }
 
-    /// 自分の棚を人の棚として開く（見本の `others`）。Release では必ず偽
-    static var showsShelfAsOthers: Bool { tripShelfMode == "others" }
-
     /// 離して開くと最初の見開きで止める（見本の `spread`・`BookStageModel.open(holds:)`）。Release では必ず偽
     static var holdsShelfSpread: Bool { tripShelfMode == "spread" }
 
@@ -48,7 +44,7 @@ extension PreviewSession {
         case "empty": return []
         case "many", "spread": return PreviewTripShelf.many(photos: photos)
         case "lots": return PreviewTripShelf.many(photos: photos, count: PreviewTripShelf.lotsCount)
-        case "states", "others": return PreviewTripShelf.states(photos: photos)
+        case "states": return PreviewTripShelf.states(photos: photos)
         case "trace": return PreviewTripShelf.trace(photos: photos)
         default: return trips
         }
@@ -99,8 +95,7 @@ enum PreviewTripShelf {
         }
     }
 
-    /// 開いた一冊の状態の4冊: 長い題（括弧で折る）・撮影地なし（題は期間）・ふつう・自分だけ（人の棚では前と次に
-    /// 出さない）
+    /// 開いた一冊の状態の4冊: 長い題（括弧で折る）・撮影地なし（題は期間）・ふつう・自分だけ
     static func states(photos: [Photo]) -> [TripBook.Trip] {
         guard !photos.isEmpty else { return [] }
         var calendar = Calendar(identifier: .gregorian)

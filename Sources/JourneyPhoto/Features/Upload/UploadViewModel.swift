@@ -124,7 +124,9 @@ enum StripThumb {
 /// のは「同じ旅の写真」なので、そこが割れると選び直す手間の方が大きい。
 struct PendingPhoto: Identifiable {
     let id = UUID()
-    let prepared: ImagePreparer.Prepared
+    fileprivate(set) var prepared: ImagePreparer.Prepared
+    /// 日常の間に選んだので、まだ位置を読んでいない写真。旅へ替えたら読む（`UploadViewModel.readLocations`）
+    fileprivate(set) var locationUnread = false
     var preview: Image?
     var title = ""
     var caption = ""
@@ -327,7 +329,7 @@ struct PendingPhoto: Identifiable {
         }
         // 写真の近くの場所を選んだ: 観光スポットと同じく、写す先の写真ごとに作り直す。前は元の写真の位置と同じ座標が
         // 入っているので写さず、まとめて投稿した2枚目から地図のピンが付かなかった（2026-12-22）
-        if let place = source.pickedNearby, source.pickedCoords != nil, place.name == source.location {
+        if let place = source.pickedNearby, source.pickedCoords != nil, place.label == source.location {
             return PlaceCoordsRule.coordsForPickedSpot(place.coordsToSend, photo: photo)
         }
         guard let picked = source.pickedCoords, picked != source.prepared.coords else { return nil }
@@ -416,7 +418,7 @@ final class UploadViewModel: ObservableObject {
 
     /// 索引を読みたいか。**撮影地・題・説明のどれかが入ってから**（約 400KB。入れない投稿では読まない・Web と同じ）
     var wantsAutoSpotIndex: Bool {
-        items.contains { item in
+        !isDaily && items.contains { item in
             [item.location, item.title, item.caption].contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         }
     }
@@ -446,8 +448,8 @@ final class UploadViewModel: ObservableObject {
     /// その写真の自動の候補。**撮影スポットの画面から来て、この写真にその `spotId` を送るときは出さない**
     /// （帯・撮影地の欄で選んだ撮影スポットが受け持つ）。位置は送る座標（あとで静的な生成が見るのと同じ）
     func autoSpotCandidate(for item: PendingPhoto) -> String? {
-        guard UploadSpotTarget.spotIdToSend(screen: spot, for: item) == nil, let matcher = autoSpotMatcher else { return nil }
-        let coords = item.coordsToSend(spot: spot, spots: spotIndexForSubmit, attachesPhotoLocation: attachesLocation)
+        guard !isDaily, UploadSpotTarget.spotIdToSend(screen: spot, for: item) == nil, let matcher = autoSpotMatcher else { return nil }
+        let coords = item.coordsToSend(spot: spot, spots: spotIndexForSubmit, attachesPhotoLocation: usesLocation)
         // 2026-10-31 判断: 画面は描くたびに写真ごとに呼ぶ（1字打つたびに約 2,700 行を突き合わせない）。
         // 答えは入れたもので決まるので、入れたものを鍵に覚える
         let key = [item.location, item.title, item.caption, coords.map { "\($0.lat),\($0.lng)" } ?? ""]
@@ -621,7 +623,8 @@ final class UploadViewModel: ObservableObject {
 
     /// 送るときに束ねるか。**旅の流れではいつも束ねる**（「それぞれ別の投稿」にすると groupId が
     /// 付かず、非公開で始まった写真がどこの棚にも出なかった）
-    var groupsForSubmit: Bool { fromTripImport || groupsAsOnePost }
+    /// 日常も、まとめて選んだ写真はいつも1つの投稿
+    var groupsForSubmit: Bool { isDaily || fromTripImport || groupsAsOnePost }
 
     /// 公開範囲の初期値（`startsPrivate` の裏返し）
     var initialPublished: Bool { !startsPrivate }
@@ -651,6 +654,56 @@ final class UploadViewModel: ObservableObject {
         fromTripImport = true
         if photos.count > 1 { groupsAsOnePost = true }
         for prepared in photos { append(prepared) }
+    }
+
+    /// 旅か日常か（2026-12-31 owner）。いつも旅から始まる
+    @Published private(set) var isDaily = false
+    /// 写真の位置を使うか。日常では、撮影地の設定がオンでも読まない、引かない、送らない
+    var usesLocation: Bool { attachesLocation && !isDaily }
+    /// 直前の「投稿する」が日常だったか（送り終えた知らせ・`PostUploadCenter`）
+    private(set) var postedDaily = false
+    /// 位置を読み直している仕事（日常から旅へ替えたとき）
+    private var locationRead: Task<Void, Never>?
+
+    /// 旅と日常を替えられるか。届いたか分からない写真、一部だけ上がった投稿の残りがある間は替えない（1つの投稿の中で割れる）
+    var kindLocked: Bool {
+        isWorking || visibilityLocked || resumesPost || items.contains { start.leftovers.contains($0.id) }
+    }
+    /// 送り始めた投稿の続きを開き直した（もう上がった写真があるかもしれない）
+    private var resumesPost = false
+
+    /// 上の「旅 日常」を出せる投稿か。旅の下書き、観光スポットの頁、今週のお題から来た投稿は、旅の投稿なので出さない
+    var mayChooseKind: Bool { tripPlan == nil && spot == nil && initialTag == nil && !UploadGrouping.isTripGroup(groupId) }
+
+    func chooseKind(daily: Bool) {
+        guard daily != isDaily, !kindLocked else { return }
+        isDaily = daily
+        locationRead?.cancel()
+        if daily {
+            // 写真の位置から引いている地名を止め、自動で入れた地名を外す（書いた題と撮影地は、旅に戻したときのために残す）
+            placeTasks.values.forEach { $0.cancel() }
+            placeTasks = [:]
+            for index in items.indices { items[index].dropAutomaticPlace() }
+        } else {
+            locationRead = Task { [weak self] in await self?.readLocations() }
+        }
+    }
+
+    /// 日常の間に選んだ写真の位置を読んでから、撮影地を引く
+    func readLocations() async {
+        for item in items where item.locationUnread {
+            let source = item.editSource
+            let exact = await Task.detached(priority: .userInitiated) {
+                source.flatMap { try? Data(contentsOf: $0) }.flatMap { ImagePreparer.placeHint(of: $0)?.exactCoords }
+            }.value
+            guard !Task.isCancelled, !isDaily else { return }
+            var made = ImagePreparer.fillingLocation(item.prepared, from: exact)
+            if let id = item.libraryId { made = await located(made, id: id) }
+            guard !Task.isCancelled, !isDaily, let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+            items[index].prepared = made
+            items[index].locationUnread = false
+        }
+        for item in items { startPlaceLookup(for: item) }
     }
 
     /// 公開範囲とカテゴリの始まりの値（`UploadViewModel+Start`）
@@ -728,6 +781,11 @@ final class UploadViewModel: ObservableObject {
 
     /// 撮影地・題・説明を1組だけにしているか（`UploadSharedFields.sharesFields`）
     var sharesFields: Bool { sharesFields(count: items.count) }
+    /// 撮影地の欄を出し、候補を探す写真（1組だけ書く投稿では先頭だけ）。日常には欄が無く、候補も探さない
+    var placeItems: [PendingPhoto] {
+        if isDaily { return [] }
+        return sharesFields ? Array(items.prefix(1)) : items
+    }
 
     /// `count` 枚のとき、欄を1組にするか
     private func sharesFields(count: Int) -> Bool {
@@ -747,6 +805,12 @@ final class UploadViewModel: ObservableObject {
     func applySharedFields() {
         guard let first = items.first, items.count > 1 else { return }
         for index in items.indices.dropFirst() { copySharedFields(from: first, toIndex: index) }
+    }
+
+    /// 日常のひとことを、全部の写真に写す（欄は1つだけ）
+    private func shareCaption() {
+        guard let caption = items.first?.caption else { return }
+        for index in items.indices { items[index].caption = caption }
     }
 
     /// 1組の欄を1枚に写す。**撮影地を写す回だけ**、その写真の撮影地の引き直しを止める
@@ -839,7 +903,7 @@ final class UploadViewModel: ObservableObject {
     /// この写真を AI に見せてよいか（送る直前にも確かめる）。写真の持ち主がいまの人（`userId`）で、送信中でなく、
     /// まだ画面にあって、撮影地が空のときだけ
     func mayShowToAI(_ id: UUID, userId: String?) -> Bool {
-        guard !isWorking, attachesLocation, let draftOwner, draftOwner == userId else { return false }
+        guard !isWorking, usesLocation, let draftOwner, draftOwner == userId else { return false }
         return items.first { $0.id == id }?.location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true
     }
 
@@ -857,7 +921,7 @@ final class UploadViewModel: ObservableObject {
 
     /// 下書きに、撮った時刻と、もう見つけてある候補を添える
     private func savePlaces(in drafts: UploadDraftStore, for owner: String) {
-        guard let saved = drafts.draft(for: owner)?.items, saved.count == items.count else { return }
+        guard !isDaily, let saved = drafts.draft(for: owner)?.items, saved.count == items.count else { return }
         var records: [String: DraftPlaceStore.Record] = [:]
         for (photo, item) in zip(items, saved) {
             guard let key = item.key else { continue }
@@ -940,7 +1004,7 @@ final class UploadViewModel: ObservableObject {
     /// 「撮影地の位置を付ける」がオフ・持ち主がまだ決まっていない・位置の無い写真・本人が空にした・もう入っている・
     /// 引いている最中なら引かない
     private func startPlaceLookup(for item: PendingPhoto) {
-        guard attachesLocation, locationOwner != nil, let coords = item.prepared.coords, placeTasks[item.id] == nil,
+        guard usesLocation, locationOwner != nil, let coords = item.prepared.coords, placeTasks[item.id] == nil,
               !item.locationClearedByUser,
               item.location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let id = item.id
@@ -1496,7 +1560,8 @@ final class UploadViewModel: ObservableObject {
             return UploadDraftStore.ItemInput(imageData: photo.prepared.data, item: UploadDraftStore.Item(
                 imageFile: "", fileName: photo.prepared.fileName, contentType: photo.prepared.contentType,
                 exif: photo.prepared.exif,
-                latitude: photo.prepared.coords?.lat, longitude: photo.prepared.coords?.lng,
+                // 日常の下書きには位置を残さない
+                latitude: isDaily ? nil : photo.prepared.coords?.lat, longitude: isDaily ? nil : photo.prepared.coords?.lng,
                 takenOn: photo.prepared.takenOn, dominantColor: photo.prepared.dominantColor,
                 title: photo.title, caption: photo.caption, location: photo.location,
                 photoPlaceName: photo.photoPlaceName, locationClearedByUser: photo.locationClearedByUser,
@@ -1533,6 +1598,7 @@ final class UploadViewModel: ObservableObject {
         }
         // 束の印（途中まで送った束を続きから送ると、同じ投稿に入る・`UploadGrouping.groupIdForSubmit`）
         fields.groupId = groupId
+        fields.kind = isDaily ? Photo.dailyKind : nil
         // 写真ごとに書いていたか・旅の写真からの投稿か（開き直したとき、1組に畳まない・旅の束のままにする・2026-12-25）
         fields.writesPerPhoto = UploadSharedFields.draftMark(grouping: groupsAsOnePost, count: items.count,
                                                              shares: sharesFields, perPhoto: writesPerPhoto)
@@ -1772,6 +1838,8 @@ final class UploadViewModel: ObservableObject {
         // 自動の書きかけ、送信の控えから戻すときは、元の下書きの控えを読む（読まずに保存し直すと、見つけてあった候補が消える）。
         // 元の下書きの続きと見なさなかった回は、新しい1件なので控えは無い
         let continues = slot == .auto || isSend(slot)
+        // 旅か日常か。写真を並べる前に決める（日常なら、並べた写真の地名を引かない）
+        isDaily = draft.kind == Photo.dailyKind
         let places = (continues ? self.drafts : drafts)?.places(for: draftOwner)?.read() ?? [:]
         for (index, saved) in restorable.enumerated() {
             var prepared = ImagePreparer.Prepared(
@@ -1783,6 +1851,7 @@ final class UploadViewModel: ObservableObject {
             if let hint = place?.hint { prepared.placeHint = hint }
             var photo = PendingPhoto(prepared: prepared)
             photo.libraryId = saved.libraryId
+            photo.locationUnread = isDaily
             if prepared.coords == nil {
                 // 許可が広がっていたら、無かった写真は探し直す
                 savedPlaces[photo.id] = place?.settledPlaces(for: libraryAccess())
@@ -1848,6 +1917,7 @@ final class UploadViewModel: ObservableObject {
         // スポットから開いた回は尋ねない（`UploadDraftRules.asksRestore`）ので、ここで上書きはしない
         // 途中まで送った束の印を引き継ぐ（新しい印にすると投稿が2つに割れる）
         if let savedGroup = draft.groupId { groupId = savedGroup }
+        resumesPost = draft.groupId != nil
         if spot == nil, let saved = draft.spot {
             spot = UploadSpotTarget(spotId: saved.spotId, name: saved.name,
                                     coords: saved.latitude.flatMap { lat in
@@ -2020,7 +2090,7 @@ final class UploadViewModel: ObservableObject {
     func fillPlaceName(for photoId: UUID, lat: Double, lng: Double) async {
         // 引く前に一度（打ってあるなら、そもそも引かない）
         // 「撮影地の位置を付ける」がオフなら問い合わせない（2026-10-18・`attachesLocation`）
-        guard attachesLocation, let start = items.firstIndex(where: { $0.id == photoId }),
+        guard usesLocation, let start = items.firstIndex(where: { $0.id == photoId }),
               PlaceFill.value(current: items[start].location, found: "-") != nil else { return }
         let found = await withTaskGroup(of: String?.self) { group -> String? in
             group.addTask { [discovery] in try? await discovery.placeName(lat: lat, lng: lng) }
@@ -2033,7 +2103,7 @@ final class UploadViewModel: ObservableObject {
             return first
         }
         // 待っている間にオフにしたら入れない（オフにした時点で止めているが、届いた答えも捨てる）
-        guard !Task.isCancelled, attachesLocation else { return }
+        guard !Task.isCancelled, usesLocation else { return }
         // **待っている間に打ち始めていたら、入れない。** 書きかけを奪わない。
         // 並びが変わっていることもあるので、番号ではなく id で引き直す
         guard let index = items.firstIndex(where: { $0.id == photoId }),
@@ -2221,7 +2291,7 @@ final class UploadViewModel: ObservableObject {
     /// 失うもの: 最初の1枚が上がり始めるまでの時間が、編集した枚数ぶんの書き出しだけ延びる（2026-10-03 判断）
     private func exportAllEdited(_ queue: [UUID]) async -> [UUID: Exported] {
         var out: [UUID: Exported] = [:]
-        let sharing = shareToThreads && ThreadsShare.isEligible(published: published, audience: audienceToSend)
+        let sharing = !isDaily && shareToThreads && ThreadsShare.isEligible(published: published, audience: audienceToSend)
         // 書き出す写真を先に決める（「n/N」の N）
         let targets = items.filter { item in
             guard queue.contains(item.id), UploadEditRules.needsExport(item.recipe) else { return false }
@@ -2757,6 +2827,7 @@ final class UploadViewModel: ObservableObject {
             if let plan {
                 tripPlan = plan
                 fromTripImport = true
+                isDaily = false
                 groupId = plan.groupId
                 setVisibility(published: plan.published, audience: plan.audience)
             }
@@ -2791,7 +2862,7 @@ final class UploadViewModel: ObservableObject {
     private func located(_ made: ImagePreparer.Prepared, id: String) async -> ImagePreparer.Prepared {
         let trip = tripPlan?.trip
         let isTripShot = trip?.shots.contains { $0.id == id } == true
-        guard attachesLocation, isTripShot || !fileLocationOnly.contains(id) else { return made }
+        guard usesLocation, isTripShot || !fileLocationOnly.contains(id) else { return made }
         return await DevelopPhotos.located(made, id: id, trip: trip, locate: libraryLocation)
     }
 
@@ -2874,8 +2945,11 @@ final class UploadViewModel: ObservableObject {
     /// 前は写真の一覧の読み込みでだけ掛けていて、「追加」から選び直した同じ写真に家の位置が付いた
     func append(_ made: ImagePreparer.Prepared, pickerItem: PhotosPickerItem? = nil, editSource: URL? = nil,
                 anchor: UnreadableOrder.Anchor? = nil) {
-        let prepared = pickerItem?.itemIdentifier.flatMap { tripPlan?.settled(made, id: $0) } ?? made
+        let settled = pickerItem?.itemIdentifier.flatMap { tripPlan?.settled(made, id: $0) } ?? made
+        // 日常では位置を持たない
+        let prepared = isDaily ? settled.withoutLocation() : settled
         var photo = PendingPhoto(prepared: prepared)
+        photo.locationUnread = isDaily
         photo.pickerItem = pickerItem
         photo.libraryId = pickerItem?.itemIdentifier ?? made.libraryId
         photo.editSource = editSource
@@ -2891,7 +2965,7 @@ final class UploadViewModel: ObservableObject {
         // ただし**写真の位置がスポットから遠い写真は普通の投稿**（別の旅の写真を混ぜて選んだ）。
         // 位置のある写真は写真の座標をそのまま送る（撮った場所の方が正しい）。
         // スポットの座標を使うのは位置の無い写真だけ
-        if let spot, spot.covers(prepared) {
+        if !isDaily, let spot, spot.covers(prepared) {
             // 位置の無い写真の座標は送るときに決める（`coordsToSend(spot:)`）
             // スポットの名前は写真から引いた地名ではないので `fillAutomatically` を通さない
             // （座標は `coordsToSend(spot:spots:)` がスポットとの距離で決める・2026-10-07）
@@ -2982,7 +3056,7 @@ final class UploadViewModel: ObservableObject {
 
         groupId = UploadGrouping.groupIdForSubmit(current: groupId, grouping: groupsForSubmit,
                                         count: items.count,
-                                        make: { UploadGrouping.newGroupId(fromTrip: fromTripImport) })
+                                        make: { UploadGrouping.newGroupId(fromTrip: fromTripImport && !isDaily) })
 
         var done: [UUID] = []
         // 上がった写真の撮影地（裏で上がり終えたときの知らせ・`UploadDoneNotifier`・案4）
@@ -2999,6 +3073,8 @@ final class UploadViewModel: ObservableObject {
         var songFailures = 0
         /// 前の送信の保存が通っていた（「保存済み」の 409）枚数。上がったものとして外し、知らせる
         var savedEarlier = 0
+        /// そのあと運営が非公開にしていた（`UploadOutcome.hiddenByAdmin`）。これも上がったものとして外し、知らせる
+        var hiddenByAdmin = false
         /// 編集した写真を共有用に書き出せず、共有から外した枚数（`UploadOutcome.shareSkipped`）
         var shareSkipped = 0
         /// 元の写真が付かなかった（`UploadOutcome.inspiredDropped`）。投稿は成功なので失敗に数えない
@@ -3013,6 +3089,9 @@ final class UploadViewModel: ObservableObject {
         var stampSpotIds: [String] = []
         /// 上がった写真（道の駅のスタンプを端末で読む・札 #829）
         var michiSources: [MichiStampPromptCenter.Source] = []
+        // 旅へ替えた直後なら、位置を読み終えてから送る
+        await locationRead?.value
+        postedDaily = isDaily
         let queue = items.map(\.id)
         // 前の回の「途中で止まりました」の知らせは、送り直し始めたら消す（`UploadDoneNotifier`）
         Task { await UploadDoneNotifier.clearStopped() }
@@ -3023,7 +3102,7 @@ final class UploadViewModel: ObservableObject {
         // 控えは投稿ごとの別の枠に書く（ほかの枠には触らない）。書けたら、この画面の書きかけは控えに移ったので消す
         // 2026-11-18（案 B3）: 欄が1組のとき、先頭の撮影地・題・説明を全部の写真に写してから控えに書いて送る
         // （控え・やり直しにも同じ値が残る。サーバーは1枚ずつの行のまま）
-        if sharesFields { applySharedFields() }
+        if isDaily { shareCaption() } else if sharesFields { applySharedFields() }
         if await writeJournal(now: Date()) {
             discardAutoDraft()
             // 2026-11-22 判断（札 #687）: この画面の書きかけは控えに移ったので、この先は書きかけの枠に触らない。
@@ -3038,7 +3117,7 @@ final class UploadViewModel: ObservableObject {
         // 撮影地が写真の近くのスポットを指すか（`PlaceCoordsRule` の (c)）を見る索引。要る写真があって
         // まだ無いときだけ、少しだけ待って読む（控えがあればすぐ返る）
         spotIndexForSubmit = await PlaceCoordsRule.index(current: spotIndexForSubmit,
-                                                         needed: attachesLocation && items.contains(where: \.needsSpotIndex),
+                                                         needed: usesLocation && items.contains(where: \.needsSpotIndex),
                                                          fetch: fetchSpotIndex)
         for (offset, id) in queue.enumerated() {
             // **1枚ごとに見る。** 5枚選んで2枚目でやめたとき、残りを上げ始めない
@@ -3065,11 +3144,18 @@ final class UploadViewModel: ObservableObject {
                 let outcome = try await upload(item, exported: exported[item.id])
                 if !outcome.songAttached { songFailures += 1 }
                 if outcome.savedEarlier { savedEarlier += 1 }
+                if outcome.hiddenByAdmin { hiddenByAdmin = true }
                 if outcome.shareSkipped { shareSkipped += 1 }
                 if outcome.inspiredDropped { inspiredDropped = true }
                 if let label = outcome.label { dealtLabels.append((label, outcome.title, outcome.photoURL, outcome.shareable)) }
                 if let notice = TrunkArrivals.Notice(outcome.labelSkipped) { labelNotice = notice }
                 dealtCoins += outcome.coin
+                // 日常は、観光スポット、道の駅のスタンプ、撮影地の覚え、一緒に行った人に関わらない
+                if isDaily {
+                    done.append(item.id)
+                    markDraft(item.id, .posted)
+                    continue
+                }
                 // 保存で送った観光スポット、無ければ自動の候補（本人が切った写真は外す）。送った値と同じ決まり（`makeDraft`）
                 let explicitSpot = UploadSpotTarget.spotIdToSend(screen: spot, for: item)
                 let autoSpot = explicitSpot == nil ? autoSpotCandidate(for: item) : nil
@@ -3145,7 +3231,7 @@ final class UploadViewModel: ObservableObject {
         let postedKeys = items.filter { done.contains($0.id) }.map(\.pickerItem)
         // 上がった写真の撮影地を「最近使った撮影地」に覚える（次の投稿で、撮影地が入らなかった写真の候補に出す・
         // 2026-11-16 判断 A11・`UploadPlaceStatus.chips`）。端末の中だけ・アカウントごと
-        rememberPlaces(items.filter { done.contains($0.id) }.map(\.location), userId: savedPhotoOwner ?? draftOwner)
+        if !isDaily { rememberPlaces(items.filter { done.contains($0.id) }.map(\.location), userId: savedPhotoOwner ?? draftOwner) }
         items.removeAll { done.contains($0.id) }
         if !done.isEmpty { start.leftovers = Set(items.map(\.id)) }
         // 🔴 **ライブラリの選択からも外す。** 残すと、残った1枚を外す・「追加」で
@@ -3168,7 +3254,7 @@ final class UploadViewModel: ObservableObject {
             // 前の公開範囲で投稿済みだった回も閉じない（その知らせを見せる）
             // 共有から外した写真がある回も閉じない（共有の画面は出さず、そのことを知らせる）
             // 元の写真が付かなかった回も閉じない（そのことを知らせる）
-            if songFailures == 0 && savedEarlier == 0 && shareSkipped == 0 && !inspiredDropped {
+            if songFailures == 0 && savedEarlier == 0 && !hiddenByAdmin && shareSkipped == 0 && !inspiredDropped {
                 // **いまの欄でも入切が見えているときだけ**（失敗のあと公開範囲を絞ってやり直すと、
                 // 行が消えて入切が見えないまま共有の画面が開いた・6c6c42a7 のレビュー）。
                 // 曲が付かなかった回は出さない（警告を共有の画面で覆い隠す）
@@ -3197,8 +3283,9 @@ final class UploadViewModel: ObservableObject {
                     // アプリを離れている間に上がり終えたら知らせる（案4・許可は新しく求めない・`UploadDoneNotifier`）
                     let place = UploadDoneNotifier.mainPlace(donePlaces)
                     let count = done.count
+                    let daily = postedDaily
                     let inBackground = UIApplication.shared.applicationState == .background
-                    Task { await UploadDoneNotifier.notify(place: place, count: count, inBackground: inBackground) }
+                    Task { await UploadDoneNotifier.notify(place: place, count: count, daily: daily, inBackground: inBackground) }
                     // × で外した写真も、開いていた下書きから外す（`pendingEntryRemovals`・#400 の見直し）
                     applyPendingEntryRemovals()
                 }
@@ -3206,7 +3293,7 @@ final class UploadViewModel: ObservableObject {
                 errorMessage = UploadSummary.withInspiredDropped(UploadEditRules.withShareSkipped(UploadSummary.withSavedEarlier(
                     UploadSummary.message(done: done.count, failures: failures,
                                           cancelled: cancelled, songFailures: songFailures),
-                    savedEarlier: savedEarlier), skipped: shareSkipped), dropped: inspiredDropped)
+                    savedEarlier: savedEarlier, hiddenByAdmin: hiddenByAdmin), skipped: shareSkipped), dropped: inspiredDropped)
                 songFailuresShown = songFailures
             }
             // 全部上がった。送信の控えは1枚ずつ外れて空のはずだが、念のため消す（次に開いて尋ねない）
@@ -3221,7 +3308,7 @@ final class UploadViewModel: ObservableObject {
             errorMessage = UploadSummary.withInspiredDropped(UploadEditRules.withShareSkipped(UploadSummary.withSavedEarlier(
                 UploadSummary.message(done: done.count, failures: failures,
                                       cancelled: cancelled, songFailures: songFailures),
-                savedEarlier: savedEarlier), skipped: shareSkipped), dropped: inspiredDropped)
+                savedEarlier: savedEarlier, hiddenByAdmin: hiddenByAdmin), skipped: shareSkipped), dropped: inspiredDropped)
             songFailuresShown = songFailures
             if stoppedByNetwork {
                 // アプリを離れている間に止まったら知らせる（許可は新しく求めない・`UploadDoneNotifier`・2026-12-21）
@@ -3239,22 +3326,8 @@ final class UploadViewModel: ObservableObject {
     /// 送信中も欄は生きているので、保存の直前に呼び直す（`upload` の注記）
     private func makeDraft(for item: PendingPhoto) -> PhotoDraft {
         var draft = PhotoDraft()
-        draft.title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        draft.description = item.caption
-        // 撮影地はサーバーが 200 で黙って切る(`PostLimits.location`)——送る前に切って、画面の字と保存された字をそろえる
-        draft.location = PostLimits.clamp(item.location.trimmingCharacters(in: .whitespacesAndNewlines),
-                                          limit: PostLimits.location)
-        draft.tags = TagInput.parse(tagsText)
-        // **空なら送らない**（空文字は「カテゴリ無し」ではなく空の属性になる）
-        let trimmedCategory = category.trimmingCharacters(in: .whitespacesAndNewlines)
-        draft.category = trimmedCategory.isEmpty ? nil : trimmedCategory
         draft.published = published
         draft.audience = audienceToSend
-        // **選んだ撮影地の座標を優先する。** 写真に残っていた位置より、
-        // 本人が選んだ地名の方が正しい（丸めはどちらも約1km）
-        // 「撮影地の位置を付ける」がオフなら写真の位置は送らない（2026-10-18・`attachesLocation`）
-        draft.coords = item.coordsToSend(spot: spot, spots: spotIndexForSubmit,
-                                         attachesPhotoLocation: attachesLocation)
         draft.date = item.prepared.takenOn
         draft.exif = item.prepared.exif
         // **読み込み中の地の色。** Web は前から送っていて、アプリだけ
@@ -3262,6 +3335,23 @@ final class UploadViewModel: ObservableObject {
         draft.dominantColor = item.prepared.dominantColor
         draft.albumId = selectedAlbumId
         draft.groupId = groupId
+        draft.description = item.caption
+        // 日常で送るのはここまで。題、撮影地、位置、カテゴリ、タグ、観光スポット、元の写真は送らない
+        draft.isDaily = isDaily
+        guard !isDaily else { return draft }
+        draft.title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 撮影地はサーバーが 200 で黙って切る(`PostLimits.location`)——送る前に切って、画面の字と保存された字をそろえる
+        draft.location = PostLimits.clamp(item.location.trimmingCharacters(in: .whitespacesAndNewlines),
+                                          limit: PostLimits.location)
+        draft.tags = TagInput.parse(tagsText)
+        // **空なら送らない**（空文字は「カテゴリ無し」ではなく空の属性になる）
+        let trimmedCategory = category.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft.category = trimmedCategory.isEmpty ? nil : trimmedCategory
+        // **選んだ撮影地の座標を優先する。** 写真に残っていた位置より、
+        // 本人が選んだ地名の方が正しい（丸めはどちらも約1km）
+        // 「撮影地の位置を付ける」がオフなら写真の位置は送らない（2026-10-18・`attachesLocation`）
+        draft.coords = item.coordsToSend(spot: spot, spots: spotIndexForSubmit,
+                                         attachesPhotoLocation: usesLocation)
         draft.spotId = UploadSpotTarget.spotIdToSend(screen: spot, for: item)
         // 自動の候補は `spotId` に書かない。本人が切った写真だけ外した印（`SpotUploadAuto`・#425）
         let autoCandidate = draft.spotId == nil ? autoSpotCandidate(for: item) : nil
@@ -3277,6 +3367,8 @@ final class UploadViewModel: ObservableObject {
         var songAttached = true
         /// 前の送信の保存が通っていた（「保存済み」の 409）。公開範囲は前に選んだもの
         var savedEarlier = false
+        /// 前の送信で上がり、そのあと運営が非公開にした写真（送り直しは 403 `HIDDEN_BY_ADMIN`）
+        var hiddenByAdmin = false
         /// 編集した写真を共有用に書き出せず、共有に回さなかった（元の絵を黙って渡さない）
         var shareSkipped = false
         /// 元の写真を送ったのに付かなかった（非公開・削除・ブロック。投稿は成功・`InspiredBy.wasDropped`）
@@ -3355,23 +3447,29 @@ final class UploadViewModel: ObservableObject {
             photo = saved.photo.map { PhotoSizeLedger.shared.apply(to: $0) }
             outcome.photoURL = saved.photo?.gridImageURL
             outcome.photoId = saved.photo?.id
-            outcome.shareable = ThreadsShare.isEligible(published: draft.published, audience: draft.audience)
-            outcome.label = saved.label
-            outcome.labelSkipped = saved.labelSkipped
-            outcome.coin = saved.coin
+            // 日常には硬貨もラベルも付かない（応答の `labelSkipped` も見ない）
+            if !draft.isDaily {
+                outcome.shareable = ThreadsShare.isEligible(published: draft.published, audience: draft.audience)
+                outcome.label = saved.label
+                outcome.labelSkipped = saved.labelSkipped
+                outcome.coin = saved.coin
+            }
         } catch let error as APIError {
             // **保存の 404 だけ**が「アルバムが無い」。S3 への PUT の 404 は別の失敗
             if let albumId = draft.albumId, case .server(404, _) = error { throw AlbumGone(albumId: albumId) }
             // 🔴 **「保存済み」の 409 は、前の送信の保存が通っていた印。** 上がったものとして外す
             // （残すと押し直しても同じ鍵・同じ 409 で抜けられない・`visibilityLocked` の注記）。
             // 公開範囲は前に選んだもの——今回の値では無いので、共有・スポットの数には入れない
-            guard case .server(409, let message) = error, UploadSummary.isSavedAlready(message) else { throw error }
+            // 運営が非公開にした断り（403）も、サーバーに写真があるときだけ返る。押し直しても同じ断りなので、同じく外す
+            let isHidden = error.isHiddenByAdmin
+            guard isHidden || UploadSummary.isSavedAlready(error) else { throw error }
             if let id = placed.main.photoId {
                 PhotoSizeLedger.shared.note(photoId: id, src: placed.main.publicUrl, size: placedSize)
             }
             staged[item.id] = nil
             stagedEdits[item.id] = nil
-            outcome.savedEarlier = true
+            outcome.savedEarlier = !isHidden
+            outcome.hiddenByAdmin = isHidden
             // 前の保存に元の写真を載せていたなら、それで付いている（付いたかは分からない）——もう付けない
             if draft.inspiredBy != nil { inspiredSaved(item.id) }
             if let song {
@@ -3401,7 +3499,8 @@ final class UploadViewModel: ObservableObject {
         }
         // 🔴 関所: 全体に公開で保存した写真だけをカードに控える（絞った写真を外の SNS に流さない・`ThreadsShare`）。
         // 控えるのはカードに使う先頭の1枚だけ（`cardLeadId`）
-        if item.id == cardLeadId, let savedPhoto = photo,
+        // 日常にはカードを出さない（カードは旅の題と撮影地で組む）
+        if !draft.isDaily, item.id == cardLeadId, let savedPhoto = photo,
            ThreadsShare.isEligible(published: draft.published, audience: draft.audience) {
             let id = savedPhoto.id
             // 共有に渡すのも**置いた絵**（編集後）。やり直しで書き出していなければ、載せる設定のときだけ
@@ -3489,6 +3588,8 @@ final class UploadViewModel: ObservableObject {
         lookOffer = nil
         items = []
         groupId = nil
+        isDaily = false
+        resumesPost = false
         song = nil
         companions = []
         inspired = nil

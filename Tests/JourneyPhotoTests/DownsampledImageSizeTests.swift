@@ -117,7 +117,7 @@ final class DownsampledImageSizeTests: XCTestCase {
     /// 🔴 **行きたい場所の撮影スポットの行は、台帳の写真を表紙に敷く**（2026-10-03 owner「ピンだけで悲しい」）。
     /// 写真の無い行だけ印。画面は模型では描けないので、書いてあることを見る
     func testWishlistSpotRowShowsTheSpotPhoto() throws {
-        let source = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Profile/SavedScreen.swift")
         let start = try XCTUnwrap(source.range(of: "private func officialWishlistRow"))
         let end = try XCTUnwrap(source.range(of: "Spacer(minLength: 8)", range: start.upperBound..<source.endIndex))
         let row = String(source[start.lowerBound..<end.lowerBound])

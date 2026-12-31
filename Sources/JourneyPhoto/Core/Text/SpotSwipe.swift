@@ -133,7 +133,7 @@ enum SpotSwipe {
     /// 挟む札の説明（1行）
     static func pauseLine(signedIn: Bool) -> String {
         signedIn
-            ? L("マイページの「行きたい場所」で、いつでも見られます", "Find them any time in Want to go on My Page.")
+            ? L("マイページの右上の「保存」から、いつでも見られます", "Find them any time in Want to go on My Page.")
             : L("ログインすると、行きたい場所として地図に並びます", "Sign in to see them on your map.")
     }
 

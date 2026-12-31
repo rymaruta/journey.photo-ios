@@ -2058,11 +2058,12 @@ struct RootView: View {
         }
         // メニューの「マイページ」が押されたら、マイページの札へ移る
         .onChange(of: tabRouter.myPageRequests) { _, _ in
+            if tabRouter.needsMyPageRoot(myPageSelected: selection == .mypage) { resetStack(.mypage) }
             select(.mypage, at: "myPageRequests")
         }
         // 冷えた起動で見頃のお知らせを押した回（画面が出る前の合図は届かない）。札を指されていればマイページへ
         .onAppear {
-            if tabRouter.pendingMyPageTab != nil { select(.mypage, at: "myPageRequests") }
+            if tabRouter.pendingMyPage != nil { select(.mypage, at: "myPageRequests") }
         }
         // 見出しの「探す」→ 探すの札へ（探すの札の上で押したら、探す口に字を打てるようにする・`SearchView`）
         .onChange(of: tabRouter.searchRequests) { _, _ in

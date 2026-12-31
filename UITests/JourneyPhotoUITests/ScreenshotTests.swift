@@ -651,7 +651,7 @@ final class ScreenshotTests: JPUITestCase {
         }
 
         // **マイページの下半分**（モック2）。ハイライトの輪・作品の格子・
-        // 行きたい場所は1画面に収まらないので、送ってもう1枚撮る。
+        // 1画面に収まらないので、送ってもう1枚撮る。
         //
         // 🔴 **送れたときだけ撮る。** run 61 の `15-マイページ（下）` は14 と**同じ絵**だった——鍵なしログインでは作品の
         // 格子が出ないので中身が1画面に収まり、送っても動かない。「（下）」という名前で上と同じ絵を置くのは、名前と
@@ -724,14 +724,12 @@ final class ScreenshotTests: JPUITestCase {
                         app.navigationBars.buttons.firstMatch.tap()
                     }
                 }
-                // **旅の記録の下の、共同アルバムと旅行プランの入口**。名前の付いた行（`trips.albums`）だけを探し、
-                // 画面に収まるまで送る。旅の一冊から戻れなかった回（詳細のまま）は在っても押せないので撮らない
-                Thread.sleep(forTimeInterval: 2)
-                let albumsRow = app.buttons["trips.albums"].firstMatch
-                let rowBottom = app.windows.firstMatch.frame.maxY - 100
-                swipeUp(app, upTo: 4, pause: 1) { !albumsRow.exists || albumsRow.frame.maxY <= rowBottom }
-                if albumsRow.waitForExistence(timeout: 5), albumsRow.isHittable {
-                    shoot(app, "32-旅の記録の入口")
+                // **棚の下の「旅した場所」の地図**。旅の一冊から戻れなかった回は押せないので撮らない
+                let places = app.descendants(matching: .any)["trips.places"].firstMatch
+                let placesBottom = app.windows.firstMatch.frame.maxY - 100
+                swipeUp(app, upTo: 6) { !places.exists || places.frame.maxY <= placesBottom || places.frame.minY <= 120 }
+                if places.exists, app.buttons["profile.tab.trips"].firstMatch.isHittable {
+                    shoot(app, "32-本棚の下の旅した場所の地図")
                 }
                 // **端末の写真の一冊の説明の札**（写真の許可がまだのときだけ出る）。札は入口の行より上にあるので、
                 // 押せる所まで戻して撮る。**許可のボタンは押さない**（iOS の許可のダイアログが出て、後の節を覆う）。
@@ -1604,36 +1602,67 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
-    /// **管理画面**（`AdminHomeView`）。管理者でない人には設定に行が出ないので、出なければ撮らずに抜ける。管理トップ、
-    /// 写真の確認、1枚の画面を撮る（削除はしない）
-    func testCapturesAdminScreens() {
-        guard let app = openAdminHome() else { return }
-        let review = app.buttons["admin.review"].firstMatch
-        guard review.waitForExistence(timeout: 10) else { return }
+    /// **管理画面**（`AdminHomeView`）。見本の管理者（`-JPPreviewAdmin`）で開く。
+    /// 管理トップ、写真の確認、1枚の画面を撮る（削除はしない）
+    func testCapturesAdminScreens() throws {
+        guard let app = openAdminHome(sample: true) else { return XCTFail("見本の管理者で管理画面が開かない") }
         // 数が入るまで待つ（骨組みの「読み込み中」のままで撮らない）
-        _ = app.descendants(matching: .any)["admin.todo.loading"].firstMatch.waitForNonExistence(timeout: 10)
+        try requireAdminPhotos(app)
+        XCTAssertTrue(app.descendants(matching: .any)["admin.todo.loading"].firstMatch.waitForNonExistence(timeout: 10),
+                      "今日やることが骨組みのまま: \(marks(app, "admin."))")
         shoot(app, "02i-管理画面")
+        let review = app.buttons["admin.review"].firstMatch
+        var pushes = 0
+        while !review.isHittable, pushes < 4 { app.swipeUp(); pushes += 1 }
         review.tap()
         let first = app.buttons["admin.review.row"].firstMatch
-        guard first.waitForExistence(timeout: 20) else {
-            // 権限が無い・空・読めない回も、その状態の絵を残す
-            shoot(app, "02j-写真の確認（行なし）")
-            return
-        }
+        guard first.waitForExistence(timeout: 20) else { return XCTFail("写真の行が出ない: \(marks(app, "admin."))") }
         shoot(app, "02j-写真の確認")
         first.tap()
         // 下に固定の帯の「…」（削除はこの中）。メニューなので型を決めずに探す
-        guard app.descendants(matching: .any)["admin.detail.more"].firstMatch.waitForExistence(timeout: 10) else { return }
+        guard app.descendants(matching: .any)["admin.detail.more"].firstMatch.waitForExistence(timeout: 10) else {
+            return XCTFail("1枚の画面が開かない: \(marks(app, "admin."))")
+        }
         shoot(app, "02k-写真の確認（1枚）")
     }
 
-    /// **管理画面の「今日やること」と1枚の画面**。中身は見本（`PreviewBackend.adminReply`）。通報を読むと札が
-    /// 消えること、説明の「続きを読む」、名前からプロフィールが開くことを見る
-    func testAdminTodoAndPhotoDetail() {
+    /// 落ちたときの文に出す、画面に出ている目印の一覧（目印、要素の型、読み上げの字と値）。
+    /// 目印があるのに見つからないとき、型の違い（ボタンの印が落ちた）か、まだ読んでいるだけか、本当に無いかが分かる
+    private func marks(_ app: XCUIApplication, _ prefix: String) -> String {
+        var found: [String] = []
+        func visit(_ node: any XCUIElementSnapshot) {
+            if node.identifier.hasPrefix(prefix) {
+                let value = (node.value as? String) ?? ""
+                found.append("\(node.identifier) 型=\(node.elementType.rawValue)「\(node.label)」\(value)")
+            }
+            for child in node.children { visit(child) }
+        }
+        guard let root = try? app.snapshot() else { return "画面の木が読めない" }
+        visit(root)
+        return found.isEmpty ? "\(prefix) の目印が1つも無い" : found.joined(separator: " / ")
+    }
+
+    /// 管理画面の写真の見本が届くまで待つ。見本は本物の新着を借りるので、**1枚も借りられない回だけ** XCTSkip（理由が残る）。
+    /// 読み終わらない、読めない、権限が無い回は落とす
+    private func requireAdminPhotos(_ app: XCUIApplication) throws {
+        let published = app.buttons["admin.number.published"].firstMatch
+        guard published.waitForExistence(timeout: 10),
+              pollUntil(timeout: 20, what: "管理画面の写真の数", { !published.label.contains("読み込み中") }) else {
+            return XCTFail("写真の数が出ない: \(marks(app, "admin."))")
+        }
+        XCTAssertFalse(published.label.contains("—"), "写真の見本が読めない: \(marks(app, "admin."))")
+        if published.label.hasSuffix("、0") { throw XCTSkip("本物の新着を借りられず、写真の見本が0枚") }
+    }
+
+    /// **管理画面の「今日やること」と1枚の画面**。中身は見本（`PreviewBackend.adminReply`）。
+    /// 通報を読むと札が消えること、説明の「続きを読む」、名前からプロフィールが開くことを見る
+    func testAdminTodoAndPhotoDetail() throws {
         guard let app = openAdminHome(sample: true) else { return XCTFail("見本の管理者で管理画面が開かない") }
         func any(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
         let reports = app.buttons["admin.todo.reports"].firstMatch
-        XCTAssertTrue(reports.waitForExistence(timeout: 20), "新しい通報の札が出ない")
+        guard reports.waitForExistence(timeout: 20) else {
+            return XCTFail("新しい通報の札が出ない: \(marks(app, "admin."))")
+        }
         XCTAssertTrue(reports.label.contains("2"), "通報の数が違う: \(reports.label)")
         XCTAssertGreaterThanOrEqual(reports.frame.height, 44)
         let feedback = app.buttons["admin.todo.feedback"].firstMatch
@@ -1649,9 +1678,9 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(pollUntil(timeout: 10, what: "読んだ通報の札が消える") { !reports.exists }, "一覧を読んだのに札が残る")
         shoot(app, "02p-管理画面（通報を読んだあと）")
 
-        // 写真の見本は本物の新着を借りる。読めない回は、ここまでで終える
+        try requireAdminPhotos(app)
         let start = app.buttons["admin.start"].firstMatch
-        guard start.waitForExistence(timeout: 10) else { return }
+        guard start.waitForExistence(timeout: 10) else { return XCTFail("「確認を始める」が出ない: \(marks(app, "admin."))") }
         XCTAssertTrue(start.label.contains("3"), "自分の写真が確認待ちに入っている: \(start.label)")
         start.tap()
         let author = app.buttons["admin.detail.author"].firstMatch
@@ -1677,8 +1706,80 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "02s-写真の確認からプロフィール")
     }
 
+    /// **運営が非公開にした写真**（2026-12-30・管理画面）。非公開の一覧で、運営の非公開と、本人の非公開か下書きが
+    /// 言葉で分かること、本人の側は公開に戻す前に確かめ、「…」に印だけを付ける操作があることを見る。押し切らない
+    func testAdminHiddenPhotos() throws {
+        guard let app = openAdminHome(sample: true) else { return XCTFail("見本の管理者で管理画面が開かない") }
+        try requireAdminPhotos(app)
+        app.buttons["admin.number.drafts"].firstMatch.tap()
+        let rows = app.buttons.matching(identifier: "admin.review.row")
+        guard rows.firstMatch.waitForExistence(timeout: 10) else {
+            return XCTFail("非公開の一覧が開かない: \(marks(app, "admin."))")
+        }
+        XCTAssertTrue(rows.matching(NSPredicate(format: "label CONTAINS %@", "運営が非公開")).firstMatch.exists)
+        let own = rows.matching(NSPredicate(format: "label CONTAINS %@", "本人が非公開か下書き")).firstMatch
+        XCTAssertTrue(own.exists)
+        shoot(app, "02t-写真の確認（非公開）")
+        own.tap()
+        let republish = app.buttons["admin.detail.republish"].firstMatch
+        XCTAssertTrue(republish.waitForExistence(timeout: 10))
+        app.descendants(matching: .any)["admin.detail.more"].firstMatch.tap()
+        let keep = app.buttons["運営の非公開にする"].firstMatch
+        XCTAssertTrue(keep.waitForExistence(timeout: 5), "印だけを付ける操作が無い")
+        shoot(app, "02u-写真の確認（運営の非公開にする）")
+        XCTAssertTrue(dismissOverlay(keep, in: app), "メニューが閉じない")
+        republish.tap()
+        let asks = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "投稿した人が自分で非公開にした写真かもしれません"))
+        XCTAssertTrue(asks.firstMatch.waitForExistence(timeout: 5), "確かめずに公開に戻す")
+        shoot(app, "02v-写真の確認（公開に戻す前）")
+    }
+
+    /// **運営が非公開にした自分の写真の編集**（2026-12-30）。公開範囲の代わりに理由とお問い合わせの1行が出る
+    func testEditPhotoHiddenByOperator() throws {
+        guard let app = openMyPage(sample: true) else { return XCTFail("見本のマイページが開かない") }
+        // 自分の写真の見本は本物の新着を借りる。1枚も借りられない回だけ XCTSkip（読めない回は落とす）
+        let mine = app.buttons["mypage.photo"].firstMatch
+        guard mine.waitForExistence(timeout: 20) else {
+            if app.buttons["mypage.emptyPost"].firstMatch.exists { throw XCTSkip("本物の新着を借りられず、自分の写真の見本が0枚") }
+            return XCTFail("自分の写真が出ない: \(marks(app, "mypage."))")
+        }
+        if !mine.isHittable { app.swipeUp() }
+        mine.tap()
+        let menu = app.buttons["photo.menu"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 10))
+        menu.tap()
+        let edit = app.buttons["photo.edit"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        edit.tap()
+        let reason = app.descendants(matching: .any)["editPhoto.hiddenByOperator"].firstMatch
+        guard reason.waitForExistence(timeout: 10) else {
+            return XCTFail("理由の1行が出ない: \(marks(app, "editPhoto."))")
+        }
+        var pushes = 0
+        while !reason.isHittable, pushes < 5 { app.swipeUp(); pushes += 1 }
+        XCTAssertTrue(reason.label.contains("運営が非公開にしました"), reason.label)
+        XCTAssertGreaterThanOrEqual(reason.frame.height, 44)
+        XCTAssertFalse(app.descendants(matching: .any)["editPhoto.audience"].firstMatch.exists, "公開範囲が選べる")
+        shoot(app, "22c-写真を編集（運営が非公開）")
+    }
+
     /// 設定の「管理画面」を開いて、管理トップの入口（`admin.review`）が出るまで進める。管理者でなければ nil（撮らずに抜ける）
     private func openAdminHome(localBackend: Bool = false, sample: Bool = false) -> XCUIApplication? {
+        guard let app = openMyPage(localBackend: localBackend, sample: sample) else { return nil }
+        let gear = app.buttons["設定"].firstMatch
+        guard gear.waitForExistence(timeout: 5), gear.isHittable else { return nil }
+        gear.tap()
+        let row = app.buttons["settings.admin"].firstMatch
+        guard row.waitForExistence(timeout: 10) else { return nil }
+        swipeUp(app, upTo: 8) { row.isHittable }
+        guard row.isHittable else { return nil }
+        row.tap()
+        guard app.buttons["admin.review"].firstMatch.waitForExistence(timeout: 10) else { return nil }
+        return app
+    }
+
+    /// 見本の利用者で立ち上げて、マイページを開く。開けなければ nil
+    private func openMyPage(localBackend: Bool = false, sample: Bool = false) -> XCUIApplication? {
         let app = XCUIApplication.jpPreview()
         // 見本の管理者（`-JPPreviewAdmin`）。前の回に覚えた「見た時刻」を消して、いつも同じ数から始める
         if sample {
@@ -1690,17 +1791,7 @@ final class ScreenshotTests: JPUITestCase {
         app.launchArguments += ["-JPPreviewSkipDeviceAuth", "YES"]
         launchAndAgree(app, timeout: 20)
         guard openTab(app, 4) else { return nil }
-        guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 15) else { return nil }
-        let gear = app.buttons["設定"].firstMatch
-        guard gear.waitForExistence(timeout: 5), gear.isHittable else { return nil }
-        gear.tap()
-        let row = app.buttons["settings.admin"].firstMatch
-        guard row.waitForExistence(timeout: 10) else { return nil }
-        swipeUp(app, upTo: 8) { row.isHittable }
-        guard row.isHittable else { return nil }
-        row.tap()
-        guard app.buttons["admin.review"].firstMatch.waitForExistence(timeout: 10) else { return nil }
-        return app
+        return app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 15) ? app : nil
     }
 
     /// **管理画面の「AI の使用量」**（`AdminAiUsageView`）。管理者でなければ撮らずに抜ける。サーバーの口がまだ無い、
@@ -2934,14 +3025,14 @@ final class ScreenshotTests: JPUITestCase {
             row.tap()
             let ready = mode == "sample"
                 ? app.buttons["lightForecast.card"].firstMatch
-                : app.links["lightForecast.attribution"].firstMatch
-            _ = ready.waitForExistence(timeout: 10)
+                : app.descendants(matching: .any)["lightForecast.attribution"].firstMatch
+            XCTAssertTrue(ready.waitForExistence(timeout: 20), "札か出典が出ない（\(mode)）")
             // 見本は索引の本物のスポットで組むので、札の写真が読み込まれるのを待つ
             Thread.sleep(forTimeInterval: mode == "sample" ? 4 : 1)
             shoot(app, name)
             if mode == "sample", ready.exists, ready.isHittable {
                 // Apple Weather の出典は一覧に必ず出す（Apple の求め）
-                XCTAssertTrue(app.links["lightForecast.attribution"].firstMatch.exists, "天気の出典が無い")
+                XCTAssertTrue(app.descendants(matching: .any)["lightForecast.attribution"].firstMatch.exists, "天気の出典が無い")
                 // 札を開いた姿（その場所の7日と「スポットを見る」「経路」）
                 let closedValue = ready.value as? String
                 ready.tap()
@@ -3784,8 +3875,8 @@ final class ScreenshotTests: JPUITestCase {
         goBack(app)
     }
 
-    /// **「行きたい場所」を地図で見る**（3か月の計画の7の第一歩）。マイページの「行きたい場所」のタブ（「地図で見る」が
-    /// 見える1枚）と、押した先の地図の1枚。
+    /// **「行きたい場所」を地図で見る**（3か月の計画の7の第一歩）。マイページの
+    /// 右上のしおりの「行きたい場所」（「地図で見る」が見える1枚）と、押した先の地図の1枚。
     ///
     /// 🔴 **鍵なしログインでは `/user/spots` が 401 で、行きたい場所は0件。** 撮るために**端末の控え（`WishlistStore`
     /// の鍵）へ公開済みの撮影スポットを3件、起動引数で入れる**（UserDefaults の引数の領域。端末には書き込まれず、
@@ -3803,11 +3894,14 @@ final class ScreenshotTests: JPUITestCase {
         launchAndAgree(app)
         guard openTab(app, 4) else { return unreached(app, "下のタブが出ない") }
 
-        // タブの札（名指し）。画面の下に隠れていたら少しずつ送る（上限あり）
-        let wishTab = app.buttons["profile.tab.wishlist"].firstMatch
-        guard wishTab.waitForExistence(timeout: 15) else { return unreached(app, "wishTab.waitForExistence(timeout: 15)") }
-        swipeUp(app, upTo: 3, pause: 1) { wishTab.isHittable }
-        guard wishTab.isHittable else { return unreached(app, "wishTab.isHittable") }
+        // 右上のしおり → 「行きたい場所」
+        let saved = app.buttons["mypage.savedButton"].firstMatch
+        guard saved.waitForExistence(timeout: 15) else { return unreached(app, "右上のしおり", probes: ["mypage.savedButton"]) }
+        waitUntilStill(saved)
+        saved.tap()
+        let wishTab = app.buttons["saved.tab.places"].firstMatch
+        guard wishTab.waitForExistence(timeout: 15) else { return unreached(app, "行きたい場所の札", probes: ["saved.tab.places"]) }
+        waitUntilStill(wishTab)
         wishTab.tap()
 
         let mapLink = app.buttons["mypage.wishlistMap"].firstMatch
@@ -3859,8 +3953,10 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(add.isEnabled, "場所を1つも選んでいないのに押せる")
         waitUntilStill(newPlan)
         shoot(app, "64a-旅行プランに入れる（行きたい場所の一覧から）")
+        // プランが多いと一覧は画面の下にあり、送るまで作られない
         let choice = app.buttons["tripCreate.choice"].firstMatch
-        guard choice.waitForExistence(timeout: 10) else { return unreached(app, "tripCreate.choice") }
+        for _ in 0..<4 where !choice.waitForExistence(timeout: 3) { app.swipeUp() }
+        guard choice.exists else { return unreached(app, "tripCreate.choice") }
         if !choice.isHittable { app.swipeUp() }
         waitUntilStill(choice)
         choice.tap()
@@ -5899,11 +5995,9 @@ final class ScreenshotTests: JPUITestCase {
 
     // MARK: - 旅のスタンプ帳（2026-11-23・札 #712）
 
-    /// 旅のスタンプ帳。マイページの「行った県」の札 → 地図の下の「スタンプ」の行から入り、空・少し・たくさんの3つを
-    /// 撮る。たくさんの回は県のページと、1つのスタンプの札も撮る。`-JPPreviewStampBook empty|few|many`（Debug
-    /// のみ・`PreviewSession.stampBookSample`）で見本の帳面を入れる（見本の利用者は自分の写真の口を叩けないため）。
-    /// **出なければ撮らずに抜ける**。サーバーには何も送らない。2026-11-29 判断: マイページの「スタンプ帳」の
-    /// 荷札はなくした（入口は行った県の中）。2026-12-21（板 18e）に旅の記録のタブの荷札へ戻した（`assertToolTags`）
+    /// 旅のスタンプ帳。マイページの「行った県」の札 → 地図の下の「スタンプ」の行から入り、空・少し・たくさんの3つを撮る。
+    /// たくさんの回は県のページと、1つのスタンプの札も撮る。`-JPPreviewStampBook empty|few|many`
+    /// （`PreviewSession.stampBookSample`）で見本の帳面を入れる。**出なければ撮らずに抜ける**。サーバーには何も送らない
     func testCapturesStampBook() {
         for (kind, tag) in [("empty", "87a-スタンプ帳（空）"), ("few", "87b-スタンプ帳（少し）"), ("many", "87c-スタンプ帳（たくさん）")] {
             let app = XCUIApplication.jpPreview()
@@ -6301,10 +6395,10 @@ final class ScreenshotTests: JPUITestCase {
         return app.descendants(matching: .any)["trunk.spin"].firstMatch.waitForExistence(timeout: 15)
     }
 
-    /// マイページの「旅の記録」のタブを選ぶ。選べたら true。
+    /// マイページの「本棚」の札を選ぶ。選べたら true。
     ///
     /// 2026-10-21（PR #354 の Mac・録画で確認）: マイページは開いた直後に見出し（カバー・名前・数）が後から読み込まれて
-    /// 下へ伸び、タブの列が 150pt ほど動く。動いている最中に押すと空振りし、「旅の記録」が選ばれないまま
+    /// 下へ伸び、タブの列が 150pt ほど動く。動いている最中に押すと空振りし、「本棚」が選ばれないまま
     /// 「旅のトランク」の行を待って落ちていた（`testCapturesTrunkOpen` の「旅のトランクを開けない」）。
     /// **位置が止まってから押し、選ばれたかを確かめ、選ばれなければ押し直す**（3回まで）
     private func selectTripsTab(_ app: XCUIApplication) -> Bool {
@@ -6332,17 +6426,17 @@ final class ScreenshotTests: JPUITestCase {
 
     // MARK: - 旅の記録の本棚（札 #714）
 
-    /// **旅が無いとき**（`-JPPreviewTripShelf empty`）: 頭の荷札の列と、空の棚の点線の1冊、旅が無いときの1行と入口
+    /// **旅が無いとき**（`-JPPreviewTripShelf empty`）: 頭の旅行プランと、空の棚の点線の1冊、旅が無いときの1行と入口
     /// （2026-12-08 写真集の棚）
     func testCapturesTripShelfEmpty() {
         let app = launchTrunk(["-JPPreviewTripShelf", "empty"])
-        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openTripShelf(app) else { return XCTFail("本棚を開けない") }
         let start = app.buttons["trips.emptyStart"].firstMatch
         guard start.waitForExistence(timeout: 15) else { return XCTFail("旅が無いのに「まだ旅はありません」の次の一手が無い") }
         XCTAssertFalse(app.descendants(matching: .any)["trips.book"].firstMatch.exists, "旅が無いのに背表紙がある")
         XCTAssertTrue(app.staticTexts["同じ旅で撮った写真を2枚以上載せると、旅の記録が一冊できます"].firstMatch.exists,
                       "旅が無いときの1行が無い")
-        assertToolTags(app)
+        assertShelfHeader(app)
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "34a-写真集の棚（空）")
     }
@@ -6351,14 +6445,14 @@ final class ScreenshotTests: JPUITestCase {
     func testCapturesTripShelfMany() {
         // `-JPPreviewLayoutProbe`: 日めくりの指の記録を `trips.flip.probe` に出す（2回外した後の事実取り・`DayFlipProbeLog`）
         let app = launchTrunk(["-JPPreviewTripShelf", "many", "-JPPreviewLayoutProbe", "YES"])
-        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openTripShelf(app) else { return XCTFail("本棚を開けない") }
         let spine = app.descendants(matching: .any)["trips.book"].firstMatch
         guard spine.waitForExistence(timeout: 20) else { return XCTFail("旅が増えたのに背表紙が無い") }
         XCTAssertFalse(app.staticTexts["同じ旅で撮った写真を2枚以上載せると、旅の記録が一冊できます"].firstMatch.exists,
                        "旅があるのに説明の1行が出ている")
         // 本のある自分の棚の下には、2枚以上で一冊になる注記
         XCTAssertTrue(app.staticTexts["trips.footnote"].firstMatch.exists, "本のある棚の下に、2枚以上で一冊になる注記が無い")
-        assertToolTags(app)
+        assertShelfHeader(app)
         // 背表紙の当たり: 高さと幅は 44pt 以上（写真集の背は 40〜54・押せる幅は背の幅＋間 4）、隣の背の当たりと重ならない
         XCTAssertGreaterThanOrEqual(spine.frame.height, 44, "背表紙の押せる高さが 44pt 未満")
         XCTAssertGreaterThanOrEqual(spine.frame.width, 44 - 0.01, "背表紙の押せる幅が 44pt 未満")
@@ -6380,7 +6474,7 @@ final class ScreenshotTests: JPUITestCase {
     /// 背の写真は表紙を読んでから重なるので、読み終えるまで待って撮る
     func testCapturesPhotobookShelf() {
         let app = launchTrunk([])
-        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openTripShelf(app) else { return XCTFail("本棚を開けない") }
         let spine = app.descendants(matching: .any)["trips.book"].firstMatch
         guard spine.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
         swipeUp(app, upTo: 3, pause: 1) { spine.isHittable }
@@ -6398,7 +6492,7 @@ final class ScreenshotTests: JPUITestCase {
     ///   送ったあとの「組まれている数」は見えている数の上限にしない（数は記録だけ）
     func testPhotobookShelfBuildsOnlyVisibleRows() {
         let app = launchTrunk(["-JPPreviewTripShelf", "lots", "-JPPreviewPullProbe", "YES"])
-        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openTripShelf(app) else { return XCTFail("本棚を開けない") }
         let spines = app.descendants(matching: .any).matching(identifier: "trips.book")
         guard spines.firstMatch.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
         func number(_ key: String) -> Int? {
@@ -6440,7 +6534,7 @@ final class ScreenshotTests: JPUITestCase {
             var args = ["-JPPreviewTripShelf", "many", "-JPPreviewPullProbe", "YES"]
             if mode != "normal" { args += ["-JPPreviewShelfCost", mode] }
             let app = launchTrunk(args)
-            guard openTripShelf(app) else { XCTFail("旅の記録のタブを開けない（\(mode)）"); continue }
+            guard openTripShelf(app) else { XCTFail("本棚を開けない（\(mode)）"); continue }
             _ = app.descendants(matching: .any)["trips.book"].firstMatch.waitForExistence(timeout: 20)
             Thread.sleep(forTimeInterval: 2.5)
             let line = shelfProbeLine(app)
@@ -6457,7 +6551,7 @@ final class ScreenshotTests: JPUITestCase {
     /// 日付・旅の名前・枚数・日数・小さな写真2枚）に替わる。見本では見開きで止めて撮る（一冊の頁へ移らない）
     func testCapturesPhotobookSpread() {
         let app = launchTrunk(["-JPPreviewTripShelf", "spread"])
-        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openTripShelf(app) else { return XCTFail("本棚を開けない") }
         let spine = app.descendants(matching: .any)["trips.book"].firstMatch
         guard spine.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
         swipeUp(app, upTo: 3, pause: 1) { spine.isHittable }
@@ -6501,7 +6595,7 @@ final class ScreenshotTests: JPUITestCase {
         during.terminate()
 
         let none = launchTrunk(["-JPPreviewTripShelf", "empty", "-JPTripPlanFixture", "YES", "-JPTripPlanFixtureNone", "YES"])
-        guard openTripShelf(none) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openTripShelf(none) else { return XCTFail("本棚を開けない") }
         let newTrip = none.buttons["trips.newTrip"].firstMatch
         guard newTrip.waitForExistence(timeout: 20) else { return XCTFail("点線の背「旅を計画する」が無い") }
         waitUntilStill(newTrip)
@@ -6511,7 +6605,7 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(none.navigationBars["旅行プラン"].firstMatch.waitForExistence(timeout: 20), "点線の背から旅行プランの画面が開かない")
     }
 
-    /// 旅の記録のタブを開き、白い背表紙が押せる所まで送る
+    /// 本棚を開き、白い背表紙が押せる所まで送る
     private func planSpine(_ app: XCUIApplication) -> XCUIElement? {
         guard openTripShelf(app) else { return nil }
         let spine = app.descendants(matching: .any)["trips.planBook"].firstMatch
@@ -6529,7 +6623,7 @@ final class ScreenshotTests: JPUITestCase {
     func testCapturesTripBookOpened() {
         // `-JPPreviewPullProbe`: 押した時間・開こうとした本・止めた理由・開く段階（`trips.slide.probe`・Mac run 2228 の3回目の外れの事実取り）
         let app = launchTrunk(["-JPPreviewTripShelf", "many", "-JPPreviewPullProbe", "YES"])
-        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openTripShelf(app) else { return XCTFail("本棚を開けない") }
         let spine = app.descendants(matching: .any)["trips.book"].firstMatch
         guard spine.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
         swipeUp(app, upTo: 3, pause: 1) { spine.isHittable }
@@ -6570,7 +6664,7 @@ final class ScreenshotTests: JPUITestCase {
     /// 日数・たどった場所なし）
     func testCapturesTripBookStates() {
         let app = launchTrunk(["-JPPreviewTripShelf", "states"])
-        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openTripShelf(app) else { return XCTFail("本棚を開けない") }
         // 長い題
         guard openBook(app, titled: "新倉山浅間公園") else { return XCTFail("長い題の一冊を開けない") }
         Thread.sleep(forTimeInterval: 2)
@@ -6617,7 +6711,7 @@ final class ScreenshotTests: JPUITestCase {
     /// 1日目へめくれ、線の上から縦に動かした指は今までどおり送るだけで、写真は替わらない
     func testTripBookRouteTrace() {
         let app = launchTrunk(["-JPPreviewTripShelf", "trace", "-JPPreviewLayoutProbe", "YES"])
-        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openTripShelf(app) else { return XCTFail("本棚を開けない") }
         guard openBook(app, titled: "金沢") else { return XCTFail("一冊を開けない") }
         let route = app.descendants(matching: .any)["trips.route"].firstMatch
         let window = app.descendants(matching: .any)["trips.trace.window"].firstMatch
@@ -6671,7 +6765,7 @@ final class ScreenshotTests: JPUITestCase {
     /// 端末の中の見本の通信（`-JPPreviewLocalBackend`）。サーバーには何も送らない
     func testCapturesTripBookDayWords() {
         let app = launchTrunk(["-JPPreviewTripShelf", "states", "-JPPreviewLocalBackend", "YES", "-JPOnDeviceAI", "sample"])
-        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openTripShelf(app) else { return XCTFail("本棚を開けない") }
         guard openBook(app, titled: "新倉山浅間公園") else { return XCTFail("一冊を開けない") }
         let draft = app.buttons["trips.dayWords.1.draft"].firstMatch
         swipeUp(app, upTo: 4, pause: 1) { draft.exists && draft.isHittable }
@@ -6699,7 +6793,7 @@ final class ScreenshotTests: JPUITestCase {
     /// `many` の長い一冊を3回終わりまで送り、1本の時間の上限（5分）を超えた。2本に分け、短い一冊を送る
     func testTripBookNeighborSameYearAndBackToShelf() {
         let app = launchTrunk(["-JPPreviewTripShelf", "states", "-JPPreviewPullProbe", "YES"])
-        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openTripShelf(app) else { return XCTFail("本棚を開けない") }
         let book = TripBookNeighborDriver(app: app, shelf: self)
         guard book.open(titled: "新倉山浅間公園", step: "open-arakurayama") else { return }
         guard book.turn(to: "前の一冊", step: "same-year") else { return }
@@ -6715,32 +6809,13 @@ final class ScreenshotTests: JPUITestCase {
     /// （2026 の段の「那覇」）を押す → 別の年の段の一冊が開く。「戻る」で棚へ戻る（棚の背が出て、開く段階が idle）
     func testTripBookNeighborOtherYear() {
         let app = launchTrunk(["-JPPreviewTripShelf", "many", "-JPPreviewPullProbe", "YES"])
-        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openTripShelf(app) else { return XCTFail("本棚を開けない") }
         let book = TripBookNeighborDriver(app: app, shelf: self)
         guard book.open(titled: "日光", step: "open-nikko") else { return }
         guard book.turn(to: "次の一冊", step: "other-year") else { return }
         Thread.sleep(forTimeInterval: 1)
         app.navigationBars.buttons.firstMatch.tap()
         book.expectShelf(step: "nav-back", after: "「戻る」")
-    }
-
-    /// **ほかの人の一冊**: 見本 `others`（`states` の4冊を人の棚として開く）。表紙の下に持ち主の行、送る・ストーリーは
-    /// 出さない。終わりの所の前と次の一冊は公開している一冊だけ（自分だけの「京都」を出さない）
-    func testCapturesOthersTripBook() {
-        let app = launchTrunk(["-JPPreviewTripShelf", "others"])
-        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
-        guard openBook(app, titled: "金沢") else { return XCTFail("一冊を開けない") }
-        Thread.sleep(forTimeInterval: 2)
-        XCTAssertTrue(app.buttons["trips.owner"].firstMatch.exists, "ほかの人の一冊に持ち主の行が無い")
-        XCTAssertFalse(app.buttons["trips.share"].firstMatch.exists, "ほかの人の一冊に「この一冊を送る」が出た")
-        XCTAssertFalse(app.buttons["trips.story"].firstMatch.exists, "ほかの人の一冊に「ストーリーに」が出た")
-        shoot(app, "34m-ほかの人の一冊")
-        let back = app.buttons["trips.backToShelf"].firstMatch
-        swipeUp(app, upTo: 12, pause: 0.8) { back.exists && back.isHittable }
-        guard back.exists else { return XCTFail("終わりの所の「棚に戻る」が無い") }
-        let neighbors = app.buttons.matching(identifier: "trips.neighbor").allElementsBoundByIndex.map(\.label)
-        XCTAssertFalse(neighbors.contains { $0.contains("京都") }, "人の一冊で、自分だけの一冊を前と次に出した: \(neighbors)")
-        shoot(app, "34n-ほかの人の一冊（終わりの所）")
     }
 
     /// 棚で、読み上げの題に `titled` を含む背を押して一冊を開く（数字の段が出るまで待つ）。
@@ -6797,7 +6872,7 @@ final class ScreenshotTests: JPUITestCase {
         func slideProbe() -> String {
             return shelfProbeLine(app)
         }
-        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openTripShelf(app) else { return XCTFail("本棚を開けない") }
         let spines = app.descendants(matching: .any).matching(identifier: "trips.book")
         guard spines.firstMatch.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
         swipeUp(app, upTo: 3, pause: 1) { spines.element(boundBy: 1).isHittable }
@@ -6879,30 +6954,24 @@ final class ScreenshotTests: JPUITestCase {
             + " 本棚が出てからの主の糸の塞がり=\(field("stall"))ms（probe=\(line)）"
     }
 
-    /// 旅の記録のタブを選ぶ（マイページ → 旅の記録）
+    /// 本棚を選ぶ（マイページ → 本棚）
     private func openTripShelf(_ app: XCUIApplication) -> Bool {
         guard openTab(app, 4) else { return false }
         return selectTripsTab(app)
     }
 
-    /// 頭の荷札の列（旅行プラン、共同アルバム、旅のスタンプ帳・高さ 44pt）。トランクとすれちがい帳は 2026-12-11 にメニューへ移した
-    /// （札 #875 の3）。スタンプ帳は 2026-12-21 に足した（板 18e・横に送る列の3つ目）
-    private func assertToolTags(_ app: XCUIApplication) {
-        for id in ["trips.plans", "trips.albums", "trips.stampBook"] {
-            let tag = app.buttons[id].firstMatch
-            guard tag.waitForExistence(timeout: 10) else { XCTFail("荷札 \(id) が無い"); continue }
-            // 端数の丸め（run 2156: 43.99999999999994）を許す。ほかの 44pt の見張りと同じ `44 - 0.01`
-            XCTAssertGreaterThanOrEqual(tag.frame.height, 44 - 0.01, "荷札 \(id) が 44pt 未満")
-        }
-        // 荷札が出てから、外した2つが無いことを見る
-        for id in ["trips.trunk", "trips.passBook"] {
-            XCTAssertFalse(app.buttons[id].firstMatch.exists, "マイページに \(id) の荷札が残っている")
-        }
+    /// 本棚の頭の「自分だけに見えます」と旅行プラン（2026-12-31。共同アルバムと旅のスタンプ帳の入口はメニュー）
+    private func assertShelfHeader(_ app: XCUIApplication) {
+        XCTAssertTrue(app.descendants(matching: .any)["trips.onlyMe"].firstMatch.waitForExistence(timeout: 10), "本棚の頭に「自分だけに見えます」が無い")
+        let plans = app.buttons["trips.plans"].firstMatch
+        XCTAssertTrue(plans.exists, "本棚の頭に旅行プランの入口が無い")
+        // 端数の丸め（run 2156: 43.99999999999994）を許す。ほかの 44pt の見張りと同じ `44 - 0.01`
+        XCTAssertGreaterThanOrEqual(plans.frame.height, 44 - 0.01, "旅行プランの入口が 44pt 未満")
     }
 
     // MARK: - 旅の記録の行を開く・送る（2026-11-23 にとおまわり号の試験を消したときに残した道具・札 #709）
 
-    /// マイページ → 旅の記録のタブ → 行 `id` を押す。押せたら true
+    /// マイページ → 本棚 → 行 `id` を押す。押せたら true
     private func openTripsRow(_ app: XCUIApplication, _ id: String) -> Bool {
         // 同意の画面がまだ（また）出ていたら、ここで押して記録する（run 686 は同意の画面のまま 20 秒待って落ちた）
         if app.buttons["legal.agree"].exists {
@@ -6911,7 +6980,7 @@ final class ScreenshotTests: JPUITestCase {
         }
         let tabBar = app.tabBars.firstMatch
         guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else {
-            note(app, "旅の記録の行 \(id)", "下の札（タブ）が出ない")
+            note(app, "本棚の行 \(id)", "下の札（タブ）が出ない")
             return false
         }
         tabBar.buttons.element(boundBy: 4).tap()
@@ -6931,10 +7000,10 @@ final class ScreenshotTests: JPUITestCase {
         // 🔴 旅の記録のタブが「読み込み中」のまま 15 秒を越えることがある（PR #390 の検証 run 728）。長めに待ち、
         // 出なければタブを押し直してもう一度待つ（`TripsTabWait`・`CriticalFlowTests` と共通）
         let shown = TripsTabWait.waitForRow(row, tripsTab: tripsTab) {
-            note(app, "旅の記録の行 \(id)", "\(Int(TripsTabWait.firstWait)) 秒待っても \(id) が出ない。タブを押し直す")
+            note(app, "本棚の行 \(id)", "\(Int(TripsTabWait.firstWait)) 秒待っても \(id) が出ない。タブを押し直す")
         }
         guard shown else {
-            note(app, "旅の記録の行 \(id)", "旅の記録のタブに \(id) が出ない")
+            note(app, "本棚の行 \(id)", "本棚に \(id) が出ない")
             return false
         }
         // 行の上の旅の棚・端末の一冊・旅のトランクの行は、読み終えた順に後から出て行を押し下げる（684: 5 回送っても行に
@@ -6948,7 +7017,7 @@ final class ScreenshotTests: JPUITestCase {
             if !row.exists {
                 let back = app.navigationBars.buttons["BackButton"].firstMatch
                 guard back.exists else { break }
-                note(app, "旅の記録の行 \(id)", "送っている間に別の画面へ移った。戻って探し直す")
+                note(app, "本棚の行 \(id)", "送っている間に別の画面へ移った。戻って探し直す")
                 back.tap()
                 guard row.waitForExistence(timeout: 10) else { break }
                 pushes += 1
@@ -6963,7 +7032,7 @@ final class ScreenshotTests: JPUITestCase {
             pushes += 1
         }
         guard row.exists, row.isHittable else {
-            note(app, "旅の記録の行 \(id)", "\(pushes) 回送っても \(id) を押せない（\(row.exists ? "\(row.frame)" : "行が無い")）")
+            note(app, "本棚の行 \(id)", "\(pushes) 回送っても \(id) を押せない（\(row.exists ? "\(row.frame)" : "行が無い")）")
             return false
         }
         row.tap()
@@ -8212,7 +8281,7 @@ final class ScreenshotTests: JPUITestCase {
         open.tap()
         let equip = app.buttons["trunk.gachaOpen.equip"].firstMatch
         guard equip.waitForExistence(timeout: 10) else { return XCTFail("開けた画面が出ない") }
-        // 割れて部品が出て、文が段階で出そろうまで（約 1.2 秒）
+        // カプセルが手元へ来て割れ、文が出そろうまで（約 1.6 秒）
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "98a-カプセルを開けた")
         let title = app.descendants(matching: .any)["trunk.gachaOpen.title"].firstMatch
@@ -8231,6 +8300,29 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "98b-中身と確率")
     }
 
+    /// **開けた部品をトランクに付ける**: 出たカプセルを押して開け、「トランクに付ける」で部品が下のトランクへ飛び、
+    /// 「付けました」のあと自分で機械へ戻る（押す回数は、回す、開ける、付けるの3回）
+    func testCapturesTrunkGachaEquip() {
+        let app = launchTrunk(["-JPPreviewTrunk", "YES"])
+        guard openTrunk(app) else { return XCTFail("旅のトランクを開けない") }
+        guard openTrunkRow(app, "trunk.gacha.open") else { return XCTFail("カプセルの機械の入口が無い") }
+        let insert = app.buttons["trunk.gacha.insert"].firstMatch
+        guard insert.waitForExistence(timeout: 10) else { return XCTFail("「硬貨を入れて回す」が無い") }
+        insert.tap()
+        let capsule = app.buttons["trunk.gacha.capsule"].firstMatch
+        guard capsule.waitForExistence(timeout: 10) else { return XCTFail("1周してもカプセルが出ない") }
+        XCTAssertGreaterThanOrEqual(capsule.frame.height, 44, "出たカプセルの当たりが 44pt 未満")
+        capsule.tap()
+        let equip = app.buttons["trunk.gachaOpen.equip"].firstMatch
+        guard equip.waitForExistence(timeout: 10) else { return XCTFail("開けた画面が出ない") }
+        equip.tap()
+        XCTAssertTrue(app.staticTexts["trunk.gachaOpen.attached"].firstMatch.waitForExistence(timeout: 5), "付けたことが分からない")
+        shoot(app, "98h-部品がトランクに付く")
+        XCTAssertTrue(insert.waitForExistence(timeout: 10), "付けたあと、自分で機械へ戻らない")
+        XCTAssertFalse(equip.exists, "開けた画面が残っている")
+        shoot(app, "98i-カプセルの機械（付けて戻った）")
+    }
+
     /// **カプセルの機械（硬貨がありません）**: `-JPPreviewTrunkCoins 0`。回すボタンの代わりに「写真を投稿する」の一手
     /// （埋め方の一手）。回すボタンが出ていたら落とす
     func testCapturesTrunkGachaNoCoins() {
@@ -8245,7 +8337,7 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(app.buttons["trunk.gacha.insert"].firstMatch.exists, "硬貨 0 で回すボタンが出ている")
     }
 
-    /// **カプセルの機械（圏外）**: 回す前に「電波が無いので回せません。硬貨は減りません」と言い、ボタンは押せない。
+    /// **カプセルの機械（圏外）**: 回す前に「電波が戻ると回せます。硬貨は減りません」と言い、ボタンは押せない。
     /// 見本の入り方で電波なしの帯が出ない作りなら撮らずに抜ける
     func testCapturesTrunkGachaOffline() {
         let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewOffline", "YES"])
@@ -8287,7 +8379,7 @@ final class ScreenshotTests: JPUITestCase {
                 Thread.sleep(forTimeInterval: 1)
                 continue
             }
-            // 割れて部品が出て、文が出そろうまで（約 2 秒）
+            // カプセルが手元へ来て割れ、文が出そろうまで（約 1.6 秒）
             Thread.sleep(forTimeInterval: 3)
             shoot(app, "98e-カプセルを開けた（持っている部品・硬貨が戻る）")
             let note = app.staticTexts["trunk.gachaOpen.note"].firstMatch
@@ -8511,7 +8603,7 @@ final class ScreenshotTests: JPUITestCase {
             guard insert.waitForExistence(timeout: 10), insert.isEnabled else { return XCTFail("\(draw + 1) 回目の硬貨を入れられない") }
             // 「硬貨を入れて回す」1つでハンドルが自分で1周する
             insert.tap()
-            let capsule = app.buttons["trunk.gacha.openCapsule"].firstMatch
+            let capsule = app.buttons["trunk.gacha.capsule"].firstMatch
             guard capsule.waitForExistence(timeout: 10) else { return XCTFail("1周してもカプセルが出ない") }
             capsule.tap()
             let keep = app.buttons["trunk.gachaOpen.keep"].firstMatch
@@ -9321,6 +9413,12 @@ final class ScreenshotTests: JPUITestCase {
 
     // MARK: - アイコンとカバー（#304・2026-10-18・板「12 アイコンとカバー」）
 
+    /// マイページの「投稿」の右隣の札（「人気」は、いいねの付いた写真が足りる利用者だけに出る）
+    private func rightOfPosts(_ app: XCUIApplication) -> XCUIElement {
+        let popular = app.buttons["profile.tab.popular"].firstMatch
+        return popular.exists ? popular : app.buttons["profile.tab.trips"].firstMatch
+    }
+
     /// 起動（見本の利用者・`-JPPreviewNoCover` でカバーが無い姿）してマイページを開く
     /// - Parameter userId: 端末に残る操作（ブロック）をする試験は、ほかの試験と違う人にする
     private func launchProfileLooks(_ extra: [String] = [], userId: String? = nil) -> XCUIApplication {
@@ -9448,7 +9546,6 @@ final class ScreenshotTests: JPUITestCase {
         guard openTab(app, 4) else { return }
         guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 20) else { return }
         let posts = app.buttons["profile.tab.posts"].firstMatch
-        let trips = app.buttons["profile.tab.trips"].firstMatch
         guard posts.waitForExistence(timeout: 10) else { return }
         let photo = app.buttons["mypage.photo"].firstMatch
         guard photo.waitForExistence(timeout: 15) else { return }
@@ -9464,22 +9561,24 @@ final class ScreenshotTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 1)
         }
         guard photo.isHittable else { return }
-        // 写真の高さは先に控える（旅の記録へ替わると、投稿の格子は読み上げから外れて引けない）
+        // 「投稿」の右隣。いいねの付いた写真が足りる利用者では「人気」、足りなければ「旅の記録」
+        let next = rightOfPosts(app)
+        // 写真の高さは先に控える（右隣の札へ替わると、投稿の格子は読み上げから外れて引けない）
         let photoY = photo.frame.midY
         let spot = origin.withOffset(CGVector(dx: width * 0.5, dy: photoY))
 
         // 写真の上で、勢いのある払い（指を離すまで止めない）
         photo.swipeLeft()
         Thread.sleep(forTimeInterval: 1.5)
-        XCTAssertTrue(trips.isSelected, "格子の上を勢いよく左へ払っても「旅の記録」に替わらない")
-        shoot(app, "14q-マイページ（格子の上を払って旅の記録へ）")
+        XCTAssertTrue(next.isSelected, "格子の上を勢いよく左へ払っても右隣の札に替わらない")
+        shoot(app, "14q-マイページ（格子の上を払って右隣の札へ）")
 
         // 同じ所を右へ速く払って戻る
         origin.withOffset(CGVector(dx: width * 0.2, dy: photoY))
             .press(forDuration: 0.01, thenDragTo: origin.withOffset(CGVector(dx: width * 0.85, dy: photoY)),
                    withVelocity: .fast, thenHoldForDuration: 0)
         Thread.sleep(forTimeInterval: 1.5)
-        XCTAssertTrue(posts.isSelected, "旅の記録の中身を右へ速く払っても「投稿」に戻らない")
+        XCTAssertTrue(posts.isSelected, "右隣の札の中身を右へ速く払っても「投稿」に戻らない")
 
         // 縦に送れる（払いが縦のスクロールを奪わない）
         let rowY = posts.frame.minY
@@ -9749,7 +9848,6 @@ final class ScreenshotTests: JPUITestCase {
         guard openTab(app, 4) else { return }
         guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 20) else { return }
         let posts = app.buttons["profile.tab.posts"].firstMatch
-        let trips = app.buttons["profile.tab.trips"].firstMatch
         guard posts.waitForExistence(timeout: 10) else { return }
         // 札の行を画面の上のほう（高さの 35%）まで、勢いを付けずに引き上げる。`swipeUp` は勢いで
         // 札の行を画面の外まで飛ばすことがあり、run 702 はそれで何も撮らずに抜けた
@@ -9766,6 +9864,8 @@ final class ScreenshotTests: JPUITestCase {
         guard posts.isHittable else { return }
         let rowY = posts.frame.minY
         let hadPhoto = app.buttons["mypage.photo"].firstMatch.waitForExistence(timeout: 10)
+        // 「投稿」の右隣。いいねの付いた写真が足りる利用者では「人気」、足りなければ「旅の記録」
+        let next = rightOfPosts(app)
 
         // 札の行の高さで、画面の横幅の半分ほどを払う（小さな札1つの上の `swipeLeft` だと距離が足りないことがある）
         func swipeRow(left: Bool) {
@@ -9778,9 +9878,9 @@ final class ScreenshotTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 1)
         }
         swipeRow(left: true)
-        XCTAssertTrue(trips.isSelected, "札の行を左へ払っても「旅の記録」に替わらない")
+        XCTAssertTrue(next.isSelected, "札の行を左へ払っても右隣の札に替わらない")
         XCTAssertEqual(posts.frame.minY, rowY, accuracy: 2, "切り替えで札の行の位置が跳んだ")
-        shoot(app, "14n-マイページ（払って旅の記録へ）")
+        shoot(app, "14n-マイページ（払って右隣の札へ）")
 
         swipeRow(left: false)
         XCTAssertTrue(posts.isSelected, "札の行を右へ払っても「投稿」に戻らない")
@@ -9808,7 +9908,7 @@ final class ScreenshotTests: JPUITestCase {
         origin.withOffset(CGVector(dx: app.frame.width * 0.8, dy: gridY))
             .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: app.frame.width * 0.2, dy: gridY)))
         Thread.sleep(forTimeInterval: 1.5)
-        XCTAssertTrue(trips.isSelected, "格子の上を左へ払っても「旅の記録」に替わらない")
+        XCTAssertTrue(next.isSelected, "格子の上を左へ払っても右隣の札に替わらない")
         shoot(app, "14p-マイページ（深く送ってから替えると頭から）")
         // 札の行は上に留まるので、札の位置では「頭から」を言えない（いつも上端に居る）。
         // 投稿へ戻し、格子の1枚目が札の行のすぐ下に来ていれば、替えたときに頭へ送れている
@@ -10134,7 +10234,7 @@ final class ScreenshotTests: JPUITestCase {
         // 留まった札を押すと替わる。札の行は同じ位置。**押すのは札の上半分**（見えない入れ物が重なる所）
         tapNearTop(app, trips)
         Thread.sleep(forTimeInterval: 1)
-        XCTAssertTrue(trips.isSelected, "\(suffix): 留まった「旅の記録」の札の上半分を押しても替わらない")
+        XCTAssertTrue(trips.isSelected, "\(suffix): 留まった「本棚」の札の上半分を押しても替わらない")
         XCTAssertEqual(posts.frame.minY, pinnedY, accuracy: 2, "\(suffix): 替えたら札の行が留まった位置から動いた")
 
         // 投稿へ戻すと頭から（格子の1枚目が札の行のすぐ下）。こちらも札の上半分を押す
@@ -10147,11 +10247,11 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **とても大きい字で、留まった札の行を横に払う**（#187 案 B「絵と字」の確かめ役の指摘）。札の行は2行に折っても
-    /// 4列に入らないと、横に送る並び（`ProfileTabColumnRow` の `ScrollView(.horizontal)`）に替わる。留まった札の払い
+    /// 等しい列に入らないと、横に送る並び（`ProfileTabColumnRow` の `ScrollView(.horizontal)`）に替わる。留まった札の払い
     /// （`ProfileTabOverlaySwipe` の `simultaneousGesture`）と、横に送る並びの指がぶつかるかはコードから読んだだけでは
     /// 分からない——**推定で直さず、数を取る**（CLAUDE.md「推定で直さない」）。字の大きさ（AX1・AX3・AX5）ごとに、
     /// 留まったときと払った後の「選んでいる札・札の位置・横に送る並びか・中身の位置」を`[tabsAX]` の行でログ（と注記）
-    /// に出す。合否: 選んでいる札がちょうど1つ・左へ払えば「旅の記録」、右へ払えば「投稿」に替わる（2026-11-14 Mac run
+    /// に出す。合否: 選んでいる札がちょうど1つ・左へ払えば「投稿」の右隣、右へ払えば「投稿」に替わる（2026-11-14 Mac run
     /// 1233 の記録で原因を確かめてから足した・`ProfileTabSwipe.yieldsToHorizontalScrollers`）・中身が選んでいる
     /// 札のもので、横にずれて止まっていない。名指し: `screens=testPinsMyPageTabs`（既存の `testPinsMyPageTabs` と一緒に
     /// 選ばれる）
@@ -10181,21 +10281,21 @@ final class ScreenshotTests: JPUITestCase {
         tabBar.buttons.element(boundBy: 4).tap()
         let edit = app.buttons["mypage.edit"].firstMatch
         XCTAssertTrue(edit.waitForExistence(timeout: 20), "\(tag): マイページの見出しが出ない")
-        // マイページの札の並び（`ProfileTab.tabs(isMe: true)`）
-        let ids = ["posts", "trips", "wishlist", "favorites"]
-        let tabs = ids.map { app.buttons["profile.tab.\($0)"].firstMatch }
-        XCTAssertTrue(tabs[0].waitForExistence(timeout: 10), "\(tag): 区分の札（投稿）が見つからない")
+        XCTAssertTrue(app.buttons["profile.tab.posts"].firstMatch.waitForExistence(timeout: 10), "\(tag): 区分の札（投稿）が見つからない")
         let photo = app.buttons["mypage.photo"].firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 20), "\(tag): 投稿の格子が出ない（深く送れない）")
-        guard tabs[0].exists, photo.exists else { return }
+        guard photo.exists else { return }
+        // マイページの札の並び（`ProfileTab.tabs`）。「人気」は写真を読んだあとに、足りる利用者だけに出る
+        let ids = ["posts", "popular", "trips"]
+            .filter { $0 != "popular" || app.buttons["profile.tab.popular"].firstMatch.exists }
+        let tabs = ids.map { app.buttons["profile.tab.\($0)"].firstMatch }
         // カバーは通信で来る（来てから測る）
         Thread.sleep(forTimeInterval: 3)
         let pinnedRow = app.descendants(matching: .any)["mypage.tabs.pinned"].firstMatch
         let swipeProbe = app.descendants(matching: .any)["mypage.tabs.probe"].firstMatch
         let width = app.frame.width
-        // 旅の記録の中身の目印（見本の利用者で出るものから、在る最初の1つ）
-        // 左の荷札（旅行プラン）を先に見る（右の共同アルバムは画面の半分より右に在る）
-        let tripMarks = ["trips.plans", "trips.albums"]
+        // 本棚の中身の目印（左の端にある）
+        let tripMarks = ["trips.onlyMe"]
             .map { app.descendants(matching: .any)[$0].firstMatch }
 
         /// 画面と交わっているか。**画面の外の要素に `isHittable` を聞かない**——横に送る並びで画面の外へ出た札に聞くと、
@@ -10248,12 +10348,21 @@ final class ScreenshotTests: JPUITestCase {
                 if photo.exists {
                     XCTAssertEqual(photo.frame.minX, photoX, accuracy: 2, "\(tag) \(step): 投稿の中身が横にずれて止まった")
                 }
+            case "popular":
+                XCTAssertFalse(onScreen(photo) && photo.isHittable, "\(tag) \(step): 人気を選んでいるのに投稿の格子が押せる")
+                let popularPhoto = app.buttons["profile.popular.photo"].firstMatch
+                XCTAssertTrue(popularPhoto.exists, "\(tag) \(step): 人気を選んでいるのに格子が見えない")
+                if popularPhoto.exists {
+                    // 1枚目はいつも左端の列（投稿の格子は下書きの札が先頭に並ぶことがあるので、位置を比べない）
+                    XCTAssertTrue((-2...width * 0.2).contains(popularPhoto.frame.minX),
+                                  "\(tag) \(step): 人気の中身が横にずれて止まった（\(frame(popularPhoto))）")
+                }
             case "trips":
                 // 選んでいない札は読み上げから外す（`ProfileTabPager`）——投稿の格子が押せれば中身が替わっていない
-                XCTAssertFalse(onScreen(photo) && photo.isHittable, "\(tag) \(step): 旅の記録を選んでいるのに投稿の格子が押せる")
+                XCTAssertFalse(onScreen(photo) && photo.isHittable, "\(tag) \(step): 本棚を選んでいるのに投稿の格子が押せる")
                 if let mark = tripMark() {
                     XCTAssertTrue(mark.frame.minX >= -2 && mark.frame.minX < width * 0.5,
-                                  "\(tag) \(step): 旅の記録の中身が横にずれて止まった（\(frame(mark))）")
+                                  "\(tag) \(step): 本棚の中身が横にずれて止まった（\(frame(mark))）")
                 }
             default:
                 break
@@ -10275,11 +10384,11 @@ final class ScreenshotTests: JPUITestCase {
         let photoX = photo.exists ? photo.frame.minX : 0
         shoot(app, "14y-マイページ（大きい字で札が留まる・\(tag)）")
 
-        // 1. 留まった札の行を左へ払う（投稿 → 旅の記録のはず。替わらなくても数は残す）
+        // 1. 留まった札の行を左へ払う（投稿 → 右隣の札のはず。替わらなくても数は残す）
         swipeRow(left: true)
         log("after-left")
         shoot(app, "14y-マイページ（大きい字で留まった札を左へ払う・\(tag)）")
-        checkSettled("左へ払った後", allowed: ["trips"], photoX: photoX)
+        checkSettled("左へ払った後", allowed: [ids[1]], photoX: photoX)
 
         // 2. 右へ払って戻す（替えた札は頭から見せるので、留まりが外れていれば元の行の上で払う。どちらかはログの pinned=）
         swipeRow(left: false)
@@ -10363,14 +10472,14 @@ final class ScreenshotTests: JPUITestCase {
             XCTAssertGreaterThanOrEqual(edit.frame.maxX, width - 16 - 2, "\(suffix): 「編集」が右端にない")
             XCTAssertGreaterThanOrEqual(edit.frame.height, 44, "\(suffix): 「編集」の当たりが 44pt 未満")
             XCTAssertEqual(edit.label, "プロフィールを編集", "\(suffix): 読み上げが変わった")
-            // 額縁も無い回: 顔の段が右上の設定の丸と同じ高さ。数は丸の下に潜らない
+            // 額縁も無い回: 顔の段は右上の丸の下から始まる（数が丸の下に潜らない）
             if extra.contains("-JPPreviewBareHeader") {
                 XCTAssertFalse(app.descendants(matching: .any)["mypage.coverFrame"].firstMatch.exists,
                                "\(suffix): 額縁が出ている")
                 let gear = app.buttons["設定"].firstMatch
                 if gear.exists {
-                    XCTAssertLessThanOrEqual(stats.frame.maxX, gear.frame.minX + 1,
-                                             "\(suffix): 数が設定の丸の下に潜っている（\(stats.frame.maxX) / \(gear.frame.minX)）")
+                    XCTAssertGreaterThanOrEqual(stats.frame.minY, gear.frame.maxY - 1,
+                                                "\(suffix): 数が設定の丸に重なっている（\(stats.frame.minY) / \(gear.frame.maxY)）")
                 }
             }
             shoot(app, "108-マイページ（見出しの並び・\(suffix)）")
@@ -13087,25 +13196,8 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertGreaterThanOrEqual(clear.frame.height, 44, "「やり直す」が 44pt 未満")
     }
 
-    /// **ほかの人の旅を同じ順で旅行プランに**（板 Trv7New）。一冊の下の帯から日付の段が開く
-    func testCapturesTripRouteCopy() {
-        let app = launchTrunk(["-JPPreviewTripShelf", "others"])
-        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
-        guard openBook(app, titled: "金沢") else { return XCTFail("一冊を開けない") }
-        let copy = app.buttons["trips.copyRoute"].firstMatch
-        guard expect(copy.waitForExistence(timeout: 10) && copy.isHittable, "「同じ順で旅行プランにする」", app) else { return }
-        XCTAssertGreaterThanOrEqual(copy.frame.height, 44, "「同じ順で旅行プランにする」が 44pt 未満")
-        waitUntilStill(copy)
-        shoot(app, "124a-ほかの人の一冊（同じ順で旅行プランにする）")
-        copy.tap()
-        let toDraft = app.buttons["tripCreate.toDraft"].firstMatch
-        guard expect(toDraft.waitForExistence(timeout: 20), "写した旅の日付の段", app) else { return }
-        waitUntilStill(toDraft)
-        shoot(app, "124b-同じ順の旅行プラン（日付）")
-    }
-
-    /// **途中で寄れる所**（板 Mr1New）。見本の金沢のプランで、金沢城公園と千里浜の間の行の「途中に〇か所」を押し、1つ
-    /// 入れて（入れました）、もう一度押して取り消す
+    /// **途中で寄れる所**（板 Mr1New）。見本の金沢のプランで、金沢城公園と千里浜の間の行の「途中に〇か所」を押し、
+    /// 1つ入れて（入れました）、もう一度押して取り消す
     func testCapturesTripVia() {
         let app = launchTrunk(["-JPTripPlanFixture", "YES"])
         guard openFixturePlan(app) else { return unreached(app, "見本の旅行プラン") }
@@ -13546,7 +13638,8 @@ final class ScreenshotTests: JPUITestCase {
             predicate: NSPredicate(format: "value CONTAINS ';zoom=1;'"), object: probe)], timeout: 8) == .completed
         XCTAssertTrue(zoomed, "ホームの札から開いた詳細が広がる形で開いていない: \(pullProbeValue(app))")
         let nearby = app.buttons["photo.nearby"].firstMatch
-        dragUp(app, from: 0.8, to: 0.35, upTo: 8, pause: 0.8) { nearby.exists && nearby.isHittable }
+        // 下の「ひとことの候補」より上から引く
+        dragUp(app, from: 0.68, to: 0.25, upTo: 8, pause: 0.8) { nearby.exists && nearby.isHittable }
         guard expect(nearby.exists && nearby.isHittable, "写真の詳細の「この近くで撮られた写真」の1枚", app) else { return }
         nearby.tap()
         // 積んだ詳細が窓に載ると目印が書き替わる（`DetailPullProbe.detailShown`）

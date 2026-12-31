@@ -1061,11 +1061,17 @@ final class NotificationsViewModel: ObservableObject {
         guard turn == findingTurn else { return nil }
         if mineState == .failed {
             let generation = self.generation
-            let reread = await Self.withinLimit { try await environment.photos.myPhotos() }
+            let reread = await Self.withinLimit { try await environment.photos.allMyPhotos() }
             guard turn == findingTurn else { return nil }
             settleMine(reread, generation: generation)
         }
         if let photo = mine.first(where: { $0.id == photoId }) { return found(photo, fromPublicFeed: false) }
+        // ほかの人の日常は、どの一覧にも無い。1枚だけ引く
+        if let answer = await Self.withinLimit({ try await environment.photos.photo(id: photoId).map { [$0] } ?? [] }) {
+            guard turn == findingTurn else { return nil }
+            if let photo = answer.first { return found(photo, fromPublicFeed: false) }
+        }
+        guard turn == findingTurn else { return nil }
         return fetched == nil || offline || mineState == .failed || mineState == .loading ? .failed : .gone
     }
 
@@ -1079,7 +1085,7 @@ final class NotificationsViewModel: ObservableObject {
         feedState = .loading
         mineState = .loading
         Task { settleFeed(await Self.withinLimit { try await environment.gallery.fetchPhotos() }, generation: generation) }
-        Task { settleMine(await Self.withinLimit { try await environment.photos.myPhotos() }, generation: generation) }
+        Task { settleMine(await Self.withinLimit { try await environment.photos.allMyPhotos() }, generation: generation) }
     }
 
     /// 写真の一覧を待つ上限（秒）。通信の時間切れ（20秒）より少し長く。**通信の手前（ログインの鍵など）で返らない回も

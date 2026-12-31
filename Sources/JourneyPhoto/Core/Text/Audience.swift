@@ -56,6 +56,11 @@ extension Audience {
           "Private photos stay yours. You can publish them later.")
     }
 
+    /// 日常の写真の但し書き（2026-12-31）。日常は、全体に公開しても検索には出ない
+    func photoNote(daily: Bool) -> String {
+        daily && self == .everyone ? L("だれでも見られます。検索には出ません", "Anyone can see it \u{2014} not in search") : photoNote
+    }
+
     /// 写真に付けたときの但し書き。**ストーリーとは効き方が違う。**
     ///
     /// 絞った写真は静的サイト（`app/data/photos.json`）に載らない＝**個別ページもサイトマップも作られない**。つまり

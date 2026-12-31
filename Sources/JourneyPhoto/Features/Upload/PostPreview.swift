@@ -93,13 +93,13 @@ enum PostPreview {
     static func stacksBar(accessibilitySize: Bool) -> Bool { accessibilitySize }
 
     /// 公開範囲の1行（シートのタブの下・印と字）。押す前に誰に見えるかが分かるように
-    static func audienceLine(published: Bool, audience: Audience) -> (symbol: String, text: String) {
+    static func audienceLine(published: Bool, audience: Audience, daily: Bool = false) -> (symbol: String, text: String) {
         guard published else {
             return ("lock", L("非公開。あなた以外には見えません", "Private. Only you can see it"))
         }
         // 「。」で区切る（中黒で並べない）。但し書きは写真の公開範囲の言葉（`Audience.photoNote`・2026-11-15 確かめ役の指摘で
         // そろえた。前はストーリーと同じ `note` で、ウェブサイトに載らないことが言えていなかった）
-        return (audience.systemImage, audience.label + L("。", ". ") + audience.photoNote)
+        return (audience.systemImage, audience.label + L("。", ". ") + audience.photoNote(daily: daily))
     }
 
     /// ホームに出るか。**非公開はホームに出ない**（公開の一覧に載らない）
@@ -112,7 +112,7 @@ enum PostPreview {
     ///   （`PhotoGroups.group`・`multiPhotoIds`）にそのまま任せる
     /// - 非公開は `published: false`（マイページの鍵の印と 55% の沈みは格子の部品が出す）
     static func photos(_ items: [Item], userId: String, displayName: String?, published: Bool, audience: Audience,
-                       grouped: Bool, category: String, tags: [String], song: Photo.Song? = nil,
+                       grouped: Bool, category: String, tags: [String], song: Photo.Song? = nil, daily: Bool = false,
                        now: Date) -> [Photo] {
         let created = ServerDate.string(now)
         return items.enumerated().compactMap { index, item in
@@ -136,6 +136,7 @@ enum PostPreview {
             if !location.isEmpty { row["location"] = location }
             if published, let wire = audience.wireValue { row["audience"] = wire }
             if grouped, items.count > 1 { row["groupId"] = groupId }
+            if daily { row["kind"] = Photo.dailyKind }
             if !category.isEmpty { row["category"] = category }
             if !tags.isEmpty { row["tags"] = tags }
             if let width = item.pixelWidth, let height = item.pixelHeight { row["width"] = width; row["height"] = height }

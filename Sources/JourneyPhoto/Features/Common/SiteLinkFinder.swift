@@ -67,17 +67,20 @@ enum SiteLinkFinder {
         }
     }
 
-    /// 写真1枚を読む口は無いので、取り直した一覧と自分の写真から探す（お知らせの `findPhoto` と同じ考え）
+    /// 取り直した一覧と自分の写真から探し、無ければ1枚だけ引く（ほかの人の日常は一覧に無い・お知らせの `findPhoto` と同じ考え）
     private static func findPhoto(environment: AppEnvironment, me: String?, hiding: ModerationSnapshot, offline: Bool,
                                   id: ([Photo]) -> String) async -> SiteLinkFound {
         let published = (try? await environment.gallery.fetchPhotos(force: true)).map { hiding.visible($0) }
         // 自分の写真（下書き・非公開も）。ログインしていない・読めなかったら空
-        let mine: [Photo] = me == nil ? [] : (try? await environment.photos.myPhotos()) ?? []
-        switch SiteLinkPhotoLookup.find(id(mine + (published ?? [])), published: published, mine: mine, offline: offline) {
+        let mine: [Photo] = me == nil ? [] : (try? await environment.photos.allMyPhotos()) ?? []
+        let wanted = id(mine + (published ?? []))
+        switch SiteLinkPhotoLookup.find(wanted, published: published, mine: mine, offline: offline) {
         case .found(let photo, let fromPublicFeed):
             return .target(.photo(LinkedPhoto(photo: photo, fromPublicFeed: fromPublicFeed)))
         case .gone:
-            return .gone(NotificationText.photoGoneMessage)
+            let found = me == nil ? try? await environment.daily.publicPhoto(id: wanted) : try? await environment.photos.photo(id: wanted)
+            guard let photo = found ?? nil, !hiding.visible([photo]).isEmpty else { return .gone(NotificationText.photoGoneMessage) }
+            return .target(.photo(LinkedPhoto(photo: photo, fromPublicFeed: false)))
         case .failed:
             return .failed(NotificationText.photoOpenFailedMessage)
         }

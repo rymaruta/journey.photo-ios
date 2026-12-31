@@ -49,13 +49,12 @@ enum ProfileSections {
     }
 
     /// 失敗の札（「もう一度」つき）が札の中身に出ているか。出ていれば、上の知らせで同じ失敗を重ねて言わない
-    /// - Parameter saved: 保存のタブが空のときの理由。写真が並んでいれば nil。`wishlist` と同じく、開いているタブの分だけ計算する
-    static func failureCardShown(tab: ProfileTab, saved: @autoclosure () -> LikedPhotos.EmptyState?,
+    /// - Parameter saved: 保存した写真が1枚も並ばない理由。写真が並んでいれば nil。`wishlist` と同じく、開いているタブの分だけ計算する
+    static func failureCardShown(tab: SavedTab, saved: @autoclosure () -> LikedPhotos.EmptyState?,
                                  wishlist: @autoclosure () -> WishlistState) -> Bool {
         switch tab {
-        case .favorites: return saved() == .unresolved
-        case .wishlist: return wishlist() == .couldNotLoad
-        default: return false
+        case .photos: return saved() == .unresolved
+        case .places: return wishlist() == .couldNotLoad
         }
     }
 

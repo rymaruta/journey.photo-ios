@@ -43,6 +43,8 @@ enum OfficialSpotIndex {
         fileprivate struct Row {
             /// 名前・英語名・読み・別名をそろえた字（空は落とす）
             let names: [Text]
+            /// `names` の先頭から、別名を除いた数
+            let ownNames: Int
             /// 国（日本は除く）・県・市区町村・県＋市・全部をつないだ字をそろえたもの（空は落とす）
             let regionFields: [Text]
         }
@@ -57,8 +59,9 @@ enum OfficialSpotIndex {
         init(_ spots: [OfficialSpot], aliases: [String: [String]] = [:]) {
             self.spots = spots
             rows = spots.map { spot in
-                Row(names: ([spot.name, spot.nameEn, spot.reading] + (aliases[spot.slug] ?? []))
-                        .map(OfficialSpotIndex.spotName).filter { !$0.isEmpty }.map(Text.init),
+                let own = [spot.name, spot.nameEn, spot.reading].map(OfficialSpotIndex.spotName).filter { !$0.isEmpty }
+                let others = (aliases[spot.slug] ?? []).map(OfficialSpotIndex.spotName).filter { !$0.isEmpty }
+                return Row(names: (own + others).map(Text.init), ownNames: own.count,
                     regionFields: OfficialSpotIndex.regionFields(spot).map(Text.init))
             }
         }
@@ -75,6 +78,19 @@ enum OfficialSpotIndex {
             matchPositions(query: query).map { i in
                 current.indices.contains(i) && current[i].spotId == spots[i].spotId ? current[i] : spots[i]
             }
+        }
+
+        /// 撮影地の欄の候補（公開済みで座標のある所だけ。渡された順）
+        func places(_ query: PlaceQuery) -> [(rank: Int, spot: OfficialSpot)] {
+            var seen = Set<String>()
+            var found: [(rank: Int, spot: OfficialSpot)] = []
+            for (row, spot) in zip(rows, spots) where !spot.isDraft && spot.coords != nil {
+                guard let rank = query.rank(names: row.names[..<row.ownNames], aliases: row.names[row.ownNames...],
+                                            regionFields: row.regionFields),
+                      seen.insert(spot.spotId).inserted else { continue }
+                found.append((rank, spot))
+            }
+            return found
         }
 
         /// 当たった行の位置（`spots` の添字）を `matches` と同じ順で。
@@ -95,6 +111,45 @@ enum OfficialSpotIndex {
                 }
                 .sorted { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1 }
                 .map(\.1)
+        }
+    }
+
+    /// 撮影地の欄の当て方（`PlaceChoices`）。小さいほど合う: 名前がぴったり 0、頭から 1、途中 2、
+    /// 空白で分けた言葉が名前と地域に全部入る（別名だけで当たるのも） 3、地域だけ 4。外れは nil
+    struct PlaceQuery {
+        fileprivate let whole: Prepared.Text
+        private let region: RegionQuery
+        private let words: [(name: Prepared.Text, region: RegionQuery)]
+
+        /// 語が空なら nil
+        init?(_ query: String) {
+            whole = Prepared.Text(OfficialSpotIndex.spotName(query))
+            guard !whole.value.isEmpty else { return nil }
+            // 保存した字「富士吉田市（山梨県）」でも当てられるように、括弧も区切りにする
+            region = RegionQuery(String(query.map { "（）()".contains($0) ? " " : $0 }))
+            words = region.words.map { ($0, RegionQuery($0.value)) }
+        }
+
+        fileprivate func rank(names: ArraySlice<Prepared.Text>, aliases: ArraySlice<Prepared.Text>,
+                              regionFields: [Prepared.Text]) -> Int? {
+            let own = OfficialSpotIndex.rankByNames(names, whole)
+            if own >= 0 { return own }
+            if OfficialSpotIndex.rankByNames(aliases, whole) >= 0 { return 3 }
+            if region.hits(regionFields) { return 4 }
+            guard words.count > 1 else { return nil }
+            let hitsAll = words.allSatisfy { word in
+                OfficialSpotIndex.rankByNames(names, word.name) >= 0 || OfficialSpotIndex.rankByNames(aliases, word.name) >= 0
+                    || word.region.hits(regionFields)
+            }
+            return hitsAll ? 3 : nil
+        }
+
+        /// 地図の検索の答えに当てる。`names` は名前（「富士吉田市」と「富士吉田」）、`area` はどこの
+        func rank(names: [String], area: [String]) -> Int? {
+            func texts(_ values: [String]) -> [Prepared.Text] {
+                values.map(OfficialSpotIndex.spotName).filter { !$0.isEmpty }.map(Prepared.Text.init)
+            }
+            return rank(names: texts(names)[...], aliases: [], regionFields: texts(area))
         }
     }
 
@@ -133,7 +188,7 @@ enum OfficialSpotIndex {
 
     /// Web の `rankByNames`。完全一致 0・前方一致 1・部分一致 2・外れ -1。
     /// `names` は**そろえ終えた**字（空は落としてある・`Prepared`）。部分一致はバイト列で下調べしてから字で比べる
-    fileprivate static func rankByNames(_ names: [Prepared.Text], _ needle: Prepared.Text) -> Int {
+    fileprivate static func rankByNames(_ names: some Sequence<Prepared.Text>, _ needle: Prepared.Text) -> Int {
         var rank = -1
         for name in names {
             if name.value == needle.value { return 0 }

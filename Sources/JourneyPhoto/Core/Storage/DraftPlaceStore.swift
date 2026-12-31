@@ -19,6 +19,8 @@ struct DraftPlaceStore {
         var latitude: Double?
         var longitude: Double?
         var area: String?
+        /// 市区町村（近くの場所だけ。撮影地の字に添える）。前の版の控えには無い
+        var city: String?
         /// `PlaceCandidate.Source`
         var source: Int
         /// 札の絵にする本人の写真の印と、一緒に選んだ写真から見つけたか（`PlaceCandidate`）。前の版の控えには無い
@@ -74,6 +76,8 @@ struct DraftPlaceStore {
     /// 位置情報のある写真と、本人が撮影地を入れた写真は探さない
     @MainActor
     static func searchItems(of draft: UploadDraftStore.Draft) -> [UploadDraftStore.Item] {
+        // 日常の写真の撮影地は探さない
+        guard draft.kind != Photo.dailyKind else { return [] }
         let items = UploadDraftStore.restorable(draft).items
         let oneSet = draft.groupsAsOnePost && draft.writesPerPhoto != true && draft.fromTrip != true
         return (oneSet ? Array(items.prefix(1)) : items).filter { item in
@@ -97,7 +101,10 @@ extension DraftPlaceStore.Place {
         self.init(name: candidate.name, latitude: candidate.coords?.lat, longitude: candidate.coords?.lng,
                   area: candidate.area, source: candidate.source.rawValue, photoId: candidate.photoId,
                   isTogether: candidate.isTogether ? true : nil)
-        if case .spot(let spot) = candidate.place { spotId = spot.spotId }
+        switch candidate.place {
+        case .spot(let spot): spotId = spot.spotId
+        case .nearby(let place): city = place.city
+        }
     }
 
     /// 候補に戻す。観光スポットは今の索引に在るものだけ
@@ -109,7 +116,7 @@ extension DraftPlaceStore.Place {
             place = .spot(spot)
         } else {
             guard let latitude, let longitude else { return nil }
-            place = .nearby(NearbyPlace(name: name, coords: Photo.Coords(lat: latitude, lng: longitude), kind: .sight, area: area))
+            place = .nearby(NearbyPlace(name: name, coords: Photo.Coords(lat: latitude, lng: longitude), kind: .sight, city: city, area: area))
         }
         return PlaceCandidate(place: place, source: source, photoId: photoId, isTogether: isTogether == true)
     }

@@ -23,12 +23,24 @@ struct Photo: Identifiable, Decodable, Equatable {
     /// 持たない写真もある（アプリが送り始めたのは 2026-09-22 から）
     let dominantColor: String?
 
-    let title: LocalizedText?
+    /// 旅か日常か（`daily` だけが入る。無ければ旅・2026-12-31 owner）。読むのは `isDaily`。
+    /// 日常の行には、題、撮影地、座標、カテゴリ、タグ、観光スポットが無い（サーバーが返さない）。
+    /// これらが `var` なのは、日常へ移した直後の姿を手元で作るため（`DailyMove.moved`）
+    var kind: Lenient<String>?
+    /// 日常の写真か。**旅の並び、地図、県、本棚、人気、数えるものには入れない**
+    var isDaily: Bool { kind?.value == Self.dailyKind }
+    static let dailyKind = "daily"
+
+    var title: LocalizedText?
     let description: LocalizedParagraphs?
-    let category: String?
-    let tags: [String]?
-    let location: String?
+    var category: String?
+    var tags: [String]?
+    var location: String?
     let published: Bool?
+    /// 運営が非公開にした印（2026-12-30）。**自分の一覧と管理の一覧だけが返す**。読むのは `isHiddenByAdmin`
+    let hiddenByAdmin: Lenient<Bool>?
+    /// 運営が非公開にした写真か。投稿した人は公開に戻せない（サーバーが 403 `HIDDEN_BY_ADMIN` で断る）
+    var isHiddenByAdmin: Bool { published == false && hiddenByAdmin?.value == true }
 
     /// いいねの数。**並び替えの「人気順」で使う。**
     /// `scripts/sync-photos-from-ddb.js` が公開 JSON に載せている
@@ -56,6 +68,11 @@ struct Photo: Identifiable, Decodable, Equatable {
     /// アプリだけが1つのカードに束ねる
     let groupId: String?
 
+    /// 並び順（`PhotoArrange`・2026-12-30）。`profileAt` はプロフィールで投稿した時刻の代わりに使う時刻、
+    /// `postOrder` は同じ `groupId` の中の順。並べていない写真には無い
+    var profileAt: String?
+    var postOrder: Int?
+
     /// 公開範囲（`followers` / `closeFriends`）。**付いていない＝全体に公開**。
     ///
     /// 付いている行は静的サイトの一覧に載らないので、ここに値が入るのは
@@ -67,26 +84,26 @@ struct Photo: Identifiable, Decodable, Equatable {
     /// `var` は編集の控えを一覧に重ねるとき、一覧の今の名前を残すため（`PhotoEditOverlay.overlaid`）
     var displayName: String?
     let createdAt: String?
-    let updatedAt: String?
+    var updatedAt: String?
     /// 撮影日（YYYY-MM-DD）。持っている写真は少ない（実データで 8/30）
     let date: String?
 
     /// 撮影地（約1km精度に丸め済み）
-    let coords: Coords?
+    var coords: Coords?
     /// 撮影スポット台帳（`app/data/spots.json`）への参照。
     ///
     /// **確定した紐づけにだけ入る。** 空の写真は今までどおり
     /// `location` の文字列だけを持つ——台帳はその上に足す情報で、
     /// 撮影地を置き換えるものではない。
-    let spotId: String?
+    var spotId: String?
     /// **自動の結びを本人が外した印**（`"off"` だけ・2026-10-31 journey.photo-ios#425）。
     /// 写真の詳細の「違う場所なので外す」で `PUT /photos/{id}` が書き、戻すと消える。
     /// 付いた写真は、表（`SpotPhotoLinks`）に載っていても自動では結ばない。`spotId` には効かない。
     /// **形の違う値で写真の行ごと落とさない**（`Lenient`）。読むのは `spotAutoMark`
-    let spotAuto: Lenient<String>?
+    var spotAuto: Lenient<String>?
     /// 位置が地名から補ったもの（サーバーの `geoApprox`・地域の代表点）。決まりで写真を求め直すとき
     /// （`SpotMatcher`）だけ読む。読むのは `isGeoApprox`
-    let geoApprox: Lenient<Bool>?
+    var geoApprox: Lenient<Bool>?
 
     /// 本人が外した印（`"off"`）。無い・読めない値は nil
     var spotAutoMark: String? { spotAuto?.value }
@@ -96,7 +113,7 @@ struct Photo: Identifiable, Decodable, Equatable {
     ///
     /// **ID だけ・今も見られるかは分からない。** 中身（題・画像・作者）は写真の詳細を開いたときに
     /// `GET /user/inspired/{id}` で確かめてから出す（`InspiredBy`）。ID だけで行を作らない
-    let inspiredBy: String?
+    var inspiredBy: String?
     /// この写真を作った元のストーリー（2026-11-11）。`keptFrom`＝画像を共有して残した／
     /// `fromStory`＝自分用に残すストーリーから写して残した。**本人の一覧（`/user/photos`）にだけ入る**
     let keptFrom: String?
@@ -286,6 +303,8 @@ struct Photo: Identifiable, Decodable, Equatable {
     var accessibilityText: String {
         let title = displayTitle
         if !title.isEmpty { return title }
+        // 日常には題も撮影地も無いので、ひとことで呼ぶ
+        if isDaily, let words = paragraphs.first { return words }
         let place = LocationMatch.display(location)
         if !place.isEmpty { return L("\(place) の写真", "Photo taken at \(place)") }
         return L("写真", "Photo")

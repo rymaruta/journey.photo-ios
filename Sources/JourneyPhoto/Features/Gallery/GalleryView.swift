@@ -14,6 +14,12 @@ struct GalleryView: View {
     /// 電波があるか（電波が無いときは前に見た写真の上に帯）
     @EnvironmentObject private var connectivity: Connectivity
     @StateObject private var model = GalleryViewModel()
+    /// 自分とフォロー中の人の日常（`GET /feed/daily`）
+    @StateObject private var daily = DailyPages()
+    /// 日常を読んだ人
+    @State private var dailyOwner: String?
+    /// 出ていない間に、旅と日常が入れ替わった
+    @State private var movedAway = false
     /// すれちがいの届いた束（板 PassHome）
     @EnvironmentObject private var pass: PassStore
     /// 開いている束。**出す口はここに置く**（札は `LazyVStack` の中なので）
@@ -107,8 +113,28 @@ struct GalleryView: View {
             // フィードは全画面の縦写真をめくる発見フィード（`DiscoverFeedView`）。自分の写真はマイページが持ち場
             // 切り替えは、読み込み中、失敗、圏外でもいつも同じ所に置く（読み終えたときに画面が跳ねない）
             if let side = homeSide {
-                HomeSideSwitch(side: Binding(get: { side }, set: { chooseSide($0) }))
+                HomeSideSwitch(side: Binding(get: { side }, set: { chooseSide($0) }), showsDaily: !dailyGroups.isEmpty)
             }
+            // 日常を見ている間も、一覧とフィードは下に残す（戻ったときに送った位置を失わない）
+            ZStack(alignment: .top) {
+                homeContent
+                    .viewTypeBoundary()
+                    .allowsHitTesting(homeSide != .daily)
+                    .accessibilityHidden(homeSide == .daily)
+                if homeSide == .daily {
+                    dailyFeed
+                        .viewTypeBoundary()
+                        .background { WebTheme.background.ignoresSafeArea() }
+                }
+            }
+        }
+        // 切り替えを上に留める（どの状態の中身が低くても、縦の真ん中へ寄せない）
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// 一覧とフィード（読み込み中、失敗、圏外の形も）
+    private var homeContent: some View {
+        VStack(spacing: 0) {
             switch model.state {
             case .loading:
                 homeLoading.viewTypeBoundary()
@@ -159,8 +185,6 @@ struct GalleryView: View {
                 }
             }
         }
-        // 切り替えを上に留める（どの状態の中身が低くても、縦の真ん中へ寄せない）
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     /// 中身と見出しのバーの段
@@ -198,7 +222,7 @@ struct GalleryView: View {
                 .scrollDisabled(true)
         case .feed:
             DiscoverFeedBones().revealsLate()
-        case nil:
+        case .daily, nil:
             Color.clear
         }
     }
@@ -211,6 +235,12 @@ struct GalleryView: View {
         // フォロー中の一覧は、その範囲を選ぶ人にだけ要る
         // 「一覧 | フィード」のどちらで開くかは人ごとに覚える（人が替わったら、その人の最後の方で開き直す）
         .task(id: auth.state) { loadHomeSide() }
+        .task(id: auth.userId) { await loadDaily() }
+        // 日常が1枚も無くなったら、一覧へ戻す
+        .onChange(of: dailyGroups.isEmpty) { _, empty in
+            if empty, homeSide == .daily { homeSide = .list }
+        }
+        .background { DailyMoveWatcher { if isOnScreen { applyMoves() } else { movedAway = true } } }
         .tabRouterHooks { tabRouter in
             Color.clear.onChange(of: tabRouter.homeTopRequests) { _, _ in
                 // フィードを見ているときの「ホーム」は次の写真へ（一覧の頭へ戻すのは一覧のときだけ）
@@ -274,6 +304,7 @@ struct GalleryView: View {
                 guard auth.userId != nil else { return }
                 // みんなの写真の並びにも足す（出ていない回は、戻ってきたとき・`showPostedInFeed`）
                 model.showPostedInFeed(tabRouter.lastPosted)
+                daily.insert(tabRouter.lastPosted)
                 guard isOnScreen else { return }
                 // 上げた写真は読み直しを待たずに先に足す（索引が遅れて返らないことがある・`PostedPhotos`）
                 model.showPosted(tabRouter.lastPosted, viewerId: auth.userId)
@@ -327,6 +358,10 @@ struct GalleryView: View {
         .task {
             var gate = SignedImageRefetchGate()
             for await url in SignedImageExpiry.signals() {
+                if daily.photos?.containsImageURL(url) == true, gate.shouldRefetch(after: url, now: Date()) {
+                    await loadDaily(.sameLength)
+                    continue
+                }
                 guard model.showsImage(url), gate.shouldRefetch(after: url, now: Date()) else { continue }
                 await environment.gallery.expireRestricted(containing: url)
                 await model.load()
@@ -445,7 +480,7 @@ struct GalleryView: View {
                 if case .found(let spot, let index) = found {
                     push(.spot(RequestedSpot(spot: spot, spots: index)))
                 } else {
-                    tabRouter.openMyPage(tab: .wishlist)
+                    tabRouter.openMyPage(.saved(.places))
                 }
             case .siteLink(let link):
                 await openSiteLink(link)
@@ -516,6 +551,7 @@ struct GalleryView: View {
         model.markOnScreen()
         Task { await model.applyPendingPages() }
         dropped = hidden.snapshot
+        if movedAway { applyMoves() }
         // **戻ってきたら毎回自分の写真を読み直す**。合図（`hidden.revision`）が来ない変わり方がある（下書きを公開にした回など）。
         // `reloadHidden` は自分の写真も読むので、その回は二重に取りに行かない
         // 長く離れて戻ったときに別のタブ・詳細を開いていた回は、ここで読み直す（`HomeReturn`）
@@ -533,6 +569,66 @@ struct GalleryView: View {
         if HomeReconnect.reloadOnLanding(pending: reloadAfterReconnect, offline: connectivity.isOffline) {
             reloadAfterReconnect = false
             retryHome()
+        }
+    }
+
+    /// 日常の読み方。`sameLength` は、並んでいる所まで読み直す（入れ替えた、写真の URL の期限が切れた）
+    private enum DailyRead { case ifNeeded, sameLength, fromTop }
+
+    /// 日常を読む。詳細から戻っただけでは読み直さない（送った所を失わない）
+    private func loadDaily(_ how: DailyRead = .ifNeeded) async {
+        guard let userId = auth.userId else {
+            daily.clear()
+            dailyOwner = nil
+            return
+        }
+        guard how != .ifNeeded || dailyOwner != userId || daily.photos == nil else { return }
+        if dailyOwner != userId { daily.clear() }
+        dailyOwner = userId
+        let service = environment.daily
+        switch await daily.load(keepingPages: how == .sameLength, { try await service.home(cursor: $0) }) {
+        case .read: DailyAvailability.shared.note(nil)
+        case .failed(let error):
+            DailyAvailability.shared.note(error)
+            // 一時の失敗で1枚も読めていなければ、次にホームへ戻ったときに読み直す（口の無いサーバーには聞き直さない）
+            if daily.photos?.isEmpty == true, TrunkAvailabilityRule.decide(error) == nil { dailyOwner = nil }
+        case .dropped: break
+        }
+    }
+
+    /// 旅と日常が入れ替わった。日常と一覧の両方を並べ直す
+    private func applyMoves() {
+        movedAway = false
+        daily.dropMoved()
+        reloadHidden()
+        Task { await loadDaily(.sameLength) }
+    }
+
+    /// 日常の並び（投稿ごとに束ねる。頁の境をまたぐ投稿は、続きが届くまで出さない）
+    private var dailyGroups: [PhotoGroups.Group] {
+        PhotoGroups.group(PhotoGroups.holdingBackTrailingGroup(dropped.visible(daily.photos ?? []), hasMore: daily.hasMore))
+    }
+
+    /// 「日常」の中身。一覧と同じ並べ方で、日常だけ
+    private var dailyFeed: some View {
+        ScrollViewReader { proxy in
+        ScrollView {
+            VStack(spacing: 0) {
+                Color.clear.frame(height: 0).id(Self.dailyTopID)
+                HomeMosaic(groups: dailyGroups, footer: AnyView(DailyMoreRow(pages: daily, asksOnAppear: true)),
+                           footerState: HomeFeedFooterState(hasMorePages: daily.hasMore, pageFailed: daily.moreFailed,
+                                                            isLoadingPage: daily.isLoadingMore, loadedPageCount: daily.pageCount))
+                    .equatable()
+            }
+            .padding(.top, JPSpace.xs)
+            .padding(.bottom, 24)
+        }
+        .accessibilityIdentifier("home.daily")
+        .tabRouterHooks { tabRouter in
+            Color.clear.onChange(of: tabRouter.homeTopRequests) { _, _ in
+                withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo(Self.dailyTopID, anchor: .top) }
+            }
+        }
         }
     }
 
@@ -652,7 +748,7 @@ struct GalleryView: View {
                 WhatsNewHomeBadge()
                 let passBundle = passCards(now: passNow)
                 PassHomeSlot(cards: passBundle, now: passNow) { passDeck = PassDeck(cards: passBundle) }
-                StoriesRow(reloadToken: closedSheets.posts &+ storiesRefresh, myPhotos: ownPhotos)
+                StoriesRow(reloadToken: closedSheets.posts &+ storiesRefresh, myPhotos: postedPhotosShown)
                 // **今週のお題**。通信はしない（日付から決まる）
                 // 背景の写真もブロック／通報を落とした並びから
                 // 上段は「開く場面ごとに1枚」（出発・旅の最中・一冊・1年前）。今日のテーマと**横にめくる並び**
@@ -661,7 +757,7 @@ struct GalleryView: View {
                 // 行きたい場所の近くにいるときだけ、一番上に出る札。位置は尋ねない（許可済みの人だけ）
                 HomeNearbyWishCard(photos: visibleAll)
                 HomeTopCardView(themePhotos: visibleAll,
-                                myPhotos: ownPhotos,
+                                myPhotos: ownPhotos, postedPhotos: postedPhotosShown,
                                 // 札の1枚目を人で替える（`HomeTopCard.Audience`）。読めるまでは常連の並び
                                 myPhotosKnown: auth.userId != nil && model.myPhotosOwner == auth.userId,
                                 reloadToken: storiesRefresh &+ closedSheets.menus,
@@ -721,10 +817,13 @@ struct GalleryView: View {
     }
 
     private static let feedTopID = "home-feed-top"
+    private static let dailyTopID = "home-daily-top"
 
     /// 「一覧 | フィード」のどちらで開くかを読む（UI テストは既定で一覧。`PreviewSession.homeSide`）。
     /// ログインの確認中は、この端末で最後に見ていた方で開いておき、確認が終わったら本人の見方にする
     private func loadHomeSide() {
+        // 詳細から戻ると走り直す。日常を見ていた人を、覚えている見方へ動かさない
+        if homeSide == .daily, dailyOwner == auth.userId { return }
         let memory = DiscoverFeedMemory()
         let side: DiscoverFeedMemory.Side
         if let fixed = PreviewSession.homeSide {
@@ -751,7 +850,8 @@ struct GalleryView: View {
         } else {
             withAnimation(.easeInOut(duration: 0.2)) { homeSide = side }
         }
-        guard PreviewSession.homeSide == nil else { return }
+        // 日常は覚えない（次に開くと、ふだんの見方に戻る）
+        guard PreviewSession.homeSide == nil, side != .daily else { return }
         DiscoverFeedMemory().noteLastSide(side)
         if auth.isResolving {
             pickedSideWhileResolving = side
@@ -772,10 +872,15 @@ struct GalleryView: View {
         shownMemo.own(model.myPhotos, droppingDeleted: dropped.deleted)
     }
 
+    /// 載せた写真（旅と日常）。端末の写真の「投稿済み」の見分けに使う
+    private var postedPhotosShown: [Photo] {
+        shownMemo.posted(model.postedPhotos, droppingDeleted: dropped.deleted)
+    }
+
     /// 並びの頭へ送る（「ホーム」をもう一度押した・「おすすめの人」でフォローした）
     private func scrollToFeedTop(_ proxy: ScrollViewProxy) {
         // フィードを見ている間は一覧を動かさない（「ホーム」はフィードの次の写真へ送る）
-        guard homeSide != .feed else { return }
+        guard homeSide == .list else { return }
         withAnimation(.easeOut(duration: 0.3)) {
             proxy.scrollTo(Self.feedTopID, anchor: .top)
         }
@@ -970,6 +1075,7 @@ struct GalleryView: View {
         guard !Task.isCancelled else { return }
         // 🔴 並べ直しの合図は写真が入った直後に出す。後ろの通信を待つと、合図の無い並べ直しが先に走って2回動く
         if away.refreshed() { discoverRestarts &+= 1 }
+        await loadDaily(.fromTop)
         // **フォロー一覧も取り直す**（取れなかった回の出口は引き下げ）
         if let userId = auth.userId {
             let ticket = model.beginFollowingFetch()
@@ -1097,6 +1203,7 @@ final class HomeShownPhotosMemo {
 
     private let visibleMemo = DerivedMemo<VisibleKey, [Photo]>()
     private let ownMemo = DerivedMemo<OwnKey, [Photo]>()
+    private let postedMemo = DerivedMemo<OwnKey, [Photo]>()
 
     init() {}
 
@@ -1108,6 +1215,13 @@ final class HomeShownPhotosMemo {
     /// 消した印の付いた写真だけを落とした並び（自分の写真）
     func own(_ photos: [Photo], droppingDeleted deleted: Set<String>) -> [Photo] {
         ownMemo.value(for: OwnKey(photos: photos, deleted: deleted)) {
+            photos.filter { !deleted.contains($0.id) }
+        }
+    }
+
+    /// `own` と同じ落とし方（控えだけ別。旅だけの並びと、日常も入った並びを交互に作り直さない）
+    func posted(_ photos: [Photo], droppingDeleted deleted: Set<String>) -> [Photo] {
+        postedMemo.value(for: OwnKey(photos: photos, deleted: deleted)) {
             photos.filter { !deleted.contains($0.id) }
         }
     }
@@ -1273,6 +1387,8 @@ extension GalleryView {
         typealias V = GalleryView
         typealias D = ViewTypeDepth
         return [
+            ("homeContent", D.type { (v: V) in v.homeContent }),
+            ("dailyFeed", D.type { (v: V) in v.dailyFeed }),
             ("body", V.Body.self),
             ("homeStates", D.type { (v: V) in v.homeStates }),
             ("homePage", D.type { (v: V) in v.homePage }),

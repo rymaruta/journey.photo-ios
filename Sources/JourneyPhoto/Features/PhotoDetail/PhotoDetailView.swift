@@ -107,6 +107,8 @@ struct PhotoDetailView: View {
     /// ので、戻って入り直すまで「保存されていない」ように見えた）
     /// 写真ごとに持つ（束の別の1枚に、前の1枚の編集後の姿を出さない）
     @State private var edits: [String: Photo] = [:]
+    /// 旅と日常を入れ替えている最中
+    @State private var moving = false
     /// 編集の画面で保存できた写真（まとめて直した投稿では何枚も）。閉じたら引き直す（`reloadPhoto`）
     @State private var editedIds: Set<String> = []
     /// 自分の、まとめて出した投稿の写真（下書きも入る・この写真を含む・投稿の順）。**自分の一覧から**引く
@@ -987,6 +989,7 @@ struct PhotoDetailView: View {
         .task(id: nearbySpotKey ?? "") { await loadNearbySpot() }
         // まとめて出した投稿の写真（2026-12-21）
         .task(id: postKey) { await loadPost() }
+        .background { DailyMoveWatcher { landMove() } }
         .onChange(of: showViewer) { _, isPresented in
             if !isPresented { landWaitingMates() }
         }
@@ -1013,7 +1016,7 @@ struct PhotoDetailView: View {
         guard mine ? ownPost == nil : lacks else { return }
         let all: [Photo]?
         if mine {
-            all = try? await environment.photos.myPhotos()
+            all = try? await environment.photos.allMyPhotos()
         } else {
             all = try? await environment.gallery.fetchPhotos()
         }
@@ -1828,7 +1831,8 @@ struct PhotoDetailView: View {
         guard !preparingThreads, let url = target.detailImageURL,
               PhotoDetailRules.showsSocialCard(ownerId: PhotoOwnership.ownerId(of: target), me: auth.userId,
                                                shareable: CollectionScreen.isShareable(target)) else { return }
-        let link = PhotoLink.shortURL(photoId: target.id) ?? shareURL(for: current)
+        // 日常は一覧に無いので、8文字の短いリンクでは開けない。長い方にする
+        let link = (target.isDaily ? nil : PhotoLink.shortURL(photoId: target.id)) ?? shareURL(for: current)
         preparingThreads = true
         // 読んでいる間を見せる（メニューが閉じて数秒何も起きないと、押し直しを誘う）
         actionNotice = L("写真を読み込んでいます…", "Loading the photo…")
@@ -2055,6 +2059,14 @@ struct PhotoDetailView: View {
                 }
                 // 撮影の試験が「写真を編集」へ入る目印（`ScreenshotTests`）
                 .accessibilityIdentifier("photo.edit")
+                // 旅と日常の入れ替え（2026-12-31 owner・`DailyMove`）。口の無いサーバーでは出さない
+                if DailyAvailability.shared.isAvailable {
+                    Button { Task { await moveKind() } } label: {
+                        Label(DailyMove.menuTitle(toDaily: !shown.isDaily), systemImage: DailyMove.menuSymbol)
+                    }
+                    .disabled(moving)
+                    .accessibilityIdentifier("photo.move")
+                }
                 // 2026-11-12（説明なしで分かる 項目9）: マイページの写真の長押しだけだったピン留めを ⋯ にも置く。
                 // 今の一覧が分かるまで（写真の主のプロフィールを読む前）は出さない——留まっているかを取り違えない
                 if let pinnedIds = myPinnedIds {
@@ -2068,7 +2080,8 @@ struct PhotoDetailView: View {
                 }
                 // **自分の、全体に公開した写真だけ**（`ThreadsShare`・絞った写真を外の SNS に流さない。
                 // 人の写真の画像を自分の SNS に載せる口も作らない・`PhotoDetailRules.showsSocialCard`）
-                if PhotoDetailRules.showsSocialCard(ownerId: ownerId, me: auth.userId,
+                // カードは旅の題と撮影地で組むので、日常の写真では出さない
+                if !shown.isDaily, PhotoDetailRules.showsSocialCard(ownerId: ownerId, me: auth.userId,
                                                     shareable: CollectionScreen.isShareable(shown)) {
                     Button { Task { await prepareThreads() } } label: {
                         Label(ShareCardWording.title, systemImage: "square.and.arrow.up.on.square")
@@ -2116,6 +2129,37 @@ struct PhotoDetailView: View {
         if let pinnedAfterChange { return pinnedAfterChange }
         guard let owner = model.owner, let me = auth.userId, owner.userId == me else { return nil }
         return owner.pinnedPhotoIds ?? []
+    }
+
+    /// ⋯ から旅と日常を入れ替える。まとめて出した投稿は全部の写真（読めていなければ、読んでから）
+    private func moveKind() async {
+        guard !moving, isMine else { return }
+        moving = true
+        defer { moving = false }
+        let item = shown
+        var targets = [item]
+        if PhotoGroups.isGrouped(item) {
+            if ownPost == nil { await loadPost() }
+            guard let ownPost else {
+                toasts.show(DailyMove.failed(left: 1, total: 1, toDaily: !item.isDaily), kind: .failure)
+                return
+            }
+            targets = ownPost
+        }
+        await DailyMove.shared.run(targets, toDaily: !item.isDaily, ledger: environment.gallery.edits, toasts: toasts,
+                                   send: environment.photos.sendPatch)
+        // 旅に戻した写真の題と撮影地は、サーバーだけが持っている
+        if item.isDaily {
+            editedIds.formUnion(targets.map(\.id))
+            await reloadPhoto()
+        }
+    }
+
+    /// 移した姿（「元に戻す」も）をこの画面に出す
+    private func landMove() {
+        edits[current.id] = shown
+        edits = edits.mapValues { DailyMove.shared.applied(to: [$0])[0] }
+        ownPost = ownPost.map { DailyMove.shared.applied(to: $0) }
     }
 
     /// ⋯ からピン留めを変える（マイページの長押しと同じ口 `ProfileService.setPinned`）。
@@ -2260,7 +2304,8 @@ struct PhotoDetailView: View {
         // 非公開の写真も同じ（Web が読む一覧に載らない）
         guard CollectionScreen.isShareable(latest) else { return nil }
         return PhotoLink.url(photoId: item.id,
-                             isPublished: fromPublicFeed && latest.published != false)
+                             // 日常は公開の一覧に無いが、ページは開ける（Web が開いたときに読む）
+                             isPublished: (fromPublicFeed || latest.isDaily) && latest.published != false)
     }
 
     /// **押した回の**答えを、ホームのカードと検索の格子にも渡す。
@@ -2282,7 +2327,7 @@ struct PhotoDetailView: View {
         guard !likeCounts.isSending(current.id) else { return nil }
         clearNotices()
         guard acceptsReactions else {
-            model.errorMessage = PhotoDetailRules.privateLikeNotice
+            model.errorMessage = PhotoDetailRules.notice(PhotoDetailRules.privateLikeNotice, for: shown)
             return nil
         }
         // 🔴 **未ログインは「ログインする」を出す**（2026-10-11）。以前は赤字だけで、
@@ -2475,7 +2520,7 @@ struct PhotoDetailView: View {
     /// 無い写真では節ごと出さない**——「0枚」の見出しを置かない。
     ///
     /// 拾うのは読み込み済みの公開写真だけ（`NearbyPhotos.around`・通信しない）。
-    /// 「地図で見る」はこの写真と近くの写真だけの地図（`MyPhotosMap` を流用）
+    /// 「地図で見る」はこの写真と近くの写真だけの地図（`MyPhotosMap`）
     @ViewBuilder
     private var nearbySection: some View {
         if !nearby.isEmpty {
@@ -2637,7 +2682,7 @@ struct PhotoDetailView: View {
                     commentSignInLine
                 }
             } else {
-                Text(PhotoDetailRules.privateCommentNotice)
+                Text(PhotoDetailRules.notice(PhotoDetailRules.privateCommentNotice, for: shown))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -3337,10 +3382,12 @@ struct PhotoDetailView: View {
         // 送ったときの人と控えの回（`PhotoEditLedger.mark`）を**待つ前に**取る
         let sender = auth.userId
         let mark = environment.gallery.edits.mark
-        guard let mine = try? await environment.photos.myPhotos() else { return }
+        guard let read = try? await environment.photos.allMyPhotos() else { return }
         // 🔴 **待っている間に人が替わったら書かない。** 答えがログアウト（`clear`）の後に
         // 戻ると、前の人の行を控えに書き戻し、次の人の一覧に重ねていた
         guard auth.userId == sender else { return }
+        // 旅と日常を入れ替えたばかりの写真は、一覧が遅れて前の方で返ることがある
+        let mine = DailyMove.shared.applied(to: read)
         for fresh in mine where ids.contains(fresh.id) {
             edits[fresh.id] = fresh
             // **ほかの画面にも渡す**（`PhotoEditLedger`）。公開一覧に重ね、別の画面から
@@ -3466,8 +3513,7 @@ struct PhotoDetailView: View {
 
 /// 「地図で見る」の行き先: この写真と近くの写真だけの地図。
 ///
-/// 地図の部品はプロフィールの「マップ」（`MyPhotosMap`）をそのまま使う
-/// ——初期の枠取り（`MapFraming`）もピンを押したときの一覧も同じでよい
+/// 地図の部品は `MyPhotosMap`
 private struct NearbyMapScreen: View {
     let opened: Photo
     let nearby: [Photo]
@@ -3479,8 +3525,7 @@ private struct NearbyMapScreen: View {
 
     var body: some View {
         ScrollView {
-            // 近くの写真は他人のものも混ざる（「投稿するときに…」と言わない）
-            MyPhotosMap(photos: [opened] + nearby, isMine: false, fromPublicFeed: { photo in
+            MyPhotosMap(photos: [opened] + nearby, fromPublicFeed: { photo in
                 NearbyPhotos.fromPublicFeed(photo, openedId: opened.id,
                                             openedFromPublicFeed: openedFromPublicFeed)
             })
@@ -3788,6 +3833,11 @@ enum PhotoDetailRules {
     }
     static var privateCommentNotice: String {
         L("非公開の写真にはコメントできません。公開すると受け付けます", "Private photos can't receive comments. Publish the photo first.")
+    }
+
+    /// 運営が非公開にした写真では「公開すると」と言わず、その理由を出す
+    static func notice(_ text: String, for photo: Photo) -> String {
+        photo.isHiddenByAdmin ? APIError.hiddenByAdminText() : text
     }
 
     /// コメントの行の「…」に何を出すか（2026-10-11）。

@@ -56,6 +56,8 @@ struct AdminTodoSection: View {
         .background(WebTheme.card, in: RoundedRectangle(cornerRadius: JPRadius.m))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L("読み込み中", "loading"))
+        // どこで待っているか（見本の管理者の UI テストだけ。落ちたときの文に出す）
+        .accessibilityValue(PreviewSession.admin ? "reports=\(todo.reports) feedback=\(todo.feedback) ai=\(todo.ai)" : "")
         .accessibilityIdentifier("admin.todo.loading")
     }
 
@@ -124,6 +126,8 @@ private struct AdminTodoCard: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(item.title)、\(item.spokenNumber)、\(item.detail)")
+        // 子を畳む（`.ignore`）とボタンの印が落ちる（`DMSpotCard` の注記と同じ）。印を付け直す
+        .accessibilityAddTraits(.isButton)
         .accessibilityHint(L("一覧を開きます", "Opens the list"))
         .accessibilityIdentifier(item.identifier)
     }

@@ -328,8 +328,13 @@ extension JPUITestCase {
 
     /// 部品の枠から出した点（画面の座標）を押す
     func tap(_ point: CGPoint, in app: XCUIApplication) {
+        coordinate(point, in: app).tap()
+    }
+
+    /// 部品の枠から出した点（画面の座標）
+    func coordinate(_ point: CGPoint, in app: XCUIApplication) -> XCUICoordinate {
         let origin = app.coordinate(withNormalizedOffset: .zero) // ui-ratchet:allow 画面の左上を原点にして、枠から出した点へ寄せる
-        origin.withOffset(CGVector(dx: point.x - app.frame.minX, dy: point.y - app.frame.minY)).tap()
+        return origin.withOffset(CGVector(dx: point.x - app.frame.minX, dy: point.y - app.frame.minY))
     }
 }
 

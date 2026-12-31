@@ -493,11 +493,9 @@ struct HomeTileLikeButton: View {
 enum HomeTileText {
 
     /// 撮影地の短い名前（板: 「金沢」）。**最初の区切りまで**
-    /// （「パリ, フランス」→「パリ」）。無ければ空
+    /// （「パリ, フランス」も「パリ（フランス）」も「パリ」）。無ければ空
     static func place(_ location: String?) -> String {
-        let trimmed = (location ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let head = trimmed.split(whereSeparator: { ",、，".contains($0) }).first.map(String.init) ?? trimmed
-        return head.trimmingCharacters(in: .whitespacesAndNewlines)
+        LocationMatch.pieces(location).first ?? ""
     }
 
     /// 長押しのメニューの「リンクを送る」（最高の案 18i）

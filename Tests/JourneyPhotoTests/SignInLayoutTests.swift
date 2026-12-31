@@ -18,7 +18,6 @@ final class SignInLayoutTests: XCTestCase {
     private var defaults: UserDefaults!
 
     override func setUp() async throws {
-        try await super.setUp()
         suite = "SignInLayoutTests-\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         StubProtocol.reset()
@@ -27,7 +26,6 @@ final class SignInLayoutTests: XCTestCase {
     override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
         StubProtocol.reset()
-        try await super.tearDown()
     }
 
     private func position(of part: String, in text: String) throws -> String.Index {

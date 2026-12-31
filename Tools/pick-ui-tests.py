@@ -200,6 +200,29 @@ def jobs(submit, store_shots, screens):
             "build-job": not build_only and (not sharded(submit, store_shots, screens) or split)}
 
 
+RUNNERS = ("xcode-27", "macos-26")
+
+
+def refused(submit, store_shots, screens, unit, runner):
+    """`unit=false`（名指しした画面の試験だけ）・`runner=macos-26` が効かない回なら、その理由（効くなら空・2026-12-31）。
+    効かないまま流すと、頼んだ形と違う台や試験で緑になる。どちらも単体と UI を分けて流す回（`sharded`）でだけ効く"""
+    if runner not in RUNNERS:
+        return f"runner「{runner}」は使えません（{' か '.join(RUNNERS)}）"
+    split_run = sharded(submit, store_shots, screens)
+    if runner == "macos-26" and not split_run:
+        return ("runner=macos-26 は、submit=false・storeShots=false で、screens が build・名指し・全部の回だけです"
+                "（配信・auto・小さい画面は xcode-27）")
+    if not unit:
+        if not split_run or wants_all(screens):
+            return "unit=false は、submit=false・storeShots=false で、screens に画面のテストを名指しした回だけです（全部・auto・小さい画面では使えません）"
+        # 計測の試し（MeasureGate）は単体テストの台で走るので、名指ししても流れない
+        tests, measures = read_tests(), measure_names()
+        for word in [w.strip() for w in re.split(r"[,、]", screens) if w.strip()]:
+            if not any(nfc(word) in nfc(text) for text in tests.values()) and any(nfc(word) in nfc(n) for n in measures):
+                return f"「{word}」は単体テストの計測なので、unit=false では流れません"
+    return ""
+
+
 def wants_sizes(screens):
     """`いろいろな大きさ`・`sizes` の印があるか"""
     return any(nfc(w.strip()) in SIZES_WORDS for w in re.split(r"[,、]", screens or ""))
@@ -662,14 +685,21 @@ def main():
         return 0
     if len(sys.argv) > 1 and sys.argv[1] == "--jobs":
         # どの job を流すか（`ios-testflight.yml` の「UIテストの分割実行を判定」の1か所だけが呼ぶ・式を2つ書かない）。
-        # python3 Tools/pick-ui-tests.py --jobs <submit> <storeShots> <screens>  → 「名前=true|false」を1行ずつ
+        # python3 Tools/pick-ui-tests.py --jobs <submit> <storeShots> <screens> [<unit> [<runner>]]  → 「名前=true|false」を1行ずつ。
+        # 最後に pre-parts（単体と先に流す分の job の matrix。unit が false なら先に流す分だけ）
         submit, store = (sys.argv[2:4] + ["", ""])[:2]
         screens = sys.argv[4] if len(sys.argv) > 4 else ""
         if misread_build(screens):
             print(f"::error::screens が「{screens}」です。ビルドだけの回は前後に空白を付けずに build と書いてください", file=sys.stderr)
             return 2
+        unit = (sys.argv[5] if len(sys.argv) > 5 else "") != "false"
+        why = refused(submit == "true", store == "true", screens, unit, (sys.argv[6] if len(sys.argv) > 6 else "") or RUNNERS[0])
+        if why:
+            print(f"::error::{why}", file=sys.stderr)
+            return 2
         for name, value in jobs(submit == "true", store == "true", screens).items():
             print(f"{name}={'true' if value else 'false'}")
+        print("pre-parts=" + json.dumps(["unit", "first"] if unit else ["first"], separators=(",", ":")))
         return 0
     if len(sys.argv) > 1 and sys.argv[1] == "--narrow":
         # 絞った回を分けて流すときの割り振り（先に流す分だけ・分けた組 1〜3 は流さない）。中身は1台の回と同じ `pick`

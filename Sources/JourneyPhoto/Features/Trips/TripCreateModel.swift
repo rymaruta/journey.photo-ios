@@ -30,15 +30,6 @@ final class TripCreateModel: ObservableObject {
     /// 地図で囲む（見ていた所とここで選んだ所）。タブを替えても残す
     let map = TripMapPickModel()
 
-    /// ほかの人の旅から写した日ごとの並び（`TripRouteCopy`）。nil はふだんの作る流れ（近い順に並べ直す）
-    @Published private(set) var routeDays: [[TripDraft.Place]]?
-    /// 題に使う、写した旅の場所の名前
-    private var routePlace = ""
-    /// 写した旅の日の数（日付の段の初めの日数）
-    private(set) var routeDayCount: Int?
-    /// 帰着の日は、出発を押したときにこちらが入れたもの（続けて押した日が帰着になる・`TripRouteCopy.tap`）
-    private var endIsSuggested = false
-
     init(initial: [TripDraft.Place] = []) {
         for place in initial { add(place) }
         dayCount = TripDraft.suggestedDayCount(places: initial.count)
@@ -47,20 +38,6 @@ final class TripCreateModel: ObservableObject {
             Task { @MainActor in self?.syncPicker() }
         }
     }
-
-    /// ほかの人の旅と同じ順で作る。日の数は同じで始める
-    convenience init(route: TripRouteCopy.Route) {
-        self.init()
-        // 行き先の段に戻ったときも、外したり戻したりできるように覚える
-        addFound(route.stops)
-        routeDays = route.days
-        routePlace = route.place
-        routeDayCount = route.days.count
-        dayCount = route.days.count
-        startNotice = TripRouteCopy.notice(route)
-    }
-
-    var isRoute: Bool { routeDays != nil }
 
     var picked: [TripDraft.Place] { selected.compactMap { known[$0] } }
     var count: Int { selected.count }
@@ -142,16 +119,6 @@ final class TripCreateModel: ObservableObject {
         }
     }
 
-    /// 下書きの段の×。写した旅は同じ場所が別の日にもあるので、**押した1つだけ**を外す（日の分け方は一冊のまま残す）
-    func remove(day: Int, item: Int, from shown: [[TripDraft.Place]]) {
-        guard shown.indices.contains(day), shown[day].indices.contains(item) else { return }
-        let id = shown[day][item].id
-        guard let routeDays else { return remove(id) }
-        let next = TripRouteCopy.removing(day: day, item: item, shown: shown, from: routeDays)
-        self.routeDays = next
-        if !next.contains(where: { $0.contains { $0.id == id } }) { remove(id) }
-    }
-
     /// 札の「行きたい」を下書きに映す（足した札は足し、戻した札は外す）
     private var pickerIds: [String] = []
     private func syncPicker() {
@@ -168,35 +135,26 @@ final class TripCreateModel: ObservableObject {
     }
 
     var days: [[TripDraft.Place]] {
-        if let routeDays { return TripRouteCopy.plan(routeDays, picked: picked, dayCount: plannedDayCount) }
-        return TripDraft.plan(picked, dayCount: plannedDayCount)
+        TripDraft.plan(picked, dayCount: plannedDayCount)
     }
 
     var suggestedTitle: String {
-        if let routeDayCount { return TripRouteCopy.title(place: routePlace, dayCount: plannedDayCount ?? routeDayCount) }
-        return TripPicker.defaultTitle(TripPicker.grouped(picked))
+        TripPicker.defaultTitle(TripPicker.grouped(picked))
     }
 
     /// 日付を決めないときの日数の初め
-    var suggestedDayCount: Int { routeDayCount ?? TripDraft.suggestedDayCount(places: count) }
+    var suggestedDayCount: Int { TripDraft.suggestedDayCount(places: count) }
 
     /// 割り振りの1行（日付の段）
     func allocationNote(days: Int) -> String {
-        isRoute ? TripRouteCopy.allocationNote(places: count, days: days) : TripDraft.allocationNote(places: count, days: days)
+        TripDraft.allocationNote(places: count, days: days)
     }
 
-    /// 暦の日を押した。写した旅は、出発を押すと帰着も同じ日の数で入る
+    /// 暦の日を押した
     func tap(day: String) {
-        guard let routeDayCount else {
-            let next = TripDraft.tap(start: start, end: end, day: day)
-            start = next.start
-            end = next.end
-            return
-        }
-        let next = TripRouteCopy.tap(start: start, end: end, suggested: endIsSuggested, day: day, dayCount: routeDayCount)
+        let next = TripDraft.tap(start: start, end: end, day: day)
         start = next.start
         end = next.end
-        endIsSuggested = next.suggested
     }
 
     /// 日付の段の「下書きを見る」を押せるか
@@ -236,6 +194,5 @@ final class TripCreateModel: ObservableObject {
         undated = false
         start = pair.start
         end = pair.end
-        endIsSuggested = false
     }
 }

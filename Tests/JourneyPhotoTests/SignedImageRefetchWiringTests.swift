@@ -120,7 +120,7 @@ final class SignedImageRefetchSourceTests: XCTestCase {
         let screens: [(String, String)] = [
             ("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift", "model.showsImage(url)"),
             ("Sources/JourneyPhoto/Features/Search/SearchView.swift", "model.everything.containsImageURL(url)"),
-            ("Sources/JourneyPhoto/Features/Profile/MyPageView.swift", "model.photos.containsImageURL(url)"),
+            ("Sources/JourneyPhoto/Features/Profile/MyPageView.swift", "model.allPhotos.containsImageURL(url)"),
         ]
         for (path, ownCheck) in screens {
             guard let block = signalBlock(try AppSources.text(path)) else {

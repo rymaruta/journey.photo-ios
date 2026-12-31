@@ -20,7 +20,6 @@ final class NotificationsFirstTests: XCTestCase {
     }
 
     override func setUp() async throws {
-        try await super.setUp()
         session = StubProtocol.session()
         StubProtocol.reset()
         AppConfig.testOverrides = TestConfig.staging
@@ -34,7 +33,6 @@ final class NotificationsFirstTests: XCTestCase {
         watchdogs = []
         StubProtocol.reset()
         AppConfig.testOverrides = nil
-        try await super.tearDown()
     }
 
     /// 自分の下書き、公開の写真、消えた写真へのいいね

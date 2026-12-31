@@ -36,14 +36,14 @@ enum ProfileImageFromPhoto {
         }.value
     }
 
-    /// 自分の写真（候補の元）。見本の入り方（`PreviewSession`・鍵が無い）では、マイページと同じく
+    /// 自分の写真（アイコン、カバー、DM の写真選びの候補の元）。**旅と日常の両方**。見本の入り方（`PreviewSession`・鍵が無い）では、マイページと同じく
     /// 公開一覧から自分のぶんを選り分ける（`MyPageViewModel.loadPublicly`）
     @MainActor
     static func myPhotos(environment: AppEnvironment) async -> [Photo]? {
         if let previewId = PreviewSession.userId {
             return (try? await environment.gallery.fetchPhotos()).map { PhotoOwnership.mine($0, me: previewId) }
         }
-        return try? await environment.photos.myPhotos()
+        return try? await environment.photos.allMyPhotos()
     }
 
     /// その人のアイコン／カバーが置かれているか（HEAD）。**分からない（圏外など）ときは nil**

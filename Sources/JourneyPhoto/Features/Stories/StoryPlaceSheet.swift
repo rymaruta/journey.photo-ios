@@ -40,43 +40,46 @@ struct StoryPlaceSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.m) {
             header
-            VStack(alignment: .leading, spacing: 6) {
-                // サーバーが 200 で切る（`sanitizeText(location, 200)`）。欄で止める（前の窓と同じ）
-                PlaceSearchField(location: Binding(
-                                    get: { draft },
-                                    set: { draft = PostLimits.limited(old: draft, new: $0, limit: PostLimits.location) }),
-                                 coords: $pickedCoords,
-                                 near: near,
-                                 offersSpots: true,
-                                 pickedSpot: $pickedSpot,
-                                 boxed: true,
-                                 fieldIdentifier: "story.place.field",
-                                 autoFocus: true,
-                                 onPick: { name in finish(name) })
-                    .submitLabel(.done)
-                    .onSubmit { finish(trimmed) }
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(note)
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.text3)
-                    .fixedSize(horizontal: false, vertical: true)
-                // 位置の細かい扱いはポリシーの3節（`StoryLocationText.placeEditorNote`）
-                MoreInfoLink(.privacyLocation)
-            }
-            if !initial.isEmpty {
-                Button {
-                    finish("")
-                } label: {
-                    Text(L("撮影地を外す", "Remove place"))
-                        .font(JPFont.footnote)
-                        .foregroundStyle(WebTheme.text2)
-                        .webTappable()
+            // 候補が画面より長くなるので送れるようにする
+            ScrollView {
+                VStack(alignment: .leading, spacing: JPSpace.m) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        // サーバーが 200 で切る（`sanitizeText(location, 200)`）。欄で止める（前の窓と同じ）
+                        PlaceSearchField(location: Binding(
+                                            get: { draft },
+                                            set: { draft = PostLimits.limited(old: draft, new: $0, limit: PostLimits.location) }),
+                                         coords: $pickedCoords,
+                                         near: near,
+                                         pickedSpot: $pickedSpot,
+                                         boxed: true,
+                                         fieldIdentifier: "story.place.field",
+                                         autoFocus: true,
+                                         onPick: { name in finish(name) })
+                            .submitLabel(.done)
+                            .onSubmit { finish(trimmed) }
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(note)
+                            .font(JPFont.caption)
+                            .foregroundStyle(WebTheme.text3)
+                            .fixedSize(horizontal: false, vertical: true)
+                        // 位置の細かい扱いはポリシーの3節（`StoryLocationText.placeEditorNote`）
+                        MoreInfoLink(.privacyLocation)
+                    }
+                    if !initial.isEmpty {
+                        Button {
+                            finish("")
+                        } label: {
+                            Text(L("撮影地を外す", "Remove place"))
+                                .font(JPFont.footnote)
+                                .foregroundStyle(WebTheme.text2)
+                                .webTappable()
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("story.place.remove")
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("story.place.remove")
             }
-            Spacer(minLength: 0)
         }
         .padding(.horizontal, JPSpace.l)
         .padding(.top, JPSpace.m)

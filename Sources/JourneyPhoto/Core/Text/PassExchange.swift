@@ -273,8 +273,9 @@ enum PassExchange {
 
     /// 乗車券にできる写真か（**全体に公開している写真だけ**）。公開範囲を絞った写真は
     /// 公開一覧（`photos.json`）に載らず、相手の端末で引けない
+    /// 日常の写真は入れない（旅の一覧に載らない・2026-12-31）
     static func isPublicCard(_ photo: Photo) -> Bool {
-        isPublicCard(published: photo.published != false, audience: photo.audience)
+        !photo.isDaily && isPublicCard(published: photo.published != false, audience: photo.audience)
     }
 
     static func isPublicCard(published: Bool, audience: String?) -> Bool {

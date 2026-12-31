@@ -7,6 +7,7 @@ final class HomeTileTextTests: XCTestCase {
     func testPlaceTakesFirstSegment() {
         XCTAssertEqual(HomeTileText.place("パリ, フランス"), "パリ")
         XCTAssertEqual(HomeTileText.place("金沢、石川県"), "金沢")
+        XCTAssertEqual(HomeTileText.place("富士吉田市（山梨県）"), "富士吉田市")
         XCTAssertEqual(HomeTileText.place(" 鍋ヶ滝 "), "鍋ヶ滝")
     }
 

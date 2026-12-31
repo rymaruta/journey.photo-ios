@@ -59,7 +59,8 @@ struct WishlistTripEntry: View {
                         outcome = planId.map(Outcome.created) ?? .added
                     }
                 }
-                .jpSheetDetents([.medium, .large])
+                // 半分の高さだと「入れる場所」が下に隠れるので、初めから大きく開く
+                .jpSheetDetents([.large])
             }
     }
 

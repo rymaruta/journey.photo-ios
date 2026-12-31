@@ -498,7 +498,7 @@ final class GalleryViewModel: ObservableObject {
             // 読んだページも捨てる（仕上げに前の人の限定公開が重なっている）。次の読み込みで1ページ目から
             clearPages()
             pageSource = .untried
-            myPhotos = []
+            setMine([])
             myPhotosOwner = nil
             myPhotosWanted = next
             TripDraftShelf.shared.note(photos: [], owner: nil)
@@ -590,17 +590,26 @@ final class GalleryViewModel: ObservableObject {
     /// 公開一覧（静的 JSON）ではなく**API から読む**——投稿したばかりの
     /// 写真は再ビルドまで公開一覧に載らないので、公開一覧だけを見ると
     /// 「参加したのに参加済みにならない」が数分続く。
+    ///
+    /// **旅だけ。** ホームの上の札、去年の今日、年のまとめ、今週のお題はここから作る
     @Published private(set) var myPhotos: [Photo] = []
+    /// 旅と日常の両方。端末の写真の「投稿済み」の見分けにだけ使う（日常に載せた写真を、旅の下書きに出さない）
+    @Published private(set) var postedPhotos: [Photo] = []
+
+    private func setMine(_ all: [Photo]) {
+        postedPhotos = all
+        myPhotos = all.filter { !$0.isDaily }
+    }
 
     func loadMyPhotos(_ photos: PhotoService, viewerId: String?) async {
-        await loadMyPhotos(viewerId: viewerId) { try await photos.myPhotos() }
+        await loadMyPhotos(viewerId: viewerId) { try await photos.allMyPhotos() }
     }
 
     /// 取り方を差し替えられる形（試験で答えを待たせる）
     func loadMyPhotos(viewerId: String?, fetch: () async throws -> [Photo]) async {
         myPhotosWanted = viewerId
         guard viewerId != nil else {
-            myPhotos = []
+            setMine([])
             myPhotosOwner = nil
             justPosted = nil
             TripDraftShelf.shared.note(photos: [], owner: nil)
@@ -617,17 +626,17 @@ final class GalleryViewModel: ObservableObject {
         guard myPhotosWanted == viewerId else { return }
         if let fetched {
             // 投稿したばかりでまだ索引に無い写真も残す（`showPosted`・id で重複を除く）
-            myPhotos = PostedPhotos.merge(loaded: fetched, posted: justPosted?.photos(at: Date()) ?? [],
-                                          owner: viewerId)
+            setMine(DailyMove.shared.applied(to: PostedPhotos.merge(loaded: fetched, posted: justPosted?.photos(at: Date()) ?? [],
+                                                                    owner: viewerId)))
             myPhotosOwner = viewerId
         } else if myPhotosOwner != viewerId {
             // 取れなかった回は、**同じ人のぶんなら残す**（詳細を開いて取り消された回に
             // 「参加済み」が消えない）。人が替わった回は前の人のぶんを残さない
-            myPhotos = []
+            setMine([])
             myPhotosOwner = nil
         }
         // 投稿の入口の「旅の下書き」が、投稿済みの旅を外すのに使う
-        TripDraftShelf.shared.note(photos: myPhotos, owner: myPhotosOwner)
+        TripDraftShelf.shared.note(photos: postedPhotos, owner: myPhotosOwner)
     }
 
     /// 投稿したばかりで、まだ読み直しの結果に合わせていない写真（`PostedPhotos`）
@@ -640,8 +649,8 @@ final class GalleryViewModel: ObservableObject {
         guard let viewerId, !posted.isEmpty, myPhotosWanted == nil || myPhotosWanted == viewerId else { return }
         justPosted = PostedPhotos.Pending(photos: posted, receivedAt: now)
         guard myPhotosOwner == viewerId else { return }
-        myPhotos = PostedPhotos.merge(loaded: myPhotos, posted: posted, owner: viewerId)
-        TripDraftShelf.shared.note(photos: myPhotos, owner: myPhotosOwner)
+        setMine(PostedPhotos.merge(loaded: postedPhotos, posted: posted, owner: viewerId))
+        TripDraftShelf.shared.note(photos: postedPhotos, owner: myPhotosOwner)
     }
 
     /// 投稿したばかりの公開の写真を、**みんなの写真の並びにも**足す。自分の写真（`showPosted`）だけだと、投稿したのに

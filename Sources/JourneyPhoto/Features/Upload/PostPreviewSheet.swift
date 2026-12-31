@@ -34,6 +34,8 @@ struct PostPreviewSheet: View {
     @State private var neighbors: [Photo]?
     /// マイページの自分の写真。nil は読み込み中
     @State private var mine: [Photo]?
+    /// マイページの札に「人気」が並ぶ人か（本物と同じ札の数で見せる）
+    @State private var showsPopular = false
     /// 自分のピン留め（マイページの格子の先頭・`PhotoPinning.pinnedFirst`）
     @State private var pinned: [String] = []
     /// この回の一時ファイルの置き場（開くたびに別の場所・`PostPreview.directory`）
@@ -89,7 +91,7 @@ struct PostPreviewSheet: View {
 
     /// 公開範囲の1行（模型: 12pt の text-3・印は text-2）。押す前に誰に見えるかを言う
     private var audienceRow: some View {
-        let line = PostPreview.audienceLine(published: model.published, audience: model.audience)
+        let line = PostPreview.audienceLine(published: model.published, audience: model.audience, daily: model.isDaily)
         return HStack(spacing: 6) {
             Image(systemName: line.symbol)
                 .font(JPFont.caption)
@@ -113,7 +115,7 @@ struct PostPreviewSheet: View {
             onPost()
             dismiss()
         } label: {
-            Text(UploadSubmitBar.title(count: model.items.count))
+            Text(UploadSubmitBar.title(count: model.items.count, daily: model.isDaily ? true : nil))
                 .jpPillButton(.primary)
         }
         .buttonStyle(.plain)
@@ -186,12 +188,14 @@ struct PostPreviewSheet: View {
     }
 
     private func homeGroups(_ photos: [Photo]) -> [PhotoGroups.Group] {
-        PostPreview.homeGroups(preview: photos, published: model.published, neighbors: neighbors ?? [],
+        // 日常は一覧に混ざらず、ホームの上の「日常」に並ぶ
+        if model.isDaily { return model.published ? PhotoGroups.group(photos) : [] }
+        return PostPreview.homeGroups(preview: photos, published: model.published, neighbors: neighbors ?? [],
                                viewerId: auth.userId, now: clock)
     }
 
     private func myGrid(_ photos: [Photo]) -> [Photo] {
-        PostPreview.myGrid(preview: photos, mine: mine ?? [], pinned: pinned)
+        PostPreview.myGrid(preview: photos, mine: (mine ?? []).filter { $0.isDaily == model.isDaily }, pinned: pinned)
     }
 
     /// ホーム: 本物のホームと同じ並べ方（`PostPreview.homeGroups`・`HomeFeedPageMemo.make`）で、今回の投稿の札に白 2pt の枠
@@ -208,7 +212,7 @@ struct PostPreviewSheet: View {
                 HomeMosaic(groups: groups, marked: Set(photos.map(\.id)))
                     .opacity(PostPreview.showsOnHome(published: published) ? 1 : PostPreview.homeHiddenDimOpacity)
                     .padding(.top, JPSpace.xs)
-                if neighbors == nil { JPLoadingState(kind: .grid) }
+                if neighbors == nil, !model.isDaily { JPLoadingState(kind: .grid) }
             }
         }
     }
@@ -220,7 +224,10 @@ struct PostPreviewSheet: View {
         let previewIds = Set(photos.map(\.id))
         return ScrollView {
             VStack(spacing: 0) {
-                ProfileTabBar(tabs: ProfileTab.tabs(isMe: true), selection: .constant(.posts), iconColumns: true)
+                let trips = (mine ?? []).contains { !$0.isDaily }
+                let showsDaily = model.isDaily ? trips : trips && (mine ?? []).contains(where: \.isDaily)
+                ProfileTabBar(tabs: ProfileTab.tabs(isMe: true, showsDaily: showsDaily, showsPopular: showsPopular),
+                              selection: .constant(model.isDaily && showsDaily ? .daily : .posts), iconColumns: true)
                 LazyVGrid(columns: ProfileV2.gridItems, spacing: ProfileV2.gridSpacing) {
                     ForEach(grid) { photo in
                         MyPageGridCell(photo: photo, multiple: multiple.contains(photo.id),
@@ -246,13 +253,14 @@ struct PostPreviewSheet: View {
         let directory = directory
         // 1組だけ書いている間（案 B3）は、送るときと同じく先頭の撮影地・題・説明を全部の写真に見せる
         let lead = model.items.first
-        let shares = model.sharesFields
+        let daily = model.isDaily
+        let shares = model.sharesFields || daily
         let sources = model.items.map { item in
             let fields = shares ? (lead ?? item) : item
             // 撮影地は、送るときに写す写真だけ先頭のもの（自分の撮影地を残す写真はそのまま・`PendingPhoto.takesPlace`）
             let place = shares && !item.takesPlace(from: fields) ? item.location : fields.location
-            return (data: item.prepared.data, thumbnail: item.prepared.thumbnail, title: fields.title, caption: fields.caption,
-                    location: place, takenOn: item.prepared.takenOn, color: item.prepared.dominantColor,
+            return (data: item.prepared.data, thumbnail: item.prepared.thumbnail, title: daily ? "" : fields.title, caption: fields.caption,
+                    location: daily ? "" : place, takenOn: item.prepared.takenOn, color: item.prepared.dominantColor,
                     exif: item.prepared.exif)
         }
         // 書くのは画面の外の仕事（大きい写真）。書き終えた時点で閉じていたら、書いたものを消す（下の `isCancelled`）
@@ -287,13 +295,14 @@ struct PostPreviewSheet: View {
         clock = made
         photos = PostPreview.photos(items, userId: userId, displayName: AuthorName.real(profile),
                                     published: model.published, audience: model.audience,
-                                    grouped: model.groupsForSubmit, category: model.category,
-                                    tags: TagInput.parse(model.tagsText), song: model.song, now: made)
+                                    grouped: model.groupsForSubmit, category: daily ? "" : model.category,
+                                    tags: daily ? [] : TagInput.parse(model.tagsText), song: model.song, daily: daily, now: made)
         async let feed = try? environment.gallery.fetchPhotos()
         async let own = ProfileImageFromPhoto.myPhotos(environment: environment)
         let (feedPhotos, ownPhotos) = await (feed, own)
         guard !Task.isCancelled else { return }
         neighbors = hidden.visible(feedPhotos ?? [])
+        showsPopular = ProfilePopular((ownPhotos ?? []).filter { !$0.isDaily }).isEnough
         mine = ownPhotos ?? []
     }
 

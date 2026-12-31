@@ -187,8 +187,7 @@ enum TravelRoute {
     ///
     /// **区切りは「/」**（「フランス/スペイン/イギリス」）。「・」は「か国・地域」の「・」と並んで読みにくかった。
     /// 英語も同じ「/」（「France/Spain/UK」）。前後に空きを入れない（3つで1行に収まる幅を今と変えない・はみ出したら行の
-    /// 末尾を省く）。マイページと人のページは同じ部品（`TravelRecordSection` → `TravelRecordView`）なので、ここ1か所で
-    /// 両方が変わる
+    /// 末尾を省く）
     static let countriesSeparator = "/"
 
     static func countriesLine(_ names: [String], limit: Int = 3) -> String {

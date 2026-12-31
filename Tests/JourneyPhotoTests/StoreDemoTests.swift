@@ -136,6 +136,17 @@ final class StoreDemoTests: XCTestCase {
                       "伏見稲荷大社の写真から、近くの八坂の塔の写真が引けない: \(nearby.map(\.id))")
     }
 
+    /// マイページの試験の見本（自分の写真 55枚・まとめて出した投稿・ピン留め）。頼まれないときは1枚も足さない
+    func testMyFeedHasGroupsAndPins() throws {
+        XCTAssertTrue(StoreDemo.myFeed().isEmpty && StoreDemo.myPins().isEmpty, "ストアの絵の見本に自分の写真が混ざる")
+        let data = try JSONSerialization.data(withJSONObject: StoreDemo.myFeed(count: 55))
+        let mine = try JSONDecoder.api.decode(LenientPhotoList.self, from: data).photos
+        XCTAssertEqual(Set(mine.map(\.id)).count, 55)
+        let pins = StoreDemo.myPins(count: 55)
+        XCTAssertEqual(PhotoPinning.pinnedFirst(mine, pinned: pins).prefix(2).map(\.id), pins)
+        XCTAssertEqual(PhotoGroups.siblings(of: mine[4], in: mine).count, 3)
+    }
+
     func testFeedSpotsAndBodiesDecodeWithTheRealReaders() throws {
         let site = { (path: String) -> Data in
             let reply = StoreDemo.answer(method: "GET", url: URL(string: "https://journey-photo.com\(path)")!, hosts: self.hosts)

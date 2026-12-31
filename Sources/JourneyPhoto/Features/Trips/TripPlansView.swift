@@ -534,7 +534,7 @@ struct TripPlansView: View {
             VStack(spacing: 0) {
                 link
                 NavigationLink {
-                    TripBookView(trip: book, isMine: true)
+                    TripBookView(trip: book)
                 } label: {
                     HStack(spacing: 6) {
                         Text(L("旅の一冊を見る", "See the trip book"))

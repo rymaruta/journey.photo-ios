@@ -130,7 +130,7 @@ final class TrunkEasy183Tests: XCTestCase {
     func testAutoTurnCompletesOneTurn() {
         var crank = TrunkCrank()
         var ticks = 0
-        for _ in 0..<TrunkGachaFlow.autoSteps { ticks += crank.autoAdvance() }
+        for _ in TrunkMotion.toothSeconds { ticks += crank.autoAdvance() }
         XCTAssertTrue(crank.isDone)
         XCTAssertEqual(ticks, 12)
         XCTAssertEqual(crank.autoAdvance(), 0, "1周の後も回った")
@@ -153,7 +153,7 @@ final class TrunkEasy183Tests: XCTestCase {
         XCTAssertFalse(half.isHolding)
 
         var full = TrunkCrank()
-        for _ in 0..<TrunkGachaFlow.autoSteps { full.autoAdvance() }
+        for _ in TrunkMotion.toothSeconds { full.autoAdvance() }
         XCTAssertEqual(TrunkGachaFlow.release(full), .draw)
     }
 

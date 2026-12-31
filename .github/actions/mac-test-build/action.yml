@@ -144,3 +144,16 @@ runs:
         retention-days: 1
         compression-level: 1
         if-no-files-found: error
+
+    # **どの台の、どの Xcode で組んだ品かの印**（2026-12-31）。名前だけで分かるようにし、`Tools/test-products.py reuse` が
+    # 台の種類と版の同じ品だけを使い回す。品のあとに置くので、印があれば品は置き終わっている
+    # 置くのは `JP_RUNNER` を渡す job（`ios-testflight.yml` の build-only・test-build）だけ。使い回しが見るのはその回だけなので、
+    # PR の検証・重さの記録には段を足さない（印の置き損ねで赤にしない）
+    - name: 組んだ台と Xcode の印を置く
+      if: ${{ inputs.compile == 'true' && env.JP_RUNNER != '' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: built-${{ env.JP_RUNNER }}-${{ steps.xcode.outputs.version }}
+        path: build/test-products/xcode.txt
+        retention-days: 1
+        if-no-files-found: error

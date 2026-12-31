@@ -103,6 +103,8 @@ struct TravelRecordView: View {
         .accessibilityLabel(L("旅した距離 \(TravelDistance.formatted(kilometers)) キロメートル",
                               "Distance, \(TravelDistance.formatted(kilometers)) kilometers"))
         .accessibilityHint(L("数え方を表示", "Shows how this is counted"))
+        // `.ignore` はボタンの印を落とすので付け直す
+        .accessibilityAddTraits(.isButton)
     }
 
     private var countriesBlock: some View {
@@ -133,6 +135,8 @@ struct TravelRecordView: View {
         .accessibilityLabel(L("訪れた国と地域 \(countries.count)、\(countries.joined(separator: "、"))",
                               "Countries and regions visited, \(countries.count): \(countries.joined(separator: ", "))"))
         .accessibilityHint(L("数え方を表示", "Shows how this is counted"))
+        // `.ignore` はボタンの印を落とすので付け直す
+        .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("profile.travelRecord.countries")
     }
 

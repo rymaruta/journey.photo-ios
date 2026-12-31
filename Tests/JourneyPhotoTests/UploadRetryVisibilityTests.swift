@@ -71,6 +71,22 @@ final class UploadRetryVisibilityTests: ScriptedTestCase {
         XCTAssertFalse(model.visibilityLocked, "上がったのに公開範囲が変えられないまま")
     }
 
+    /// 応答が切れたあと運営が非公開にした写真（送り直しは 403）も、サーバーにあるので待ち行列から外し、理由を知らせる
+    @MainActor
+    func testHiddenByAdminOnResendMovesThePhotoOutOfTheQueue() async throws {
+        let model = makeModel()
+        model.items = [photo()]
+        await submitWithLostSaveResponse(model)
+        ScriptedProtocol.reset()
+        ScriptedProtocol.script = [.init(match: "/upload/save", status: 403,
+                                         body: #"{"error":"運営が非公開にしました。お問い合わせください","code":"HIDDEN_BY_ADMIN"}"#)]
+        await model.submit()
+        XCTAssertTrue(model.items.isEmpty, "押し直しても同じ断りが続く")
+        XCTAssertEqual(model.errorMessage, APIError.hiddenByAdminText())
+        XCTAssertFalse(model.didPostAll, "知らせを見せずに画面を閉じる")
+        XCTAssertFalse(model.visibilityLocked)
+    }
+
     /// **同じ 409 でも別の理由（他人の写真とぶつかった）は上がったとみなさない**
     @MainActor
     func testOther409StaysAFailure() async throws {

@@ -261,6 +261,11 @@ extension ShapeStyle where Self == Color {
     public static var secondary: Color { Color() }
     public static var tint: Color { Color() }
 }
+/// 今の字の色（本物は `ShapeStyle.foreground`）
+public struct ForegroundStyle: ShapeStyle {}
+extension ShapeStyle where Self == ForegroundStyle {
+    public static var foreground: ForegroundStyle { ForegroundStyle() }
+}
 extension ShapeStyle where Self == HierarchicalShapeStyle {
     public static var tertiary: HierarchicalShapeStyle { HierarchicalShapeStyle() }
 }

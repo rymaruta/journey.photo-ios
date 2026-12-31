@@ -1,6 +1,6 @@
 import Foundation
 
-/// 保存した写真（マイページの「保存」タブ）といいねした写真（`FavoritesView`）を、ID から写真に引き当てる決まり。
+/// 保存した写真（マイページの「保存」の画面）といいねした写真（`FavoritesView`）を、ID から写真に引き当てる決まり。
 ///
 /// いいねした写真の ID は `FavoritesStore.listedIds(server:)`——サーバーの一覧（`GET /user/likes`）と端末の控えの
 /// 和から、**この起動中にこの端末で外したもの**を引く。控えを入れ替えるのは`AccountListSync` だけ（画面を開くたびに入れ

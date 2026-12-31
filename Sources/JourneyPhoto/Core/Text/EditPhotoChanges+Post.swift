@@ -10,6 +10,14 @@ extension EditPhotoChanges {
     struct Job {
         let photo: Photo
         let patch: PhotoPatch
+
+        /// 公開と公開範囲を除いたもの（運営が非公開にした写真だと断られたあと、残りを送る）
+        func withoutVisibility() -> Job {
+            var rest = patch
+            rest.published = nil
+            rest.audience = nil
+            return Job(photo: photo, patch: rest)
+        }
     }
 
     /// ほかの写真にも一緒に入れてよい項目。**ほかの写真の今の値が全部、開いた写真の元の値と同じ項目だけ。**
@@ -20,7 +28,7 @@ extension EditPhotoChanges {
         var tags = true
         var category = true
         var song = true
-        /// 公開するかと公開範囲
+        /// 公開するかと公開範囲。運営が非公開にした写真が混じるときも入れない（その写真は断られる）
         var visibility = true
     }
 
@@ -33,7 +41,8 @@ extension EditPhotoChanges {
                       tags: same { TagInput.parse(($0.tags ?? []).joined(separator: ", ")) },
                       category: same { ($0.category ?? "").trimmingCharacters(in: .whitespacesAndNewlines) },
                       song: same(\.song),
-                      visibility: same { $0.published != false } && same { openedAudience($0) })
+                      visibility: photo.isHiddenByAdmin || (others.allSatisfy { !$0.isHiddenByAdmin }
+                          && same { $0.published != false } && same { openedAudience($0) }))
     }
 
     /// 撮影地。**全部が空なら、撮った位置がどれも近いときだけ**（空だけでは同じ場所か分からない）

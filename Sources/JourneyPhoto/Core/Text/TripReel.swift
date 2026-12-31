@@ -9,7 +9,7 @@ import Foundation
 /// - 終わり（2.5秒）: 黒地に写真を3枚、題、「journey.photo で旅をまとめました」
 ///
 /// **載せるのは全体に公開した写真だけ**（`CollectionScreen.isShareable`・旅をストーリーにと同じ）。
-/// 開けるのは自分の一冊だけ（`TripBook.canShare(_:isMine:)`・入口の `TripBookView`）。
+/// 入口は一冊の画面（`TripBookView`。見られるのは本人だけ）。
 /// ここは数と文だけを決める（Linux で試験する）。絵を描いて書き出すのは `TripReelRenderer`
 enum TripReel {
 

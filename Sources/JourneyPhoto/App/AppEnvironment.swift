@@ -59,6 +59,8 @@ final class AppEnvironment: ObservableObject {
     let ask: AskService
     /// 公開写真のページ（`GET /feed`・認証なし）。ホームの「新着」が読む
     let publicFeed: PublicFeedService
+    /// 日常の写真（`/feed/daily`、`/user/daily/{id}`・2026-12-31）
+    let daily: DailyService
     /// Pro の購入をサーバーへ渡す口（`POST /user/purchases`・第2段階）
     let purchases: PurchaseService
     /// 旅のトランク（`/user/trunk`・本人だけ）
@@ -126,6 +128,7 @@ final class AppEnvironment: ObservableObject {
         self.tripAI = TripAIService(api: api)
         self.ask = AskService(api: api)
         self.publicFeed = PublicFeedService(api: api)
+        self.daily = DailyService(api: api)
         self.purchases = PurchaseService(api: api)
         self.trunk = TrunkService(api: api)
         self.dm = DMService(api: api)

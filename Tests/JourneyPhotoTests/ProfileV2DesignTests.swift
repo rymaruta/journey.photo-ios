@@ -40,7 +40,9 @@ final class ProfileV2DesignTests: XCTestCase {
         XCTAssertEqual(stops.map(\.opacity), [0.25, 0, 0, 0.03, 0.10, 0.22, 0.42, 0.70, 1.0],
                        "段（80% から 0, .03, .10, .22, .42, .70, 1.0）でない")
         let locations = stops.map(\.location)
-        let want: [CGFloat] = [0, 0.4, 0.8] + (1...6).map { 0.8 + 0.2 * CGFloat($0) / 6 }
+        // 型を書いて分ける（1つの式だと Swift 6.3 が型の確かめを諦める・2026-12-31）
+        let steps: [CGFloat] = (1...6).map { (n: Int) -> CGFloat in 0.8 + 0.2 * CGFloat(n) / 6 }
+        let want: [CGFloat] = [0, 0.4, 0.8] + steps
         XCTAssertEqual(locations.count, want.count)
         for (got, expected) in zip(locations, want) {
             XCTAssertEqual(got, expected, accuracy: 0.0001, "段の位置がずれている（80% から下端まで等間隔）")
@@ -77,13 +79,6 @@ final class ProfileV2DesignTests: XCTestCase {
         XCTAssertEqual(FollowListView.Kind.order, [.followers, .following], "札の並びが板（フォロワー → フォロー中）と違う")
     }
 
-    /// 「行きたい場所」のタブ名はマイページのタブ名（owner の決め）。4 つ目は 2026-10-16 に「お気に入り」→「保存」
-    /// （メニューの「保存した写真」と呼び名をそろえた・板 v2 の「保存」。プロフィールの編集の「保存」と同じ字になる点は承知の上）
-    func testMyPageTabNames() {
-        XCTAssertEqual(ProfileTab.tabs(isMe: true).map(\.label), ["投稿", "旅の記録", "行きたい場所", "保存"])
-        XCTAssertEqual(ProfileTab.tabs(isMe: false).map(\.label), ["投稿", "マップ"])
-    }
-
     // MARK: - マイページ・人のページ
 
     /// 顔の右の狭い列でも、数と名前を1行に保つ（2 行に折れて「1234 / 5」にしない）。マイページと人のページで同じ列
@@ -92,14 +87,22 @@ final class ProfileV2DesignTests: XCTestCase {
         XCTAssertLessThan(MyPageHeaderLayout.statMinimumScale, 1, "縮めない値")
     }
 
-    /// 顔の段の寸法（板: 顔と数の間 16・列の間 8・名前と編集の間 12）。カバーが無い人は
-    /// 顔の段が右上の設定の丸と同じ高さなので、数の右に丸の幅（44）を空ける
+    /// マイページの「編集」は枠も字も真鍮（2026-12-30 owner）。ほかの線のボタンは白のまま
+    @MainActor func testMyPageEditButtonIsBrass() async {
+        // 色の比較は Mac だけで効く（Linux の模型の Color は全部同じ値）
+        XCTAssertEqual(ProfileOutlinePill.tone, .accentLine)
+        XCTAssertEqual(ProfileOutlinePill.tone.border, WebTheme.accent)
+        XCTAssertEqual(ProfileOutlinePill.tone.text, WebTheme.accent)
+        XCTAssertEqual(ProfileOutlinePill.tone.fill, Color.clear)
+        XCTAssertEqual(JPOutlineTone.plain.border, WebTheme.line)
+        XCTAssertEqual(JPOutlineTone.plain.text, WebTheme.foreground)
+    }
+
+    /// 顔の段の寸法（板: 顔と数の間 16・列の間 8・名前と編集の間 12）
     func testMyPageHeaderLayoutMetrics() {
         XCTAssertEqual(MyPageHeaderLayout.avatarStatsGap, 16)
         XCTAssertEqual(MyPageHeaderLayout.statColumnGap, 8)
         XCTAssertEqual(MyPageHeaderLayout.nameEditGap, 12)
-        XCTAssertEqual(MyPageHeaderLayout.statsTrailingReserve(coverBand: true), 0)
-        XCTAssertEqual(MyPageHeaderLayout.statsTrailingReserve(coverBand: false), WebTheme.minTapTarget)
     }
 
     /// 数は、標準の字までは顔の右、それより大きい字では顔の下の段（カバーの写真に掛けない）

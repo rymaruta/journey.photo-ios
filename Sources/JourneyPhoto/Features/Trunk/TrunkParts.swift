@@ -86,11 +86,12 @@ struct TrunkButtonFace: View {
     var fullWidth = true
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// 押せない間（`.disabled`）は薄くする。`.buttonStyle(.plain)` に色を決めた面だと、押せなくても見た目が変わらなかった
+    /// 押せない間（`.disabled`）。真鍮の主ボタンは灰の面に灰の字（薄くすると茶に黒の字で読めない）、ほかは薄くする
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         let main = kind == .main || kind == .mainOnPhoto
+        let gray = kind == .main && !isEnabled
         HStack(spacing: JPSpace.xs) {
             if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
             Text(title)
@@ -102,12 +103,12 @@ struct TrunkButtonFace: View {
             .padding(.horizontal, typeSize.isAccessibilitySize ? 8 : 0)
             .jpCapsuleFace(font: main ? .callout.weight(.semibold)
                                : (kind == .danger ? JPFont.body.weight(.medium) : JPOutlineSize.regular.font),
-                           text: main ? WebTheme.accentText : (kind == .danger ? WebTheme.danger : WebTheme.foreground),
-                           fill: Self.fill(kind),
+                           text: gray ? WebTheme.text3 : main ? WebTheme.accentText : (kind == .danger ? WebTheme.danger : WebTheme.foreground),
+                           fill: gray ? WebTheme.surface4 : Self.fill(kind),
                            border: kind == .secondary || kind == .secondaryTall ? WebTheme.line : Color.clear,
                            fullWidth: fullWidth, minHeight: Self.height(kind),
                            textInset: fullWidth ? nil : (kind == .danger ? 10 : 14))
-            .opacity(isEnabled ? 1 : 0.4)
+            .opacity(isEnabled || gray ? 1 : 0.4)
             // 当たり: 44（下の高さのシートは 46・`webTappable`）。見た目は板の 50・44 のまま
             .webTappable(width: false)
     }

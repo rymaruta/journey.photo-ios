@@ -360,8 +360,10 @@ extension SharedPhotoStoryCard {
             return true
         }
         guard drawn else { return [] }
-        return (0..<(columns * rows)).map { i in
-            (UInt32(bytes[i * 4]) << 16) | (UInt32(bytes[i * 4 + 1]) << 8) | UInt32(bytes[i * 4 + 2])
+        // 型を書いて分ける（1つの式だと Xcode 26 の型の確かめが時間切れになる）
+        return stride(from: 0, to: bytes.count, by: 4).map { (i: Int) -> UInt32 in
+            let red = UInt32(bytes[i]) << 16, green = UInt32(bytes[i + 1]) << 8
+            return red | green | UInt32(bytes[i + 2])
         }
     }
     #endif

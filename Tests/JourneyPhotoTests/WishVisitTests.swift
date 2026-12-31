@@ -43,7 +43,7 @@ final class WishVisitTests: XCTestCase {
     /// 見出しの横の進み具合。0 は出さない
     func testProgressText() {
         XCTAssertNil(WishVisit.progress(visited: 0, total: 3))
-        XCTAssertEqual(WishVisit.progress(visited: 1, total: 3), L("1 / 3 行った", "1 / 3 visited"))
+        XCTAssertEqual(WishVisit.progress(visited: 1, total: 3), L("行けた 1", "1 visited"))
     }
 
     /// 行の2行目は撮影日で言う。中黒で区切らない

@@ -19,6 +19,8 @@ final class EnglishPluralTests: XCTestCase {
         "\\(StoryQueue.maxShots) photos",      // ストーリーの上限
         "Post \\(model.items.count) photos",   // 2枚以上のときだけ
         "Post \\(count) photos\")",             // 投稿の下の主ボタン（`UploadSubmitBar.title`・`count > 1` の枝だけ）
+        "Post \\(count) photos to ",             // 旅か日常かを言う主ボタン（`count > 1` の枝だけ）
+        "move \\(left) of \\(total) photos",      // 投稿を日常へ移せなかった枚数（2枚以上のときだけ）
         "\\(savedEarlier) photos were",        // 1枚のときは別の文
         "\\(cap) places a day",                // 1日の上限（`TripPlanService.itemsPerDayMax`）
         "\\(SavedSpotsTrip.selectMax) places", // 選べる上限

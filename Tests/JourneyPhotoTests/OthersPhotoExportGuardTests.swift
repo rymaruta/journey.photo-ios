@@ -39,13 +39,13 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Common/SignatureShareCardSheet.swift": (["shareSheet"],
             "共有カード。開くのは自分の写真だけ（`PhotoDetailRules.showsSocialCard` → `SocialShareSheet`、投稿した直後の `PostedShareCard`）"),
         "Features/Common/TravelStorySheet.swift": (["shareSheet", "pasteboardImage"],
-            "旅をストーリーにの絵。自分の写真（`SocialShareSheet`）と自分の一冊（`TripBook.canShare(_:isMine:)`）からだけ開く"),
+            "旅をストーリーにの絵。自分の写真（`SocialShareSheet`）と自分の一冊（`TripBook.canShare(_:)`）からだけ開く"),
         "Features/Profile/MedalViewerView.swift": (["shareSheet"], "メダルの絵（写真は入らない・`MedalShareArt`）。ボタンは自分のメダルだけ（`own != nil`）"),
         "Features/Profile/MedalEarnedView.swift": (["shareSheet"], "自分が受け取ったメダルの絵（写真は入らない・`MedalShareArt`）"),
         "Services/PhotoSaveCenter.swift": (["photoLibrary"],
             "端末の写真へ足す口はここだけ。呼ぶのは、自分で撮った写真と動画のカメラ2つ、自分の写真の編集、今年の旅の絵（`PhotoOwnership.isMine`）、自分の一冊から作った動画"),
-        "Features/Trips/TripBookView.swift": (["shareLink"], "自分の一冊だけ（`TripBook.canShare(_:isMine:)`・`isMine` は既定なし）"),
-        "Features/Trips/TripReelView.swift": (["shareLink"], "旅の縦の動画。自分の一冊（`TripBook.canShare(_:isMine:)`）の公開した写真だけ"),
+        "Features/Trips/TripBookView.swift": (["shareLink"], "自分の一冊だけ（開く所は下の `TripBookView(` の一覧）"),
+        "Features/Trips/TripReelView.swift": (["shareLink"], "旅の縦の動画。自分の一冊（`TripBook.canShare(_:)`）の公開した写真だけ"),
         "Features/Trips/TripPlanDetailView.swift": (["drag"], "旅行プランの行の並べ替え（画像ではない）"),
         "Services/StoryVideoPipeline.swift": (["transferableExport"], "写真選びから動画を受け取る型（読み込みだけに使う）"),
         // ここから下はリンク（ページの URL）か文だけ。持ち主の写真・ページへ連れて行くだけ
@@ -97,7 +97,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Services/PhotoColorCardRenderer.swift": "共有の絵「写真の色」（同上）",
         "Services/SharedPhotoStoryCard.swift": "写真を紹介するストーリーの絵。自分の写真だけ（`SendSheetLayout.canShareToStory`）",
         "Services/TravelStoryRenderer.swift": "旅をストーリーにの絵。自分の写真と自分の一冊だけ",
-        "Services/TripBookCardRenderer.swift": "旅の一冊の絵。自分の一冊だけ（`TripBook.canShare(_:isMine:)`）",
+        "Services/TripBookCardRenderer.swift": "旅の一冊の絵。自分の一冊だけ（`TripBook.canShare(_:)`）",
         "Services/TextOverlayRenderer.swift": "ストーリーの文字を、作っている自分のストーリーに焼き込む",
         "Services/SongStickerPainter.swift": "曲の札の形（写真ではない）",
         "Services/StoryVideoPipeline.swift": "自分のストーリーの動画の書き出し",
@@ -118,6 +118,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Pro/SupporterCardTextures.swift": "サポーター証の貼り絵（写真ではない）",
         "Features/Profile/MedalTextures.swift": "硬貨の貼り絵（写真ではない）",
         "Features/Profile/MedalViewerView.swift": "硬貨の貼り絵（写真ではない）",
+        "Features/Trunk/TrunkGachaArt.swift": "カプセルの機械の絵（写真ではない）",
         "Features/Trunk/TrunkOpenView.swift": "トランクの絵（写真ではない）",
         "Features/Trunk/TrunkPerfMeter.swift": "表示の刻みの計測（写真ではない）",
         "Features/Trunk/TrunkSpinDiskCache.swift": "回すトランクの絵の置き場（写真ではない）",
@@ -200,6 +201,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Upload/PostPreview.swift": "投稿の見え方の見本の行（送らない）",
         "Core/Auth/PreviewSession.swift": "Debug の見本",
         "Core/Networking/PreviewBackend.swift": "Debug の見本",
+        "Core/Networking/PreviewBackendDaily.swift": "Debug の見本（日常の答え・2026-12-31）",
         "Core/Networking/PreviewBackendGroups.swift": "Debug の見本（グループの写真の答え・2026-12-11）",
         "Core/Text/PreviewSNSLoopSample.swift": "Debug の見本",
         "Services/TripShareService.swift": "UI テストの模型が返す「みんなの一冊」の写真の答え（送る本文ではない。画像の URL は届かない .invalid）",
@@ -224,9 +226,9 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Gallery/PhotoLiftOverlay.swift": "読み上げの「ストーリーで紹介」。自分の写真だけ（`PhotoOwnership.isMine`）",
         "Features/Common/SignatureShareCardSheet.swift": "持ち主の顔（アイコン）を共有カードに載せる。カードは自分の写真だけ",
         "Features/Common/TravelStorySheet.swift": "旅をストーリーにの写真。自分の写真と自分の一冊だけ",
-        "Features/Trips/TripBookView.swift": "旅の一冊の絵。自分の一冊だけ（`TripBook.canShare(_:isMine:)`）",
+        "Features/Trips/TripBookView.swift": "旅の一冊の絵。自分の一冊だけ（`TripBook.canShare(_:)`）",
         "Features/Gallery/YearRecapView.swift": "今年の旅の絵。自分の写真だけ（`PhotoOwnership.isMine`・2026-12-13）",
-        "Features/Trips/TripReelView.swift": "旅の縦の動画の写真。自分の一冊の公開した写真だけ（入口は `TripBook.canShare(_:isMine:)`、5. で見張る）",
+        "Features/Trips/TripReelView.swift": "旅の縦の動画の写真。自分の一冊の公開した写真だけ（入口は `TripBook.canShare(_:)`、5. で見張る）",
         "Features/Profile/AvatarCropModel.swift": "自分の写真をアイコンに（候補は `ProfileImageFromPhoto.myPhotos`）",
         "Features/Profile/ProfileEditView.swift": "自分の写真をカバーに（候補は `ProfileImageFromPhoto.myPhotos`）",
         "Features/Profile/EditPhotoView.swift": "自分の写真の編集（写真の詳細で `isMine` のときだけ開く）",
@@ -316,14 +318,15 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "PhotoRecolor.fetchSource(": [
             "Features/Profile/EditPhotoView.swift": .upstream("`EditPhotoView(` の入口で見張る"),
         ],
-        // 開く側が「自分の一冊か」を必ず書く（既定の値を置かない・2026-11-23）
+        // 旅の一冊と棚は本人だけのもの（2026-12-31 owner）。開くのは自分の写真から作った一冊だけ
         "TripBookView(": [
-            "Features/Gallery/HomeTopCardView.swift": .calls("isMine: true"),
-            "Features/Profile/TravelRecordSection.swift": .calls("isMine: false"),
-            "Features/Trips/TripShelf.swift": .calls("isMine: isMine"),
-            "Features/Trips/TripPlansView.swift": .calls("isMine: true"),
-            // いま投稿した自分の旅の一冊（2026-12-28）
-            "Features/Trips/TripPostedView.swift": .calls("isMine: true"),
+            "Features/Gallery/HomeTopCardView.swift": .upstream("一冊ができた知らせ（`HomeTopCard.bookReady` の `myPhotos`）"),
+            "Features/Trips/TripShelf.swift": .upstream("`TripShelfList(` の入口で見張る"),
+            "Features/Trips/TripPlansView.swift": .upstream("`myTrips`（自分の写真から作った一冊）"),
+            "Features/Trips/TripPostedView.swift": .upstream("いま投稿した自分の旅の一冊"),
+        ],
+        "TripShelfList(": [
+            "Features/Profile/MyPageView.swift": .upstream("マイページの自分の写真"),
         ],
     ]
 

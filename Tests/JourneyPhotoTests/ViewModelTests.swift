@@ -13,7 +13,6 @@ final class ViewModelTests: XCTestCase {
 
     /// 打ちかけのコメントはアプリ全体で1つの控え（`TypingDrafts.session`）。前の試験の書きかけを持ち越さない
     override func setUp() async throws {
-        try await super.setUp()
         TypingDrafts.session.value = TypingDrafts()
     }
 
@@ -493,6 +492,29 @@ final class ViewModelTests: XCTestCase {
         StubProtocol.respond(path: "/user/photos", status: 200, body: photos)
         await model.load()
         XCTAssertEqual(model.pinnedIds, [])
+    }
+
+    /// 読み直しの途中で並べ替えたら、並べる前の答えで元の順に戻さない（`PhotoArrange`）
+    func testOrderDuringReloadIsKept() async {
+        prepare()
+        let photos = #"[{"id":"p1","src":"/1","createdAt":"2026-01-02T00:00:00.000Z","userId":"a"},{"id":"p2","src":"/2","createdAt":"2026-01-01T00:00:00.000Z","userId":"a"}]"#
+        servePhotos(photos)
+        let model = MyPageViewModel(api: api())
+        await model.load(for: "a")
+        StubProtocol.reset()
+        StubProtocol.respond(path: "/user/profile", status: 200, body: #"{"userId":"a"}"#)
+        StubProtocol.respond(path: "/user/photos", status: 200, body: photos, delay: 0.5)
+        let loading = Task { await model.load() }
+        for _ in 0..<400 where !StubProtocol.requests.contains("GET /user/photos") { try? await Task.sleep(nanoseconds: 2_000_000) }
+        var arrange = PhotoArrange(profile: model.photos, pinned: [])
+        arrange.move("p2", to: 0)
+        model.applyOrder(arrange.changes)
+        await loading.value
+        XCTAssertEqual(model.photos.map(\.id), ["p2", "p1"], "読み直しが並べる前の順に戻した")
+        // 次の読み直しはサーバーの答えに従う
+        servePhotos(photos)
+        await model.load()
+        XCTAssertEqual(model.photos.map(\.id), ["p1", "p2"])
     }
 
     /// 🔴 **ストーリーの輪: 先に始めた読み込みが後から着いても、後の読み込みの結果を戻さない。**

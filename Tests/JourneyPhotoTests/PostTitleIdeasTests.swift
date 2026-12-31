@@ -28,6 +28,10 @@ final class PostTitleIdeasTests: XCTestCase {
         XCTAssertEqual(PostTitleIdeas.placeName(spotName: nil, place: "角島大橋、山口県"), "角島大橋")
         // 長すぎる名前は題に入れない
         XCTAssertNil(PostTitleIdeas.placeName(spotName: nil, place: "とてもとても長い名前の撮影地の名前です"))
+        // 候補から入る字（「名前（市 県）」）は、名前だけ。長くて題が出ない、括弧ごと題に入る、のどちらにもしない
+        XCTAssertEqual(PostTitleIdeas.placeName(spotName: nil, place: "富士吉田市（山梨県）"), "富士吉田市")
+        XCTAssertEqual(PostTitleIdeas.placeName(spotName: nil, place: "新倉山浅間公園（富士吉田市 山梨県）"), "新倉山浅間公園")
+        XCTAssertEqual(PostTitleIdeas.placeName(spotName: nil, place: "パリ（フランス）"), "パリ")
     }
 
     /// 🔴 **作り話をしない。** 表に無い分類の語は使わない。場所の名前に入っている語は重ねない

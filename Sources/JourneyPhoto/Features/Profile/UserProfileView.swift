@@ -26,6 +26,8 @@ struct UserProfileView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
     @StateObject private var model = UserProfileViewModel()
+    /// この人の日常（`GET /user/daily/{id}`・2026-12-31）。口の無いサーバー、読めなかった回は空＝札を出さない
+    @StateObject private var daily = DailyPages()
     /// この人の旅のトランク（板 ProfileTrunk・2026-10-18）。見せていない（404）・読めないときは段ごと出さない
     @StateObject private var trunk = TheirTrunkModel()
     @EnvironmentObject private var connectivity: Connectivity
@@ -44,7 +46,7 @@ struct UserProfileView: View {
     /// 中身の横の量の箱を札の行と分け合う（払っている間、札の行の線が指に付いてくる・2026-11-13 #187 案 B）
     @State private var tabPager = ProfileTabPagerControl<ProfileTab>()
     @State private var tabRowHeight: CGFloat = WebTheme.minTapTarget
-    /// 旅の記録・旅の棚の計算の控え（描き直しのたびに数え直さない・2026-10-28）
+    /// 旅の記録の計算の控え（描き直しのたびに数え直さない・2026-10-28）
     @State private var travelMemo = OthersTravelMemo()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// カバー写真が出せたか（板 31。出せなければ帯を出さない）
@@ -52,7 +54,7 @@ struct UserProfileView: View {
     /// 中身が時計の下に入ったか（`ScrolledUnderClock`）
     @State private var scrolledUnderClock = false
     @EnvironmentObject private var hidden: ModerationStore
-    /// 格子と地図から落とす「見せない」の写し。**前面が確定したときだけ取る**
+    /// 格子から落とす「見せない」の写し。**前面が確定したときだけ取る**
     /// ——見ている最中／スワイプ途中に絞ると、押した元が消えて詳細が閉じる
     @State private var dropped = ModerationSnapshot()
     @State private var front = FrontConfirm()
@@ -65,6 +67,8 @@ struct UserProfileView: View {
     @State private var reloadOnAppear = false
     /// 名前の横のバッジを押した → この人のバッジの棚。「メッセージ」を押した → この人との会話。どちらも箱に入れて積む（`PageBox`）
     @State private var opened: PageBox<AppPage>?
+    /// 格子で押した写真
+    @State private var openedPhoto: PageBox<ZoomedPhotoPage>?
 
     /// 板 v2 UserProfile: 3列・隙間 2pt・縦長 4:5・角なし（マイページと同じ `ProfileV2`）
     private let columns = ProfileV2.gridItems
@@ -84,8 +88,8 @@ struct UserProfileView: View {
     // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
     // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
 
-    /// 頁の中身と、見出しのバーとシートの段（いちばん内側）
-    private var profilePage: some View {
+    /// 頁の中身（いちばん内側の段）
+    private var pageContent: some View {
         GeometryReader { geo in
             if model.isMissing {
                 missingState
@@ -106,12 +110,18 @@ struct UserProfileView: View {
             }
         }
         .webScreen()
+    }
+
+    /// 見出しのバーと、積む画面とシートの段
+    private var profilePage: some View {
+        pageContent
+        .viewTypeBoundary()
         // 題は戻る文字（次の画面）と読み上げのために持つ。見えるところには出さない
         .navigationTitle(model.shownName ?? Labels.Navigation.profile)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbar { toolbarItems }
         .boxedDestination(item: $opened)
+        .boxedDestination(item: $openedPhoto, input: NoPageInput())
         .sheet(isPresented: $showReport) {
             // 写真の通報と同じシート・同じ理由の選び方。「この人をブロックする」も同じ所に出る
             ReportSheet(photoId: "", ownerId: userId,
@@ -120,6 +130,8 @@ struct UserProfileView: View {
         .blockConfirmation(isPresented: $showBlockConfirm) {
             Task { await run(.block) }
         }
+        // いちばん深い枝なので外側に置く（内側だと、上の修飾子のぶんまで深くなる）
+        .toolbar { toolbarItems }
     }
 
     var body: some View {
@@ -152,6 +164,7 @@ struct UserProfileView: View {
             if isOnScreen {
                 dropped = hidden.snapshot
                 Task { await model.load(userId: userId, environment: environment, viewerId: auth.userId) }
+                Task { await loadDaily() }
                 Task { await loadTrunk() }
             } else {
                 reloadOnAppear = true
@@ -169,6 +182,8 @@ struct UserProfileView: View {
             afterSignIn = followUp
             Task { await runAfterSignIn() }
         })
+        // 日常も別に読む
+        .task(id: "daily|\(userId)|\(auth.userId ?? "")") { await loadDaily() }
         // トランクは写真の一覧と別に読む（遅くても見出し・格子を待たせない）
         .task(id: "trunk|\(userId)|\(auth.userId ?? "")") { await loadTrunk() }
         // 共通のフォロー（案8・`MutualFollowers`）。プロフィールの読み込みと並べて読む（格子を待たせない）
@@ -202,8 +217,15 @@ struct UserProfileView: View {
         if reloadOnAppear {
             reloadOnAppear = false
             Task { await model.load(userId: userId, environment: environment, viewerId: auth.userId) }
+            Task { await loadDaily() }
             Task { await loadTrunk() }
         }
+    }
+
+    private func loadDaily() async {
+        let service = environment.daily
+        let (owner, signedIn) = (userId, auth.userId != nil)
+        await daily.load(keepingPages: true) { try await service.of(userId: owner, cursor: $0, signedIn: signedIn) }
     }
 
     private func scroll(topInset: CGFloat, viewport: CGFloat) -> some View {
@@ -232,10 +254,8 @@ struct UserProfileView: View {
                         mutualRow
                         // 旅のトランク（訪れた場所の上）
                         theirTrunk.viewTypeBoundary()
-                        // 旅の記録と旅の一冊（2026-10-16 owner「他人のプロフィールでも旅の記録を」）。
-                        // 板 UserProfile F33 の並び: 旅 → ハイライト
+                        // 国と距離の数だけ（旅の一冊と地図は本人だけのもの・2026-12-31 owner）
                         travelRecord
-                        tripsLine
                         if canAct {
                             // 板 31 の丸の列。**無い人には何も出さない**（`ProfileSections.showsHighlights`）。
                             // 見られるのは本人とフォロワーだけなので、**フォローを変えたら
@@ -250,31 +270,28 @@ struct UserProfileView: View {
 
                 // **端末にしか無い札は出さない**（`ProfileTab.tabs`）
                 // 札の行と中身は横に払っても切り替わる（マイページと同じ部品・2026-10-24 判断）。
-                // **地図の札の中身では払いを受けない**——地図を横に動かす操作とぶつかる（札の行では受ける）
-                // 2026-10-28 判断: 投稿の中身を左へ払えば地図へ入る（指に付いてくる）。地図から出るのは札の行の払いか札を押す
-                // 2026-11-13（#187・案 B「絵と字」）: マイページと同じ札の行（2つに等しく割る・印の下に名前・高さ 56）。
+                // 2026-11-13（#187・案 B「絵と字」）: マイページと同じ札の行（印の下に名前・高さ 56）。札が1つの間は行ごと出さない。
                 // 札の行と中身は横の量の箱（`tabPager`）を分け合い、どちらで払っても中身と線が指に付いてくる
-                ProfileTabBar(tabs: ProfileTab.tabs(isMe: false), selection: $tab,
-                              iconColumns: true, follow: tabPager.drag)
-                    .modifier(ProfileTabSwipe(tabs: ProfileTab.tabs(isMe: false), selection: $tab,
-                                              follow: tabPager.drag,
-                                              willShow: { next in tabPager.willShow?(next) },
-                                              probeTag: "row", yieldsToHorizontalScrollers: false))
-                    .id(ProfileTabScroll.rowID)
-                    .onGeometryChange(for: CGRect.self) { proxy in
-                        proxy.frame(in: .scrollView)
-                    } action: { frame in
-                        if let height = tabRow.record(frame, height: tabRowHeight) { tabRowHeight = height }
-                    }
+                if tabs.count > 1 {
+                    ProfileTabBar(tabs: tabs, selection: $tab,
+                                  iconColumns: true, follow: tabPager.drag)
+                        .modifier(ProfileTabSwipe(tabs: tabs, selection: $tab,
+                                                  follow: tabPager.drag,
+                                                  willShow: { next in tabPager.willShow?(next) },
+                                                  probeTag: "row", yieldsToHorizontalScrollers: false))
+                        .id(ProfileTabScroll.rowID)
+                        .onGeometryChange(for: CGRect.self) { proxy in
+                            proxy.frame(in: .scrollView)
+                        } action: { frame in
+                            if let height = tabRow.record(frame, height: tabRowHeight) { tabRowHeight = height }
+                        }
+                }
 
                 // 最低の高さは「見えている高さ − 札の行と間」（いちばん下まで送っても札の行が上端に残る）
-                ProfileTabPager(tabs: ProfileTab.tabs(isMe: false), selection: $tab,
+                ProfileTabPager(tabs: tabs, selection: $tab,
                                 minHeight: ProfileTabScroll.minPageHeight(viewport: scrollHeight, visibleTop: visibleTop,
                                                                           rowHeight: tabRowHeight, spacing: JPSpace.m),
-                                swipeBlocked: [.map],
                                 rowOverflow: { ProfileTabScroll.rowOverflow(rowMinY: tabRow.minY, visibleTop: visibleTop) },
-                                // 地図は払いの途中に初めて作ると引っかかる。開いて少し待ってから先に作る（2026-10-28）
-                                prebuilt: [.map],
                                 control: tabPager) { page in
                     VStack(alignment: .leading, spacing: JPSpace.m) {
                         tabContent(page)
@@ -339,7 +356,7 @@ struct UserProfileView: View {
     }
 
     /// 🔴 ブロック・通報した写真を落とした一覧。以前は読み込んだまま描いていて、
-    /// 詳細でブロックして戻っても、その人の写真の格子と地図が押せた（審査 1.2）
+    /// 詳細でブロックして戻っても、その人の写真の格子が押せた（審査 1.2）
     ///
     /// 2026-12-14 軽量化・札 #899: 写真と落とした人が変わったときだけ絞り直す。前は描き直すたびに十回ほど、
     /// 格子のマスごとの前後の写真でも絞り直していた。同じ入れ物を返すので、旅の記録の控えの比べも速い
@@ -349,6 +366,33 @@ struct UserProfileView: View {
     }
 
     @State private var shownPhotosMemo = DerivedMemo<ShownPhotosKey, [Photo]>()
+
+    /// 札「人気」の中身（公開の写真だけ・`ProfilePopular`）。写真が変わったときだけ並べ直す
+    private var popular: ProfilePopular {
+        let photos = shownPhotos
+        return popularMemo.value(for: photos) { ProfilePopular(photos) }
+    }
+
+    @State private var popularMemo = DerivedMemo<[Photo], ProfilePopular>()
+
+    private var tabs: [ProfileTab] {
+        ProfileTab.tabs(isMe: false, showsDaily: shelves.showsDaily, showsPopular: popular.showsTab(open: tab))
+    }
+
+    /// 「投稿」と「日常」の札に並べる写真
+    private var shelves: ProfileShelves {
+        ProfileShelves(trips: shownPhotos,
+                       daily: isBlocked ? [] : PhotoPinning.pinnedFirst(dropped.visible(daily.photos ?? []),
+                                                                        pinned: model.profile?.pinnedPhotoIds ?? []))
+    }
+
+    /// 写真の数。旅と日常の合計なので、日常の答えが出るまで言わない
+    private var photoCount: ProfileLine.PhotoCount {
+        guard daily.photos != nil else { return .pending }
+        let shelves = shelves
+        if case .failed = model.photoCount, !shelves.daily.isEmpty { return .loaded(shelves.daily.count) }
+        return model.photoCount.shown(shelves.trips.count + shelves.daily.count)
+    }
 
     struct ShownPhotosKey: Equatable {
         let photos: [Photo]
@@ -374,7 +418,7 @@ struct UserProfileView: View {
     }
 
     /// 旅の記録の一行（マイページと同じ `TravelSummaryCard`・2026-12-28）。
-    /// 国と地域と旅した距離（行った県は本人の端末の記録なので出さない）。押すと旅の記録の画面（線と数え方の説明）。
+    /// 国と地域と旅した距離（行った県は本人の端末の記録なので出さない）。**数だけで、押しても開かない**。
     /// **この人の公開写真だけ**から作り、ブロックの関係なら出さない（`ProfileTravelRecord.othersPhotos`・2026-10-16 判断）。
     /// 国も距離も無い人・読み込み中・取れなかった回は行ごと出さない（板 F33「灰色の空き地も置かない」）
     @ViewBuilder
@@ -385,22 +429,14 @@ struct UserProfileView: View {
         }
     }
 
-    /// 旅の一冊（板 F33「旅」の札）。公開写真だけを、マイページの棚と同じ規則で束ねる。
-    /// 一冊も無ければ節ごと出さない
-    @ViewBuilder
-    private var tripsLine: some View {
-        let shelf = travelMemo.othersShelf(shownPhotos, blocked: isBlocked)
-        if !shelf.trips.isEmpty {
-            ProfileTripsLine(shelf: shelf)
-        }
-    }
-
     /// 札ごとの中身。**`tab` ではなく渡された札で分ける**——選んでいない札も持ち続ける（`ProfileTabPager`）
     @ViewBuilder
     private func tabContent(_ tab: ProfileTab) -> some View {
+        let shelves = shelves
         switch UserProfileContent.resolve(errorMessage: model.errorMessage, isBlocked: isBlocked,
-                                          photoCount: model.photoCount,
-                                          fetched: model.photos.count, shown: shownPhotos.count) {
+                                          // 旅が1枚も無い間は、日常の答えも待ってから「まだありません」と言う
+                                          photoCount: shelves.trips.isEmpty && daily.photos == nil ? .pending : model.photoCount,
+                                          fetched: model.photos.count + shelves.daily.count, shown: shelves.posts.count) {
         case .error(let message):
             ErrorBanner(message: message) {
                 Task { await model.load(userId: userId, environment: environment, viewerId: auth.userId) }
@@ -412,7 +448,6 @@ struct UserProfileView: View {
                 Task { await model.load(userId: userId, environment: environment, viewerId: auth.userId) }
             }
         case .loading:
-            // 🔴 地図の札でも、読み込み中に「撮影地の分かる写真がありません」と言わない。
             // 2026-11-12 判断（第2章）: 字の線は付けず格子だけ（格子と同じ縦長の形）
             JPLoadingState(kind: .photoGrid(count: 9, aspect: ProfileV2.gridAspect))
         case .empty:
@@ -425,14 +460,22 @@ struct UserProfileView: View {
                        actionTitle: empty.offeredAction(reachable: tabMovesReachable), actionIdentifier: empty.actionIdentifier) {
                 if empty.isSelf { TabRouter.shared.openPost(.photo) } else { TabRouter.shared.openSearch() }
             }
-        case .photos where tab == .map:
-            // 相手のページでも「どこで撮ったか」を出す（モック11 と同じ並び）
-            // シートの中でブロック／通報して閉じたら、格子も絞り直す（`onAppear` は来ない）
-            MyPhotosMap(photos: shownPhotos, isMine: false, onSheetDismiss: { dropped = hidden.snapshot })
+        case .photos where tab == .popular:
+            ProfilePopularGrid(photos: popular.photos, isMine: false, opened: $openedPhoto)
         case .photos:
+            photoGrid(tab == .daily ? shelves.dailyTab : shelves.posts).viewTypeBoundary()
+        }
+    }
+
+    /// 写真の格子（「投稿」と「日常」で同じ）。日常は下まで送ると続きを読む
+    private func photoGrid(_ photos: [Photo]) -> some View {
+        VStack(spacing: JPSpace.xs) {
             LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
-                ForEach(shownPhotos) { photo in
-                    PhotoZoomLink(photo: photo) { PhotoDetailView(photo: photo, context: shownPhotos) } label: {
+                ForEach(photos) { photo in
+                    PhotoZoomButton(photo: photo) { space in
+                        // 日常は、作り置きの頁が無い（公開の一覧の写真ではない）
+                        ZoomedPhotoPage(photo: photo, fromPublicFeed: !photo.isDaily, context: photos, space: space).open(in: $openedPhoto)
+                    } label: {
                         PhotoFrame(photo: photo, aspect: ProfileV2.gridAspect, corner: 0)
                             .background(WebTheme.card)
                     }
@@ -441,10 +484,15 @@ struct UserProfileView: View {
                     .accessibilityLabel(PhotoSpoken.label(photo))
                     // 写真を開いて閉じる試験が人のページの写真を見分ける目印（`testPhotoZoomReturnsToGridCell`）
                     .accessibilityIdentifier("profile.photo")
+                    // 最後のマスが出たら続きを読む（読めなかった回は、下の「もう一度」に任せる）
+                    .onAppear {
+                        if photo.id == photos.last?.id, photo.isDaily, !daily.moreFailed { Task { await daily.loadMore() } }
+                    }
                 }
             }
             // 押したマスから写真の詳細が広がる（`PhotoZoom`）
-            .photoZoomScope(shownPhotos)
+            .photoZoomScope(photos)
+            if photos.first?.isDaily == true { DailyMoreRow(pages: daily) }
         }
     }
 
@@ -604,7 +652,7 @@ struct UserProfileView: View {
 
     private var countCells: some View {
         ForEach(ProfileLine.counts(followers: model.followerCount, following: model.followingCount,
-                                   photos: isBlocked ? nil : model.photoCount.shown(shownPhotos.count))) { item in
+                                   photos: isBlocked ? nil : photoCount, photosHaveMore: daily.hasMore)) { item in
             switch item.kind {
             case .followers:
                 countLink(item, kind: .followers, count: model.followers)
@@ -756,6 +804,7 @@ struct UserProfileView: View {
     /// （ストーリーは読めなければ前の控えのまま・失敗の控えで圏外のたびには読まない・`StoryRingDirectory`）
     private func refreshAfterFollow() async {
         await model.reloadPhotosIfFollowChanged(userId: userId, environment: environment)
+        await loadDaily()
         await StoryRingDirectory.shared.refresh(environment: environment, auth: auth)
     }
 
@@ -1171,12 +1220,13 @@ extension UserProfileView {
         typealias D = ViewTypeDepth
         return [
             ("body", V.Body.self),
+            ("pageContent", D.type { (v: V) in v.pageContent }),
             ("profilePage", D.type { (v: V) in v.profilePage }),
             ("missingState", D.type { (v: V) in v.missingState }),
             ("scroll", D.type { (v: V, a: CGFloat, b: CGFloat) in v.scroll(topInset: a, viewport: b) }),
             ("theirTrunk", D.type { (v: V) in v.theirTrunk }),
             ("travelRecord", D.type { (v: V) in v.travelRecord }),
-            ("tripsLine", D.type { (v: V) in v.tripsLine }),
+            ("photoGrid", D.type { (v: V, a: [Photo]) in v.photoGrid(a) }),
             ("tabContent", D.type { (v: V, a: ProfileTab) in v.tabContent(a) }),
             ("header", D.type { (v: V) in v.header }),
             ("faceRow", D.type { (v: V) in v.faceRow }),

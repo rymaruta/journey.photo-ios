@@ -137,7 +137,7 @@ struct TrunkModelCard: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(info.name)。\(info.material)。\(info.aging)")
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)   // `.ignore` はボタンの印を落とす
         .accessibilityIdentifier("trunk.models.card")
     }
 }

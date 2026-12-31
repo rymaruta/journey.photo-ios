@@ -207,7 +207,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         case .uploadStopped:
             TabRouter.shared.openHome()
         case .uploadDone(let tab):
-            TabRouter.shared.openMyPage(tab: tab)
+            TabRouter.shared.openMyPage(.tab(tab))
         case .passBundle:
             TabRouter.shared.openHome()
             PassStore.shared.requestOpen()

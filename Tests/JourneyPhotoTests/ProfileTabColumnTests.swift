@@ -37,14 +37,14 @@ final class ProfileTabColumnTests: XCTestCase {
         XCTAssertEqual(ProfileTabColumnStyle.columnWidths(count: 0, available: 390, narrowest: 60), [])
     }
 
-    /// 🔴 大きい字でも字を切らない: 等しく割る並びの理想の幅は「いちばん狭くなれる札（2行に折った名前）× 数」。
+    /// 🔴 大きい字でも字を切らない: 等しく割る並びの理想の幅は「いちばん狭くなれる札 × 数」。
     /// `ViewThatFits` はこれが入るときだけ等しく割る並びを選び、入らなければ横に送る並びにする（縮めない・「…」にしない）
     func testLargeTextNeverTruncates() throws {
-        // 標準の字: 2行に折った「行きたい／場所」が約 50 → 4 × 54 = 216 は 320 に入る
+        // 標準の字: 4 × 54 = 216 は 320 に入る
         let ideal = ProfileTabColumnStyle.columnWidths(count: 4, available: nil, narrowest: 54)
         XCTAssertEqual(ideal, [54, 54, 54, 54])
         XCTAssertLessThanOrEqual(ideal.reduce(0, +), 320)
-        // とても大きい字: 2行でも 1 列 90 要る → 4 × 90 = 360 は 320 に入らない（横に送る並びへ）
+        // とても大きい字: 1 列 90 要る → 4 × 90 = 360 は 320 に入らない（横に送る並びへ）
         XCTAssertGreaterThan(ProfileTabColumnStyle.columnWidths(count: 4, available: nil, narrowest: 90).reduce(0, +), 320)
 
         let row = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabColumns.swift")
@@ -53,15 +53,7 @@ final class ProfileTabColumnTests: XCTestCase {
         XCTAssertTrue(row.contains(".fixedSize()"), "名前が理想の幅より狭く押し込まれて切れる")
         XCTAssertTrue(row.contains("ScrollView(.horizontal, showsIndicators: false)"), "入らないときの横に送る並びが無い")
         XCTAssertTrue(row.contains("$0.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width"),
-                      "いちばん狭くなれる札（2行に折った形）で理想の幅を出していない")
-        // 2行の名前は言葉の切れ目で折る
-        XCTAssertEqual(ProfileTab.wishlist.tabTitleWrapped?.components(separatedBy: "\n").count, 2)
-        XCTAssertEqual(ProfileTab.trips.tabTitleWrapped?.components(separatedBy: "\n").count, 2)
-        XCTAssertEqual(ProfileTab.wishlist.tabTitleWrapped?.replacingOccurrences(of: "\n", with: " ")
-                        .replacingOccurrences(of: " ", with: ""),
-                       ProfileTab.wishlist.tabTitle.replacingOccurrences(of: " ", with: ""),
-                       "2行の名前が1行の名前と違う")
-        XCTAssertNil(ProfileTab.posts.tabTitleWrapped)
+                      "いちばん狭くなれる札で理想の幅を出していない")
     }
 
     // MARK: - 色と印
@@ -79,12 +71,7 @@ final class ProfileTabColumnTests: XCTestCase {
         XCTAssertEqual(ProfileTabColumnStyle.symbol("flag", selected: false), "flag")
     }
 
-    /// 印: 格子・本・旗・しおり（人のページは格子・地図）。行きたい場所はハートでなく旗（ハートはいいね）
-    func testIconsMatchPlanB() {
-        XCTAssertEqual(ProfileTab.tabs(isMe: true).map(\.tabSymbol),
-                       ["square.grid.2x2", "book.closed", "flag", "bookmark"])
-        XCTAssertEqual(ProfileTab.tabs(isMe: false).map(\.tabSymbol), ["square.grid.2x2", "map"])
-        XCTAssertNotEqual(ProfileTab.wishlist.systemImage, "heart", "行きたい場所がいいねのハートと同じ印")
+    func testTabsWithoutIcons() {
         // 印を持たない区分（すれちがい帳の並びなど）は nil のまま。
         // 2026-11-14 判断（統合 1.1.87）: ホームのフィードの区分は #595 で無くなった（`HomeFeed` は並べ方だけ）ので、残る区分で見る
         XCTAssertNil(PassBook.Order.allCases.first?.tabSymbol)

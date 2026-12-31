@@ -469,6 +469,19 @@ enum PreviewSession {
     /// 位置の無い見本の写真に、撮影地の候補の札を出す。無ければ、見本の写真では探さない
     static var showsPlaceCandidates: Bool { isSignedIn && flag("JPPreviewPlaceCandidates") }
 
+    /// 見本（`-JPStoreDemo`）の利用者に持たせる自分の写真の枚数
+    static var myPhotoCount: Int { max(0, number("JPPreviewMyPhotos")) }
+
+    /// そのうち、いいねの付いた枚数（札「人気」を出す）
+    static var myLikedCount: Int { max(0, number("JPPreviewMyLikes")) }
+
+    /// 自分の日常の枚数（`PreviewBackend.dailyReply`）。付けない回は nil＝日常の口が無いサーバー
+    static var myDailyCount: Int? {
+        let key = "JPPreviewMyDaily"
+        guard localBackend, UserDefaults.standard.object(forKey: key) != nil else { return nil }
+        return max(0, number(key))
+    }
+
     static let inspiredSampleKey = "JPPreviewInspired"
 
     /// 「この写真を見て撮影」の見本。どの写真にも元の写真が付いているものとし、公開一覧の別の1枚を要約で出す

@@ -82,6 +82,9 @@ enum UploadDetails {
         L("撮影情報は端末で取り除いてから送ります。", "Photo metadata is removed on your device before upload.")
     }
 
+    /// 日常の投稿の下の注記（2026-12-31 owner）
+    static var dailyNote: String { L("位置情報は使いません。", "Location is not used.") }
+
     /// 「この写真を見て撮影（任意）」の印（写真と矢印）。構図を重ねて撮る（`camera.viewfinder`）と分ける（2026-11-12）
     static let inspiredSymbol = "photo.badge.arrow.down"
 
@@ -219,11 +222,12 @@ enum UploadPlaceStatus: Equatable {
             case .recent(let name): return "recent:\(name)"
             }
         }
+        /// 見せる名前。最近使った撮影地は「（」の前だけ（チップが長くならない。欄には保存した字を入れる）
         var name: String {
             switch self {
             case .spot(let spot): return spot.name
             case .nearby(let place): return place.name
-            case .recent(let name): return name
+            case .recent(let name): return LocationMatch.bracketed(name)?.name ?? name
             }
         }
     }

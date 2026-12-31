@@ -486,7 +486,7 @@ final class TrunkWelcomeRulesTests: XCTestCase {
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Core/Storage/AccountLocalData.swift").contains(store + ".removeData(for: userId, defaults: defaults)"),
                       "退会で印を消していない")
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkWelcomeView.swift")
-        XCTAssertTrue(view.contains(".navigationDestination(isPresented: $showGacha) { TrunkGachaView(model: model, knownCoins: grant.coins) }"),
+        XCTAssertTrue(view.contains("TrunkGachaView(model: model, knownCoins: grant.coins, ownerName: name)"),
                       "「カプセルを回す」がカプセルの機械へ進まない")
         XCTAssertTrue(view.contains("model.bind(environment.trunk, userId: auth.userId)"))
         XCTAssertTrue(view.contains(".onAppear {\n            guard !shown else { return }\n            shown = true\n            onShown()"),

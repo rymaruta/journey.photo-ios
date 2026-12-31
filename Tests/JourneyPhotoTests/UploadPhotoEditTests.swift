@@ -17,14 +17,12 @@ final class UploadPhotoEditTests: XCTestCase {
     private var session: URLSession!
 
     override func setUp() async throws {
-        try await super.setUp()
         session = ScriptedProtocol.session()
         ScriptedProtocol.reset()
     }
 
     override func tearDown() async throws {
         ScriptedProtocol.reset()
-        try await super.tearDown()
     }
 
     private func api() -> APIClient {

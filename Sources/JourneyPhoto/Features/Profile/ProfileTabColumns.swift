@@ -5,9 +5,7 @@ import SwiftUI
 /// - 幅を札の数で**等しく割る**。選んだ札は真鍮の塗りの印と太い字、ほかは線の印（真鍮は黒地の上だけ）
 /// - **払っている間、線が指に付いてくる**（`ProfileTabDrag` を見て隣の列へ寄せる・`underlineRect`）。
 ///   「視差効果を減らす」では指に付けず、置くだけ
-/// - 名前が1行に入らなければ決めた所で2行に折る（`PagedTab.tabTitleWrapped`）。それでも入らないときは
-///   横に送る並び（字は縮めない・切らない）
-/// - 印は列の上端からそろえる（真ん中寄せだと、1つの札だけ2行に折れたとき印の高さが列ごとにずれる）
+/// - 名前が列に入らない（とても大きい字）ときは、列を名前の幅にして横に送る並び（字は縮めない・切らない）
 struct ProfileTabColumnRow<Tab: PagedTab>: View {
 
     let tabs: [Tab]
@@ -80,17 +78,10 @@ struct ProfileTabColumnRow<Tab: PagedTab>: View {
             }
         } label: {
             VStack(spacing: ProfileTabColumnStyle.iconLabelSpacing) {
-                Image(systemName: ProfileTabColumnStyle.symbol(option.tabSymbol ?? "circle", selected: selected))
-                    .font(.system(size: ProfileTabColumnStyle.iconSize))
+                ProfileTabIcon(name: option.tabSymbol ?? "circle", selected: selected)
                     .frame(width: ProfileTabColumnStyle.iconBox, height: ProfileTabColumnStyle.iconBox)
                     .accessibilityHidden(true)
-                // 1行に入れば1行、入らなければ決めた所で2行（どちらも縮めない・切らない）。横に送る並びは1行
-                ViewThatFits(in: .horizontal) {
-                    label(option.tabTitle, selected: selected)
-                    if !scrolls, let wrapped = option.tabTitleWrapped {
-                        label(wrapped, selected: selected)
-                    }
-                }
+                label(option.tabTitle, selected: selected)
             }
             .padding(.top, ProfileTabColumnStyle.topPadding)
             .padding(.bottom, ProfileTabColumnStyle.bottomPadding)
@@ -107,18 +98,16 @@ struct ProfileTabColumnRow<Tab: PagedTab>: View {
         .accessibilityIdentifier(option.tabIdentifier)
     }
 
-    /// 名前。**幅は太字で測る**（選ぶたびに折り方が変わらないように）。大きさの変わる字（`.caption` ＝ 12 から伸びる）
+    /// 名前。**幅は太字で測る**（選ぶたびに幅が変わらないように）。大きさの変わる字（`.caption` ＝ 12 から伸びる）
     private func label(_ text: String, selected: Bool) -> some View {
         Text(text)
             .font(ProfileTabColumnStyle.font(selected: true))
-            .multilineTextAlignment(.center)
             .fixedSize()
             .hidden()
             .accessibilityHidden(true)
             .overlay {
                 Text(text)
                     .font(ProfileTabColumnStyle.font(selected: selected))
-                    .multilineTextAlignment(.center)
                     .fixedSize()
                     .accessibilityHidden(true)
             }
@@ -127,7 +116,7 @@ struct ProfileTabColumnRow<Tab: PagedTab>: View {
 
 /// 札を等しい幅の列に並べ、最後の子（真鍮の線）を選んだ列の下端に置く。
 ///
-/// - 等しく割る並び（`minimumColumn` が nil）: 理想の幅は「いちばん広い札（2行に折った幅）× 札の数」。
+/// - 等しく割る並び（`minimumColumn` が nil）: 理想の幅は「いちばん広い札× 札の数」。
 ///   `ViewThatFits` はこれが入るときだけこの並びを選ぶ（入らなければ横に送る並び）
 /// - 横に送る並び: 札ごとに名前の幅（最小は行の幅の等分）
 struct ProfileTabColumnsLayout: Layout {
@@ -167,7 +156,7 @@ struct ProfileTabColumnsLayout: Layout {
         if let minimumColumn {
             return cells.map { max(minimumColumn, $0.sizeThatFits(.unspecified).width) }
         }
-        // 札がいちばん狭くなれる幅（2行に折った名前・印の大きい方＋左右）。幅 0 を渡すと `ViewThatFits` は最後の形を返す
+        // 札がいちばん狭くなれる幅（名前と印の大きい方＋左右）
         let narrowest = cells.map { $0.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width }
         return ProfileTabColumnStyle.columnWidths(count: cells.count, available: available,
                                                   narrowest: narrowest.max() ?? 0)
@@ -230,5 +219,20 @@ enum ProfileTabColumnStyle {
     /// 名前の字（選んだ 600＝semibold・ほか 500＝medium。どちらも 12＝caption から伸びる）
     static func font(selected: Bool) -> Font {
         JPFont.caption.weight(selected ? .semibold : .medium)
+    }
+}
+
+/// 札の印。SF Symbols の名前か、独自の絵（`ScatteredPhotosIcon`）
+private struct ProfileTabIcon: View {
+    let name: String
+    let selected: Bool
+
+    var body: some View {
+        if name == ScatteredPhotosIcon.name {
+            ScatteredPhotosIcon(filled: selected)
+        } else {
+            Image(systemName: ProfileTabColumnStyle.symbol(name, selected: selected))
+                .font(.system(size: ProfileTabColumnStyle.iconSize))
+        }
     }
 }

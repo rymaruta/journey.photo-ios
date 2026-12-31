@@ -5,10 +5,10 @@ import SwiftUI
 /// - **0 の項目は出さない。** 全部 0 なら「投稿すると、行った県に色がつきます」
 /// - 数が全部そろうまでは灰の地図と骨組み1本（後から数が足されて跳ねない）。読めなければ「もう一度」
 /// - 入らないときは、間を詰める → 距離を下の行へ送る → 1項目ずつ縦に並べる（字は縮めない・切らない）
-/// - 押すと旅の記録の画面（`TravelRecordScreen`）。読み上げは1つの文で、操作の一覧の「行った県を開く」からも行ける
+/// - 自分のページは、押すと旅の記録の画面（`TravelRecordScreen`）。読み上げは1つの文で、操作の一覧の「行った県を開く」からも行ける
 ///
-/// 行った県と地図は**自分のページだけ**。人のページは国と距離だけで、どちらも無ければ呼ぶ側が行ごと出さない
-/// （`TravelSummaryCardModel.showsForOthers`）
+/// 行った県と地図は**自分のページだけ**。人のページは国と距離の**数だけで、押しても開かない**（旅の記録は本人だけのもの）。
+/// どちらも無ければ呼ぶ側が行ごと出さない（`TravelSummaryCardModel.showsForOthers`）
 struct TravelSummaryCard: View {
 
     /// nil は読み込み中（同じ高さの骨組みを出す）
@@ -52,15 +52,15 @@ struct TravelSummaryCard: View {
                                                              read: photoPrefectures.hasRead(for: userId), failed: failed)
         let content = TravelSummaryCardModel.content(summary: summary, failed: failed, prefectures: figure)
         // 行った県を数え終える前（骨組み）でも、旅の記録の画面に出す写真が読めていれば開ける
-        let opens = TravelSummaryCardModel.opens(summary: summary, failed: failed)
+        let opens = TravelSummaryCardModel.opens(summary: summary, failed: failed, isMine: isMine)
         TravelSummaryLine(content: content, opens: opens, visited: isMine ? TravelSummaryCardModel.visited(record, content: content) : nil,
-                          retrying: retrying, retry: retry, open: { open(.record(isMine: isMine)) })
+                          retrying: retrying, retry: retry, open: { open(.record) })
             .padding(.horizontal, ProfileV2.gutter)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(TravelSummaryCardModel.accessibilityLabel(content))
-            .accessibilityHint(opens ? TravelSummaryCardModel.accessibilityHint(isMine: isMine) : "")
+            .accessibilityHint(opens ? TravelSummaryCardModel.accessibilityHint : "")
             .accessibilityAddTraits(opens ? .isButton : [])
-            .accessibilityAction { if opens { open(.record(isMine: isMine)) } }
+            .accessibilityAction { if opens { open(.record) } }
             .modifier(NamedAction(name: TravelSummaryCardModel.visitedMapActionName,
                                   action: isMine && opens ? { open(.visitedMap) } : nil))
             .modifier(NamedAction(name: Labels.Common.retry, action: content == .failed && !retrying ? retry : nil))
@@ -91,20 +91,20 @@ struct TravelSummaryCard: View {
 /// 一行から開く画面（`PageBox`。写真の配列を持つ画面を直に積まない）
 enum TravelPage: BoxedPage {
     /// 旅の記録の画面（行のどこを押しても）
-    case record(isMine: Bool)
+    case record
     /// 行った県の画面（読み上げの操作の一覧から）
     case visitedMap
 
     func page(_ input: TravelPageInput) -> some View {
         switch self {
-        case .record(let isMine): Self.recordScreen(input, isMine: isMine)
+        case .record: Self.recordScreen(input)
         case .visitedMap: VisitedMapScreen()
         }
     }
 
     @MainActor
-    static func recordScreen(_ input: TravelPageInput, isMine: Bool) -> TravelRecordScreen {
-        TravelRecordScreen(summary: input.summary, failed: input.failed, isMine: isMine, retrying: input.retrying,
+    static func recordScreen(_ input: TravelPageInput) -> TravelRecordScreen {
+        TravelRecordScreen(summary: input.summary, failed: input.failed, retrying: input.retrying,
                            retry: input.retry.value, myPhotos: input.myPhotos, publicPhotos: input.publicPhotos)
     }
 }
@@ -141,7 +141,7 @@ private struct TravelSummaryLine: View {
                 HStack(spacing: TravelSummaryCardModel.mapGap) {
                     if let visited { JapanLineMap(visited: visited).equatable() }
                     middle.frame(maxWidth: .infinity, alignment: .leading)
-                    if TravelSummaryCardModel.showsChevron(content) {
+                    if opens, TravelSummaryCardModel.showsChevron(content) {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(WebTheme.text3)
@@ -245,14 +245,13 @@ private struct NamedAction: ViewModifier {
 }
 
 /// 旅の記録の画面（一行を押した先）。今まで見出しの下にあった旅の記録の節（距離・国と地域・写真をつないだ線と、
-/// 押すと出る数え方の説明）を、そのまま1画面に置く。自分のページは下に「行った県」の札（行った県の画面の入口）。
+/// 押すと出る数え方の説明）を、そのまま1画面に置く。下に「行った県」の札（行った県の画面の入口）。
 /// 記録がまだ無いときは空の状態（何が無いか → どうすれば埋まるか → 押せる一手）。写真が読めなかったときは
 /// 失敗の状態（何が起きたか → どうすればよいか → その場で「もう一度」）。「まだありません」と言わない
 struct TravelRecordScreen: View {
 
     let summary: ProfileTravelRecord.Summary?
     var failed = false
-    let isMine: Bool
     var retrying = false
     var retry: (() -> Void)?
     var myPhotos: [Photo] = []
@@ -274,17 +273,15 @@ struct TravelRecordScreen: View {
                 case .empty:
                     EmptyState(icon: "map",
                                title: TravelRecordScreenText.emptyTitle,
-                               message: TravelRecordScreenText.emptyMessage(isMine: isMine),
-                               actionTitle: TravelRecordScreenText.emptyActionTitle(isMine: isMine),
+                               message: TravelRecordScreenText.emptyMessage,
+                               actionTitle: MyPageEmpty.postTitle,
                                actionIdentifier: "travelRecord.post",
-                               action: isMine ? { TabRouter.shared.openPost(.photo) } : nil)
+                               action: { TabRouter.shared.openPost(.photo) })
                 case .record(let shown):
-                    TravelRecordSection(summary: shown, isMine: isMine)
+                    TravelRecordSection(summary: shown)
                 }
-                if isMine {
-                    if let recap { YearRecapEntryCard(summary: recap, publicPhotos: publicPhotos) }
-                    VisitedMapEntryCard(photos: summary == nil ? nil : myPhotos, failed: failed)
-                }
+                if let recap { YearRecapEntryCard(summary: recap, publicPhotos: publicPhotos) }
+                VisitedMapEntryCard(photos: summary == nil ? nil : myPhotos, failed: failed)
             }
             .padding(.vertical, JPSpace.m)
             .padding(.bottom, JPSpace.screenEnd)
@@ -293,7 +290,7 @@ struct TravelRecordScreen: View {
         .navigationTitle(TravelRecordScreenText.title)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: myPhotos) {
-            guard isMine, let today = HomeTopCard.today(Date(), in: .current) else { return }
+            guard let today = HomeTopCard.today(Date(), in: .current) else { return }
             recap = YearRecap.latest(today: today, myPhotos: myPhotos, timeZone: .current)
         }
     }
@@ -309,17 +306,9 @@ enum TravelRecordScreenText {
     static var emptyTitle: String { L("まだ旅の記録がありません", "No travel log yet") }
     static var failedTitle: String { L("旅の記録を読み込めませんでした", "Couldn't load the travel log") }
 
-    static func emptyMessage(isMine: Bool) -> String {
-        isMine
-            ? L("撮影地のある写真を投稿すると、旅した距離と国と地域がここに出ます",
-                "Post photos with a location to see your distance and countries here.")
-            : L("撮影地のある写真が増えると、旅した距離と国と地域がここに出ます",
-                "Distance and countries appear here as photos with a location are posted.")
-    }
-
-    /// 空のときの一手。人のページには出さない（その人の代わりに投稿はできない）
-    static func emptyActionTitle(isMine: Bool) -> String? {
-        isMine ? MyPageEmpty.postTitle : nil
+    static var emptyMessage: String {
+        L("撮影地のある写真を投稿すると、旅した距離と国と地域がここに出ます",
+          "Post photos with a location to see your distance and countries here.")
     }
 }
 
@@ -409,8 +398,10 @@ enum TravelSummaryCardModel {
         return items.isEmpty ? .zero : .items(items)
     }
 
-    /// 開けるか。写真が読めた（または読めなかったと分かった）ときから。行った県の数は待たない
-    static func opens(summary: ProfileTravelRecord.Summary?, failed: Bool) -> Bool { summary != nil || failed }
+    /// 開けるか。自分のページだけで、写真が読めた（または読めなかったと分かった）ときから。行った県の数は待たない
+    static func opens(summary: ProfileTravelRecord.Summary?, failed: Bool, isMine: Bool) -> Bool {
+        isMine && (summary != nil || failed)
+    }
 
     /// 0 でない項目だけを、県 → 国と地域 → 距離の順に。距離は整数の km で出すので、0.5 km 未満は 0 と同じ
     static func items(prefectures: Int, countries: Int, kilometers: Double) -> [Item] {
@@ -477,9 +468,7 @@ enum TravelSummaryCardModel {
         }
     }
 
-    /// 読み上げの案内（人のページは「your」と言わない）
-    static func accessibilityHint(isMine: Bool) -> String {
-        L("旅の記録を開く", isMine ? "Opens your travel log" : "Opens the travel log")
-    }
+    /// 読み上げの案内
+    static var accessibilityHint: String { L("旅の記録を開く", "Opens your travel log") }
     static var visitedMapActionName: String { L("行った県を開く", "Open prefectures visited") }
 }

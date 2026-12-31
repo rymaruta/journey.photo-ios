@@ -10,6 +10,8 @@ struct DiscoverFeedMemory {
     enum Side: String, Equatable, CaseIterable {
         case feed
         case list
+        /// 日常（2026-12-31）。写真がある間だけの見方なので、覚えない（次に開くと、ふだんの見方に戻る）
+        case daily
     }
 
     var defaults: UserDefaults = .standard
@@ -41,6 +43,7 @@ struct DiscoverFeedMemory {
     }
 
     func setSide(_ side: Side, for userId: String?) {
+        guard side != .daily else { return }
         defaults.set(side.rawValue, forKey: key(Self.sideKey, userId))
     }
 
@@ -48,7 +51,10 @@ struct DiscoverFeedMemory {
     /// これで開く（2026-12-22。前はログインしていない人の見方を読み、「一覧」の人にもフィードが先に出てから替わっていた）
     var lastSide: Side { defaults.string(forKey: Self.lastSideKey).flatMap(Side.init(rawValue:)) ?? .feed }
 
-    func noteLastSide(_ side: Side) { defaults.set(side.rawValue, forKey: Self.lastSideKey) }
+    func noteLastSide(_ side: Side) {
+        guard side != .daily else { return }
+        defaults.set(side.rawValue, forKey: Self.lastSideKey)
+    }
 
     // MARK: - 見た写真
 

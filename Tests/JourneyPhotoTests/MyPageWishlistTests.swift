@@ -1,7 +1,7 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// マイページの「行きたい」は、**他人の写真のスポット画面から入れた場所も出す**。
+/// 「保存」の画面の「行きたい場所」は、**他人の写真のスポット画面から入れた場所も出す**。
 final class MyPageWishlistTests: XCTestCase {
 
     private func photo(_ id: String, location: String, owner: String = "me", likes: Int = 0) throws -> Photo {
@@ -13,7 +13,7 @@ final class MyPageWishlistTests: XCTestCase {
     func testPlacesFromOthersPhotosAppear() throws {
         let own = [try photo("mine", location: "パリ")]
         let feed = [try photo("theirs", location: "高屋神社")]
-        let slugs = DerivedSpot.all(in: MyPageView.wishlistPool(own: own, feed: feed, hidden: ModerationSnapshot())).map(\.slug)
+        let slugs = DerivedSpot.all(in: SavedScreen.wishlistPool(own: own, feed: feed, hidden: ModerationSnapshot())).map(\.slug)
         XCTAssertTrue(slugs.contains(DerivedSpot.all(in: feed)[0].slug))
         XCTAssertTrue(slugs.contains(DerivedSpot.all(in: own)[0].slug))
     }
@@ -21,7 +21,7 @@ final class MyPageWishlistTests: XCTestCase {
     /// 両方に載る自分の公開写真は1枚に数える（枚数が倍にならない）
     func testSamePhotoCountedOnce() throws {
         let mine = try photo("mine", location: "パリ")
-        let pool = MyPageView.wishlistPool(own: [mine], feed: [mine], hidden: ModerationSnapshot())
+        let pool = SavedScreen.wishlistPool(own: [mine], feed: [mine], hidden: ModerationSnapshot())
         XCTAssertEqual(pool.map(\.id), ["mine"])
         XCTAssertEqual(DerivedSpot.all(in: pool).first?.count, 1)
     }
@@ -32,7 +32,7 @@ final class MyPageWishlistTests: XCTestCase {
         let feed = [try photo("blocked", location: "パリ", owner: "bad", likes: 99),
                     try photo("reported", location: "パリ", owner: "x", likes: 50)]
         let hidden = ModerationSnapshot(blocked: ["bad"], reported: ["reported"])
-        let pool = MyPageView.wishlistPool(own: own, feed: feed, hidden: hidden)
+        let pool = SavedScreen.wishlistPool(own: own, feed: feed, hidden: hidden)
         XCTAssertEqual(pool.map(\.id), ["mine"])
         XCTAssertEqual(DerivedSpot.all(in: pool).first?.cover?.id, "mine")
     }
@@ -40,7 +40,7 @@ final class MyPageWishlistTests: XCTestCase {
     /// 自分の写真は落とさない（自分の ID がブロック側に紛れていても）
     func testOwnPhotosAreNotFiltered() throws {
         let own = [try photo("mine", location: "パリ", owner: "me")]
-        let pool = MyPageView.wishlistPool(own: own, feed: [],
+        let pool = SavedScreen.wishlistPool(own: own, feed: [],
                                            hidden: ModerationSnapshot(blocked: ["me"], reported: ["mine"]))
         XCTAssertEqual(pool.map(\.id), ["mine"])
     }

@@ -195,8 +195,8 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertEqual(MyPageEmpty.postTitle, "写真を投稿する")
 
         let shelf = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripShelf.swift")
-        XCTAssertTrue(shelf.contains("actionTitle: isMine ? Self.startTripTitle : nil"), "人の棚にも出している／自分の棚に無い")
-        XCTAssertTrue(shelf.contains("action: isMine ? { TabRouter.shared.openPost(.trip) } : nil"))
+        XCTAssertTrue(shelf.contains("actionTitle: Self.startTripTitle"), "空の棚に次の一手が無い")
+        XCTAssertTrue(shelf.contains("action: { TabRouter.shared.openPost(.trip) }"))
         XCTAssertEqual(TripShelfList.startTripTitle, "旅の写真からまとめて")
 
         let book = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassBookView.swift")
@@ -274,11 +274,9 @@ final class UXDeadEndsTests: XCTestCase {
 
     // MARK: - 5. 「保存」の呼び名
 
-    func testSavedIsCalledSaveEverywhere() async throws {
-        XCTAssertEqual(ProfileTab.favorites.label, "保存")
+    func testSavedIsNotInTheMenu() async throws {
         let menu = try AppSources.code("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
-        // 2026-11-12（デザインの案 第10章）: 保存は ≡ から外した（マイページの保存のタブと同じ所・タブと重なる行を置かない）
-        XCTAssertFalse(menu.contains("SiteMenuRow(title: ProfileTab.favorites.label"), "≡ に保存が残っている")
+        // 2026-11-12（デザインの案 第10章）: 保存は ≡ から外した（入口はマイページの右上のしおり）
         XCTAssertFalse(menu.contains("保存した写真\", \"Saved photos\""))
     }
 

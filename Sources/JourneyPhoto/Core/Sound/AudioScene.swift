@@ -180,6 +180,12 @@ final class AudioScene {
         }
     }
 
+    /// 鳴り残した効果音を小さくしてから止める。場の形には触らない（曲が使っていても止められる）
+    func quietEffects(fade: @escaping @Sendable () -> Void, stop: @escaping @Sendable () -> Void) {
+        queue.async(execute: fade)
+        queue.asyncAfter(deadline: .now() + .milliseconds(50), execute: stop)
+    }
+
     // MARK: 列の上で動く所
 
     /// 場を曲か声が使っている印。`AudioScene` の列の上でだけ触る

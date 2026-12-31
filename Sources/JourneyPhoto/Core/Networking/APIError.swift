@@ -33,6 +33,7 @@ enum APIError: LocalizedError, Equatable {
             }
             // 言葉の判定の断り。サーバーの文は日本語だけなので、英語の画面でも分かる文を出す
             if isContentRejected { return Self.contentRejectedText(language: language) }
+            if isHiddenByAdmin { return Self.hiddenByAdminText(language: language) }
             // 🔴 **本文があれば本文を出す（日本語の画面だけ）。** api-user の 403 は上限（写真の
             // 枚数・アルバム・ハイライト・ブロック）や「返信を受け付けていません」を`{ error }` で返す。固定の文に置き
             // 換えると、上限の人に「お問い合わせください」と出て、何が起きたか伝わらなかった。固定の文は本文の無い 403
@@ -202,6 +203,18 @@ enum APIError: LocalizedError, Equatable {
         if let refused = error as? DMService.Refused { return refused.code == contentRejectedCode }
         return false
     }
+
+    /// 運営が非公開にした写真を、投稿した人が公開しようとした断りの `code`（2026-12-30・`PUT /photos/{id}`、`POST /upload/save`）
+    static let hiddenByAdminCode = "HIDDEN_BY_ADMIN"
+
+    /// その回に `APIError.server` が持つ文（`contentRejectedMessage` と同じ作り）
+    static let hiddenByAdminMessage = "運営が非公開にしました。お問い合わせください"
+
+    static func hiddenByAdminText(language: String = Locale.preferredAppLanguage) -> String {
+        L(hiddenByAdminMessage, "We made this photo private. Please contact us.", language: language)
+    }
+
+    var isHiddenByAdmin: Bool { self == .server(status: 403, message: Self.hiddenByAdminMessage) }
 
     /// ログイン済みなのに権限が無い（Web の `MemberOnlyNotice` が出る状態）
     var isForbidden: Bool {

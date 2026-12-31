@@ -27,25 +27,40 @@ final class TabRouter: ObservableObject {
 
     func openMyPage() { myPageRequests += 1 }
 
-    /// マイページで開く札（見頃のお知らせから「行きたい場所」）。マイページが受け取ったら消す
-    private(set) var pendingMyPageTab: ProfileTab?
+    /// マイページで開く所（見頃のお知らせから「行きたい場所」など）
+    enum MyPagePlace: Equatable {
+        case tab(ProfileTab)
+        /// 「保存」の画面（`SavedScreen`）
+        case saved(SavedTab)
+    }
 
-    /// マイページへ移り、その札を開く
-    func openMyPage(tab: ProfileTab) {
-        pendingMyPageTab = tab
+    /// マイページが受け取ったら消す
+    private(set) var pendingMyPage: MyPagePlace?
+
+    /// マイページへ移り、そこを開く
+    func openMyPage(_ place: MyPagePlace) {
+        pendingMyPage = place
         openMyPage()
     }
 
-    func takePendingMyPageTab() -> ProfileTab? {
-        defer { pendingMyPageTab = nil }
-        return pendingMyPageTab
+    func takePendingMyPage() -> MyPagePlace? {
+        defer { pendingMyPage = nil }
+        return pendingMyPage
+    }
+
+    /// マイページの上に積んだ画面から「保存」か「日常」を指されたか。根に戻してから開く（`RootView`）
+    func needsMyPageRoot(myPageSelected: Bool) -> Bool {
+        switch pendingMyPage {
+        case .saved?, .tab(.daily)?: return myPageSelected && !myPageRootOnScreen
+        case .tab?, nil: return false
+        }
     }
 
     /// 見頃のお知らせを押した（`AppDelegate`）。1か所ならホームにその頁を積み、何か所かなら「行きたい場所」
     func openSeasonReminder(_ destination: SeasonReminder.Destination) {
         switch destination {
         case .spot(let slug): openOnHome(.officialSpot(slug: slug))
-        case .wishlist: openMyPage(tab: .wishlist)
+        case .wishlist: openMyPage(.saved(.places))
         }
     }
 

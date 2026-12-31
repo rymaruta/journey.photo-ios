@@ -32,10 +32,10 @@ enum WishVisit {
         return out
     }
 
-    /// 見出しの横の「1 / 3 行った」。**1か所も行っていなければ出さない**（0 を数として見せない）
+    /// 数の横の「行けた 1」。**1か所も行っていなければ出さない**（0 を数として見せない）
     static func progress(visited: Int, total: Int) -> String? {
         guard visited > 0, total > 0 else { return nil }
-        return L("\(min(visited, total)) / \(total) 行った", "\(min(visited, total)) / \(total) visited")
+        return L("行けた \(min(visited, total))", "\(min(visited, total)) visited")
     }
 
     /// 行の2行目「行った　11月23日、あなたの1枚」。撮影日が無ければ投稿日、それも無ければ日を言わない

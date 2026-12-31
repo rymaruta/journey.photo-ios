@@ -35,14 +35,12 @@ final class TripPlansModelTests: XCTestCase {
     }
 
     override func setUp() async throws {
-        try await super.setUp()
         StubProtocol.reset()
     }
 
     override func tearDown() async throws {
         StubProtocol.reset()
         AppConfig.testOverrides = nil
-        try await super.tearDown()
     }
 
     /// 取れなかったら「失敗」。**0件とは言わない**。赤い行も重ねない（再試行の1行が出る）

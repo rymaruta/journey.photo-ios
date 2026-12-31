@@ -62,6 +62,8 @@ final class PostUploadCenter: ObservableObject {
     enum Notice: Equatable {
         /// 全部上がった。カードを作れる投稿（全体に公開）なら `card` が true
         case posted(card: Bool)
+        /// 日常の写真が全部上がった（「見る」でマイページの日常を開く）
+        case dailyPosted
         /// 旅の一冊ができた（「見る」で開く・`TripPostCenter`）
         case tripPosted
         /// 上がったが一言ある（曲が付かなかった・前に投稿済みだった など）
@@ -304,6 +306,10 @@ final class PostUploadCenter: ObservableObject {
             let plan = model.tripPlan
             if let plan { tripDrafts.markPosted(plan.trip, for: job.ownerId) }
             finish(job)
+            if model.postedDaily {
+                notice(.dailyPosted, job: job)
+                return
+            }
             if let plan, await finishTrip(plan, job: job) { return }
             if let card = model.quietPostedCard { PostedCardOffer.shared.offer(card, ownerId: job.ownerId) }
             let finishedAt = Date()
@@ -390,6 +396,9 @@ final class PostUploadCenter: ObservableObject {
             } else {
                 toasts.show(title, detail: place?.detail, kind: .success, tag: .posted)
             }
+        case .dailyPosted:
+            toasts.show(L("日常に投稿しました", "Posted to Daily"), detail: nil, kind: .success, tag: .posted,
+                        actionTitle: L("見る", "View")) { TabRouter.shared.openMyPage(.tab(.daily)) }
         case .tripPosted:
             guard let plan = job.model.tripPlan else { return }
             toasts.show(PostedCardHabit.quietText, detail: nil, kind: .success, tag: .posted,

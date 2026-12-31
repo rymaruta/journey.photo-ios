@@ -90,11 +90,13 @@ enum ProfileLine {
     /// 人のページの数の並び。**フォロワー・フォロー中も写真と同じ決まり**——読み込み中は場所だけ取り、取れなければ「—」。
     /// 0 と言うのは読めたときだけ。`photos` が nil（ブロックして一覧を伏せているとき）は「投稿」の列ごと外す。
     ///
-    /// **並びと名前はマイページと同じ「投稿・フォロワー・フォロー中」**
-    static func counts(followers: PhotoCount, following: PhotoCount, photos: PhotoCount?) -> [Count] {
+    /// **並びと名前はマイページと同じ「投稿・フォロワー・フォロー中」**。
+    /// `photosHaveMore`: 日常の続きをまだ読んでいない。読めた数に「+」を付ける（少ない数を、全部の数のように出さない）
+    static func counts(followers: PhotoCount, following: PhotoCount, photos: PhotoCount?, photosHaveMore: Bool = false) -> [Count] {
         var items: [Count] = []
         if let photos {
-            items.append(Count(kind: .photos, value: statValue(photos),
+            let more = photosHaveMore && photos.loadedValue != nil ? "+" : ""
+            items.append(Count(kind: .photos, value: statValue(photos).map { $0 + more },
                                label: L("投稿", photos.loadedValue == 1 ? "Post" : "Posts")))
         }
         items.append(Count(kind: .followers, value: statValue(followers),

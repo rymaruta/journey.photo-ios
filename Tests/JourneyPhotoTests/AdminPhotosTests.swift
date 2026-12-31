@@ -767,8 +767,9 @@ final class AdminPhotosTests: XCTestCase {
         }
         let nameless = try XCTUnwrap(rows.first { $0.id == "p5" })
         XCTAssertEqual(AdminPhotoText.author(nameless.photo), "名前なし", "名前の無い写真に ID を出している")
+        let hidden = try XCTUnwrap(rows.first { $0.id == "p3" })
         let all = [AdminText.title, AdminText.review, AdminText.reviewDetail, AdminAiConfigText.title, AdminAiConfigText.detail,
-                   AdminPhotoText.republishMessage]
+                   AdminPhotoText.republishMessage(hidden), AdminPhotoText.hideByOperator, AdminPhotoText.hiddenByOperator]
             + AdminPhotoFilter.allCases.map(\.title) + AdminPhotoFilter.allCases.map(\.emptyText)
         for text in all {
             XCTAssertFalse(text.contains("・") || text.contains("·"), text)
@@ -795,7 +796,7 @@ final class FakeAdminService: AdminPhotoServing {
     }
 
     nonisolated func setPublished(_ id: String, _ published: Bool) async throws -> AdminStaticPage {
-        try await write("published \(id) \(published)") { $0.update(id) { $0.published = published } }
+        try await write("published \(id) \(published)") { $0.update(id) { $0.setPublished(published) } }
     }
 
     nonisolated func setFeatured(_ id: String, _ featured: Bool) async throws -> AdminStaticPage {

@@ -162,6 +162,11 @@ struct Lenient<T: Decodable>: Decodable {
 /// 写真の行（`Photo`）に入れるため（`spotAuto`・`geoApprox`）
 extension Lenient: Equatable where T: Equatable {}
 
+extension Lenient {
+    /// 手元で作る値（日常へ移した直後の写真の行・`DailyMove`）
+    init(_ value: T?) { self.value = value }
+}
+
 /// 中身が Sendable なら包みも Sendable（`Photo` を actor の境目で渡すため・2026-11-25 Swift 6）。
 /// 総称の型は Sendable が自動では付かない
 extension Lenient: Sendable where T: Sendable {}

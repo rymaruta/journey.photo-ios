@@ -67,16 +67,14 @@ extension TrunkGachaText {
         return coins > 0 ? L("硬貨を入れて回す", "Insert a coin and turn") : L("硬貨がありません", "No coins")
     }
 
-    /// 主ボタンの下の一行。2026-11-23（案の頁の「言葉」）: 起きたことは動きで見せ、文は次にできることだけ。返事を待つ
-    /// 間とカプセルが出たときは文なし（溜めと、落ちて弾む動きで見せる）。前の「カプセルが出てきます…」「ころん、と1つ
-    /// 出てきました」（実況の文）は消した
+    /// 主ボタンの下の一行。次にできることだけを書く（返事を待つ間とカプセルが出たときは文なし）
     static func spinHint(coins: Int, phase: TrunkGachaPhase, offline: Bool = false) -> String {
         switch phase {
         case .idle:
             if coins == 0 {
                 return L("公開の投稿1件で、硬貨が1枚もらえます（1日3枚まで）", "You get one coin per public post (up to 3 a day)")
             }
-            return offline ? L("電波が戻ると回せます", "You can turn it once you\u{2019}re back online")
+            return offline ? L("電波が戻ると回せます。硬貨は減りません", "You can turn it once you\u{2019}re back online. No coin is used.")
                 : L("ハンドルを指で回しても出ます", "You can also turn the handle with your finger")
         case .turning:
             return L("途中で離すと戻ります。硬貨は減りません", "Let go early and it springs back. No coin is used.")
@@ -85,12 +83,12 @@ extension TrunkGachaText {
         }
     }
 
-    /// 回している間の帯（「ハンドルを右へ回す 42%」）
-    static var turningTitle: String { L("ハンドルを右へ回す", "Turn the handle right") }
+    static var openCapsule: String { L("カプセルを開ける", "Open the capsule") }
 
-    /// 圏外と分かっているとき、回す前に出す一言（ボタンは押せない）
-    static var offlineNote: String {
-        L("電波が無いので回せません。硬貨は減りません", "No signal, so it can\u{2019}t turn. No coin is used.")
+    /// 回している間の帯。自分で回っているときは、指への案内（右へ回す、途中で離す）を出さない
+    static func turningTitle(_ phase: TrunkGachaPhase, auto: Bool) -> String {
+        if phase == .waiting { return L("カプセルが出てきます", "Your capsule is on its way") }
+        return auto ? L("回しています", "Turning") : L("ハンドルを右へ回す", "Turn the handle right")
     }
 
     /// 送ったあとに切れた・時間切れのとき（回ったかどうか分からない）の一言。読み直した硬貨の数を前と比べて言い分ける。
@@ -121,14 +119,6 @@ extension TrunkGachaText {
 /// - ハンドルを指で回す: 押さえた所から回り始め、1周で出る。**途中で離すと元へ戻り、硬貨は減らない**
 ///   （部品は1周したときにサーバーが決める・硬貨もそのとき減る。今の決まりのまま）
 enum TrunkGachaFlow {
-    /// 自分で回すときの1歩（目盛り 30° ずつ・12 歩で1周）
-    static let autoStep = TrunkCrank.tickStep
-    /// 自分で回す1歩の間（秒）。12 歩で約 0.84 秒
-    static let autoStepSeconds = 0.07
-
-    /// 自分で回すときの歩数（1周まで）
-    static var autoSteps: Int { Int((TrunkCrank.goal / autoStep).rounded(.up)) }
-
     /// 指を離したときの行き先
     enum Release: Equatable {
         /// 1周した: 回す（サーバーに聞く）
@@ -142,11 +132,9 @@ enum TrunkGachaFlow {
     /// 自分で回している途中で、次の1歩を進めるか（画面を離れたら止めて元へ戻し、サーバーには送らない）
     static func keepsAutoTurning(visible: Bool) -> Bool { visible }
 
-    /// 機械に見せる硬貨の数。入れている間も、回している間も、入れた1枚を引いて見せる。入れる動きで「いちばん上を隠す」
-    /// と、6枚以上のときは重ねた絵が5枚のままなので、回り始めると隠した1枚が戻って見えた
-    static func shownCoins(stored: Int, phase: TrunkGachaPhase, inserting: Bool) -> Int {
-        inserting || phase == .turning || phase == .waiting ? max(0, stored - 1) : stored
-    }
+    /// 数の行に出す枚数。回し始めたら、返事で手元の数が変わっても、機械へ戻るまで入れた1枚を引いた数（`paid`）のまま。
+    /// 読めるまでは前の画面から渡された数（`known`）、それも無ければ nil（「—」と出す）
+    static func shownCoins(stored: Int?, known: Int? = nil, paid: Int? = nil) -> Int? { paid ?? stored ?? known }
 
     /// トランクを読めているか（読めるまで「0 枚」「写真を投稿する」を出さない）
     enum Reading: Equatable {
@@ -173,11 +161,6 @@ enum TrunkGachaFlow {
         let isOffline: Bool
     }
 
-    /// 数の行に出す枚数。読めるまでは前の画面から渡された数（`known`）、それも無ければ nil（「—」と出す）
-    static func shownCoins(stored: Int?, known: Int?, phase: TrunkGachaPhase, inserting: Bool) -> Int? {
-        (stored ?? known).map { shownCoins(stored: $0, phase: phase, inserting: inserting) }
-    }
-
     /// 待っているときに下に出す物。**読めていない回は、0枚の「写真を投稿する」より先に分ける**
     enum Bottom: Equatable { case unread, complete, spin, post }
 
@@ -187,28 +170,26 @@ enum TrunkGachaFlow {
         return coins > 0 ? .spin : .post
     }
 
-    /// 待っているときの操作
-    struct Idle: Equatable {
-        /// 「硬貨を入れて回す」を押せる
-        let canTurn: Bool
-        /// 回す前に出す圏外の一言
-        let offlineNote: Bool
-        /// ハンドルを触ったら回り始める（false なら小さく揺れるだけ）
-        let crankTurns: Bool
-    }
-
-    /// 0枚は投稿への一手（回せない・ハンドルは揺れる）。圏外は一言を出して押せない（ハンドルは揺れる）。部品が
-    /// 全部そろった（`complete`）は機械を止める（回せない・一言も出さない）
-    static func idle(reading: Reading = .ready, coins: Int, offline: Bool, busy: Bool = false, complete: Bool = false) -> Idle {
-        guard reading == .ready else { return Idle(canTurn: false, offlineNote: false, crankTurns: false) }
-        guard coins > 0, !complete else { return Idle(canTurn: false, offlineNote: false, crankTurns: false) }
-        if offline { return Idle(canTurn: false, offlineNote: true, crankTurns: false) }
-        return Idle(canTurn: !busy, offlineNote: false, crankTurns: !busy)
+    /// 回せるか（読めていない、0枚、圏外、全部そろった、送っている間は回せず、ハンドルは触ると小さく揺れるだけ）
+    static func canTurn(reading: Reading = .ready, coins: Int, offline: Bool, busy: Bool = false, complete: Bool = false) -> Bool {
+        reading == .ready && coins > 0 && !offline && !busy && !complete
     }
 
     /// 開けた画面を閉じたあと（「もう1回まわす」を押していれば、硬貨を入れて続けて回す。圏外・0枚なら回さない）
     static func afterOpenClosed(again: Bool, coins: Int, offline: Bool, complete: Bool = false) -> Bool {
-        again && idle(coins: coins, offline: offline, complete: complete).canTurn
+        again && canTurn(coins: coins, offline: offline, complete: complete)
+    }
+
+    /// 機械の絵（300×540）の縮み。硬貨の行と下のボタンは測った高さで、残りに機械と少しの間を置く
+    static func scale(width: Double, height: Double, row: Double, bottom: Double) -> Double {
+        let air = height >= 620 ? 60.0 : 28
+        return min(1, max(0.3, (height - 6 - row - bottom - air) / 540), (width - 40) / 300)
+    }
+
+    /// 開けた画面の下に置くトランクの幅。低い画面では縮める
+    static let trunkWidth = 164.0
+    static func trunkWidth(width: Double, height: Double) -> Double {
+        min(trunkWidth, max(60, (height - 420) * 0.42), width * 0.42)
     }
 
     static func release(_ crank: TrunkCrank) -> Release {
@@ -219,11 +200,11 @@ enum TrunkGachaFlow {
 }
 
 extension TrunkCrank {
-    /// 自分で1歩回す（`TrunkGachaFlow.autoStep`）。越えた目盛りの数を返す
+    /// 自分で目盛り1つぶん回す。越えた目盛りの数を返す
     @discardableResult
     mutating func autoAdvance() -> Int {
         guard !isDone else { return 0 }
-        return turn(by: TrunkGachaFlow.autoStep)
+        return turn(by: Self.tickStep)
     }
 }
 

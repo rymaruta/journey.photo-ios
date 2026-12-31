@@ -21,8 +21,34 @@ struct PhotoService {
     ///
     /// **1行ずつ緩く読む**（公開一覧と同じ `LenientPhotoList`）。`[Photo]` で
     /// 読むと、1行でも形が違えば一覧ごと落ち、マイページが丸ごとエラーになる
+    ///
+    /// **旅の写真だけ**（2026-12-31 owner）。地図、行った県と距離、本棚、年のまとめ、去年の今日、人気、メダル、端末の検索は
+    /// ここから作るので、日常を混ぜない。日常も要る所（編集、知らせから開く、写真選び、「投稿済み」の見分け）は `allMyPhotos()`
     func myPhotos() async throws -> [Photo] {
-        sizes.apply(to: try Self.kept(try await api.authorized(.get, "/user/photos", as: LenientPhotoList.self), from: "/user/photos"))
+        try await myPhotos(kind: nil).filter { !$0.isDaily }
+    }
+
+    /// 自分の写真の、旅と日常の両方（下書きも）。分けるのは `Photo.isDaily`。
+    /// 日常をまだ知らないサーバーは旅だけを返す（知らない `kind` は旅だけ）
+    func allMyPhotos() async throws -> [Photo] {
+        try await myPhotos(kind: "all")
+    }
+
+    private func myPhotos(kind: String?) async throws -> [Photo] {
+        let list = try await api.authorized(.get, "/user/photos", query: kind.map { ["kind": $0] } ?? [:],
+                                            as: LenientPhotoList.self)
+        return sizes.apply(to: try Self.kept(list, from: "/user/photos"))
+    }
+
+    /// 写真を1枚引く（`GET /user/photos/{id}`・2026-12-31）。ほかの人の日常は、どの一覧にも無いのでここで引く。
+    /// 見られない、無い、口の無いサーバーは nil。ほかの失敗は投げる
+    func photo(id: String) async throws -> Photo? {
+        do {
+            let photo = try await api.authorized(.get, "/user/photos/\(encoded(id))", as: Photo.self)
+            return sizes.apply(to: photo)
+        } catch where SocialService.isNotFound(error) {
+            return nil
+        }
     }
 
     /// 自分の写真の**全件**（数を数える用・雑誌の Vol. の番号 `MagazineCard.volume`・2026-11-18）。
@@ -30,7 +56,7 @@ struct PhotoService {
     /// **1行でも読めなかったら nil**（数が合わない一覧で番号を出さない）
     func completeMyPhotos() async throws -> [Photo]? {
         let list = try await api.authorized(.get, "/user/photos", as: LenientPhotoList.self)
-        return list.dropped == 0 ? list.photos : nil
+        return list.dropped == 0 ? list.photos.filter { !$0.isDaily } : nil
     }
 
     /// 公開範囲を絞った写真のうち、**自分に見えるぶん**。`GET /feed/restricted`。
@@ -67,7 +93,7 @@ struct PhotoService {
     /// **見つからなくても投げない**——消した直後などに 1件も無いのは
     /// 異常ではなく、呼ぶ側は「変えない」で済ませたい。
     func myPhoto(id: String) async throws -> Photo? {
-        try await myPhotos().first { $0.id == id }
+        try await allMyPhotos().first { $0.id == id }
     }
 
     /// 写真の中身を書き換える。`PUT /photos/{id}`。
@@ -85,6 +111,23 @@ struct PhotoService {
         // 公開を替えると Vol. の数え方が変わる（`MagazineVolume`・2026-11-19）
         MagazineVolume.forget()
         return TrunkDealt.read(data)
+    }
+
+    /// 並び順を保存する。`PUT /user/photos/order`（1回 100 枚まで。同じものを送り直しても結果は同じ）
+    func saveOrder(_ kind: PhotoArrange.Kind, of photos: [Photo]) async throws {
+        for start in stride(from: 0, to: photos.count, by: 100) {
+            let items = photos[start..<min(start + 100, photos.count)].map {
+                PhotoOrderBody.Item(id: $0.id, profileAt: kind == .profile ? $0.profileAt : nil,
+                                    postOrder: kind == .post ? $0.postOrder : nil)
+            }
+            try await api.authorizedVoid(.put, "/user/photos/order", body: PhotoOrderBody(field: kind.rawValue, items: items))
+        }
+    }
+
+    /// `DailyMove` に渡す口
+    @MainActor
+    func sendPatch(_ photoId: String, _ patch: PhotoPatch) async throws {
+        try await update(photoId: photoId, patch: patch)
     }
 
     /// 自動の結びを外す（`off: true`・`"spotAuto": "off"`）・自動に戻す（`false`・`"spotAuto": null`）。
@@ -243,6 +286,27 @@ struct PhotoService {
     }
 }
 
+/// `PUT /user/photos/order` の本文
+private struct PhotoOrderBody: Encodable {
+    let field: String
+    let items: [Item]
+
+    struct Item: Encodable {
+        let id: String
+        let profileAt: String?
+        let postOrder: Int?
+
+        private enum CodingKeys: CodingKey { case id, value }
+
+        /// 値を消す写真は `value: null` を**省かずに**書く（鍵が無いとサーバーが 400 で断る）
+        func encode(to encoder: any Encoder) throws {
+            var row = encoder.container(keyedBy: CodingKeys.self)
+            try row.encode(id, forKey: .id)
+            if let postOrder { try row.encode(postOrder, forKey: .value) } else { try row.encode(profileAt, forKey: .value) }
+        }
+    }
+}
+
 /// 写真の部分更新。nil は JSON に載らない＝「触らない」。
 ///
 /// **撮影日は 1990年以降・未来でない日付**でないとサーバーが 400 を返す。
@@ -293,6 +357,8 @@ struct PhotoPatch: Encodable {
     /// `.auto` は `"spotAuto": null`（外した印を消して自動に戻す）。nil は触らない。本人だけ
     /// （サーバーの `photoUpdate.ts` の `sanitizeSpotAuto`）
     var spotAuto: SpotAutoChange?
+    /// 旅と日常の入れ替え（`"daily"` か `"trip"`・2026-12-31）。nil は触らない。送るのは `DailyMove` だけ
+    var kind: String?
 
     enum SpotAutoChange: Equatable {
         case off
@@ -303,12 +369,12 @@ struct PhotoPatch: Encodable {
         title == nil && description == nil && location == nil
             && category == nil && tags == nil && date == nil && published == nil
             && song == nil && coords == nil && audience == nil && !clearCoords && !clearSpotId
-            && !clearInspiredBy && !clearSong && spotAuto == nil
+            && !clearInspiredBy && !clearSong && spotAuto == nil && kind == nil
     }
 
     private enum CodingKeys: String, CodingKey {
         case title, description, location, category, tags, date, published, coords, song, audience, spotId
-        case inspiredBy, spotAuto
+        case inspiredBy, spotAuto, kind
     }
 
     /// 自動生成と同じく **nil のキーは載せない**。`clearCoords` のときだけ
@@ -322,6 +388,7 @@ struct PhotoPatch: Encodable {
         try c.encodeIfPresent(tags, forKey: .tags)
         try c.encodeIfPresent(date, forKey: .date)
         try c.encodeIfPresent(published, forKey: .published)
+        try c.encodeIfPresent(kind, forKey: .kind)
         if let coords {
             try c.encode(coords, forKey: .coords)
         } else if clearCoords {

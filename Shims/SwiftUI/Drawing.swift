@@ -36,6 +36,7 @@ public struct GraphicsContext {
         public static func linearGradient(_ gradient: Gradient, startPoint: CGPoint, endPoint: CGPoint) -> Shading { Shading() }
         public static func radialGradient(_ gradient: Gradient, center: CGPoint, startRadius: CGFloat,
                                           endRadius: CGFloat) -> Shading { Shading() }
+        public static func conicGradient(_ gradient: Gradient, center: CGPoint, angle: Angle = .degrees(0)) -> Shading { Shading() }
     }
     public var opacity: Double = 1
     public func fill(_ path: Path, with shading: Shading) {}
@@ -43,6 +44,7 @@ public struct GraphicsContext {
     public func fill(_ path: Path, with shading: Shading, style: FillStyle) {}
     public func stroke(_ path: Path, with shading: Shading, lineWidth: CGFloat = 1) {}
     public func stroke(_ path: Path, with shading: Shading, style: StrokeStyle) {}
+    public func draw(_ image: Image, in rect: CGRect) {}
     public mutating func translateBy(x: CGFloat, y: CGFloat) {}
     public mutating func rotate(by angle: Angle) {}
     public mutating func scaleBy(x: CGFloat, y: CGFloat) {}

@@ -141,6 +141,7 @@ struct LightForecastView: View {
             .accessibilityValue(opens ? LightForecastText.disclosureValue(isOpen: isOpen) : "")
             .accessibilityHint(!opens ? "" : (isOpen ? L("今週の予報を閉じます", "Hides this week")
                                                   : L("今週の予報を開きます", "Shows this week")))
+            .accessibilityAddTraits(opens ? .isButton : [])   // `.ignore` はボタンの印を落とす
             .accessibilityIdentifier("lightForecast.card")
 
             if isOpen {
