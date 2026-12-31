@@ -50,8 +50,9 @@ enum PostedPhotos {
     /// 公開の一覧（探す・地図・ホームのおすすめ）に先に重ねてよい行。
     /// **公開範囲を絞った写真・下書き（非公開で上げた写真）は出さない**——ほかの人にも見える一覧なので、
     /// 公開（`published == true`）と分かっている行だけ。分からない行（nil）も出さない
+    /// 日常の写真も出さない（公開の一覧は旅だけ・2026-12-31）
     static func publicShowable(_ posted: [Photo]) -> [Photo] {
-        showable(posted).filter { $0.published == true }
+        showable(posted).filter { $0.published == true && !$0.isDaily }
     }
 
     /// 公開の一覧に、投稿したばかりの公開写真を重ねる。**同じ id は読んだ行を採る**（`merge` と同じ）。

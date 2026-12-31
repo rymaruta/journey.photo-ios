@@ -74,8 +74,8 @@ enum EditPhotoChanges {
 
     /// 公開範囲の行の下の一言。選んだものが何を起こすかを言う（投稿の画面と同じ言葉）
     /// - Parameter audience: 知らない公開範囲の写真なら nil（範囲のことは言わない）
-    static func visibilityNote(openedPublished: Bool, published: Bool, audience: Audience?) -> String? {
-        if published { return audience?.photoNote }
+    static func visibilityNote(openedPublished: Bool, published: Bool, audience: Audience?, daily: Bool = false) -> String? {
+        if published { return audience?.photoNote(daily: daily) }
         // 出していた写真を下げる回だけ、サイトから消えることと時間を言う
         return openedPublished
             ? L("非公開にすると、サイトの一覧と個別ページから消えます（反映まで数分）。", "Making it private removes it from the site within a few minutes.")
