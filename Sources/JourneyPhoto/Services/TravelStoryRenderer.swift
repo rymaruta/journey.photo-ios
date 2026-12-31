@@ -74,18 +74,21 @@ extension TravelStoryRenderer {
 
     // MARK: - 写真を読む
 
-    /// 1080 の絵に原本の全画素を展開しない（最大 2400px に縮めて読む・向きは直す）
+    /// 1080 の絵に原本の全画素を展開しない（最大 2400px に縮めて読む）。縮められない形なら、そのまま読む
     static func decode(_ data: Data) -> UIImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return UIImage(data: data) }
+        downsampled(data, maxPixel: 2400) ?? UIImage(data: data)
+    }
+
+    /// 長い辺を `maxPixel` までに縮めて読む（向きは直す）。読めなければ nil
+    static func downsampled(_ data: Data, maxPixel: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 2400,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
             kCGImageSourceShouldCacheImmediately: true,
         ]
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            return UIImage(data: data)
-        }
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
         let image = UIImage(cgImage: cg)
         return image.size.width > 0 && image.size.height > 0 ? image : nil
     }

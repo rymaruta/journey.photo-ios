@@ -247,11 +247,4 @@ enum ShootingTime {
         }
         return best
     }
-
-    /// 発見の段（「季節・時間帯から探す」）を出すか。**押しても空になる段を置かない**
-    /// ——季節か時間帯の分かる写真が1枚でもあるか、季節・時間帯の案内を持つ公開済みの撮影地があるとき
-    static func hasAnything(photos: [Photo], spots: [OfficialSpot]) -> Bool {
-        photos.contains { season(of: $0) != nil || dayPart(of: $0) != nil }
-            || spots.contains { !$0.isDraft && (!$0.seasonKeys.isEmpty || !$0.timeKeys.isEmpty) }
-    }
 }

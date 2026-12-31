@@ -224,26 +224,12 @@ struct TextOverlay: Identifiable, Equatable, Codable {
     static let minContrastOnWhiteEdge = 1.35
     static let minContrastOnBlack = 3.0
 
-    /// 相対輝度（WCAG 2.x）
-    static func luminance(_ hex: UInt32) -> Double {
-        func channel(_ value: UInt32) -> Double {
-            let c = Double(value & 0xFF) / 255
-            return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
-        }
-        return 0.2126 * channel(hex >> 16) + 0.7152 * channel(hex >> 8) + 0.0722 * channel(hex)
-    }
-
-    static func contrast(_ a: UInt32, _ b: UInt32) -> Double {
-        let la = luminance(a), lb = luminance(b)
-        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
-    }
-
     /// その見た目で読める色か。白の見た目は影が付くのでどの色でも読める
     static func isReadable(_ hex: UInt32, on style: Style) -> Bool {
         switch style {
         case .light: return true
-        case .dark: return contrast(hex, 0xFFFFFF) >= minContrastOnWhiteEdge
-        case .banner, .outline: return contrast(hex, 0x000000) >= minContrastOnBlack
+        case .dark: return BrandPalette.contrast(hex, 0xFFFFFF) >= minContrastOnWhiteEdge
+        case .banner, .outline: return BrandPalette.contrast(hex, 0x000000) >= minContrastOnBlack
         }
     }
 

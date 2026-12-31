@@ -163,7 +163,6 @@ final class HomeTopCardMemo {
     }
 
     /// 計算した回数（テスト用）
-    var todayComputes: Int { today.computeCount }
     var photoCardsComputes: Int { photo.computeCount }
     var postedShotsComputes: Int { posted.computeCount }
     var poolBuilds: Int { pool.computeCount }

@@ -22,7 +22,6 @@ enum TripBookMotion {
     /// 閉じる: 見開きが表紙に替わる長さ、表紙が背の所へ小さくなる長さ
     static let spreadBackDuration = 0.16
     static let coverShrinkDuration = 0.2
-    static var closeTotal: Double { spreadBackDuration + coverShrinkDuration }
     /// 表紙（縦 4:3）と見開き（2頁）の大きさ
     static let coverWidth: Double = 150
     static let coverHeight: Double = 200

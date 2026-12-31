@@ -423,9 +423,6 @@ enum AskQuery {
         return promptHead + list[((index % list.count) + list.count) % list.count]
     }
 
-    /// 見本を入れ替える間（秒）
-    static let rotateSeconds: UInt64 = 4
-
     /// 打った文の長さの上限（サーバーの `TRIP_AI_MAX_REQUEST` と同じ 200 字）
     static let maxLength = 200
 

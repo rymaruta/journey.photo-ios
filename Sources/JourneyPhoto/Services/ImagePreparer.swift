@@ -468,26 +468,12 @@ enum ImagePreparer {
         return readPlaceHint(from: CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] ?? [:])
     }
 
-    /// EXIF の撮影日時（`2026:09:13 08:21:05`）を、**保存する形**
-    /// `2026-09-13T08:21:05` にする。
-    ///
-    /// **EXIF の綴りのまま送っていた**ので、Web の写真ページ（`ExifSpecs` の
-    /// `formatStoredDateTime` は `YYYY-MM-DD[T ]HH:mm` しか読まない）に
-    /// アプリから上げた写真の撮影日時が出なかった。
+    /// EXIF の撮影日時（`2026:09:13 08:21:05`）を、保存する形 `2026-09-13T08:21:05` にする（Web の写真ページはこの形だけを読む）。
     /// 読めない値は送らない（nil）。既に `YYYY-MM-DD…` の形ならそのまま
     static func storedDateTime(_ raw: String?) -> String? {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
         if raw.range(of: #"^\d{4}-\d{2}-\d{2}"#, options: .regularExpression) != nil { return raw }
-        let parser = DateFormatter()
-        parser.locale = Locale(identifier: "en_US_POSIX")
-        parser.timeZone = TimeZone(identifier: "UTC")
-        parser.dateFormat = "yyyy:MM:dd HH:mm:ss"
-        guard let date = parser.date(from: raw) else { return nil }
-        let out = DateFormatter()
-        out.locale = Locale(identifier: "en_US_POSIX")
-        out.timeZone = TimeZone(identifier: "UTC")
-        out.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-        return out.string(from: date)
+        return reformat(raw, to: "yyyy-MM-dd'T'HH:mm:ss")
     }
 
     /// 撮影日を YYYY-MM-DD にする。EXIF の日付は "2026:09:13 08:21:05"。
@@ -499,23 +485,20 @@ enum ImagePreparer {
         return takenOn(exif[kCGImagePropertyExifDateTimeOriginal] as? String)
     }
 
-    /// EXIF の日時（撮った土地の壁時計）から日付だけを取る。
-    ///
-    /// **UTC で読んで UTC で書く**（`storedDateTime` と同じ）。端末の時間帯で読むと、
-    /// 端末の土地で夏時間に切り替わる時刻（ニューヨークの `2026:03:08 02:30:00` など）は
-    /// 存在しない時刻として nil になり、日本で撮った写真の撮影日が落ちていた
-    static func takenOn(_ raw: String?) -> String? {
-        guard let raw else { return nil }
-        let parser = DateFormatter()
-        parser.locale = Locale(identifier: "en_US_POSIX")
-        parser.timeZone = TimeZone(identifier: "UTC")
-        parser.dateFormat = "yyyy:MM:dd HH:mm:ss"
-        guard let date = parser.date(from: raw) else { return nil }
-        let out = DateFormatter()
-        out.locale = Locale(identifier: "en_US_POSIX")
-        out.timeZone = TimeZone(identifier: "UTC")
-        out.dateFormat = "yyyy-MM-dd"
-        return out.string(from: date)
+    /// EXIF の日時（撮った土地の壁時計）から日付だけを取る
+    static func takenOn(_ raw: String?) -> String? { raw.flatMap { reformat($0, to: "yyyy-MM-dd") } }
+
+    /// EXIF の日時を別の書き方にする。**UTC で読んで UTC で書く**。端末の時間帯で読むと、夏時間に切り替わる時刻
+    /// （ニューヨークの `2026:03:08 02:30:00` など）が存在しない時刻として nil になる
+    private static func reformat(_ raw: String, to format: String) -> String? {
+        func formatter(_ format: String) -> DateFormatter {
+            let made = DateFormatter()
+            made.locale = Locale(identifier: "en_US_POSIX")
+            made.timeZone = TimeZone(identifier: "UTC")
+            made.dateFormat = format
+            return made
+        }
+        return formatter("yyyy:MM:dd HH:mm:ss").date(from: raw).map(formatter(format).string)
     }
 
     private static func jpegFileName(from original: String) -> String {

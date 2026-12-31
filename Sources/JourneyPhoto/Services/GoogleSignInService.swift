@@ -95,7 +95,7 @@ enum GoogleSignInClient {
     /// Google の画面を出し、ID トークンと名前を受け取る。nonce は SHA-256 を渡す
     @MainActor
     static func signIn(nonce: SignInNonce) async throws -> (idToken: String?, name: String?) {
-        guard let presenter = topController() else { throw Canceled() }
+        guard let presenter = PhotoLibrary.topController() else { throw Canceled() }
         GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: GoogleSignInConfig.clientID)
         do {
             let result = try await GIDSignIn.sharedInstance.signIn(
@@ -116,19 +116,6 @@ enum GoogleSignInClient {
     @MainActor
     static func signOut() {
         GIDSignIn.sharedInstance.signOut()
-    }
-
-    @MainActor
-    private static func topController() -> UIViewController? {
-        for scene in UIApplication.shared.connectedScenes {
-            guard let windowScene = scene as? UIWindowScene else { continue }
-            for window in windowScene.windows where window.isKeyWindow {
-                var top = window.rootViewController
-                while let next = top?.presentedViewController { top = next }
-                return top
-            }
-        }
-        return nil
     }
     #else
     /// Linux の模型（部品が無い）。呼ばれない

@@ -41,7 +41,7 @@ enum StoryTextEditing {
     /// 帯は黒い地に明るい字なので要らない。**置いたあと・焼き込みは変えない**（打っている間だけ）
     static func typingNeedsLightPlate(_ overlay: TextOverlay) -> Bool {
         guard overlay.style != .banner, overlay.kind.hasTypography else { return false }
-        return TextOverlay.contrast(overlay.drawnHex, 0x000000) < 3
+        return BrandPalette.contrast(overlay.drawnHex, 0x000000) < 3
     }
 
     /// 打ち終えた。**空になった札は取り除く**（新しく足した札も、打ち直して消した札も）

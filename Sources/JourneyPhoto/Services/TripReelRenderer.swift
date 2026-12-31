@@ -113,19 +113,8 @@ enum TripReelRenderer {
 
     // MARK: - 読む
 
-    /// 写真を縮めて読む（1コマごとに描き直すので、1080 の絵に要る大きさまで・向きは直す）
-    static func decode(_ data: Data) -> UIImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 2100,
-            kCGImageSourceShouldCacheImmediately: true,
-        ]
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        let image = UIImage(cgImage: cg)
-        return image.size.width > 0 && image.size.height > 0 ? image : nil
-    }
+    /// 1コマごとに描き直すので、1080 の絵に要る大きさまで縮めて読む
+    static func decode(_ data: Data) -> UIImage? { TravelStoryRenderer.downsampled(data, maxPixel: 2100) }
 
     private static func safe(_ name: String) -> String {
         String(name.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : "-" }.prefix(60))

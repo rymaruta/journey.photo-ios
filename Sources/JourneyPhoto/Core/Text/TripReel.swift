@@ -184,8 +184,6 @@ enum TripReel {
         /// 地図の点の地名（2か所以上のときだけ。無ければ地図の場面を出さない）
         let stops: [String]
         let shots: [Shot]
-        /// 終わりに並べる写真（最大3枚・`shots` の番号）
-        var endShots: [Int] { TravelStory.filmPicks(Array(shots.indices)) }
     }
 
     /// 旅の一冊から中身を作る。**全体に公開した写真が2枚未満なら作らない**（nil）

@@ -77,7 +77,7 @@ enum PhotoLibrary {
 
     /// いちばん上に出ている画面（全画面の流れの上に出す）
     @MainActor
-    private static func topController() -> UIViewController? {
+    static func topController() -> UIViewController? {
         for scene in UIApplication.shared.connectedScenes {
             guard let windowScene = scene as? UIWindowScene else { continue }
             for window in windowScene.windows where window.isKeyWindow {

@@ -29,14 +29,6 @@ enum ProPlan: String, CaseIterable, Identifiable, Equatable {
         }
     }
 
-    /// 設定の行の頭（「月 ¥500」「年 ¥5,000」）
-    var shortUnit: String {
-        switch self {
-        case .yearly: return L("年", "Yearly")
-        case .monthly: return L("月", "Monthly")
-        }
-    }
-
     /// App Store Connect に置く値段（円）。**画面には StoreKit の値段を出す**——これは
     /// 商品が読めないとき（圏外・シミュレータ）に板どおりの値段を見せるためだけのもの
     var listPriceYen: Int {

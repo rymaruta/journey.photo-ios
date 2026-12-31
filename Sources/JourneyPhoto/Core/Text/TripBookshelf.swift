@@ -147,7 +147,6 @@ enum TripBookshelf {
     /// 背の題（県名）: 白の明朝（Shippori Mincho B1 Bold）15pt、字の間 0.3 字（2026-12-10 owner・案A）。
     /// 細い明朝は写真の上で横の線が消えやすいので、同梱の Bold を使う。表紙と中の頁と同じ書体で、背から開いた一冊まで明朝1つにそろう。
     /// 同梱の明朝（JIS 第1水準まで）に無い字を含む題は、語ぜんぶを端末の明朝にする（`JPFont.fixedMincho(_:for:)`）
-    static let titleFontName = JPFont.displayName
     static let titleSize: Double = 15
     static let titleTracking: Double = 0.3
     /// 1字の箱の高さ（字の大きさ）と、次の字までの間（字の間 0.3 字）
@@ -399,7 +398,6 @@ enum TripBookshelf {
     static func showsOnShelf(_ trip: LibraryTrip) -> Bool {
         trip.postedCount == 0
     }
-
 
     static func book(_ trip: TripBook.Trip) -> Book { book(trip, resolver: spineResolver) }
 

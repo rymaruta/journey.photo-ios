@@ -117,14 +117,7 @@ enum TripLight {
         return parts.joined(separator: "\u{2002}")
     }
 
-    static func seasonLabel(_ season: String) -> String {
-        switch season {
-        case "spring": return L("春", "Spring")
-        case "summer": return L("夏", "Summer")
-        case "autumn": return L("秋", "Autumn")
-        default: return L("冬", "Winter")
-        }
-    }
+    static func seasonLabel(_ season: String) -> String { SpotBodyText.seasonLabel(season) ?? L("冬", "Winter") }
 
     private static func shorten(_ text: String) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

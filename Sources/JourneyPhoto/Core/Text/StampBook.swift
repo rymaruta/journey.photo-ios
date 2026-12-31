@@ -393,7 +393,6 @@ enum StampBookText {
         L("旅のスタンプ帳を読めませんでした。通信を確かめて、もう一度お試しください",
           "Couldn't load your stamp book. Check your connection and try again.")
     }
-    static var onlyYou: String { L("旅のスタンプ帳はあなたにだけ見えます", "Only you can see your stamp book") }
     /// 圏外で、同じ起動の間に読めた帳面を出しているとき
     static var offlineSaved: String {
         L("電波がありません。前に読み込んだスタンプ帳を出しています", "No connection. Showing the stamp book you loaded earlier")
