@@ -4,7 +4,7 @@ import Photos
 import UIKit
 import Vision
 
-/// 似た写真を束ねるために、旅の写真を読む（`SimilarShots`・2026-12-22）。
+/// 似た写真を束ねるために、旅の写真を読む（`SimilarShots`）。
 ///
 /// **端末の中だけ・通信なし・費用0円。** 小さな縮小の絵を Apple の Vision に渡し、見た目の特徴（似ているか）と
 /// 顔の写り具合を受け取る。iCloud にしか無い写真は落とさず、端末に在る縮小だけを読む。
@@ -73,8 +73,8 @@ enum SimilarShotReader {
         }
     }
 
-    /// 1枚の重い読み取り（同期）を、並行処理の共有の糸とは別の列で走らせる（2026-12-25）。共有の糸は CPU の数しか無く、
-    /// `workers` 枚で占めると、ほかの画面の仕事まで待たせる（`MichiReadRunner` の注記と同じ）。`deadline` を過ぎたら途中でもやめる
+    /// 1枚の重い読み取り（同期）を、並行処理の共有の糸とは別の列で走らせる。共有の糸は CPU の数しか無く、`workers` 枚で
+    /// 占めると、ほかの画面の仕事まで待たせる（`MichiReadRunner` の注記と同じ）。`deadline` を過ぎたら途中でもやめる
     private static func offPool<T: Sendable>(until deadline: Date,
                                              _ work: @escaping @Sendable (MichiReadDeadline) -> T?) async -> T? {
         await MichiReadRunner.run(limit: max(0, deadline.timeIntervalSinceNow), qos: .utility, work)

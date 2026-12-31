@@ -1,7 +1,7 @@
 #if canImport(AppIntents)
 import AppIntents
 
-/// Siri とショートカットの2つの操作（案8・2026-12-11・板 P120Spotlight）。
+/// Siri とショートカットの2つの操作（案8・板 P120Spotlight）。
 ///
 /// - 「旅を開く」: マイページの「旅の記録」を開く
 /// - 「場所の写真を見る」: 場所の名前を聞いて、地図でその場所を探す

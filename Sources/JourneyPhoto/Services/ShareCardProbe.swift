@@ -1,7 +1,7 @@
 #if !os(Linux)
 import UIKit
 
-/// 共有カードの点検の記録（テストだけが使う・2026-11-14）。
+/// 共有カードの点検の記録（テストだけが使う）。
 ///
 /// `ShareCardProbe.$current.withValue(probe) { await SignatureShareCardRenderer.render(…) }` の間だけ、
 /// 描く部品（字・印・ロゴ・アバター・地図）の枠と、字の大きさ・切れたかを記録する。

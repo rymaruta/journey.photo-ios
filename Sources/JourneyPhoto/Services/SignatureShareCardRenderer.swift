@@ -11,8 +11,8 @@ enum SignatureShareCardRenderer {
         case square = 1
     }
 
-    /// カードの型（2026-11-05 owner「ユーザが選べるように」）。
-    /// 2026-12-29: 13 から 5 に減らした（owner 承認）。消した型の `rawValue` を覚えている端末は帯になる（`ShareCardStyleChoice.style`）
+    /// カードの型（owner「ユーザが選べるように」）。2026-12-29: 13 から 5 に減らした（owner 承認）。消した型の
+    /// `rawValue` を覚えている端末は帯になる（`ShareCardStyleChoice.style`）
     enum Style: String, CaseIterable {
         /// 写真の下に黒い帯（既定）
         case band
@@ -40,14 +40,13 @@ enum SignatureShareCardRenderer {
         let proStyle: ProMarkStyle?
         let early: Bool
         let badge: EarnedBadge?
-        /// 撮影地の2行（大きい単位／（小さい単位））。無ければ `location` から分ける
-        /// （`LocationMatch.shareCardPlace`・2026-11-04 owner）
+        /// 撮影地の2行（大きい単位／（小さい単位））。無ければ `location` から分ける（`LocationMatch.shareCardPlace`）
         var place: LocationMatch.ShareCardPlace? = nil
         /// 撮った日（`TripBook.day(of:)`・その日の UTC 0 時）。日付を描く型（写真の色・雑誌）の日付。分からなければ nil
         var takenDay: Date? = nil
         /// 撮った日を絵に出すか（共有画面の「日付」の入切・`ShareCardDateChoice`）。切ると日付を出さない
         var showsDate: Bool = true
-        /// 投稿の題（雑誌の型の題・2026-11-18）。無ければ撮影地を題にする
+        /// 投稿の題（雑誌の型の題）。無ければ撮影地を題にする
         var title: String? = nil
         /// 写真の id（雑誌の型の Vol. の番号を数えるため・絵には描かない）
         var photoId: String? = nil
@@ -58,9 +57,8 @@ enum SignatureShareCardRenderer {
             (place ?? LocationMatch.shareCardPlace(location))?.lines ?? []
         }
 
-        /// 地図を描く型（帯）がピンを打つ点。無ければ地図を出さない。
-        /// 座標のある写真は今までどおり約50km単位に丸めた `coords`。座標の無い写真は、カードに出す撮影地の文字から
-        /// 市区町村か都道府県の代表点（`shareMapPoint`）。
+        /// 地図を描く型（帯）がピンを打つ点。無ければ地図を出さない。座標のある写真は今までどおり約50km単位に丸めた
+        /// `coords`。座標の無い写真は、カードに出す撮影地の文字から市区町村か都道府県の代表点（`shareMapPoint`）。
         /// 投稿の共有カードには場所の細かさの選びが無く、撮影地の2行目（市区町村）をいつも出すので、市まで引く
         var mapCoordinate: CLLocationCoordinate2D? { mapCoordinate(offices: MunicipalOffices.bundled) }
 
@@ -71,23 +69,13 @@ enum SignatureShareCardRenderer {
         }
     }
 
-    /// 座標の無い写真の地図の点（2026-11-19 owner「位置情報が無い写真でも、撮影地の名前（県など）が分かるなら地図を出してほしい」
-    /// 「金沢市, 石川県なら金沢市にピン」）。
+    /// 座標の無い写真の地図の点（「金沢市, 石川県」なら金沢市）。
     ///
-    /// 2026-11-19 判断:
-    /// - 県は**カードに出す撮影地の文字**（2行の `place` と `location`）から `ShareCardMap.cardPrefecture(in:)` で引く
-    ///   （地図の塗る県と同じ引き方・和文の「金沢市, 石川県」も英文の "Kanazawa, Ishikawa Prefecture, Japan" も取れる）。
-    ///   （取れなければ区切りの無い和文の住所から。地図の塗る県と同じ引き方）
-    /// - 市区町村は、カードに出す撮影地の2行目（`place.secondary`。県が1行目に無い形では1行目）。
-    ///   `cityLevel`（市まで出す選び）のときだけ、その市区町村の代表点＝役所・役場の位置（`MunicipalOffices`・同梱の表）。
-    ///   同じ名前の市区町村は県と組み合わせて引き、県が分からず名前が重なるときは引かない。英語の市名（"Kanazawa"）は表に無いので県まで
-    /// - 市区町村が引けなければ県の代表点＝都道府県庁のおおよその位置（`PassExchange.prefectureOffices` の表を使い回す）。
-    ///   北海道のような広い県でも代表点1つ
-    /// - **代表点はぼかさない**（座標のある写真の `approximateShareCoordinate` を通さない）。役所・県庁の位置はそれ自体が
-    ///   その市・県を表す粗い点で、写真を撮った所ではない。約50kmに丸めると、小さい市では隣の市や海の上に動き、
-    ///   県の境の近くの市では隣の県に入って塗る県と食い違う
-    /// - 選んだ細かさより細かい場所は出さない（県までなら県の代表点・市までなら市の代表点）
-    /// - 海外・県も市も分からない・撮影地が無い（出さない）ときは nil（地図を出さない）
+    /// - 県は**カードに出す撮影地の文字**から `ShareCardMap.cardPrefecture(in:)` で引く（地図の塗る県と同じ引き方）
+    /// - 市区町村は、`cityLevel` のときだけ、その役所の位置（`MunicipalOffices`）。同じ名前は県と組み合わせて引き、県が分からず重なるときは引かない
+    /// - 市区町村が引けなければ、都道府県庁のおおよその位置（`PassExchange.prefectureOffices`）
+    /// - **代表点はぼかさない**（役所の位置は、それ自体が粗い点。丸めると隣の県に入り、塗る県と食い違う）
+    /// - 🔴 選んだ細かさより細かい場所は出さない。海外、県も市も分からない、撮影地が無いときは nil
     static func shareMapPoint(place: LocationMatch.ShareCardPlace?, location: String?, cityLevel: Bool,
                               offices: [MunicipalOffices.Entry] = MunicipalOffices.bundled) -> CLLocationCoordinate2D? {
         let text = ((place?.lines ?? []) + [location ?? ""]).filter { !$0.isEmpty }.joined(separator: ", ")
@@ -104,8 +92,7 @@ enum SignatureShareCardRenderer {
         return CLLocationCoordinate2D(latitude: office.lat, longitude: office.lng)
     }
 
-    /// SNSでは撮影地点をそのまま描かず、約50km単位の概略ピンにする。
-    /// 位置が不正な場合は地図を表示しない。
+    /// SNSでは撮影地点をそのまま描かず、約50km単位の概略ピンにする。位置が不正な場合は地図を表示しない。
     static func approximateShareCoordinate(_ coords: Photo.Coords?) -> CLLocationCoordinate2D? {
         guard let coords, coords.lat.isFinite, coords.lng.isFinite,
               (-90...90).contains(coords.lat), (-180...180).contains(coords.lng) else { return nil }
@@ -245,8 +232,7 @@ enum SignatureShareCardRenderer {
         if image == nil { draw(initial, color: .white) }
     }
 
-    // Natural Earth admin-0 countries由来の輪郭をJSONとして同梱する。
-    // 解像度は同梱リソースに依存し、ここでは固定しない。
+    // Natural Earth admin-0 countries由来の輪郭をJSONとして同梱する。解像度は同梱リソースに依存し、ここでは固定しない。
     enum CountryOutline {
         typealias Shape = ShareCardMap.Shape
         static let shapes: [Shape] = ShareCardMap.loadShapes(resource: "country-outlines")
@@ -423,12 +409,11 @@ enum SignatureShareCardRenderer {
             // 点と光の輪は枠で切らない（形の幅に詰めた枠では、端の県の点が欠ける）
             context.restoreGState()
             let center = project([pin.longitude, pin.latitude])
-            // The point should glow gently rather than obscure nearby coastline.
-            // 2026-11-04 owner「地図の点もうちょい大きくていい」: 点は半径 4・光の輪は半径 10。
-            // 地図が黒い帯の中（200×146）になって縮尺が小さくなったので、以前の 8/18 では県の塗りが点に隠れた。
-            // 約50km に丸めた位置なので、輪を点より大きく取り「この辺り」と見せる
-            // 2026-11-05 owner「地図の点少し小さい」: 地図が 236×244 に広がって点が相対的に小さく見えたので、
-            // 点は半径 4 → 6、光の輪は半径 10 → 14
+            // The point should glow gently rather than obscure nearby coastline. 2026-11-04 owner「地図の点もうちょい
+            // 大きくていい」: 点は半径 4・光の輪は半径 10。地図が黒い帯の中（200×146）になって縮尺が小さくなったので、
+            // 以前の 8/18 では県の塗りが点に隠れた。約50km に丸めた位置なので、輪を点より大きく取り「この辺り」と見せる
+            // 2026-11-05 owner「地図の点少し小さい」: 地図が 236×244 に広がって点が相対的に小さく見えたので、点は半径 4
+            // → 6、光の輪は半径 10 → 14
             context.setFillColor(color.withAlphaComponent(0.22).cgColor)
             context.fillEllipse(in: CGRect(x: center.x - 14, y: center.y - 14,
                                            width: 28, height: 28))
@@ -461,7 +446,7 @@ enum SignatureShareCardRenderer {
         context.restoreGState()
     }
 
-    /// 名前の横の印の色。黒地の上は真鍮、白い紙の上（プリント型）は墨（真鍮は黒地の上だけ・2026-11-14）
+    /// 名前の横の印の色。黒地の上は真鍮、白い紙の上（プリント型）は墨（真鍮は黒地の上だけ）
     struct MarkPalette {
         let gold: UIColor
         let inner: UIColor

@@ -1,11 +1,10 @@
 import Foundation
 
-/// メッセージ（DM・第1段・2026-11-09 札 #505）の口。`api-user/src/dm.ts`（journey.photo-web 本番 main 2b9a4384）に合わせる。
-/// **文字だけ・1対1**。サーバーは本番に出ている（2026-11-10・main 2b9a4384・新しい欄も含む）。
+/// メッセージ（DM）の口。`api-user/src/dm.ts` に合わせる。**1対1**（グループは `GroupService`）。
 ///
 ///     GET    /dm                    受信箱（リクエストも同じ一覧。`state` で分ける）→ `DMInbox`
 ///     GET    /dm/{id}?since=        会話（変化なしは `{unchanged:true, items:[]}`）→ `DMConversation`
-///     POST   /dm/{id}/messages      続きを送る `{text, id}` → `DMSendResult`。`{unsend: <id>}` なら自分の1通を取り消す（2026-11-12）
+///     POST   /dm/{id}/messages      続きを送る `{text, id}` → `DMSendResult`。`{unsend: <id>}` なら自分の1通を取り消す
 ///     PUT    /dm/{id}/read          既読
 ///     DELETE /dm/{id}               自分の側だけ消す
 ///     POST   /dm/{id}/accept        リクエストを承認
@@ -13,15 +12,10 @@ import Foundation
 ///     DELETE /dm/requests           受け取ったリクエストを全部削除 → `{ok, removed}`
 ///     POST   /dm/{id}/report        通報 `{reason, note}`（通報時点の直近20通の写しが運営に届く）
 ///
-/// 会話の始まりは3つ: ストーリーへの返信（サーバーが最初の1通として写す・`mirrorStoryReplyToDm`）と、
-/// 2026-11-10 からのプロフィールの「メッセージ」・受信箱の「新しいメッセージ」（owner「普通にDMできる機能がいい」・
-/// 11-09 の「プロフィールには置かない」を改めた）。**1通目も `POST /dm/{id}/messages` で送る**——サーバーは
-/// 会話 id（`<小さい uid>_<大きい uid>`）から相手を出し、会話が無ければ作る（`sendDm`・`POST /dm` と同じ門）。
-/// `POST /dm`（相手 `to` を本文で渡す形）は使わない（送り先の作り方を2つにしない）。
+/// 会話の始まりは、ストーリーへの返信（サーバーが最初の1通として写す）、プロフィールの「メッセージ」、受信箱の「新しいメッセージ」。
+/// **1通目も `POST /dm/{id}/messages` で送る**（会話が無ければサーバーが作る）。`POST /dm` は使わない（送り先の作り方を2つにしない）。
 ///
-/// 断り（`{ error, code }`）は `Refused` で返す。`code` は英字の印（`requestUrl`・`requestLimit`・`busy` など）で、
-/// **画面の言葉は iOS が決める**（サーバーの注記「UI の文言は iOS 側で決める」）。受け取り方は旅のトランクと同じ
-/// （`APIClient.errorBodySink`・`TrunkService.refusing`）
+/// 断り（`{ error, code }`）は `Refused` で返す。`code` は英字の印で、**画面の言葉は iOS が決める**
 struct DMService {
 
     private let api: APIClient
@@ -48,7 +42,7 @@ struct DMService {
         try await Self.refusing(call)
     }
 
-    /// 同じ包み方をグループの DM の口（`GroupService`・2026-11-20 札 #582）も使う（写しを作らない）
+    /// 同じ包み方をグループの DM の口（`GroupService`）も使う（写しを作らない）
     static func refusing<T>(_ call: () async throws -> T) async throws -> T {
         let errorBody = APIErrorBody()
         do {
@@ -73,13 +67,12 @@ struct DMService {
 
     /// 続きを送る。`clientId` は**再送で二重に入れないための鍵**（同じ1通の再送は同じ鍵・`DMOutbox`）。
     ///
-    /// `photoId` を渡すと写真を送る（2026-11-11・札 #541・`dm.ts` の `photoId`）。写真があれば `text` は空でよい。
-    /// **承認前は、受け取る相手自身の写真だけ送れる**（ほかは 400 `requestPhoto`・札 #883）・送る人に見せられない写真は
-    /// 404 `photoNotFound`。
+    /// `photoId` を渡すと写真を送る（`dm.ts` の `photoId`）。写真があれば `text` は空でよい。**承認前は、受け取る
+    /// 相手自身の写真だけ送れる**（ほかは 400 `requestPhoto`）・送る人に見せられない写真は404 `photoNotFound`。
     /// `photoId` が nil なら欄ごと送らない（今までと同じ本文）。
     ///
-    /// `tripPlanId` を渡すと旅行プランの札として送る（2026-12-25・札 #877・`dm.ts` の `tripPlanId`）。**`text` は古いアプリ向けに
-    /// 今までと同じ文を一緒に送る**（`DMAttach.planMessage`）。nil なら欄ごと送らない
+    /// `tripPlanId` を渡すと旅行プランの札として送る（`dm.ts` の `tripPlanId`）。**`text` は古いアプリ向けに今までと
+    /// 同じ文を一緒に送る**（`DMAttach.planMessage`）。nil なら欄ごと送らない
     func send(_ id: String, text: String, clientId: String, photoId: String? = nil,
               tripPlanId: String? = nil) async throws -> DMSendResult {
         struct Body: Encodable { let text: String; let id: String; let photoId: String?; let tripPlanId: String? }
@@ -88,16 +81,15 @@ struct DMService {
                                      body: Body(text: text, id: clientId, photoId: photoId, tripPlanId: tripPlanId),
                                      as: DMSendResult.self)
         }
-        // 返事が来る理由ができた（通知の説明の合図・初めての1回だけ・2026-11-15 札 #618）
+        // 返事が来る理由ができた（通知の説明の合図・初めての1回だけ）
         PushPrimerStore.reachedOut()
         return sent
     }
 
-    /// 自分が送った1通を取り消す（2026-11-12・owner「DM 送信取り消し必要だわ」・期限なし）。
-    /// サーバーは会話の本体から**跡を残さず**消し（「取り消しました」の行は出さない）、受信箱の抜粋と未読を直す。
-    /// 相手の画面は次の読み直し（`full: true`）で消える。取り消せる通ではない（他人の通・もう無い通・見えない通）は
-    /// どれも 404 `messageNotFound`、会話が見られない（ブロックの関係など）は 404 `notFound`（`dm.ts` の `unsendMessage`・
-    /// 画面の分け方は `DMUnsend.outcome`）。
+    /// 自分が送った1通を取り消す（owner「DM 送信取り消し必要だわ」・期限なし）。サーバーは会話の本体から**跡を残さず**
+    /// 消し（「取り消しました」の行は出さない）、受信箱の抜粋と未読を直す。相手の画面は次の読み直し（`full: true`）で
+    /// 消える。取り消せる通ではない（他人の通・もう無い通・見えない通）はどれも 404 `messageNotFound`、会話が見られない
+    /// （ブロックの関係など）は 404 `notFound`（`dm.ts` の `unsendMessage`・画面の分け方は `DMUnsend.outcome`）。
     ///
     /// 口は送る口の本文 `{unsend}`（経路を足さない）。**古いサーバーは空の本文として 400 で断る**ので、
     /// 口の無いサーバーで会話ごと消えることはない
@@ -255,16 +247,16 @@ struct DMMessage: Decodable, Identifiable, Equatable {
     let storyId: String?
     /// 読む人から見た引用札（`dmStoryQuote.ts`）。新しい方から20件を越えた古い通は無い（＝分からない）
     let story: DMStoryQuote?
-    /// 送った写真（2026-11-11 から・札 #541）
+    /// 送った写真（2026-11-11 から）
     let photoId: String?
     /// 写真だけの通（サーバーが古いアプリのために `text` を「写真を送りました」で埋めた）。**吹き出しの文は出さない**
     let photoOnly: Bool
     /// 読む人から見た写真の札（`dmPhotoQuote.ts`）。新しい方から20枚を越えた古い通は無い（＝分からない）
     let photo: DMPhotoQuote?
-    /// 読む人から見た旅行プランの札（`tripPlanId` を持つ通にだけ付く・2026-12-25・札 #877）。無い通は今までの文字の1通のまま
+    /// 読む人から見た旅行プランの札（`tripPlanId` を持つ通にだけ付く）。無い通は今までの文字の1通のまま
     var tripPlan: DMTripPlanQuote?
-    /// グループの会話の真ん中の1行（作った・足した…・2026-11-20 札 #582）。**1対1の会話では来ない**（DM の答えからは読まない）。
-    /// グループの通を DM の部品（`DMThreadLog`・吹き出し・写真の札）で描くために持つ（`GroupMessage.asDM`）
+    /// グループの会話の真ん中の1行（作った・足した…）。**1対1の会話では来ない**（DM の答えからは読まない）。グループの
+    /// 通を DM の部品（`DMThreadLog`・吹き出し・写真の札）で描くために持つ（`GroupMessage.asDM`）
     let groupEvent: GroupEvent?
     /// 受け取った人がこの通にハートを付けた（2026-12-19 板「最高の案」の案7・`dm.ts` の `heart`）。1対1なので付けられるのは
     /// 送り主ではない方だけ。**自分の通なら相手が、相手の通なら自分が付けた**（`DMHeart`）。古いサーバーは送らない（false）
@@ -338,7 +330,7 @@ struct DMMessage: Decodable, Identifiable, Equatable {
     }
 }
 
-/// 会話の中の、送った写真の札（`GET /dm/{id}` の `items[].photo`・2026-11-11・札 #541）。
+/// 会話の中の、送った写真の札（`GET /dm/{id}` の `items[].photo`）。
 ///
 ///     {id, state:"live", src, title?, location?, ownerId?}   見られる（`src` は縮小版 512px）
 ///     {id, state:"gone"}                                     見られない（消した・非公開・範囲の外・ブロック。理由は区別しない）
@@ -355,7 +347,7 @@ struct DMPhotoQuote: Codable, Equatable {
     var imageURL: URL? { src.flatMap { $0.isEmpty ? nil : URL(string: $0) } }
 }
 
-/// 会話の中の、送った旅行プランの札（`GET /dm/{id}` の `items[].tripPlan`・2026-12-25・札 #877）。
+/// 会話の中の、送った旅行プランの札（`GET /dm/{id}` の `items[].tripPlan`）。
 ///
 ///     {id, state:"live", title, start?, end?, places}   読む人が仲間のプラン（`start`・`end` は `YYYY-MM-DD`）
 ///     {id, state:"gone"}                               見られない（消した・仲間でない・外された。理由は区別しない）
@@ -419,7 +411,7 @@ struct DMConversation: Decodable, Equatable {
     var requestRemaining: Int?
     /// 会話の最後の更新時刻（次の `since`）
     let t: String?
-    /// `since` より後に送信の取り消しがあった: `items` は差分ではなく**全部**（画面は置き換える・2026-11-12）
+    /// `since` より後に送信の取り消しがあった: `items` は差分ではなく**全部**（画面は置き換える）
     var full: Bool = false
     let items: [DMMessage]
 

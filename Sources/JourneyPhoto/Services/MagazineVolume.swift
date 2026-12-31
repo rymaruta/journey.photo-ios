@@ -1,6 +1,6 @@
 import Foundation
 
-/// 雑誌の「Vol.」の番号を読む（2026-11-18・`MagazineCard.volume` が数える）。
+/// 雑誌の「Vol.」の番号を読む（`MagazineCard.volume` が数える）。
 ///
 /// **サーバーを変えずに数える。** `GET /user/photos`（`PhotoService.completeMyPhotos`）はサーバーが利用者の索引を
 /// 最後まで読んで全件を返す（`api-user/src/ddb-photos.ts` の `listMyPhotos`・ページに分けない）。マイページの格子が

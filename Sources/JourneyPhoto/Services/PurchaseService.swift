@@ -2,10 +2,9 @@ import Foundation
 
 /// Pro の購入をサーバーへ渡す口（`POST /user/purchases`・第2段階）。
 ///
-/// StoreKit が署名した取引（JWS）をそのまま送る。サーバーは Apple の署名を確かめ、
-/// `appAccountToken` が本人の印（`AppAccountToken`）と合うかを見てから、Pro・サポーターの番号・
-/// メダルを付ける。**権利を決めるのはサーバー**——アプリは送るだけで、Pro の印は
-/// プロフィールの `pro` を読み直して出す。
+/// StoreKit が署名した取引（JWS）をそのまま送る。サーバーは Apple の署名を確かめ、`appAccountToken` が本人の印
+/// （`AppAccountToken`）と合うかを見てから、Pro・サポーターの番号・メダルを付ける。**権利を決めるのは
+/// サーバー**——アプリは送るだけで、Pro の印はプロフィールの `pro` を読み直して出す。
 struct PurchaseService {
     let api: APIClient
 
@@ -16,10 +15,9 @@ struct PurchaseService {
 
     /// 取引を1件送る。結果は「終えてよいか」の判断に使う（`PurchaseDelivery`）。
     ///
-    /// 200 の本文は本人のプロフィール（`pro`・`supporter`・`badges`）。**Pro かどうかは読まない**——
-    /// 画面は自分のプロフィールを読み直して出す（`AuthStore.noteProfileChanged`）。読むのは `badges` だけ
-    /// （買った直後に、手に入れた Pro のメダルを見せるため・2026-12-23 判断）。**読めなくても購入は成功のまま**
-    /// （メダルを見せないだけ）
+    /// 200 の本文は本人のプロフィール（`pro`・`supporter`・`badges`）。**Pro かどうかは読まない**——画面は自分の
+    /// プロフィールを読み直して出す（`AuthStore.noteProfileChanged`）。読むのは `badges` だけ（買った直後に、手に入れた
+    /// Pro のメダルを見せるため）。**読めなくても購入は成功のまま**（メダルを見せないだけ）
     func submit(signedTransaction jws: String) async -> PurchaseDelivery.Result {
         let errorBody = APIErrorBody()
         do {
@@ -34,7 +32,7 @@ struct PurchaseService {
                 // 理由も終えるかもサーバーの `code` で見る（403 別のアカウント・ファミリー共有／
                 // 409 ほかのアカウント）。同じ `code` を両方に渡す
                 let code = APIClient.errorCode(from: errorBody.data)
-                // 英語の画面では日本語の本文を出さない（nil なら画面が自分の文を出す・2026-10-21 判断）
+                // 英語の画面では日本語の本文を出さない（nil なら画面が自分の文を出す）
                 return PurchaseDelivery.Result(PurchaseDelivery.outcome(statusCode: status, code: code),
                                                message: APIError.displayableServerText(message),
                                                refusal: PurchaseDelivery.refusal(statusCode: status, code: code))

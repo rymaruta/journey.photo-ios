@@ -6,9 +6,8 @@ import UserNotifications
 import FoundationNetworking
 #endif
 
-// **`@main` は Xcode のビルドだけ。** SPM（Linux での型検査）では
-// ライブラリとして読むので、付いたままだとテスト実行子の `main` と衝突する。
-// `SWIFT_PACKAGE` は SwiftPM が自動で定義し、Xcode は定義しない
+// **`@main` は Xcode のビルドだけ。** SPM（Linux での型検査）ではライブラリとして読むので、付いたままだとテスト実行子の
+// `main` と衝突する。`SWIFT_PACKAGE` は SwiftPM が自動で定義し、Xcode は定義しない
 #if !SWIFT_PACKAGE
 @main
 #endif
@@ -39,7 +38,7 @@ struct JourneyPhotoApp: App {
     @StateObject private var offlineTrips = OfflineTripStore()
     /// 電波があるか（`NWPathMonitor`）。圏外の旅の画面の出し分けに使う
     @StateObject private var connectivity = Connectivity()
-    /// メッセージの受信箱の控え（札 #505・2026-11-10）。ホームの吹き出しの点と受信箱が同じ1つを見る
+    /// メッセージの受信箱の控え。ホームの吹き出しの点と受信箱が同じ1つを見る
     @StateObject private var messages = DMInboxStore()
     /// **APNs のトークンは `UIApplicationDelegate` にしか返ってこない。**
     /// SwiftUI だけでは受け取れないので、この1本だけ UIKit を繋ぐ
@@ -52,7 +51,7 @@ struct JourneyPhotoApp: App {
     @State private var accountSync = AccountListSync()
 
     init() {
-        // 起動の区間の始め（最初の画面で終える・`PerfSignpost`・2026-10-31 札 #429）
+        // 起動の区間の始め（最初の画面で終える・`PerfSignpost`）
         PerfSignpost.beginLaunch()
         // UI テストのときだけ: 起動直後の動きの記録の0ms をここに合わせ、メインスレッドの停止の見張りを始める
         // （`PerfRecorder`・札 #435 / #429。無効のときは何もしない）
@@ -60,10 +59,10 @@ struct JourneyPhotoApp: App {
         PerfStallWatcher.shared.start()
         // 起動の各段の時刻（UI テストのときだけ・`PerfRecorder.event`・2026-11-07 札 #435 / #429。測るだけ）
         PerfRecorder.shared.event("app.init.start")
-        // App Store の画面写真の見本（`-JPStoreDemo YES`・Debug のみ・札 #604）。どの通信より先に答え手を入れる
+        // App Store の画面写真の見本（`-JPStoreDemo YES`・Debug のみ）。どの通信より先に答え手を入れる
         #if DEBUG
         StoreDemo.install()
-        // UI テストだけ: 前の試験の「フォロー中をどこまで見たか」を空にする（`-JPPreviewForgetFollowingSeen`・2026-11-28）
+        // UI テストだけ: 前の試験の「フォロー中をどこまで見たか」を空にする（`-JPPreviewForgetFollowingSeen`）
         PreviewSession.forgetFollowingSeenIfAsked()
         #endif
         JourneyPhotoApp.configureImageCache()
@@ -71,9 +70,9 @@ struct JourneyPhotoApp: App {
         // 選んでいるタブを真鍮に（`TabBarStyle`。TabView の tint だけでは中身の白に負ける）
         TabBarStyle.apply()
         PerfRecorder.shared.event("app.init.tabBarStyle")
-        // 消したとおまわり号の、端末全体の控えを1回だけ消す（2026-11-23・札 #709。2回目からは鍵を1つ読むだけ）
+        // 消したとおまわり号の、端末全体の控えを1回だけ消す（札 #709。2回目からは鍵を1つ読むだけ）
         LeftoverCamperData.removeDeviceDataOnce()
-        // お知らせでまとめて返す画面が残した控えも1回だけ消す（2026-12-30）
+        // お知らせでまとめて返す画面が残した控えも1回だけ消す
         LeftoverCommentReplies.removeOnce()
         defer { PerfRecorder.shared.event("app.init.end") }
         do {
@@ -88,15 +87,13 @@ struct JourneyPhotoApp: App {
 
     /// 一度見た写真は圏外でも出したい。
     ///
-    /// `AsyncImage` は `URLSession.shared`（＝`URLCache.shared`）を使うので、
-    /// ここを広げるだけで効く。**Web 側の Service Worker が画像を別の
-    /// 入れ物に 80件だけ控えているのと同じ役目**（`public/sw.js`）。
-    /// 端末側は容量で押し出してくれるので、件数ではなく容量で切る。
+    /// `AsyncImage` は `URLSession.shared`（＝`URLCache.shared`）を使うので、ここを広げるだけで効く。**Web 側の Service
+    /// Worker が画像を別の入れ物に 80件だけ控えているのと同じ役目**（`public/sw.js`）。端末側は容量で押し
+    /// 出してくれるので、件数ではなく容量で切る。
     ///
-    /// 撮影スポットの縮小版（`SpotImage.smallURL`・1枚 数十KB）もここに入る——一覧を
-    /// 開き直しても読み直さない。**使い回せるかはサーバーの `Cache-Control` 次第**
-    /// （2026-10-08 に見た `/images/spots/*.jpg` は `public, max-age=3600` と `ETag`・`Last-Modified`。
-    /// 1時間は通信なしで出し、過ぎたら条件付きの取得で 304 なら本体を読み直さない）
+    /// 撮影スポットの縮小版（`SpotImage.smallURL`・1枚 数十KB）もここに入る——一覧を開き直しても読み直さない。**使い
+    /// 回せるかはサーバーの `Cache-Control` 次第**（2026-10-08 に見た `/images/spots/*.jpg` は `public, max-age=3600`
+    /// と `ETag`・`Last-Modified`。1時間は通信なしで出し、過ぎたら条件付きの取得で 304 なら本体を読み直さない）
     private static func configureImageCache() {
         // Linux の corelibs は `diskPath` が必須。iOS では省略できる
         #if canImport(Darwin)
@@ -142,9 +139,8 @@ struct JourneyPhotoApp: App {
 
     /// 公開範囲を絞った写真の取り口を、公開一覧へ渡す。
     ///
-    /// **ログアウトしたら外す。** 外さないと、次にこの端末を使う人の画面に
-    /// 前の人あての「フォロワーのみ」が出る（控えも `setRestrictedLoader`
-    /// が捨てる）。未ログインでは口そのものが 401 なので、入れない。
+    /// **ログアウトしたら外す。** 外さないと、次にこの端末を使う人の画面に前の人あての「フォロワーのみ」が出る（控えも
+    /// `setRestrictedLoader`が捨てる）。未ログインでは口そのものが 401 なので、入れない。
     private func applyRestrictedFeed() async {
         guard auth.userId != nil else {
             await environment.gallery.setRestrictedLoader(nil)
@@ -228,14 +224,14 @@ struct JourneyPhotoApp: App {
                 .environmentObject(seenStories)
                 .environmentObject(push)
                 .environmentObject(toasts)
-                // 知らせを出すだけの画面は見張らない口で受ける（`ToastSender`・2026-12-13）
+                // 知らせを出すだけの画面は見張らない口で受ける（`ToastSender`）
                 .environment(\.toastCenter, toasts)
                 .environmentObject(store)
                 .environmentObject(offlineTrips)
                 .environmentObject(connectivity)
                 .environmentObject(messages)
-                // すれちがい（2026-10-16）。電波は画面の無い起動でもカードを受け取るので、
-                // `AppDelegate` の起動から居る1つ（`PassStore.shared`）を配る
+                // すれちがい。電波は画面の無い起動でもカードを受け取るので、`AppDelegate` の起動から居る1つ
+                // （`PassStore.shared`）を配る
                 .environmentObject(PassStore.shared)
                 .task { connectivity.start() }
                 // 設定で写真への保存を許可してアプリが終わった回の続きと、人が替わったときの後始末（`PhotoSaveCenter`）
@@ -256,16 +252,16 @@ struct JourneyPhotoApp: App {
                         TempFileSweep.forgetRetiredSettings()
                     }.value
                 }
-                // 意見箱: 電波が戻ったら、圏外で残した下書きを送る（2026-11-11 札 #546）。ログインの確認中は待つ
+                // 意見箱: 電波が戻ったら、圏外で残した下書きを送る。ログインの確認中は待つ
                 .onChange(of: connectivity.isOffline) { _, offline in
-                    // 下書きの写真の撮影地も、圏外で AI に頼めなかった続きを探す（2026-12-26）
+                    // 下書きの写真の撮影地も、圏外で AI に頼めなかった続きを探す
                     if !offline {
                         PhotoPlaceAI.shared.backOnline()
                         DraftPlaceFinder.shared.lookAgain()
                     }
                     guard !offline, !auth.isResolving, !auth.isSignedOutUncertain else { return }
                     FeedbackOutboxRunner.flush(environment: environment, userId: auth.userId)
-                    // 送れていない旅行プランの直しも送る（2026-12-22）
+                    // 送れていない旅行プランの直しも送る
                     TripPlanUnsentCenter.shared.sendWaiting(trips: environment.trips, toasts: toasts)
                     settleTrunkTicket()
                 }
@@ -294,9 +290,8 @@ struct JourneyPhotoApp: App {
                                     onDelivered: { auth.noteProfileChanged() })
                     store.start()
                 }
-                // 🔴 **退会の途中で止まったアカウント**（自分のプロフィールが 410）。サーバーの
-                // データは消えているので、使い続ける道は無い——残り（サーバーの退会の
-                // やり直し・Cognito の削除・端末の控え）を済ませる一択にする
+                // 🔴 **退会の途中で止まったアカウント**（自分のプロフィールが 410）。サーバーのデータは消えているので、
+                // 使い続ける道は無い——残り（サーバーの退会のやり直し・Cognito の削除・端末の控え）を済ませる一択にする
                 // （`AuthStore.finishPendingDeletion`）
                 .alert(L("退会の手続きが途中です", "Account deletion is unfinished"),
                        isPresented: Binding(
@@ -312,22 +307,20 @@ struct JourneyPhotoApp: App {
                     Text(auth.deletionFailure
                          ?? L("退会の手続きが途中です。完了します", "Your account deletion didn't finish. We'll complete it now."))
                 }
-                // **前面に戻るたびに通知の宛先を合わせ直す。** 圏外で「受け取らない」を
-                // 押して外せなかった回は、ログイン状態が変わるまでやり直されず、
-                // 止めたはずの通知が届き続けた（預け損ねも同じ）。確認中・ID が取れ
-                // なかっただけのログアウトでは触らない（下の `.task(id: auth.state)` と同じ）
-                // **裏から戻ったときだけ**（通知センター・許可のダイアログから戻る
-                // inactive → active では走らせない）。裏から戻るときも background →
-                // inactive → active と進み、active の直前は inactive なので、`old` ではなく
-                // 裏に入ったことを覚えておく。見張りを通ったときの人で呼ぶ
+                // **前面に戻るたびに通知の宛先を合わせ直す。** 圏外で「受け取らない」を押して外せなかった回は、
+                // ログイン状態が変わるまでやり直されず、止めたはずの通知が届き続けた（預け損ねも同じ）。確認中・ID が
+                // 取れなかっただけのログアウトでは触らない（下の `.task(id: auth.state)` と同じ）**裏から
+                // 戻ったときだけ**（通知センター・許可のダイアログから戻るinactive → active では走らせない）。裏から
+                // 戻るときも background →inactive → active と進み、active の直前は inactive なので、`old` ではなく裏に
+                // 入ったことを覚えておく。見張りを通ったときの人で呼ぶ
                 .onChange(of: scenePhase) { _, phase in
                     // すれちがい: 前面／背面で「いま交換してよいか」を決め直す（「開いている間」は背面で止める）
                     if phase == .active { PassCoordinator.shared.setForeground(true) }
                     if phase == .background { PassCoordinator.shared.setForeground(false) }
                     if phase == .background { wentToBackground = true }
-                    // 前に居るまま終わったときの足跡（札 #596・`ExitTrail`）。背面での終わりは数えない
+                    // 前に居るまま終わったときの足跡（`ExitTrail`）。背面での終わりは数えない
                     if phase == .background { ExitTrail.enteredBackground() }
-                    // 下書きの写真の撮影地を探す係: 裏では短い猶予の間だけ続ける（2026-12-26）
+                    // 下書きの写真の撮影地を探す係: 裏では短い猶予の間だけ続ける
                     if phase == .background { DraftPlaceFinder.shared.enteredBackground() }
                     if phase == .active, wentToBackground { DraftPlaceFinder.shared.becameActive() }
                     if phase == .active { ExitTrail.mark("app.active") }
@@ -345,31 +338,27 @@ struct JourneyPhotoApp: App {
                                                marks: AccountListSync.marks(of: accountStores, keepingSince: recent))
                     }
                     discardOrphanTransfers()
-                    // 意見箱の送れていない下書きを送り直す（2026-11-11 札 #546・`FeedbackOutbox`）
+                    // 意見箱の送れていない下書きを送り直す（`FeedbackOutbox`）
                     FeedbackOutboxRunner.flush(environment: environment, userId: userId)
-                    // 送れていない旅行プランの直しも送る（2026-12-22）
+                    // 送れていない旅行プランの直しも送る
                     TripPlanUnsentCenter.shared.sendWaiting(trips: environment.trips, toasts: toasts)
                     settleTrunkTicket()
-                    // **渡し損ねた購入も、裏から戻るたびに送り直す**（2026-10-09 判断）。買った時に圏外・
-                    // サーバーの不調だった回は、案内に「アプリを開いたときに自動でやり直します」と出すが、
-                    // 送り直すのはログインした時（人が決まるたびに走る下の task）と、起動し直した時に
-                    // `Transaction.updates` が届け直す分だけだった——アプリを閉じずに裏から戻しても
-                    // Pro にならず、支払ったのに使えないままだった
+                    // **渡し損ねた購入も、裏から戻るたびに送り直す**。買った時に圏外・サーバーの不調だった回は、案内に
+                    // 「アプリを開いたときに自動でやり直します」と出すが、送り直すのはログインした時（人が決まるたびに
+                    // 走る下の task）と、起動し直した時に`Transaction.updates` が届け直す分だけだった——アプリを閉じずに
+                    // 裏から戻してもPro にならず、支払ったのに使えないままだった
                     if userId != nil, PreviewSession.userId == nil {
                         Task { await store.deliverUnfinished() }
                     }
                 }
-                // **ログイン状態が変わるたびに読み直す。** `.task` のままだと
-                // 起動時に1回しか走らず、あとからログインした人には
-                // **未ログインのときの鍵で読んだ控え**が見えたままになる
-                // （同じ端末を別の人が使うと、その人のハートとブロックが
+                // **ログイン状態が変わるたびに読み直す。** `.task` のままだと起動時に1回しか走らず、あとから
+                // ログインした人には**未ログインのときの鍵で読んだ控え**が見えたままになる（同じ端末を別の人が使うと、
+                // その人のハートとブロックが
                 //  こちらに出る——`FavoritesStore` が warn している事故そのもの）
-                // 🔴 **投稿した本人でなくなったら、裏で送っている残りを捨てる**
-                // （別の人のアカウントで前の人のストーリーを出さない）。
-                // **ログインの確認が終わるまでは照らさない**——送り終えていない並びは
-                // 端末から戻るので、起動直後の「まだ分からない（nil）」で捨てると、
-                // 強制終了から戻した投稿が毎回消える。ログアウト（確認中→未ログイン）
-                // は `userId` が nil のまま変わらないので、`state` で見る
+                // 🔴 **投稿した本人でなくなったら、裏で送っている残りを捨てる**（別の人のアカウントで前の人の
+                // ストーリーを出さない）。**ログインの確認が終わるまでは照らさない**——送り終えていない並びは端末から
+                // 戻るので、起動直後の「まだ分からない（nil）」で捨てると、強制終了から戻した投稿が毎回消える。
+                // ログアウト（確認中→未ログイン）は `userId` が nil のまま変わらないので、`state` で見る
                 .task(id: auth.state) {
                     let stories = environment.stories
                     let auth = auth
@@ -379,7 +368,7 @@ struct JourneyPhotoApp: App {
                     // 投稿の知らせを場所で言い替える（札 #710 の案1・7）。行きたい場所の控えと観光スポットの索引を読む
                     let wishes = wishlist
                     let spotService = environment.spots
-                    // 要らない回は読まず、読むときも短い上限まで（`PostedPlaceNotice.resolve`・2026-11-23 確かめ役の指摘）
+                    // 要らない回は読まず、読むときも短い上限まで（`PostedPlaceNotice.resolve`）
                     PostUploadCenter.shared.placeNotice = { posted, spot, postedToSpot, ownerId, known in
                         await PostedPlaceNotice.resolve(posted: posted, wishKeys: wishes.spotIds, spot: spot,
                                                         postedToSpot: postedToSpot, ownerId: ownerId, known: known,
@@ -403,7 +392,7 @@ struct JourneyPhotoApp: App {
                     } else if PreviewSession.asksPhotoPlace {
                         PhotoPlaceAI.shared.send = { _, _ in try await PreviewPlaceCandidates.reply() }
                     }
-                    // 下書きの写真の撮影地を裏で探す係（2026-12-26）。UI テストでは、見本を出す回だけ動かす
+                    // 下書きの写真の撮影地を裏で探す係。UI テストでは、見本を出す回だけ動かす
                     if PreviewSession.userId == nil || PreviewSession.showsPlaceCandidates {
                         DraftPlaceFinder.shared.makeSearch = { [spotService] in
                             PreviewPlaceCandidates.search(spots: spotService) ?? PlaceCandidateSearch(spots: spotService, qos: .background)
@@ -426,7 +415,7 @@ struct JourneyPhotoApp: App {
                         // （送っている間に保存し直した別の下書きは消さない）
                         clearDraft: { stamp in
                             if drafts.draft?.savedAt == stamp { drafts.clear() }
-                            // 下書きは何件にもなる（2026-10-29・#400）: 同じ印（保存した時刻）の下書きを片づける
+                            // 下書きは何件にもなる: 同じ印（保存した時刻）の下書きを片づける
                             if let userId = auth.userId { DraftLibrary.shared.clearStory(stamp: stamp, for: userId) }
                         })
                     // 起動時に本人の ID が取れなかっただけのログアウト（`isSignedOutUncertain`）
@@ -442,10 +431,10 @@ struct JourneyPhotoApp: App {
                         PostUploadCenter.shared.userChanged(to: auth.userId)
                     }
                     discardOrphanTransfers()
-                    // 意見箱: 起動し直した直後（ログインの確かめが済んだ時）にも、送れていない下書きを1回送る
-                    // （2026-11-11 確かめ役の指摘。前面に戻る・電波が戻るだけだと、閉じて開き直した回に送らない）
+                    // 意見箱: 起動し直した直後（ログインの確かめが済んだ時）にも、送れていない下書きを1回送る（確かめ
+                    // 役の指摘。前面に戻る・電波が戻るだけだと、閉じて開き直した回に送らない）
                     FeedbackOutboxRunner.flush(environment: environment, userId: auth.userId)
-                    // 送れていない旅行プランの直しも送る（2026-12-22）
+                    // 送れていない旅行プランの直しも送る
                     TripPlanUnsentCenter.shared.sendWaiting(trips: environment.trips, toasts: toasts)
                 }
                 // 電波なしで使える旅の置き場を人に合わせる。**圏外で起動して本人の ID が取れなかった回は、
@@ -486,31 +475,28 @@ struct JourneyPhotoApp: App {
                         PassStore.shared.seedPreview(photos: Array(picked))
                     }
                 }
-                // **`userId` ではなく状態で見る。** 起動直後の確認中（unknown）も
-                // ログアウト（signedOut）も `userId` は nil で、確認が
-                // 「ログインしていない」に決まったときに走り直さない
+                // **`userId` ではなく状態で見る。** 起動直後の確認中（unknown）もログアウト（signedOut）も `userId` は
+                // nil で、確認が「ログインしていない」に決まったときに走り直さない
                 .task(id: auth.state) {
-                    // 🔴 **限定写真の口は、`hidden.use` より先に差し替える。**
-                    // `hidden.use` が数を進めると検索・ホーム・地図が公開一覧を
-                    // 読み直す。差し替えが後だと、その読み直しが**前の人の口と控え**
-                    // で行われ（ログアウト後は取れずに前の人の控えを返す）、
-                    // 前の人あての「フォロワーのみ」が残ったままになる
-                    // **前の人が編集した写真の控え（`PhotoEditLedger`）も、ここで捨てる**
-                    // ——`setRestrictedLoader` の中で、口の差し替えと同じ手番で捨てる。
-                    // 差し替えの後に捨てていた頃は、その間に始まった読み直しが
-                    // `merged` まで進むと、前の人の編集後の姿が次の人の一覧に重なった
+                    // 🔴 **限定写真の口は、`hidden.use` より先に差し替える。** `hidden.use` が数を進めると
+                    // 検索・ホーム・地図が公開一覧を読み直す。差し替えが後だと、その読み直しが**前の人の口と控え**で
+                    // 行われ（ログアウト後は取れずに前の人の控えを返す）、前の人あての「フォロワーのみ」が
+                    // 残ったままになる**前の人が編集した写真の控え（`PhotoEditLedger`）も、ここで
+                    // 捨てる**——`setRestrictedLoader` の中で、口の差し替えと同じ手番で捨てる。差し替えの後に捨てていた
+                    // 頃は、その間に始まった読み直しが`merged` まで進むと、前の人の編集後の姿が次の人の一覧に重なった
                     // 前の人が残したいいね・保存の続きを、次に入る人へ渡さない
                     if auth.state == .signedOut { SignInReactions.shared.signedOut() }
-                    // 起動後の同期の区間（`PerfSignpost.launchSync*`・2026-11-04 札 #435 / #429）。**測るだけで動作は変えない**。
-                    // `launchSync` は頭からブロック・保存・いいねの同期の終わりまで（待ちを含む。ブロックは 2026-12-22 から。2026-11-07 から、端末登録・行きたい場所・購入の送り直しは `LaunchDeferral` の待ちの後ろなので含めない）、`launchSyncStores` はその中の待たない部分
-                    // （メインスレッドを占める時間）。UI テストのときだけ、始めと終わりを記録にも残す（`PerfRecorder`）
+                    // 起動後の同期の区間（`PerfSignpost.launchSync*`）。**測るだけで動作は変えない**。`launchSync` は
+                    // 頭からブロック・保存・いいねの同期の終わりまで（待ちを含む。ブロックは 2026-12-22 から。
+                    // 2026-11-07 から、端末登録・行きたい場所・購入の送り直しは `LaunchDeferral` の待ちの後ろなので
+                    // 含めない）、`launchSyncStores` はその中の待たない部分（メインスレッドを占める時間）。UI
+                    // テストのときだけ、始めと終わりを記録にも残す（`PerfRecorder`）
                     let probe = PerfRecorder.shared.beginTask("auth.state.sync")
                     defer { PerfRecorder.shared.endTask(probe) }
                     let launchSync = PerfSignpost.begin(.launchSync)
                     await applyRestrictedFeed()
                     let launchStores = PerfSignpost.begin(.launchSyncStores)
-                    // **アカウントごとの控えは、ログイン状態が決まってから。**
-                    // 先に読むと未ログインぶんが見える
+                    // **アカウントごとの控えは、ログイン状態が決まってから。**先に読むと未ログインぶんが見える
                     favorites.use(userId: auth.userId)
                     savedPhotos.use(userId: auth.userId)
                     hidden.use(userId: auth.userId)
@@ -518,17 +504,17 @@ struct JourneyPhotoApp: App {
                     wishlist.use(userId: auth.userId)
                     OwnFilmStore.shared.use(userId: auth.userId)
                     // 下書きの、どの記録からも指されない画像の掃除は**起動で1回だけ**、ログインの確認が終わってから
-                    // （2026-12-13 軽量化・札 #899）。この task は確認中と確認後の2回走り、どちらも全員ぶんの記録を
-                    // 読み直していた。掃除は人を問わない（全員ぶんの記録で指されている画像を残す）ので1回で同じになる
+                    // （2026-12-13 軽量化）。この task は確認中と確認後の2回走り、どちらも全員ぶんの記録を読み
+                    // 直していた。掃除は人を問わない（全員ぶんの記録で指されている画像を残す）ので1回で同じになる
                     let sweeps = LaunchDraftSweep.take(resolving: auth.isResolving)
                     storyDrafts.use(userId: auth.userId, sweeping: sweeps)
-                    // 写真の投稿の下書きの、どの記録からも指されない画像を片づける（`StoryDraftStore` の
-                    // `use` と同じ頃合い・2026-10-11）。下書き自体は投稿の画面が開いたときに人ごとに読む
+                    // 写真の投稿の下書きの、どの記録からも指されない画像を片づける（`StoryDraftStore` の`use` と同じ
+                    // 頃合い）。下書き自体は投稿の画面が開いたときに人ごとに読む
                     if sweeps {
                         PerfSignpost.measure(.launchSyncSweepOrphans) { UploadDraftStore().sweepOrphans() }
                     }
-                    // 前の版の「1件だけ」の下書きを新しい形（何件でも・#400）に移し、期限の過ぎたストーリーの
-                    // 下書きを消す（ログインの状態が決まってから・人ごと）
+                    // 前の版の「1件だけ」の下書きを新しい形（何件でも）に移し、期限の過ぎたストーリーの下書きを消す
+                    // （ログインの状態が決まってから・人ごと）
                     if let userId = auth.userId {
                         PerfSignpost.measure(.launchSyncDraftPrepare) { DraftLibrary.shared.prepare(for: userId) }
                         // 画面写真の試験だけ: 下書きの一覧の見本を並べる（`PreviewDraftsSample`・Debug のみ）
@@ -536,16 +522,14 @@ struct JourneyPhotoApp: App {
                     }
                     seenStories.use(userId: auth.userId)
                     PerfSignpost.end(launchStores)
-                    // **通知の宛先も、人が変わったら預け直す**
-                    // （外さないと、次にこの端末を使う人へ前の人あての
+                    // **通知の宛先も、人が変わったら預け直す**（外さないと、次にこの端末を使う人へ前の人あての
                     //  通知が届く）
                     AppDelegate.push = push
                     // **同期の印は最初の await の前に取る**（`LocalEdits`）。この後の
                     // 待ちの間に押したいいね・保存・ブロックを、同期の一覧で消さない
                     let marks = AccountListSync.marks(of: accountStores)
-                    // **確認中は通知の宛先に触らない。** まだ誰か分からないのに
-                    // 「前の人の宛先が残っている」と見なして端末ごと外していた
-                    // 起動時に本人の ID が取れなかっただけのログアウトも同じ
+                    // **確認中は通知の宛先に触らない。** まだ誰か分からないのに「前の人の宛先が残っている」と見なして
+                    // 端末ごと外していた。起動時に本人の ID が取れなかっただけのログアウトも同じ
                     // （`AuthStore.isSignedOutUncertain`）。**宛先は人が替わる所なので遅らせない**
                     if !auth.isResolving && !auth.isSignedOutUncertain {
                         await push.use(userId: auth.userId)
@@ -558,12 +542,11 @@ struct JourneyPhotoApp: App {
                     // ブロック・保存・いいねは**遅らせない**(2026-11-07): 新しい端末・入れ直した直後は端末の控えが空で、
                     // ブロックした相手が見える窓になる(審査 1.2)。その窓を広げない
                     //
-                    // 🔴 **行きたい場所と購入の送り直しは、最初の画面が出たあとへ少し遅らせる**
-                    // （2026-11-07 判断・`LaunchDeferral`）。本番の Lambda は同時実行の上限が 10 で、
-                    // 起動直後にホーム・未読通知・プロフィールの読み込みとこの同期が重なると 503 になっていた。
-                    // 印（`marks`）は上で取り済みなので、待つ間に押した分は消えない。
-                    // 起動して最初の「ログイン中の回」だけ待つ（ログアウトの回は上で終わり、1回も使わない）。
-                    // 待っている間に状態が変わって取り消されたら、新しい回が引き継ぐのでここで終わる
+                    // 🔴 **行きたい場所と購入の送り直しは、最初の画面が出たあとへ少し遅らせる**（`LaunchDeferral`）。
+                    // 本番の Lambda は同時実行の上限が 10 で、起動直後にホーム・未読通知・プロフィールの読み込みとこの
+                    // 同期が重なると 503 になっていた。印（`marks`）は上で取り済みなので、待つ間に押した分は消えない。
+                    // 起動して最初の「ログイン中の回」だけ待つ（ログアウトの回は上で終わり、1回も使わない）。待っている
+                    // 間に状態が変わって取り消されたら、新しい回が引き継ぐのでここで終わる
                     var goesOn = false
                     await syncAccountLists(owner: owner, marks: marks, beforeWishes: {
                         PerfSignpost.end(launchSync)

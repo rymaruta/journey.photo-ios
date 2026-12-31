@@ -3,8 +3,7 @@ import SwiftUI
 import Photos
 import CoreLocation
 
-/// 端末の写真の一冊のために、写真ライブラリの**撮影日時・位置・識別子だけ**を読む
-/// （決まりは `DeviceTrips`・2026-10-16）。
+/// 端末の写真の一冊のために、写真ライブラリの**撮影日時・位置・識別子だけ**を読む（決まりは `DeviceTrips`）。
 ///
 /// **画像は読まない。** `PHAsset` の持つ値を写すだけ。読むのは低い優先度の後ろの仕事で、
 /// `DeviceTrips.chunkSize` 枚ごとに少し休む。MainActor に置かない。
@@ -91,7 +90,7 @@ private struct PhotoKitTripAssets: DeviceTripAssets {
 
 // MARK: - 端末への書き込み（1本の列）
 
-/// 要約を書く・消すを**1本の列にまとめる**（確かめ役の指摘・2026-10-16）。
+/// 要約を書く・消すを**1本の列にまとめる**（確かめ役の指摘）。
 ///
 /// 書く人（読み・地名）と消す人（サインアウト・退会）が別の糸で走ると、消したあとに
 /// 前の読みが書き戻す。書くときに読みの番号（`generation`）を渡し、**消した番号より古い書き込みは捨てる**
@@ -282,9 +281,9 @@ struct DeviceTripScan {
             await pause()
         }
         let known = DeviceTrips.sweep(known: index.shots + index.skipped, current: ids)
-        // ⚠️ 写真が `maxShots`（5万枚）を超える人は、上限より古い写真がいつも「知らない写真」に入るので、
-        // 突き合わせのたびにここで頭から読み直す（10分に1回まで・`maySweep`）。5万枚を超える人は少なく、
-        // 読むのは日時と位置だけなので注記にとどめる（2026-10-16 判断・確かめ役の指摘）
+        // ⚠️ 写真が `maxShots`（5万枚）を超える人は、上限より古い写真がいつも「知らない写真」に入るので、突き
+        // 合わせのたびにここで頭から読み直す（10分に1回まで・`maySweep`）。5万枚を超える人は少なく、読むのは日時と
+        // 位置だけなので注記にとどめる（確かめ役の指摘）
         if known.unknown.count > DeviceTrips.maxSweepReads {
             index = Self.restarted(keepingNamesOf: index)
             await readFirst(nil, into: &index, since: since)
@@ -322,7 +321,7 @@ struct DeviceTripScan {
 /// 端末の写真の一冊の棚（マイページの「旅の記録」）。**読むのは1か所**——起動のときと、
 /// 写真を許可したときと、ライブラリが変わったときに、後ろで続きを読む。
 ///
-/// **重くしない（確かめ役の指摘・2026-10-16）:**
+/// **重くしない（確かめ役の指摘）:**
 /// - 変化の知らせでは、前の読みの始まりから `DeviceTrips.minRunInterval`（60秒）は読まない
 /// - **前面にいる間だけ**読み始める（裏で来た知らせは、前面に戻ったときに1回）
 /// - 突き合わせは10分に1回まで（`DeviceTrips.maySweep`）
@@ -341,11 +340,11 @@ final class DeviceTripShelfStore: ObservableObject {
     @Published private(set) var trips: [LibraryTrip] = [] { didSet { booksRevision &+= 1 } }
     /// 一冊の地名（鍵は旅の id）
     @Published private(set) var names: [String: String] = [:]
-    /// 一冊の時間帯（鍵は旅の id）。**中身が変わったときだけ** `books` の控えを捨てる（2026-12-14 軽量化・札 #899）
+    /// 一冊の時間帯（鍵は旅の id）。**中身が変わったときだけ** `books` の控えを捨てる（2026-12-14 軽量化）
     @Published private(set) var zones: [String: String] = [:] { didSet { if zones != oldValue { booksRevision &+= 1 } } }
 
-    /// `books` の控え（2026-11-12 確かめ役: ホームの札とストーリーの列が描くたびに切り直していた）。
-    /// 旅・時間帯・許可が変わるたびに番号が上がり、控えは捨てる
+    /// `books` の控え（確かめ役: ホームの札とストーリーの列が描くたびに切り直していた）。旅・時間帯・許可が変わるたびに
+    /// 番号が上がり、控えは捨てる
     private var booksRevision = 0
     private var booksCache: (revision: Int, posted: [LibraryTrips.PostedShot], isMine: Bool, books: [LibraryTrip])?
     /// 切り直した回数（試験）
@@ -433,10 +432,10 @@ final class DeviceTripShelfStore: ObservableObject {
     private let observesLibrary: Bool
     /// 読みの優先度。**本物は `.background`**（画面の動きに譲る）。
     ///
-    /// 試験で門（`FetchGate`）や輪の数を待つときだけ上げる（2026-10-18・Mac で2本が60秒の上限に当たった）。
-    /// `.background` の仕事は、待つ側が `task.value` を待てば優先度が引き上げられるが、
-    /// 門や輪の数（続きの約束）で待っても引き上げられない。Mac の CI のシミュレーターでは
-    /// `.background` の糸が「動ける」のまま優先度 0 に落とされ、何十秒も走らなかった（spindump で確認）
+    /// 試験で門（`FetchGate`）や輪の数を待つときだけ上げる（Mac で2本が60秒の上限に当たった）。`.background` の仕事は、
+    /// 待つ側が `task.value` を待てば優先度が引き上げられるが、門や輪の数（続きの約束）で待っても引き上げられない。Mac
+    /// の CI のシミュレーターでは`.background` の糸が「動ける」のまま優先度 0 に落とされ、何十秒も走らなかった
+    /// （spindump で確認）
     private let runPriority: TaskPriority
 
     init(defaults: UserDefaults = .standard,
@@ -510,11 +509,10 @@ final class DeviceTripShelfStore: ObservableObject {
         return readable
     }
 
-    /// 許されていれば続きを読む（起動・許可した・選び足した）。**読んでいる最中なら、
-    /// 終わったあとにもう一度だけ**（新しい写真を取りこぼさない）。
-    /// 2026-10-16 判断: **ログインしていなければ読まない。** ログインせずに「投稿」→「旅の写真から」で
-    /// 写真を許可すると、ここから読み始め、サインアウトで消した要約（撮影日時と位置）を作り直していた。
-    /// 入口ごとに確かめず、ここ1か所で止める（`startIfNeeded`・`addMorePhotos` もここを通る）
+    /// 許されていれば続きを読む（起動・許可した・選び足した）。**読んでいる最中なら、終わったあとにもう一度だけ**
+    /// （新しい写真を取りこぼさない）。2026-10-16 判断: **ログインしていなければ読まない。** ログインせずに「投稿」→
+    /// 「旅の写真から」で写真を許可すると、ここから読み始め、サインアウトで消した要約（撮影日時と位置）を作り
+    /// 直していた。入口ごとに確かめず、ここ1か所で止める（`startIfNeeded`・`addMorePhotos` もここを通る）
     func startIfAllowed() {
         guard isSignedIn, refreshStatus() else { return }
         didStart = true
@@ -782,8 +780,7 @@ final class DeviceTripShelfStore: ObservableObject {
         emptyReason = reason
     }
 
-    /// 地名を**一冊につき1回**、1つずつ間を空けて引く（`DeviceTrips.toLookUp`）。
-    /// 引けなくても一冊は出す（題は期間）
+    /// 地名を**一冊につき1回**、1つずつ間を空けて引く（`DeviceTrips.toLookUp`）。引けなくても一冊は出す（題は期間）
     private func resolveNames(run: Int) async {
         guard var current = index else { return }
         let targets = DeviceTrips.toLookUp(trips, index: current, now: now())
@@ -800,7 +797,8 @@ final class DeviceTripShelfStore: ObservableObject {
                 current.failedAt[trip.id] = now()
             }
             if let zone = found.timeZone { current.zones[trip.id] = zone.identifier }
-            // 変わったときだけ入れる（同じ値を入れても、見ている画面が描き直し、一冊の控えも捨てていた・2026-12-14 軽量化・札 #899）
+            // 変わったときだけ入れる（同じ値を入れても、見ている画面が描き直し、一冊の控えも捨てていた・2026-12-14
+            // 軽量化）
             if names != current.names { names = current.names }
             if zones != current.zones { zones = current.zones }
         }

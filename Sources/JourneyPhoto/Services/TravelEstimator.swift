@@ -2,7 +2,7 @@ import Combine
 import Foundation
 import MapKit
 
-/// 移動の見込みを Apple の地図に聞く（`MKDirections.calculateETA`・2026-11-10 札 #521）。
+/// 移動の見込みを Apple の地図に聞く（`MKDirections.calculateETA`）。
 ///
 /// 🔴 **聞きすぎない。** Apple の文書: 短い間に多く聞くと `loadingThrottled` で断られる。だから
 /// - 聞くのは**開いているプランの区間だけ**（日程の画面が頼んだ区間）
@@ -28,9 +28,9 @@ final class TravelEstimator: ObservableObject {
     @Published private(set) var throttled = false
     /// 公共交通の見込みを聞くか（`TripTravel.modes`）。
     ///
-    /// **段0の Mac の試験で確かめた（2026-11-10・run 962・`MapETAProbeTests`）**: シミュレーターから日本の区間で
-    /// 公共交通（`.transit`）の見込みが返った。金沢駅 → 東尋坊 車 4290 秒・歩き 76270 秒・公共交通 5324 秒、
-    /// 金沢駅 → 兼六園 車 659 秒・歩き 2654 秒・公共交通 1234 秒（失敗は0件）。地方の路線バスの区間までは確かめていない
+    /// **段0の Mac の試験で確かめた（`MapETAProbeTests`）**: シミュレーターから日本の区間で公共交通（`.transit`）の
+    /// 見込みが返った。金沢駅 → 東尋坊 車 4290 秒・歩き 76270 秒・公共交通 5324 秒、金沢駅 → 兼六園 車 659 秒・歩き
+    /// 2654 秒・公共交通 1234 秒（失敗は0件）。地方の路線バスの区間までは確かめていない
     nonisolated static let transitAvailable = true
 
     private var queue: [(leg: TripTravel.Leg, mode: TripTravel.Mode)] = []
@@ -70,7 +70,7 @@ final class TravelEstimator: ObservableObject {
     /// 頼む。控えにある・もう並んでいる区間は聞かない
     func request(_ legs: [TripTravel.Leg]) {
         guard waitSeconds() == nil else { return }
-        // 長い移動（国をまたぐ・国が分からないまま 500km 以上）は聞かない（返らない・意味の無い距離・2026-11-11）
+        // 長い移動（国をまたぐ・国が分からないまま 500km 以上）は聞かない（返らない・意味の無い距離）
         for leg in legs where !TripTravel.skipsDirections(leg) {
             for mode in TripTravel.modes(for: leg, transitAvailable: Self.transitAvailable) {
                 guard answers[leg.key]?[mode] == nil,
@@ -174,8 +174,8 @@ final class TravelEstimator: ObservableObject {
     /// 公共交通の、今から着くまでの秒。次の便の発車が今とは限らないので、着く時刻までの差のほうが長ければそちらを使う。
     /// 差が負、または24時間を超えるときは、おかしな値として移動の時間のままにする。
     ///
-    /// ⚠️ **本物の値は未確認**（2026-12-23）。`expectedTravelTime` に発車までの待ちが入っているかは Linux では分からない。
-    /// どちらでも正しくなる形にしてある。記録用の試験（`MapETAProbeTests`）で確かめる
+    /// ⚠️ **本物の値は未確認**。`expectedTravelTime` に発車までの待ちが入っているかは Linux では分からない。どちらでも
+    /// 正しくなる形にしてある。記録用の試験（`MapETAProbeTests`）で確かめる
     nonisolated static func secondsUntilArrival(travel: TimeInterval, arrival: Date, now: Date) -> TimeInterval {
         let wait = arrival.timeIntervalSince(now)
         guard wait >= 0, wait <= 24 * 60 * 60 else { return travel }

@@ -6,7 +6,7 @@ import FoundationModels
 import Vision
 #endif
 
-/// 投稿の候補を**端末の中だけで**作る（札 #622・2026-11-15 判断。決まりは `PostSuggest` の注記）。
+/// 投稿の候補を**端末の中だけで**作る（決まりは `PostSuggest` の注記）。
 ///
 /// 1. 写真の中身: Vision の画像の分類（`VNClassifyImageRequest`・iOS 13 から。Vision の事前学習済みのモデルで、
 ///    端末の中で動く）。確かさ `PostSuggest.labelConfidence` 以上を `labelCount` 個まで
@@ -44,8 +44,8 @@ enum PostSuggester {
     /// 写真の分類（確からしさ `PostSuggest.labelConfidence` 以上、確からしい順）。読めなければ空
     static func readings(for image: Data) async -> [PhotoLabel] {
         #if canImport(Vision) && os(iOS)
-        // 分類は同期で長く止まる。並行処理の共有の糸を占めると、画面の仕事まで待たせる（`MichiReadRunner` の注記）ので、
-        // 専用の列で、時間を区切って読む（2026-12-25）。呼んだ側が取り消されても読み終える（同じ写真は1回だけ読む）
+        // 分類は同期で長く止まる。並行処理の共有の糸を占めると、画面の仕事まで待たせる（`MichiReadRunner` の注記）
+        // ので、専用の列で、時間を区切って読む。呼んだ側が取り消されても読み終える（同じ写真は1回だけ読む）
         let reading = Task.detached(priority: .utility) { await MichiReadRunner.run(limit: labelLimit, qos: .utility) { time -> [PhotoLabel]? in
             let request = VNClassifyImageRequest()
             time.onCancel { request.cancel() }
@@ -105,7 +105,7 @@ enum PostSuggester {
 }
 
 #if canImport(FoundationModels)
-/// 端末の AI の答えの形（2026-11-15 判断・札 #622）。**タグは選択肢の語だけ**（`PostSuggestTag`）
+/// 端末の AI の答えの形。**タグは選択肢の語だけ**（`PostSuggestTag`）
 @available(iOS 26.0, macOS 26.0, *)
 @Generable
 struct PostSuggestDraft {

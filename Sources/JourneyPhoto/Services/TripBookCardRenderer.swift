@@ -6,21 +6,14 @@ import UIKit
 import FoundationNetworking
 #endif
 
-/// 旅の一冊の1枚（`TripBookCard`）を JPEG に描く。
+/// 旅の一冊の1枚（`TripBookCard`）を JPEG に描く。表紙の写真を枠いっぱいに敷き、**文字の上から下だけをグラデーションで暗くして**白の文字を
+/// 載せる（写真の上には白しか置かない）。写真が無い、読めないときは黒地に文字だけ。
+/// **表紙が5対4より横長のときだけ別の置き方**（`TripBookCard.wideLayout`）: 写真を切らず、暗くせず、字は写真の下に置く。
 ///
-/// 表紙の写真を枠いっぱいに敷き、**文字の上から下だけを、写真の上に重ねたグラデーションで暗くして**
-/// 白の文字を載せる（板「TripBookShare」B の表紙カード・写真の上には白しか置かない）。
-/// 表紙の写真が無い・読めないときは黒地に文字だけ。
-/// **表紙が5対4より横長のときだけ別の置き方**（`TripBookCard.wideLayout`）: 写真を切らず、暗くせず、字は写真の下の黒い所に置く。
+/// 上から: 眉ラベル「TRIP BOOK」→ 題（明朝・1行に入るまで縮める）→ 地域 → 期間 → 数字 → サイトの名前。
 ///
-/// 上から: 眉ラベル「TRIP BOOK」→ 題（明朝・1行に入るまで縮める）→ 地域（「宮城県白石市」）→
-/// 期間 → 数字 → サイトの名前。サイトの名前は前は右上に置いていたが、明るい空の上では読めなかったので、
-/// 暗くした下の端へ移した（板の表紙カードと同じ所・2026-11-26 判断）。
-///
-/// **EXIF は持たない**（`UIGraphicsImageRenderer` は元の付帯情報を引き継がない・
-/// `TextOverlayRenderer` と同じ）。倍率は 1 に固定する（端末の 3x で9倍の画素にしない）。
-/// **不透明の絵として描く**（`opaque`）——透明を持たないので、JPEG にしたときに白の地に重ならない。
-/// 重いので**画面の処理の外で**呼ぶ（`TripBookView.makeCard`）
+/// - **EXIF は持たない**。倍率は 1 に固定し（端末の 3x で9倍の画素にしない）、**不透明の絵として描く**（`opaque`）
+/// - 重いので**画面の処理の外で**呼ぶ（`TripBookView.makeCard`）
 enum TripBookCardRenderer {
 
     /// 表紙の写真を読む。**読めなければ nil**（黒地に文字だけの1枚にする）。
@@ -70,8 +63,8 @@ enum TripBookCardRenderer {
         return image.preparingThumbnail(of: target) ?? image
     }
 
-    /// `top` から下を、写真の上に**重ねて**ひと続きに暗くする（止めは `TripBookCard.shadeStops`）。
-    /// 🔴 `UIRectFill` では塗らない——置き換え（copy）で塗るので、写真が消えて白→灰の帯になった（2026-11-26）
+    /// `top` から下を、写真の上に**重ねて**ひと続きに暗くする（止めは `TripBookCard.shadeStops`）。🔴 `UIRectFill` では
+    /// 塗らない——置き換え（copy）で塗るので、写真が消えて白→灰の帯になった
     private static func shade(_ cg: CGContext, top: Double, textTop: Double, size: CGSize) {
         #if !os(Linux)
         // Linux の SDK 模型には CoreGraphics のグラデーションが無い。描くのは iOS の Xcode で確かめる
@@ -98,9 +91,9 @@ enum TripBookCardRenderer {
         static func display(_ size: Double) -> UIFont {
             UIFont(name: JPFont.displayName, size: size) ?? UIFont.systemFont(ofSize: size, weight: .bold)
         }
-        /// 数字と眉ラベルは SF Pro の等幅数字（画面の `JPFont.mono` と同じ・2026-10-02）。
-        /// 焼き込む絵は大きさが決まっているので Dynamic Type には追従させない
-        /// 字は描く処理の中で作る（`UIFont` は Sendable ではないので static let に置かない）
+        /// 数字と眉ラベルは SF Pro の等幅数字（画面の `JPFont.mono` と同じ）。焼き込む絵は大きさが決まっているので
+        /// Dynamic Type には追従させない。字は描く処理の中で作る（`UIFont` は Sendable ではないので static let に
+        /// 置かない）
         static var eyebrow: UIFont { .monospacedDigitSystemFont(ofSize: TripBookCard.Font.eyebrow, weight: .semibold) }
         static var period: UIFont { .monospacedDigitSystemFont(ofSize: TripBookCard.Font.period, weight: .medium) }
         static var stats: UIFont { .systemFont(ofSize: TripBookCard.Font.stats, weight: .medium) }

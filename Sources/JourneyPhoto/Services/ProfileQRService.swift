@@ -1,8 +1,8 @@
 import Foundation
 
-/// 更新できる QR（2026-11-12・札 #545）。合図はサーバーが持つ:
-/// `GET /user/qr`（今の合図・無ければ作る）／`POST /user/qr/rotate`（新しい合図・前の合図はすぐ消える）／
-/// `GET /qr/{合図}`（ログイン不要・使えれば `{ userId }`、使えなければ `{ error }` つきの 404）
+/// 更新できる QR。合図はサーバーが持つ: `GET /user/qr`（今の合図・無ければ作る）／`POST /user/qr/rotate`（新しい
+/// 合図・前の合図はすぐ消える）／`GET /qr/{合図}`（ログイン不要・使えれば `{ userId }`、使えなければ `{ error }` つきの
+/// 404）
 struct ServerProfileQRSource: ProfileQRSource {
     let api: APIClient
     var base: URL = AppConfig.siteBaseURL

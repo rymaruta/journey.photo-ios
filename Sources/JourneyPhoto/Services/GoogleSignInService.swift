@@ -4,7 +4,7 @@ import GoogleSignIn
 import UIKit
 #endif
 
-/// 「Google でログイン」のサーバーの口（札 #715・2026-11-23 owner「Google でサインインも必要」）。
+/// 「Google でログイン」のサーバーの口（owner「Google でサインインも必要」）。
 ///
 /// 流れは「Apple でサインイン」（`AppleSignInService`）と同じ:
 /// 1. 乱数の nonce を作り、その **SHA-256** を Google の頼みに入れる（GoogleSignIn-iOS の `nonce`）。
@@ -32,8 +32,8 @@ struct GoogleSignInService {
         await availability() ?? false
     }
 
-    /// サーバーの答え。**はっきり答えたときだけ** true / false、圏外・サーバーの不調は nil
-    /// （前回の答えを変えない・`ExternalSignInMemory`・2026-11-23 判断）。口がまだ無い 404・読めない答えは false
+    /// サーバーの答え。**はっきり答えたときだけ** true / false、圏外・サーバーの不調は nil（前回の答えを
+    /// 変えない・`ExternalSignInMemory`）。口がまだ無い 404・読めない答えは false
     func availability() async -> Bool? {
         do {
             return try await api.anonymous(.get, "/auth/google/status", as: Status.self).available
@@ -79,7 +79,7 @@ struct GoogleSignInCredential: Equatable, Sendable {
     }
 }
 
-/// Google の設定（公開の値）。iOS の OAuth クライアント ID は owner が Google Cloud で作った（2026-11-23・札 #715 のコメント）。
+/// Google の設定（公開の値）。iOS の OAuth クライアント ID は owner が Google Cloud で作った（札 #715 のコメント）。
 /// 秘密ではない（アプリに書き込む値）。`project.yml` の `GIDClientID` と URL の型（逆さのクライアント ID）も同じ値
 enum GoogleSignInConfig {
     static let clientID = "280167931666-24o92d38usbft3ouk3jc4dk8tvgh3t8p.apps.googleusercontent.com"

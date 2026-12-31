@@ -5,45 +5,23 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// 撮影スポットの索引（`app/data/spots.json`）。
-///
-/// **API ではなく、静的サイトに置かれた JSON を読む。** Web の
-/// `content/spots.json`（人が持つ台帳）から、Next のルートハンドラが
-/// アプリ向けの薄い索引を書き出し、サイト直下に配る。写真の一覧
-/// （`PublicGalleryService`）と同じ4段で読む:
+/// 撮影スポットの索引。**API ではなく、静的サイトに置かれた JSON を読む。** 写真の一覧（`PublicGalleryService`）と同じ4段:
 ///
 ///     控え（60秒） → 通信 → 圏外なら前回のぶん → 読めなければ前回のぶん
 ///
-/// **電波が弱い回は、通信を待ち切らずに前回のぶんを先に出す**（`slowWait`・2026-12-26）。通信は裏で続け、
-/// 終われば端末の控えに入るので、新しい行は次に読む時から出る。開いている画面の行は途中で入れ替えない
-/// （ホームと「探す」は一度読んだ索引を持ち続けるので、アプリを開き直した時に新しくなる）。
-/// 前回の索引に載っていないだけでは「無い」と決めない（`lookUp`・`readIndex(waitsForLatest:)`）。
-///
-/// 違いは**取れなくても写真の機能を止めない**こと。本番は Web の変更が
-/// `main` に入るまでこの URL が 404 で、そのあいだ地図はスポットのピンを
-/// 出さないだけ——呼ぶ側（`PhotoMapViewModel`）は `try?` で受ける。
-///
-/// **404 だけは控えに落とさない。** 404 は「索引を下げた」なので、空を返して
-/// 控えも消す（下げたものを圏外で出し続けない）。5xx（サーバーの都合）と
-/// 圏外は控えがあればそれを出す。
-///
-/// **スポットのための API は足していない**（`AppConfig.publicSpotsURL` の注記）。
-///
-/// ## 分けた置き場（2026-10-07）
-///
-/// 数千〜数万件に増やすため、Web は**軽い索引**（`spot-feed/index.json`・全件）と**区分ごとの詳細**
-/// （`spot-feed/<区分>.json`・行は `spots.json` と同じ）に分けて配る。古い `spots.json` は
-/// 2026-10-07 の行で固定。このサービスは**索引を先に読み**、詳細は要る区分だけ後から重ねる
-/// （`withDetails`・詳細の和が小さいうちは全区分）。分けた置き場が無い Web なら `spots.json` に戻る。
-/// 設計は photo-gallery の `docs/spot-feed-sharding.md`
+/// - **電波が弱い回は、前回のぶんを先に出す**（`slowWait`）。通信は裏で続け、終われば端末の控えに入る。開いている画面の行は途中で入れ替えない。
+///   前回の索引に載っていないだけでは「無い」と決めない（`lookUp`）
+/// - **取れなくても写真の機能を止めない**（呼ぶ側は `try?` で受ける）
+/// - 🔴 **404 だけは控えに落とさない。** 「索引を下げた」なので、空を返して控えも消す。5xx と圏外は控えを出す
+/// - 置き場は、**軽い索引**（`spot-feed/index.json`・全件）と**区分ごとの詳細**（`spot-feed/<区分>.json`）に分かれている。索引を先に読み、
+///   詳細は要る区分だけ後から重ねる（`withDetails`）。無い Web なら `spots.json` に戻る（photo-gallery の `docs/spot-feed-sharding.md`）
 actor OfficialSpotService {
 
     private let url: URL
     private let session: URLSession
     private let snapshot: SpotSnapshotStore
-    /// 索引の要求を出す**直前**に待つ口。**本番は nil**（何もしない）。
-    /// 試験が「索引が遅い回」を作るのに使う（`PublicGalleryService` の
-    /// `beforeLiveRequest` と同じ理由）
+    /// 索引の要求を出す**直前**に待つ口。**本番は nil**（何もしない）。試験が「索引が遅い回」を作るのに使う
+    /// （`PublicGalleryService` の`beforeLiveRequest` と同じ理由）
     private let beforeRequest: (@Sendable () async -> Void)?
     /// 撮影スポットの本文を読む係（`fetchBody`）
     nonisolated let bodyLoader: SpotBodyLoader
@@ -95,8 +73,7 @@ actor OfficialSpotService {
                                          beforeRequest: beforeRequest)
     }
 
-    /// 直前に取れた索引と、その時刻。**短い間だけ使い回す**
-    /// （地図を開くたびに 1,400件を落とし直さない）
+    /// 直前に取れた索引と、その時刻。**短い間だけ使い回す**（地図を開くたびに 1,400件を落とし直さない）
     private var cached: [OfficialSpot]?
     private var cachedAt: Date?
     /// `cached` が前回の分か（通信できずに控えか、固定された古い置き場に倒れた回）
@@ -118,23 +95,15 @@ actor OfficialSpotService {
         return cached
     }
 
-    /// - Parameter force: 控えを無視して取り直す（引き下げ更新）。
+    /// 分けた置き場（`spot-feed/index.json`）を先に読み、読めている区分の詳細を重ねて返す（`withLoadedDetails`）。詳細の和が
+    /// `detailPrefetchBudget` 以下なら全区分をここで読み、超えたら要る画面が `withDetails` で読む。分けた置き場が無い（404）、知らない版、
+    /// 読めず控えも無いときは、古い置き場（`spots.json`）を読む。
     ///
-    /// **分けた置き場（`spot-feed/index.json`・2026-10-07）を先に読む。** 返す行は索引の行で、
-    /// 読めている区分の詳細を重ねたもの（`withLoadedDetails`）。詳細の和が小さいうち
-    /// （`detailPrefetchBudget` 以下）は全区分をここで読む——画面の見え方は古い置き場と同じ。
-    /// 超えたら、要る画面が `withDetails` で要る区分だけ読む。
+    /// **同時に来た呼び出しは1本にまとめる**（起動直後のホームでは、いくつもの札がほぼ同時に呼ぶ。索引は約 1.1MB）。
     ///
-    /// **分けた置き場が無い（404）・知らない版・読めず控えも無い**ときは、今までどおり
-    /// 古い置き場（`spots.json`）を読む（新しい置き場をまだ出していない Web）
+    /// **`slowWait` 秒を過ぎても終わらず、端末に前回の索引があれば、それを返す。** 通信は止めず、60秒の控え（`cached`）には入れない
     ///
-    /// **同時に来た呼び出しは1本にまとめる**（2026-12-13・軽量化）。起動直後のホームでは、上の札・今日のクイズ・
-    /// 行きたい場所の札・友だちの札がほぼ同時に呼び、60秒の控え（`freshCache`）が空のうちは、それぞれが約 1.1MB の
-    /// 索引を取りに行って解析し直していた（actor でも `await` の間に次の呼び出しが入る）。走っている取得があれば、
-    /// それを待つだけにする（公開一覧の `staticInFlight` と同じ形）。返す行は同じ。`force` は待たずに取り直す
-    ///
-    /// **始めてから `slowWait` 秒を過ぎても終わらず、端末に前回の索引があれば、それを返す**（2026-12-26）。
-    /// 通信は止めない。60秒の控え（`cached`）には入れない。前回の索引が無い回と `force` は、今までどおり待つ
+    /// - Parameter force: 控えも走っている取得も待たずに取り直す（引き下げ更新）
     func fetchIndex(force: Bool = false) async throws -> [OfficialSpot] {
         try await readIndex(force: force).rows
     }
@@ -272,19 +241,19 @@ actor OfficialSpotService {
             return try await fetchLegacyIndex(isPrevious: feed.failed)
         }
         await loadShards(Set(shardTable.keys), network: totalDetailBytes <= detailPrefetchBudget)
-        // 🔴 **区分を読み終えてから控える**（2026-10-07 のレビュー）。先に控えると、読んでいる間に
-        // 来た別の呼び出しが60秒の控えから「索引だけの行」を受け取り、写真・季節の文が欠けた画面になる
+        // 🔴 **区分を読み終えてから控える**。先に控えると、読んでいる間に来た別の呼び出しが60秒の控えから「索引だけの
+        // 行」を受け取り、写真・季節の文が欠けた画面になる
         remember(read)
         return IndexRead(rows: withLoadedDetails(read.rows), isPrevious: read.isPrevious)
     }
 
     /// **索引の行だけ**（名前・別名・座標・地域）。区分の詳細は待たない。
     ///
-    /// 送る前の判断（`PlaceCoordsRule`・撮影地が写真の近くのスポットを指すか）に使う。`fetchIndex` は
-    /// 詳細の和が小さいうちは全区分を読み終えるまで返らないので、遅い通信では索引が手元にあるのに
-    /// 待ちの上限（2秒）を過ぎて「索引なし」に倒れ、近くのスポットを書いた写真の座標を落としていた
-    /// （2026-10-09 のレビュー）。**60秒の控えには置かない**——置くと、地図などが詳細の無い行を受け取る。
-    /// 取れなければ nil（呼ぶ側は「分からない」として扱う）。電波が弱い回に前回の索引を先に返すのは `fetchIndex` と同じ。
+    /// 送る前の判断（`PlaceCoordsRule`・撮影地が写真の近くのスポットを指すか）に使う。`fetchIndex` は詳細の和が
+    /// 小さいうちは全区分を読み終えるまで返らないので、遅い通信では索引が手元にあるのに待ちの上限（2秒）を過ぎて
+    /// 「索引なし」に倒れ、近くのスポットを書いた写真の座標を落としていた。**60秒の控えには置かない**——置くと、
+    /// 地図などが詳細の無い行を受け取る。取れなければ nil（呼ぶ側は「分からない」として扱う）。電波が弱い回に前回の
+    /// 索引を先に返すのは `fetchIndex` と同じ。
     ///
     /// `waitsForLatest`: 載っていないことで何かを消す所（写真の位置のピン）が使う。通信の終わりまで待ち、
     /// 🔴 **前回の分しか読めなければ nil**（前回の索引に無いだけでピンを消すと、サーバーの座標が戻せない）
@@ -323,8 +292,7 @@ actor OfficialSpotService {
         let response: URLResponse
         do {
             try RequestCancellation.throwIfCancelled()
-            // **条件付きで取る**（`ConditionalGet`・写真の一覧と同じ部品）。
-            // 変わっていなければ 304 で、端末の控えを使う
+            // **条件付きで取る**（`ConditionalGet`・写真の一覧と同じ部品）。変わっていなければ 304 で、端末の控えを使う
             let snapshot = self.snapshot
             let outcome = try await ConditionalGet.fetch(url, session: session, validators: snapshot.validators) {
                 snapshot.load()
@@ -353,10 +321,9 @@ actor OfficialSpotService {
             if let previous = fromSnapshot() { return previous }
             throw APIError.server(status: http.statusCode, message: "")
         }
-        // **200 の HTML は読もうとする前に退ける。** キャプティブポータル
-        // （ホテル・空港の Wi-Fi）は JSON の要求にも 200 でログイン画面を返す。
-        // 中身の復号で弾けることが多いが、種別が言っているなら先に信じる
-        // ——控えに落とすと、次から圏外でその HTML が「索引」として出る
+        // **200 の HTML は読もうとする前に退ける。** キャプティブポータル（ホテル・空港の Wi-Fi）は JSON の要求にも 200
+        // でログイン画面を返す。中身の復号で弾けることが多いが、種別が言っているなら先に信じる——控えに落とすと、次から
+        // 圏外でその HTML が「索引」として出る
         if Self.isHTML(http) {
             DevLog.print("[spots] 索引の応答が HTML でした（キャプティブポータルの可能性）")
             if let previous = fromSnapshot() { return previous }
@@ -428,8 +395,8 @@ actor OfficialSpotService {
     private var shardRetryAt: [String: Date] = [:]
     /// 索引の別名（slug → 別名）。分けた置き場を読めた回だけ
     private var indexAliases: [String: [String]]?
-    /// `spotId` → 区分。**今の索引から引く**——画面が持っている行の `shard` は読んだ時点のもので、
-    /// サーバーが区分を割り直したあとは古い（2026-10-07 のレビュー）
+    /// `spotId` → 区分。**今の索引から引く**——画面が持っている行の `shard` は読んだ時点のもので、サーバーが区分を割り
+    /// 直したあとは古い
     private var shardOf: [String: String] = [:]
 
     /// 行の今の区分（今の索引に無ければ行が持つもの）
@@ -520,13 +487,12 @@ actor OfficialSpotService {
         }
     }
 
-    /// 最後に解析した索引と、**その元の中身の指紋**（`ValidatorStore.fingerprint`・2026-10-31 判断・札 #429 アプリ 3）。
+    /// 最後に解析した索引と、**その元の中身の指紋**（`ValidatorStore.fingerprint`・札 #429 アプリ 3）。
     ///
-    /// 索引は約 1.1MB・2,853件（2026-10-31）で、解析が重い。60秒の控えを過ぎるたび（地図・ホームの段を開くたび）に
-    /// サーバーが「変わっていない（304）」と答えても、端末の控えを読み直して解析し直していた。
-    /// **端末の控えの中身の指紋がこれと同じなら、解析し直さずにこれを使う**（`snapshotIndex`）。
-    /// 指紋で照らすので、別の入れ物が控えを書き替えた回は解析し直す。持つのは**読めた索引（`.ok`）だけ**
-    /// ——壊れた索引・知らない版は持たない（控えないのと同じ決まり）
+    /// 索引は約 1.1MB・2,853件で、解析が重い。60秒の控えを過ぎるたび（地図・ホームの段を開くたび）にサーバーが
+    /// 「変わっていない（304）」と答えても、端末の控えを読み直して解析し直していた。**端末の控えの中身の指紋がこれと
+    /// 同じなら、解析し直さずにこれを使う**（`snapshotIndex`）。指紋で照らすので、別の入れ物が控えを書き替えた回は
+    /// 解析し直す。持つのは**読めた索引（`.ok`）だけ**——壊れた索引・知らない版は持たない（控えないのと同じ決まり）
     private var parsedIndex: (fingerprint: String, parsed: ParsedFeedIndex)?
 
     /// 索引を解析した回数（試験が「304・圏外で解析し直していない」を見る）
@@ -570,9 +536,8 @@ actor OfficialSpotService {
             let hash: String?
             let spots: LenientOfficialSpotList
         }
-        /// 🔴 **1回で読む**（2026-10-31 判断・札 #429 アプリ 3）。前は版（`v`）だけを読む復号と、全体を読む復号の
-        /// 2回で、約 1.1MB の JSON を2度解析していた。版を先に見て、**知っている版のときだけ区分を読む**
-        /// （知らない版は形が違ってもよい——区分が読めなくても `.unknownVersion` で古い置き場へ。前と同じ）
+        /// 🔴 **1回で読む**（札 #429 アプリ 3）。版を先に見て、**知っている版のときだけ区分を読む**（知らない版は形が
+        /// 違ってもよい——区分が読めなくても `.unknownVersion` で古い置き場へ。前と同じ）
         struct File: Decodable {
             let v: Int
             /// 知っている版で、読めた区分。読めなければ nil（`.broken`）
@@ -615,8 +580,8 @@ actor OfficialSpotService {
                 rows.append(row)
             }
         }
-        // 🔴 **1件も読めず、何か捨てた索引は壊れている**（2026-10-07 のレビュー）。`.ok` の空で返すと、
-        // 地図からスポットが全部消え、その空を控えて圏外でも出し続けた
+        // 🔴 **1件も読めず、何か捨てた索引は壊れている**。`.ok` の空で返すと、地図からスポットが全部消え、その空を
+        // 控えて圏外でも出し続けた
         if rows.isEmpty && dropped > 0 { return .broken }
         return .ok(ParsedFeedIndex(rows: rows, table: table, aliases: aliases, shardOf: shardOf, dropped: dropped))
     }
@@ -639,10 +604,9 @@ actor OfficialSpotService {
 
     /// **渡した行（`spots`）に、`needed` の行の区分の詳細を読んで重ねて返す。**
     ///
-    /// 写真・概要・季節/時間帯の文・時刻帯が要る画面（開いた場所・地図に見えているピン・
-    /// ホームの札と段・行きたい場所・旅行プラン）が、**出す行だけ**を `needed` に渡す。
-    /// 詳細を重ね済みの行・古い置き場の行は何もしない。取れなかった区分の行は索引のまま返す
-    /// （投げない——写真や文が出ないだけ）
+    /// 写真・概要・季節/時間帯の文・時刻帯が要る画面（開いた場所・地図に見えているピン・ホームの札と段・行きたい
+    /// 場所・旅行プラン）が、**出す行だけ**を `needed` に渡す。詳細を重ね済みの行・古い置き場の行は何もしない。
+    /// 取れなかった区分の行は索引のまま返す（投げない——写真や文が出ないだけ）
     func withDetails(_ spots: [OfficialSpot], for needed: [OfficialSpot]) async -> [OfficialSpot] {
         await withDetails(spots, for: needed, urgent: true)
     }
@@ -702,8 +666,8 @@ actor OfficialSpotService {
 
     private var shardRequests = 0
     private var shardQueue: [(key: String, turn: CheckedContinuation<Void, Never>)] = []
-    /// 画面が直接頼んだ、読み込み中の区分。先に並んでいた「AI に聞く」の分（最大47区分）より先に枠を渡す
-    /// （2026-12-23 判断: 電波が弱いと、開いた1か所の写真と概要が数分出なかった）
+    /// 画面が直接頼んだ、読み込み中の区分。先に並んでいた「AI に聞く」の分（最大47区分）より先に枠を渡す（電波が
+    /// 弱いと、開いた1か所の写真と概要が数分出なかった）
     private var urgentShards: Set<String> = []
 
     /// 枠が空くまで待つ（画面が直接頼んだ区分が先。その中は頼んだ順）
@@ -826,15 +790,14 @@ actor OfficialSpotService {
 
     // MARK: - 写真の自動の結び（`spot-photo-links.json`・`spot-match.json`・2026-10-31・#425）
 
-    /// 写真 id → 撮影スポット id の表（Web が静的な生成で結んだもの・`SpotPhotoLinks`）。
-    /// **索引と同じ読み方**（控え 60秒 → 条件付きの通信 → 圏外・5xx・HTML・壊れた中身は前回の控え →
-    /// 404 は控えも消して空）。読めなければ空の表（`spotId` だけで引く・写真の機能は止めない）。
-    /// この端末で本人が外した・戻した分（`noteSpotAuto`）を重ねて返す
+    /// 写真 id → 撮影スポット id の表（Web が静的な生成で結んだもの・`SpotPhotoLinks`）。**索引と同じ読み方**（控え
+    /// 60秒 → 条件付きの通信 → 圏外・5xx・HTML・壊れた中身は前回の控え →404 は控えも消して空）。読めなければ空の表
+    /// （`spotId` だけで引く・写真の機能は止めない）。この端末で本人が外した・戻した分（`noteSpotAuto`）を重ねて返す
     func fetchPhotoLinks() async -> SpotPhotoLinks { await readPhotoLinks().table }
 
-    /// 上と同じ読み方で、**表を読めたか**も返す（2026-12-27 札 #1099）。圏外や 5xx で前の控えも無い回は `isKnown` が false
-    /// ——空の表と同じに扱うと、写真のある観光スポットで「まだ写真がありません」と言ってしまう。404（表を下げた）は読めた扱い。
-    /// `retry` は「もう一度」を押した回: 読めなかった控え（60秒）を飛ばして通信する
+    /// 上と同じ読み方で、**表を読めたか**も返す。圏外や 5xx で前の控えも無い回は `isKnown` が false——空の表と同じに
+    /// 扱うと、写真のある観光スポットで「まだ写真がありません」と言ってしまう。404（表を下げた）は読めた扱い。`retry`
+    /// は「もう一度」を押した回: 読めなかった控え（60秒）を飛ばして通信する
     func readPhotoLinks(retry: Bool = false) async -> (table: SpotPhotoLinks, isKnown: Bool) {
         let file = await readSmallFile("spot-photo-links.json", retry: retry) { SpotPhotoLinks.decode($0) != nil }
         let table = file.data.flatMap(SpotPhotoLinks.decode) ?? .empty
@@ -964,13 +927,12 @@ actor OfficialSpotService {
     /// **取れなければ空**（投げない）。別名は当たりを良くするおまけで、無くても名前・読みで引ける。
     /// 圏外・404・HTML・壊れた中身はどれも空（前に取れていればそれを使う）
     func fetchAliases() async -> [String: [String]] {
-        // 分けた置き場の索引は別名を持つ（2026-10-07）。読めていれば `spot-search.json` は読まない
+        // 分けた置き場の索引は別名を持つ。読めていれば `spot-search.json` は読まない
         if let indexAliases { return indexAliases }
         if let hit = aliasCache, Date() < hit.until { return hit.map }
-        // 🔴 **読み込みは1本に寄せ、呼んだ側の取り消しを受けない。** 「さがす」は打つたびに
-        // 呼ぶ側（`.task(id: query)`）が取り消されるので、取り消しを失敗と数えて空を1分控え、
-        // その間は別名が一切当たらなかった。並んだ呼び出しが別々に叩き、遅れた失敗が先の成功を
-        // 古い値で上書きすることもあった（47b7180 のレビュー）
+        // 🔴 **読み込みは1本に寄せ、呼んだ側の取り消しを受けない。** 「さがす」は打つたびに呼ぶ側（`.task(id: query)`）
+        // が取り消されるので、取り消しを失敗と数えて空を1分控え、その間は別名が一切当たらなかった。並んだ呼び出しが
+        // 別々に叩き、遅れた失敗が先の成功を古い値で上書きすることもあった（47b7180 のレビュー）
         if aliasLoad == nil {
             let aliasURL = url.deletingLastPathComponent().appendingPathComponent("spot-search.json")
             let session = self.session

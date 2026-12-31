@@ -25,9 +25,8 @@ struct AlbumService {
 
     private struct Renamed: Decodable { let title: String? }
 
-    /// 名前を変える。**サーバーが直した名前を返す**——60字
-    /// （`invite.ts` の `ALBUM_TITLE_MAX`）で切られ、制御文字も落ちるので、
-    /// 送った文字をそのまま画面に出すと次の読み込みで戻って見える。
+    /// 名前を変える。**サーバーが直した名前を返す**——60字（`invite.ts` の `ALBUM_TITLE_MAX`）で切られ、制御文字も
+    /// 落ちるので、送った文字をそのまま画面に出すと次の読み込みで戻って見える。
     @discardableResult
     func rename(id: String, title: String) async throws -> String {
         struct Body: Encodable { let title: String }
@@ -64,8 +63,8 @@ struct AlbumService {
         let next: String?
     }
 
-    /// 自分が作ったアルバムの中を見る（持ち主だけ・招待リンクは要らない。2026-12-27・札 #1099）。
-    /// 写真は、見る人に今見せてよいものだけ（サーバーが決める）。`before` は前の答えの `next`
+    /// 自分が作ったアルバムの中を見る（持ち主だけ・招待リンクは要らない。2026-12-27）。写真は、見る人に
+    /// 今見せてよいものだけ（サーバーが決める）。`before` は前の答えの `next`
     func own(id: String, before: String? = nil) async throws -> OwnPage {
         try await api.authorized(.get, "/albums/\(PathID.segment(id))",
                                  query: before.map { ["before": $0] } ?? [:], as: OwnPage.self)

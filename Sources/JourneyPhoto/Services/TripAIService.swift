@@ -1,6 +1,6 @@
 import Foundation
 
-/// AI で旅行プランを作るサーバーの口（`POST /user/trip-ai`・photo-gallery `api-user/src/tripAi.ts`・札 #621）。
+/// AI で旅行プランを作るサーバーの口（`POST /user/trip-ai`・photo-gallery `api-user/src/tripAi.ts`）。
 ///
 /// - `status`: 今月の回数（無料 30・Pro と管理者 300。上限はサーバーが決める）
 /// - `count`: 端末の AI で作った回を数える（無料の人だけ数える。Pro と管理者は数えない）
@@ -49,7 +49,7 @@ struct TripAIService {
 
     private struct UsageBody: Decodable {
         let usage: Usage
-        /// 旅行プランの AI の今日と今月の数（status だけが返す・札 #652）。古いサーバーは返さない
+        /// 旅行プランの AI の今日と今月の数（status だけが返す）。古いサーバーは返さない
         var trip: AskUsage?
     }
     private struct PlanBody: Decodable { let plan: TripAIPlan; let usage: Usage }
@@ -69,17 +69,16 @@ struct TripAIService {
         try await statusWithQuota().usage
     }
 
-    /// 今月の数と、今日の数（`trip.day`）。2026-11-20 判断（札 #667 の確かめ役）: 1日の上限に当たっているかを、
-    /// AI を呼ぶ前に知るために読む
+    /// 今月の数と、今日の数（`trip.day`）。2026-11-20 判断: 1日の上限に当たっているかを、AI を呼ぶ前に知るために読む
     func statusWithQuota() async throws -> (usage: Usage, trip: AskUsage?) {
         if let fixture = TripAIFixture.usage { return (fixture, nil) }
         let body = try await call(Request(action: "status"), as: UsageBody.self)
         return (body.usage, body.trip)
     }
 
-    /// 組む前に1回取る（札 #652・2026-11-20 owner 承認）。**端末の AI の回も、無料も Pro も同じ上限で数える**
-    /// （旅行プランの AI: 無料 1日5回かつ月30回、Pro 1日20回かつ月300回）。口は「AI に頼む」と同じ `reserve`（`kind: "trip"`）。
-    /// 取れなければ `AskService.Failure.limit`
+    /// 組む前に1回取る。**端末の AI の回も、無料も Pro も同じ上限で数える**（旅行プランの AI: 無料 1日5回かつ月30回、
+    /// Pro 1日20回かつ月300回）。口は「AI に頼む」と同じ `reserve`（`kind: "trip"`）。取れなければ
+    /// `AskService.Failure.limit`
     func reserve(via: AskService.Via) async throws -> AskUsage {
         if TripAIFixture.isOn {
             if mode == "usedUp" { throw AskService.Failure.limit(.day, nil) }
@@ -113,7 +112,7 @@ struct TripAIService {
             case .notAuthenticated: throw Failure.signedOut
             case .unreachable: throw Failure.unavailable
             case .server(let status, _) where status == 429:
-                // 札 #652: 本文の `reason`（今日の分、今月の分、1人の止め、全体の止め）があれば帯の文を言い分ける
+                // 本文の `reason`（今日の分、今月の分、1人の止め、全体の止め）があれば帯の文を言い分ける
                 if AskService.reasonText(from: sink.data) != nil {
                     throw AskService.Failure.limit(AskService.reason(from: sink.data), AskService.quota(from: sink.data))
                 }
@@ -144,8 +143,8 @@ enum TripAIFixture {
 
     static var mode: String { isOn ? (PreviewSession.text(modeKey) ?? "") : "" }
 
-    /// 見本の回数。2026-11-20（札 #652）: サーバーの AI で組むのは Pro だけになったので、見本はふだん Pro
-    /// （端末の AI の無いシミュレーターでも AI で組んだ形を撮る）。`usedUp` と `free` は無料の人
+    /// 見本の回数。2026-11-20: サーバーの AI で組むのは Pro だけになったので、見本はふだん Pro（端末の AI の無い
+    /// シミュレーターでも AI で組んだ形を撮る）。`usedUp` と `free` は無料の人
     static var usage: TripAIService.Usage? {
         guard isOn else { return nil }
         let left = mode == "usedUp" ? 0 : 3
@@ -161,8 +160,8 @@ enum TripAIFixture {
         if mode == "usedUp" { throw TripAIService.Failure.limit }
         if mode == "silent" { throw TripAIService.Failure.unavailable }
         if !current.isEmpty {
-            // 組み直し（札 #667）の見本: 必ず変わる答え（日を入れ替え、まだ入っていない候補を1つ1日目の頭に足す）。
-            // 「今 | 組み直した案」の印と「この案にする」を撮るため
+            // 組み直しの見本: 必ず変わる答え（日を入れ替え、まだ入っていない候補を1つ1日目の頭に足す）。「今 | 組み
+            // 直した案」の印と「この案にする」を撮るため
             let d = max(days ?? 1, 1)
             var stops = current.map { TripAIPlan.Stop(n: $0.n, day: d - $0.day + 1) }
             let used = Set(current.map(\.n))

@@ -1,21 +1,15 @@
 import Foundation
 
-// 人のトランク（2026-10-18 owner「トランクはマイページに載せたい。他の人のトランクの中身とか見れたら楽しい」・
-// 板 TheirTrunk・TheirInside・ProfileTrunk・TrunkPrivacy）。
-//
-// サーバーは `api-user/src/trunk.ts` の `readTheirTrunk`（`GET /users/{uid}/trunk`・ログインした人だけ）:
+// 人のトランク。サーバーは `api-user/src/trunk.ts` の `readTheirTrunk`（`GET /users/{uid}/trunk`・ログインした人だけ）:
 //
 //     { userId, model, stuck: [ラベル], equipped, posts?,
 //       inside: { badges, card: { pro } | null, ticket: { photoId, note, origin, destination, face, showsFrom } | null } }
 //
-// - ラベルの `id` は「s＋番号」で**1回の返答の中だけ**の見分け（写真の id は来ない）。返答をまたいで同じラベルを指さない
-// - 地名を見せてよいと確かめていないラベルと、地名がもともと無いラベルは同じ形
-//   `{ id, kind, seed, foil?, pos?, place: { name: "" }, where: null }`。**2つを見分けない**
-//   （画面は「地名が空なら地名なしの形で描く」・`TrunkLabelDesign.isSealed`）
-// - 見せない・ブロック・退会・行が無いは、どれも区別しない 404（`TrunkService.theirs` が nil で返す）
+// - ラベルの `id` は「s＋番号」で**1回の返答の中だけ**の見分け。返答をまたいで同じラベルを指さない
+// - 🔴 地名を見せてよいと確かめていないラベルと、地名がもともと無いラベルは同じ形で来る。**2つを見分けない**（`TrunkLabelDesign.isSealed`）
+// - 見せない、ブロック、退会、行が無いは、どれも区別しない 404（nil で返す）
 //
-// **どの項目も包みで読み、欠けても型が違っても投げない**（`TrunkState` と同じ）。ただし `stuck` の無い応答は
-// 形が違うものとして投げる（空のトランクと混ぜない）
+// **どの項目も包みで読み、欠けても型が違っても投げない**。ただし `stuck` の無い応答は投げる（空のトランクと混ぜない）
 
 /// わたしの乗車券（`PUT /user/trunk/settings` の `ticket`・人のトランクの中に出す1枚）。
 /// 字の上限はサーバーの `parseTicket` と同じ（**越えたら 400** なので、送る前に収める・`TrunkTicket.mine`）
@@ -131,8 +125,8 @@ struct TheirTrunk: Decodable, Equatable {
     let card: Card?
     /// わたしの乗車券（置いた写真が今も公開のときだけ）
     let ticket: TrunkTicket?
-    /// 手荷物タグの枠ごとの選び（2026-11-08）。ラベルは `stuck` の `id`（この返答の中の番号）で指す。
-    /// 地名を見せていないラベルを選んでいた枠・欄の無い応答（旧サーバー）は全部おまかせ
+    /// 手荷物タグの枠ごとの選び。ラベルは `stuck` の `id`（この返答の中の番号）で指す。地名を見せていないラベルを
+    /// 選んでいた枠・欄の無い応答（旧サーバー）は全部おまかせ
     let tagPicks: [TrunkTagPick]
 
     struct Card: Equatable {

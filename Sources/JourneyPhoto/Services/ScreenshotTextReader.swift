@@ -2,8 +2,8 @@ import Foundation
 import ImageIO
 import UIKit
 
-/// 選んだスクショの字を読む（「スクショから見つける」・2026-12-22）。**端末の中だけで読み、画像も字もどこにも送らない**。
-/// 字を読む所は道の駅のスタンプと同じ `ImageTextReader`。重いので `MichiReadRunner.run` の中で呼ぶ
+/// 選んだスクショの字を読む（「スクショから見つける」）。**端末の中だけで読み、画像も字もどこにも送らない**。字を読む
+/// 所は道の駅のスタンプと同じ `ImageTextReader`。重いので `MichiReadRunner.run` の中で呼ぶ
 enum ScreenshotTextReader {
 
     /// 読む画像の長い辺（画素）。縦長のスクショは、これより小さいと地図や写真の下の小さな字が潰れる

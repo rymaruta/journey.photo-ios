@@ -2,12 +2,10 @@ import Foundation
 
 /// ストーリーハイライト（モック2-5）。
 ///
-/// **アーカイブしたストーリーを束ねて、マイページに輪として並べる。**
-/// 中身はストーリーそのものなので、**見られるのは本人とフォロワーだけ**
-/// （`api-user/src/highlights.ts` の `canSeeHighlights`）。
-/// 「親しい友達」に載せた1本は、ハイライトに入れても親しい友達にだけ返る（札 #1108）。
-/// 追っていない人には**0件**が返る——エラーではないので、画面は
-/// 「まだ無い」と同じ絵にする（赤い1行を出さない）。
+/// **アーカイブしたストーリーを束ねて、マイページに輪として並べる。**中身はストーリーそのものなので、**見られるのは
+/// 本人とフォロワーだけ**（`api-user/src/highlights.ts` の `canSeeHighlights`）。「親しい友達」に載せた1本は、
+/// ハイライトに入れても親しい友達にだけ返る。追っていない人には**0件**が返る——エラーではないので、画面は「まだ無い」と
+/// 同じ絵にする（赤い1行を出さない）。
 struct HighlightService {
 
     private let api: APIClient
@@ -16,8 +14,7 @@ struct HighlightService {
         self.api = api
     }
 
-    /// 名前の長さの上限。**サーバーと対**（`HIGHLIGHT_TITLE_MAX`）。
-    /// ずれると、入れ終わってから 400 で断られる
+    /// 名前の長さの上限。**サーバーと対**（`HIGHLIGHT_TITLE_MAX`）。ずれると、入れ終わってから 400 で断られる
     static let titleMax = 30
     /// 1つに入れられるストーリーの数（`STORIES_PER_HIGHLIGHT`）
     static let storiesMax = 100
@@ -34,8 +31,7 @@ struct HighlightService {
         try await api.authorized(.get, "/highlights/\(PathID.segment(userId))/\(PathID.segment(id))", as: HighlightContents.self)
     }
 
-    /// 自分のアーカイブ（24時間で消えたあとも本人だけ見られるストーリー）。
-    /// **輪に入れられるのはここに在るものだけ**
+    /// 自分のアーカイブ（24時間で消えたあとも本人だけ見られるストーリー）。**輪に入れられるのはここに在るものだけ**
     func archive() async throws -> [Story] {
         try await api.authorized(.get, "/stories/archive", as: [Story].self)
     }
@@ -55,7 +51,7 @@ struct HighlightService {
                                  as: Created.self).highlight
     }
 
-    /// 作る。答えだけ届かなかった回は、同じ名前で同じ中身の輪ができていれば作れたとみなす（`CreateOnce`・2026-12-30）
+    /// 作る。答えだけ届かなかった回は、同じ名前で同じ中身の輪ができていれば作れたとみなす（`CreateOnce`）
     @MainActor
     func create(_ draft: Draft, userId: String?, once: CreateOnce<Draft, Bool>) async throws {
         _ = try await once.run(draft, create: {
@@ -98,9 +94,8 @@ struct HighlightService {
     /// 編集画面の「保存」を押せるか。名前が要る・1件以上入っている（**サーバーと
     /// 同じ線**——名前が空なら 400、0件なら 400）・保存中でない。
     ///
-    /// 🔴 **読み込みに失敗している間は押せない。** 直すときは、いま入っている
-    /// 並び（contents）が取れないと選択が空のまま始まる。そこで1件選んで
-    /// 保存すると、サーバーは並びを**丸ごと置き換える**（`highlights.ts` の
+    /// 🔴 **読み込みに失敗している間は押せない。** 直すときは、いま入っている並び（contents）が取れないと選択が空のまま
+    /// 始まる。そこで1件選んで保存すると、サーバーは並びを**丸ごと置き換える**（`highlights.ts` の
     /// `SET storyIds = :ids`）ので、元の並びが消える
     static func canSave(title: String, picked: [String], saving: Bool,
                         loading: Bool, loadFailed: Bool) -> Bool {
@@ -115,9 +110,8 @@ struct HighlightService {
         var coverId: String?
     }
 
-    /// 「キャンセル」・下へ払うの扱い（`UnsavedLeave`）。🔴 **選んだストーリー・打った名前を
-    /// 黙って捨てさせない**（バグ探し 2026-10-03）——以前は保存・削除の最中しか止めず、
-    /// 何十件も選んだあと払う・キャンセルで確かめもなく消えた。
+    /// 「キャンセル」・下へ払うの扱い（`UnsavedLeave`）。🔴 **選んだストーリー・打った名前を黙って捨てさせない**
+    /// （バグ探し）——以前は保存・削除の最中しか止めず、何十件も選んだあと払う・キャンセルで確かめもなく消えた。
     ///
     /// - `opened`: 開いたときの姿（新規は空・直すときは読み込んだ中身）
     /// - 名前は送るときと同じく trim して比べる（末尾の空白だけは変えたことにしない）
@@ -136,7 +130,7 @@ struct HighlightService {
         return picked.first
     }
 
-    /// 名前の欄の右の「2/30」（サーバーと同じ UTF-16 の単位で数える・2026-11-12）
+    /// 名前の欄の右の「2/30」（サーバーと同じ UTF-16 の単位で数える）
     static func titleCount(_ title: String) -> String {
         "\(min(title.utf16.count, titleMax))/\(titleMax)"
     }
@@ -150,7 +144,7 @@ struct HighlightService {
         return "\(month)/\(day)"
     }
 
-    /// 格子の1枚の読み上げ（「9/12、2件目、表紙」・選んでいなければ日付だけ）。区切りは「、」（2026-11-12 owner・中黒で区切らない）
+    /// 格子の1枚の読み上げ（「9/12、2件目、表紙」・選んでいなければ日付だけ）。区切りは「、」（中黒で区切らない）
     static func cellLabel(day: String?, order: Int?, isCover: Bool) -> String {
         var parts: [String] = [day ?? L("ストーリー", "Story")]
         if let order { parts.append(L("\(order)件目", "#\(order)")) }
@@ -158,9 +152,8 @@ struct HighlightService {
         return parts.joined(separator: L("、", ", "))
     }
 
-    /// **そのハイライトはもう無い**（404）。消された・持ち主が退会した・
-    /// フォローを外して見えなくなった、のどれも `highlights.ts` は 404 で返す。
-    /// 押し直しても直らないので、画面は「通信を確かめて」と言わず再試行も出さない
+    /// **そのハイライトはもう無い**（404）。消された・持ち主が退会した・フォローを外して見えなくなった、のどれも
+    /// `highlights.ts` は 404 で返す。押し直しても直らないので、画面は「通信を確かめて」と言わず再試行も出さない
     static func isGone(_ error: Error) -> Bool {
         if case .server(404, _)? = error as? APIError { return true }
         return false
@@ -168,16 +161,14 @@ struct HighlightService {
 
     /// 保存・削除に失敗したときに出す一文。
     ///
-    /// **サーバーの断り文をそのまま出す。** `highlights.ts` は、選択が空・
-    /// アーカイブに無い・表紙が並びに無い（400）、見つからない（404）、
-    /// 20個の上限（403）を、どれも直し方の分かる本文つきで返す。
-    /// 以前はどれも「もう一度お試しください」にしていたので、上限に
-    /// 当たった人が何度押しても同じ文だった。
+    /// **サーバーの断り文をそのまま出す。** `highlights.ts` は、選択が空・アーカイブに無い・表紙が並びに無い（400）、
+    /// 見つからない（404）、20個の上限（403）を、どれも直し方の分かる本文つきで返す。以前はどれも「もう一度お
+    /// 試しください」にしていたので、上限に当たった人が何度押しても同じ文だった。
     ///
     /// 403 も本文を出す——ここの 403 は上限で、`APIError` の汎用の
     /// 「権限がありません」ではない。401・通信の失敗は `APIError` の文に任せる
     static func failureMessage(for error: Error, fallback: String) -> String {
-        // 英語の画面では日本語の本文を出さない（`APIError.displayableServerText`・2026-10-21 判断）
+        // 英語の画面では日本語の本文を出さない（`APIError.displayableServerText`）
         if case .server(let status, let message)? = error as? APIError,
            status != 401, let text = APIError.displayableServerText(message) {
             return text

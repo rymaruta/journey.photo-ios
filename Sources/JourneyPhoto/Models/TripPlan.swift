@@ -2,12 +2,11 @@ import Foundation
 
 /// 旅行プラン（`GET/POST/PUT/DELETE /user/trips`）。
 ///
-/// **Web の `lib/hooks/useTripPlans.ts` と同じ形。** 行きたい場所を
-/// 「いつ・どの順で回るか」に並べるだけのもので、移動時間・費用・経路・
-/// AI・予約は**作らない**（Web の計画書 §12。計算していない数字を出さない）。
+/// **Web の `lib/hooks/useTripPlans.ts` と同じ形。** 行きたい場所を「いつ・どの順で回るか」に並べるだけのもので、
+/// 移動時間・費用・経路・AI・予約は**作らない**（Web の計画書 §12。計算していない数字を出さない）。
 ///
-/// 2026-11-21 判断（札 #677・owner「旅行プランも何時に〇〇みたいなのあるといいね」）: 着く時刻だけは、
-/// **端末で計算する目安として出す**（`TripTimes`・画面に「時刻は目安です」と書く）。プランの形・サーバーは変えない（保存しない）。
+/// 着く時刻だけは、**端末で計算する目安として出す**（`TripTimes`・画面に「時刻は目安です」と書く）。プランの
+/// 形・サーバーは変えない（保存しない）。
 ///
 /// 読むときは**読めた分だけ採る**（Web の `usableTripPlan` と同じ判断）。
 /// 1件の壊れた項目のせいで、プランごと・一覧ごと見えなくならないように。
@@ -20,7 +19,7 @@ struct TripPlan: Decodable, Identifiable, Equatable {
     var days: [TripDay] = []
     var createdAt: String?
     var updatedAt: String?
-    /// 仲間と共有したプラン（2026-11-12・サーバーの `trip#<planId>`）。**共有していなければ nil**
+    /// 仲間と共有したプラン（サーバーの `trip#<planId>`）。**共有していなければ nil**
     var share: TripShare?
     /// 場所を足した人（`TripShareText.itemKey` → 利用者 ID）。共有したプランで、ほかの仲間が足した項目だけ持つ。
     /// `TripItem` には持たせない（日程の直しは今までどおり項目だけを送り、足した人はサーバーが前の日程から決める）
@@ -160,7 +159,7 @@ struct Lenient<T: Decodable>: Decodable {
     }
 }
 
-/// 写真の行（`Photo`）に入れるため（`spotAuto`・`geoApprox`・2026-10-31）
+/// 写真の行（`Photo`）に入れるため（`spotAuto`・`geoApprox`）
 extension Lenient: Equatable where T: Equatable {}
 
 /// 中身が Sendable なら包みも Sendable（`Photo` を actor の境目で渡すため・2026-11-25 Swift 6）。
@@ -190,7 +189,7 @@ struct TripPlanList: Decodable {
 }
 
 extension TripPlan {
-    /// 画面に出す題。空なら「無題のプラン」（2026-12-12 判断: ホーム、共有、端末に保存の画面で「旅行プラン」と割れていたのを1つにした）
+    /// 画面に出す題。空なら「無題のプラン」（ホーム、共有、端末に保存の画面で「旅行プラン」と割れていたのを1つにした）
     var displayTitle: String { TripPlan.displayTitle(title) }
 
     static func displayTitle(_ raw: String) -> String {

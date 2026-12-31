@@ -20,13 +20,13 @@ protocol PassPlaceSource: AnyObject, Sendable {
     func placeName(for coords: Photo.Coords) async -> String?
 }
 
-/// すれちがいの置き場・電波・位置をつなぐ（2026-10-16）。
+/// すれちがいの置き場・電波・位置をつなぐ。
 ///
 /// 呼ばれる所: 起動（`AppDelegate`・OS に起こされた回も）・人が決まった・前面／背面・設定を変えた・日付が変わった。
 /// 毎回「いま交換してよいか」（`PassStore.exchangeAllowed`）を決め直して、電波を載せる／止める。
 ///
-/// 2026-12-30 判断: 相手を見つけたときと受け取ったときにも決め直す。裏では日が替わってもこの係は呼ばれず、
-/// 「旅のあいだ」の人の乗車券が次の日も出たままだった（近くに誰も来ない間は、アプリが起こされるまで残る）
+/// 相手を見つけたときと受け取ったときにも決め直す。裏では日が替わってもこの係は呼ばれず、「旅のあいだ」の人の乗車券が
+/// 次の日も出たままだった（近くに誰も来ない間は、アプリが起こされるまで残る）
 @MainActor
 final class PassCoordinator {
 
@@ -68,8 +68,7 @@ final class PassCoordinator {
     /// オンにした（説明の「オンにする」を押した）: 今日は家から離れているかを調べて決め直し、まだなら Bluetooth の
     /// 許可を尋ねる。
     ///
-    /// 2026-12-30: 位置は前面に戻ったときにしか取っておらず、旅先でオンにした人は、一度アプリを閉じて開き直すまで
-    /// 始まらなかった
+    /// 位置は前面に戻ったときにしか取っておらず、旅先でオンにした人は、一度アプリを閉じて開き直すまで始まらなかった
     func turnedOn() {
         settleDistance()
         refresh()
@@ -125,7 +124,7 @@ final class PassCoordinator {
     /// 決め直す（設定を変えた・人が替わった）
     func refresh() {
         if store.exchangeAllowed(isForeground: isForeground, now: clock()), let payload = store.payload {
-            // 版 3（券面つき）・版 2・版 1 を並べて出す（前のアプリとも交換できる・2026-10-17）
+            // 版 3（券面つき）・版 2・版 1 を並べて出す（前のアプリとも交換できる）
             radio.apply(payload: PassExchange.encodeV3(payload), v2: PassExchange.encode(payload),
                         legacy: PassExchange.encodeV1(payload), foreground: isForeground)
         } else {

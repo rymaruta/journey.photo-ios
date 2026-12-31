@@ -9,9 +9,8 @@ import Foundation
 /// 台帳のスポットの鍵（`SPOT-<slug>`・`SavedSpotKey`）。どちらも Web の
 /// `useSavedSpots` と同じ文字列なので、アプリで押した場所が Web の一覧にも並ぶ。
 ///
-/// 🔴 **書き込みの失敗は失敗として返る**（サーバーは 500 / 503 を返す）。
-/// いいねと違ってこの一覧が唯一の状態なので、飲み込むと画面だけが
-/// 「行きたい」と言い続ける——呼び出し側（`WishlistSync`）が戻して知らせる。
+/// 🔴 **書き込みの失敗は失敗として返る**（サーバーは 500 / 503 を返す）。いいねと違ってこの一覧が唯一の状態なので、飲み
+/// 込むと画面だけが「行きたい」と言い続ける——呼び出し側（`WishlistSync`）が戻して知らせる。
 struct SavedSpotService {
 
     private let api: APIClient
@@ -20,8 +19,7 @@ struct SavedSpotService {
         self.api = api
     }
 
-    /// サーバーが**新しく**受け取る鍵の長さ（バイト）。`savedSpots.ts` の
-    /// `MAX_SLUG_BYTES`＝`clampSlugBytes` と同じ 200
+    /// サーバーが**新しく**受け取る鍵の長さ（バイト）。`savedSpots.ts` の`MAX_SLUG_BYTES`＝`clampSlugBytes` と同じ 200
     static let maxKeyBytes = 200
 
     /// 送ってよい鍵か。**送れないものは端末にだけ残す**（`WishlistStore` の「未送信」）。
@@ -36,10 +34,9 @@ struct SavedSpotService {
         canRemove(key) && key.utf8.count <= maxKeyBytes
     }
 
-    /// 外す要求に載せてよい鍵。**長さは見ない**——サーバーは外すときに長さを見ない
-    /// （昔の長い鍵も外せるように・`savedSpots.ts` の `isStoredSpotSlug`）。ここで
-    /// 弾くと、サーバーにある長い鍵をアプリから外せず、次の同期で戻ってきた。
-    /// `.` と `..` はパスで畳まれて別の口（`DELETE /user`）に届くので弾く
+    /// 外す要求に載せてよい鍵。**長さは見ない**——サーバーは外すときに長さを見ない（昔の長い鍵も
+    /// 外せるように・`savedSpots.ts` の `isStoredSpotSlug`）。ここで弾くと、サーバーにある長い鍵をアプリから外せず、
+    /// 次の同期で戻ってきた。`.` と `..` はパスで畳まれて別の口（`DELETE /user`）に届くので弾く
     static func canRemove(_ key: String) -> Bool {
         !key.isEmpty && !key.contains("#") && !key.contains("/") && key != "." && key != ".."
     }
@@ -61,19 +58,17 @@ struct SavedSpotService {
 
     /// 外す（冪等・`DELETE /user/spots/{slug}`）。応答はサーバーの一覧（新しい順）
     ///
-    /// 🔴 **鍵は `pathSegment` で1つの区切りに収める。** 以前は符号化せずにそのまま
-    /// 道に入れていたので、`/` や `..` を含む鍵が道の区切りとして読まれ、別の口を
-    /// 叩きえた。日本語の地名はそのまま通す（`APIClient` が符号化し直さない）
+    /// 🔴 **鍵は `pathSegment` で1つの区切りに収める。** 以前は符号化せずにそのまま道に入れていたので、`/` や `..` を
+    /// 含む鍵が道の区切りとして読まれ、別の口を叩きえた。日本語の地名はそのまま通す（`APIClient` が符号化し直さない）
     @discardableResult
     func unsave(_ key: String) async throws -> [String] {
         let slug = try Self.pathSegment(key)
         return try await api.authorized(.delete, "/user/spots/\(slug)", as: List.self).slugs
     }
 
-    /// 行きたい場所の鍵を、道の1区切りとして符号化する。`/`・`?`・`#`・`%` も符号化し、
-    /// 日本語は UTF-8 の `%XX` にする（サーバーは1回だけ戻す）。
-    /// **空と、点だけの鍵（`.`・`..`）は要求を出さずに失敗にする**——符号化しても
-    /// 道の正規化で親へ上がりうる
+    /// 行きたい場所の鍵を、道の1区切りとして符号化する。`/`・`?`・`#`・`%` も符号化し、日本語は UTF-8 の `%XX` にする
+    /// （サーバーは1回だけ戻す）。**空と、点だけの鍵（`.`・`..`）は要求を出さずに失敗にする**——符号化しても道の正規化で
+    /// 親へ上がりうる
     static func pathSegment(_ key: String) throws -> String {
         guard !key.isEmpty, !key.allSatisfy({ $0 == "." }) else { throw APIError.invalidIdentifier }
         var allowed = CharacterSet.urlPathAllowed

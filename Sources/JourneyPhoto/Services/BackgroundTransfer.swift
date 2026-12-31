@@ -32,42 +32,21 @@ struct SessionTransfer: PhotoTransfer {
     }
 }
 
-/// **アプリを離れても、写真の本体を送り終える**（2026-10-09 owner の了承）。
+/// **アプリを離れても、写真の本体を送り終える。** 本体を**背景の URLSession** に渡し、OS（nsurlsessiond）が続ける。
 ///
-/// 以前は PUT も前面の URLSession で、裏に回ると `beginBackgroundTask` の猶予（30秒ほど）
-/// しか無く、切れると止められて投稿が落ちていた。ここは本体を**背景の URLSession**
-/// （`URLSessionConfiguration.background`）に渡す——転送は OS（nsurlsessiond）が続けるので、
-/// アプリが止められても・画面を消しても進む。
-///
-/// 流れ:
-///
-///     前面で PUT を始める → 背景の転送に渡し、終わるまで待つ
-///     （裏に回って止められたら、待っている処理ごと眠る）
+///     前面で PUT を始める → 背景の転送に渡し、終わるまで待つ（止められたら、待っている処理ごと眠る）
 ///     転送が終わる → OS がアプリを起こす（`handleEventsForBackgroundURLSession`）
-///     → 猶予を取り直して（`BackgroundWindow.renewAll`）待っていた処理に渡す
-///     → 続き（サムネ・save・曲）はその猶予の中で前面と同じ手順で走る
+///     → 猶予を取り直して（`BackgroundWindow.renewAll`）待っていた処理に渡す → 続き（サムネ・save・曲）はその猶予の中で走る
 ///
-/// 🔴 **save は今までどおりアプリの中で送る。** 同じ鍵で送り直せば二重にならない
-/// 決まり（`UploadService.stage`・「保存済み」の 409）はそのまま。ここは本体を運ぶだけ。
+/// 🔴 **save はアプリの中で送る。** 同じ鍵で送り直せば二重にならない（`UploadService.stage`）。ここは本体を運ぶだけ。
 ///
-/// 🔴 **裏に回ってから始める転送は前面の URLSession で送る**（`isInForeground`）。
-/// 裏で始めた背景の転送は OS が「急がないもの」として扱い（`isDiscretionary` が強制される）、
-/// Wi-Fi や充電を待って何分も始まらないことがある——その間、画面は「3 / 5 枚目」のまま
-/// 止まって見え、presign の 15 分（`upload.ts` の `expiresIn: 900`）も過ぎうる。
-/// 前面の URLSession なら、猶予の中で通るか、すぐ失敗して「もう一度」で同じ鍵の save に戻れる。
+/// 🔴 **裏に回ってから始める転送は前面の URLSession で送る**（`isInForeground`）。裏で始めた背景の転送は OS が「急がないもの」として扱い、
+/// 何分も始まらないことがある（presign の 15 分も過ぎうる）。前面なら、猶予の中で通るか、すぐ失敗して「もう一度」に戻れる。
 ///
-/// 🔴 **アプリごと落ちた（メモリ不足で消された）ら、続きは送らない。** 下書き（題・撮影地）は
-/// 画面のモデルにしか無く、本人も「出したつもりか」分からない（ストーリーの並びと同じ判断・
-/// `StoryUploadCenter`）。
+/// 🔴 **アプリごと落ちたら、続きは送らない**（下書きは画面のモデルにしか無く、本人も「出したつもりか」分からない）。
 ///
-/// 片付けるのは**転送の終わりを誰も受け取らなかった鍵だけ**（`OrphanKeys` に書き、次にその人が
-/// ログインしているときに `discardOrphans` で消す）。受け取りは save より前なので、ここで
-/// 控えた鍵は save されていない。
-///
-/// ⚠️ **控えに入らず S3 に残る本体がある**: 転送の終わりを受け取った**あと**、save を送る前
-/// （または save の応答を待つ間）にアプリが消された回。受け取った時点で帳面から外れるので、
-/// その鍵は誰も覚えていない。save が通っていれば使われている鍵、通っていなければ迷子として残る
-/// （以前の「PUT の後・save の前に落ちた」回と同じ。消すならサーバー側の掃除・確かめていない）
+/// 片付けるのは**転送の終わりを誰も受け取らなかった鍵だけ**（`OrphanKeys` に書き、次にその人がログインしているときに `discardOrphans` で消す）。
+/// ⚠️ 転送の終わりを受け取ったあと、save の前にアプリが消された回の本体は、控えに入らず S3 に残る
 final class BackgroundTransfer: NSObject, PhotoTransfer, URLSessionTaskDelegate, @unchecked Sendable {
 
     static let shared = BackgroundTransfer()
@@ -237,10 +216,9 @@ final class BackgroundTransfer: NSObject, PhotoTransfer, URLSessionTaskDelegate,
         _ = session
     }
 
-    /// 起動時に1回。**前の起動から残っている転送は、もう誰も受け取らないので止める**
-    /// （止めた分は `didCompleteWithError` で控えに入り、あとで片付く）。
-    /// 残っている本体のファイルのうち、前の起動のものも消す。**この起動で作ったものには触らない**
-    /// （`TransferBook.isLeftover`）
+    /// 起動時に1回。**前の起動から残っている転送は、もう誰も受け取らないので止める**（止めた分は `didCompleteWithError`
+    /// で控えに入り、あとで片付く）。残っている本体のファイルのうち、前の起動のものも消す。**この起動で作ったものには
+    /// 触らない**（`TransferBook.isLeftover`）
     func reconnect() {
         let book = self.book
         let bodies = self.bodies
@@ -265,9 +243,8 @@ final class BackgroundTransfer: NSObject, PhotoTransfer, URLSessionTaskDelegate,
         }
     }
 
-    /// 誰も受け取らなかった転送の鍵のうち、**いまログインしている人の鍵だけ**を片付ける
-    /// （別の人の token で送ると 403 で断られ、その鍵を失う）。
-    /// `discard` が false（圏外・401・503 など、確かめられなかった）を返した鍵は控えに残す
+    /// 誰も受け取らなかった転送の鍵のうち、**いまログインしている人の鍵だけ**を片付ける（別の人の token で送ると 403 で
+    /// 断られ、その鍵を失う）。`discard` が false（圏外・401・503 など、確かめられなかった）を返した鍵は控えに残す
     // 2026-11-25（Swift 6）: 呼んだ側のアクタの上で走る（`isolation`）。渡す閉包を別の糸へ送らない
     func discardOrphans(owner userId: String, isolation: isolated (any Actor)? = #isolation,
                         _ discard: (String) async -> Bool) async {
@@ -321,9 +298,8 @@ struct TransferTag: Codable, Equatable {
 
 /// 背景の転送の帳面——**どの転送を誰が待っているか**と、誰も待っていなかった鍵。
 ///
-/// 待つ人は処理の中（メモリ）にしか居ない。アプリが消されて起動し直したら、
-/// 前の転送を待つ人はもう居ない——その鍵は save されていないので、控えに書いて片付ける
-/// （save は待つ人が転送の終わりを受け取ってからしか送らない）。
+/// 待つ人は処理の中（メモリ）にしか居ない。アプリが消されて起動し直したら、前の転送を待つ人はもう居ない——その鍵は save
+/// されていないので、控えに書いて片付ける（save は待つ人が転送の終わりを受け取ってからしか送らない）。
 ///
 /// 🔴 **引くのは札の UUID（`TransferTag.file`）。** `taskIdentifier` は URLSession の中の通し番号で、
 /// 起動し直すと前の起動の転送と同じ番号が出うる——番号で引くと、前の起動の転送の終わりを

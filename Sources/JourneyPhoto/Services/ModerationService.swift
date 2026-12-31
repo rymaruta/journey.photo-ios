@@ -2,10 +2,9 @@ import Foundation
 
 /// 通報とブロック。
 ///
-/// **App Store の審査で見られる場所。** ユーザーが作った内容を載せるアプリは、
-/// (1) 不適切な内容を通報できること、(2) 迷惑な相手をブロックできること、
-/// (3) 規約への同意、が要る（ガイドライン 1.2 / UGC）。
-/// 3つとも api-user 側に既にある口で満たせる。
+/// **App Store の審査で見られる場所。** ユーザーが作った内容を載せるアプリは、(1) 不適切な内容を通報できること、(2)
+/// 迷惑な相手をブロックできること、(3) 規約への同意、が要る（ガイドライン 1.2 / UGC）。3つとも api-user 側に既にある
+/// 口で満たせる。
 struct ModerationService {
 
     private let api: APIClient
@@ -14,9 +13,8 @@ struct ModerationService {
         self.api = api
     }
 
-    /// 通報の理由。**サーバーの許可リストと同じ並び**
-    /// （`api-user/src/report.ts` の `REPORT_REASONS`）。
-    /// ここに無い値を送ると 400「理由を選んでください」で返る。
+    /// 通報の理由。**サーバーの許可リストと同じ並び**（`api-user/src/report.ts` の `REPORT_REASONS`）。ここに無い値を
+    /// 送ると 400「理由を選んでください」で返る。
     enum ReportReason: String, CaseIterable, Identifiable {
         case copyright, privacy, sexual, violence, harassment, spam, minor, other
 
@@ -30,7 +28,7 @@ struct ModerationService {
             case .violence: return L("暴力的、残虐な内容", "Violent or graphic")
             case .harassment: return L("特定の人への攻撃、いやがらせ", "Harassment of a person")
             case .spam: return L("広告、勧誘、スパム", "Spam or advertising")
-            // 2026-11-09: DM の通報から足された理由（`report.ts` の `REPORT_REASONS`。Web の ReportDialog と同じ文言・同じ並び）
+            // DM の通報から足された理由（`report.ts` の `REPORT_REASONS`。Web の ReportDialog と同じ文言・同じ並び）
             case .minor: return L("未成年へのいやな接触、誘い出し", "Inappropriate contact with a minor")
             case .other: return L("その他", "Something else")
             }
@@ -51,13 +49,11 @@ struct ModerationService {
 
     // MARK: - コメントの通報（2026-10-11 判断）
     //
-    // サーバーにコメントを通報する口は無い。**写真の通報の口に載せる**——送れるのは
-    // `reason` と `note`（500字・制御文字は落とされる＝改行は消える）だけなので、
-    // 誰のどのコメントかを `note` の頭に書く。運営は写真の通報として読む。
+    // サーバーにコメントを通報する口は無い。**写真の通報の口に載せる**——送れるのは`reason` と `note`（500字・制御文字は
+    // 落とされる＝改行は消える）だけなので、誰のどのコメントかを `note` の頭に書く。運営は写真の通報として読む。
     //
-    // ⚠️ 通報の行は「1人1写真に1件」（`report.ts` の `reportId`）。同じ写真を前に通報して
-    // いれば、コメントの通報で上書きされる。自分の写真には送れない（400）ので、
-    // 自分の写真のコメントには通報を出さない（持ち主は消せる）
+    // ⚠️ 通報の行は「1人1写真に1件」（`report.ts` の `reportId`）。同じ写真を前に通報していれば、コメントの通報で
+    // 上書きされる。自分の写真には送れない（400）ので、自分の写真のコメントには通報を出さない（持ち主は消せる）
 
     /// 通報するコメント（誰の・どの・何と書いたか）
     struct ReportedComment: Equatable {
@@ -101,9 +97,8 @@ struct ModerationService {
 
     // MARK: - 人と、ストーリーへの返信の通報（2026-12-07・札 #782）
     //
-    // 前はサーバーに口が無く、問い合わせの宛先へのメールで送っていた（人の通報・返信の通報）。写真の通報と同じ
-    // アプリの中のシート（`ReportSheet`）で送る。理由の一覧と補足の上限は写真の通報と同じ（サーバーの `REPORT_REASONS`）。
-    // 行はサーバーが `report#` の頭で書き、相手のプロフィール・返信の本文を写して残す
+    // 写真の通報と同じアプリの中のシート（`ReportSheet`）で送る。理由の一覧と補足の上限は写真の通報と同じ（サーバーの
+    // `REPORT_REASONS`）。行はサーバーが `report#` の頭で書き、相手のプロフィール・返信の本文を写して残す
 
     /// 人（プロフィール）を通報する（`POST /users/{id}/report`）。自分は 400、居ない人・退会した人は 404。
     /// 押し直しは上書き（1人1相手に1件）
@@ -168,8 +163,7 @@ struct ModerationService {
         return head + label + PostLimits.clamp(passNoteReportNote(passNote, note: nil), limit: room)
     }
 
-    /// 通報する。**同じ人が押し直したら上書き**なので、二重送信を怖がらなくてよい。
-    /// 自分の投稿は 400 で断られる。
+    /// 通報する。**同じ人が押し直したら上書き**なので、二重送信を怖がらなくてよい。自分の投稿は 400 で断られる。
     func report(photoId: String, reason: ReportReason, note: String?) async throws {
         try await api.authorizedVoid(
             .post, "/photos/\(PathID.segment(photoId))/report",

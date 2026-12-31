@@ -1,7 +1,7 @@
 import Foundation
 
-/// 外のアカウントでのログイン（Apple・札 #601 と Google・札 #715）のサーバーの答え。
-/// `POST /auth/apple` と `POST /auth/google` は同じ形で答える（photo-gallery の `federatedAccount.ts` が土台）
+/// 外のアカウントでのログイン（Apple・札 #601 と Google）のサーバーの答え。`POST /auth/apple` と `POST /auth/google` は
+/// 同じ形で答える（photo-gallery の `federatedAccount.ts` が土台）
 struct FederatedSignInStart: Decodable, Equatable, Sendable {
     /// ログインに使う Cognito のユーザー名（UUID）
     let username: String
@@ -23,10 +23,10 @@ struct FederatedSignInBusy: LocalizedError, Equatable {
     }
 }
 
-/// 本人が設定の「サインインの方法」で解除した Apple ID・Google アカウントで、また入ろうとした
-/// （サーバーの 409・`apple_signin_unlinked`・`google_signin_unlinked`・2026-11-23 確かめ役の指摘）。
-/// サーバーは黙って空の別アカウントを作らずに断る。ログイン画面の失敗の文には、サーバーの文をそのまま出す
-/// （例「この Apple ID の連携は解除されています。メールアドレスでログインしてください」）
+/// 本人が設定の「サインインの方法」で解除した Apple ID・Google アカウントで、また入ろうとした（サーバーの
+/// 409・`apple_signin_unlinked`・`google_signin_unlinked`）。サーバーは黙って空の別アカウントを作らずに断る。
+/// ログイン画面の失敗の文には、サーバーの文をそのまま出す（例「この Apple ID の連携は解除されています。メールアドレスで
+/// ログインしてください」）
 ///
 /// 2026-11-23 判断（確かめ役の見直し）: サーバーの文の一部では見分けず、本文の `code` で見分ける。
 /// `APIError.server` に `code` を足すと、状態と本文の2つで分けている呼び手（約40か所）の形が全部変わるので

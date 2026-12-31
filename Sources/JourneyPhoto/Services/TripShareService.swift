@@ -1,6 +1,6 @@
 import Foundation
 
-/// 旅行プランを仲間と使う口（2026-11-12・資料「SNS をもっと SNS に」2b・サーバーの `api-user/src/tripShare.ts`）。
+/// 旅行プランを仲間と使う口（資料「SNS をもっと SNS に」2b・サーバーの `api-user/src/tripShare.ts`）。
 ///
 /// 日程を直す・消す（抜ける）は今の口（`TripPlanService`）のまま。ここは共有する・仲間・招待リンク・会話・受信箱だけ。
 /// - 仲間でない人には、サーバーはプランの有無も教えない（404）
@@ -114,14 +114,14 @@ struct TripShareService {
         let sent = try await api.authorized(.post, "/trip-share/\(PathID.segment(planId))/chat", body: SendBody(text: text, clientId: key),
                                             as: TripChatSent.self).message
         store.withLock { $0.sendKeys.sent(.tripChat(planId), text: text) }
-        // 旅の仲間への連絡も、返事が来る理由（通知の説明の合図・2026-11-15 札 #618）
+        // 旅の仲間への連絡も、返事が来る理由（通知の説明の合図）
         PushPrimerStore.reachedOut()
         return sent
     }
 
-    /// 会話の1通を通報する（2026-11-14・札 #597・審査ガイドライン 1.2）。サーバーの `POST /trip-share/{planId}/report`。
-    /// DM の通報（`DMService.report`）は会話 ID（2人の uid）で引く口なので使えない。理由は DM・写真と同じ許可リスト。
-    /// サーバーは通報時点の直近 20 通と通報した通を写して運営に残す（相手には知らせない）
+    /// 会話の1通を通報する（審査ガイドライン 1.2）。サーバーの `POST /trip-share/{planId}/report`。DM の通報
+    /// （`DMService.report`）は会話 ID（2人の uid）で引く口なので使えない。理由は DM・写真と同じ許可リスト。サーバーは
+    /// 通報時点の直近 20 通と通報した通を写して運営に残す（相手には知らせない）
     func report(planId: String, messageId: String, reason: ModerationService.ReportReason, note: String?) async throws {
         struct Body: Encodable {
             let messageId: String

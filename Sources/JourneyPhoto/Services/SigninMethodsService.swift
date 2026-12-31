@@ -1,6 +1,7 @@
 import Foundation
 
-/// 「サインインの方法」のサーバーの口（札 #601・2026-11-23 owner「設定に『サインインの方法』を足し、Apple と Google を解除できるようにする」）。
+/// 「サインインの方法」のサーバーの口（owner「設定に『サインインの方法』を足し、Apple と Google を
+/// 解除できるようにする」）。
 ///
 /// - `GET /user/signin-methods`: メールアドレスとパスワード、Apple、Google の、連携しているか・解除できるか
 /// - `DELETE /user/signin-methods/{provider}`: Apple か Google の連携を解除する（Apple はサーバーが取り消してから）
@@ -21,9 +22,8 @@ struct SigninMethodsService {
         let methods: [SigninMethod]
     }
 
-    /// 今の連携。口が無いサーバーなら nil（行を出さない）。ほかの失敗は投げる。
-    /// 2026-11-23 判断: 404 は本文があっても nil（道が無い 404 と、サーバーが本人の行を見つけられない 404 のどちらも、
-    /// 出せる中身が無いので行を出さない）
+    /// 今の連携。口が無いサーバーなら nil（行を出さない）。ほかの失敗は投げる。2026-11-23 判断: 404 は本文があっても
+    /// nil（道が無い 404 と、サーバーが本人の行を見つけられない 404 のどちらも、出せる中身が無いので行を出さない）
     func list() async throws -> [SigninMethod]? {
         do {
             return try await api.authorized(.get, "/user/signin-methods", as: Answer.self).methods

@@ -4,7 +4,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// **Apple Weather の印**（WeatherKit の表示の決まり・2026-11-25 審査 5.2.5 の差し戻し・札 #604）。
+/// **Apple Weather の印**（WeatherKit の表示の決まり・2026-11-25 審査 5.2.5 の差し戻し）。
 ///
 /// 天気はサーバーが WeatherKit の REST で取る（`api-user/src/lightForecast.ts`）。アプリは WeatherKit の部品
 /// （`WeatherService`）を持たない——持つには App ID の WeatherKit の能力と権限（entitlement）が要り、署名のプロファイルが

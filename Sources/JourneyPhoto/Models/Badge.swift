@@ -1,10 +1,9 @@
 import Foundation
 
-// バッジ（メダル）の受け取り方（第1段階・2026-10-09）。
+// バッジ（メダル）の受け取り方（第1段階）。
 //
-// **どれも投げない形で読む。** サーバーは並行して作っている途中で、古いサーバーは
-// 項目を返さない。プロフィールの1項目の型違いで画面全体の復号が落ちる
-// （`UserProfile` の注記）のを避けるため、読めない項目は「無い」に倒す。
+// **どれも投げない形で読む。** サーバーは並行して作っている途中で、古いサーバーは項目を返さない。プロフィールの1項目の
+// 型違いで画面全体の復号が落ちる（`UserProfile` の注記）のを避けるため、読めない項目は「無い」に倒す。
 
 /// 持っているバッジ1つ。`badges` の `{key: {tier, at}}` の1項目
 struct EarnedBadge: Equatable, Identifiable {
@@ -113,15 +112,14 @@ struct BadgeStatus: Decodable, Equatable {
     }
 }
 
-/// Pro マークの形。**既定は絞り羽根**（板 ProMarkOptions・2026-10-09）
+/// Pro マークの形。**既定は絞り羽根**（板 ProMarkOptions）
 enum ProMarkStyle: String, CaseIterable, Identifiable, Equatable {
     case iris, plate
 
     var id: String { rawValue }
 
-    /// 「印を外している」を表すサーバーの値（2026-10-10）。形ではないので場合には入れない
-    /// ——`ProMark` が描く形は2つのまま。外したことは `UserProfile.proMarkRemoved`・
-    /// 名前の横の画面では nil で表す
+    /// 「印を外している」を表すサーバーの値。形ではないので場合には入れない——`ProMark` が描く形は2つのまま。
+    /// 外したことは `UserProfile.proMarkRemoved`・名前の横の画面では nil で表す
     static let removedValue = "none"
 
     /// 名前の横の画面の切り替えの札

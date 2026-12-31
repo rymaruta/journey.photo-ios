@@ -42,14 +42,13 @@ struct SpotBody: Decodable, Equatable {
     /// 上げた先が開けないサイトがある。台帳の公開済み364件は全部 https）
     let officialWebsite: URL?
     let check: Check
-    /// 作例（Wikimedia Commons・2026-10-03〜）。出してよい1枚だけ・最大6枚（`SpotSample.list`）。
-    /// **後から足された項目**なので、無い本文は空。壊れていても本文ごとは落とさない
+    /// 作例（Wikimedia Commons）。出してよい1枚だけ・最大6枚（`SpotSample.list`）。**後から足された項目**なので、無い
+    /// 本文は空。壊れていても本文ごとは落とさない
     let samples: [SpotSample]
-    /// 時刻帯（IANA 名・2026-10-07〜・Web の `spotBody.ts`）。**台帳に書いた行だけ**。
-    /// 光の時刻は索引（`OfficialSpot.timeZone`）を先に、無ければこれ、無ければ国の表を使う。
-    /// 文字でなければ nil（本文ごとは落とさない）
+    /// 時刻帯（IANA 名・Web の `spotBody.ts`）。**台帳に書いた行だけ**。光の時刻は索引（`OfficialSpot.timeZone`）を
+    /// 先に、無ければこれ、無ければ国の表を使う。文字でなければ nil（本文ごとは落とさない）
     var timeZone: String? = nil
-    /// 「行く前に」（公式の頁で読んだ時間、料金、行き方など・2026-12-24）。**後から足された項目**なので、無い本文は nil。
+    /// 「行く前に」（公式の頁で読んだ時間、料金、行き方など）。**後から足された項目**なので、無い本文は nil。
     /// 読めなくても本文ごとは落とさない
     var visit: SpotVisit? = nil
 

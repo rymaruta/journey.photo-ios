@@ -1,6 +1,6 @@
 import Foundation
 
-/// Siri・ショートカット（App Intents）と端末の検索（Spotlight）と、サイトのリンクから、アプリの画面へ渡す口（案8・2026-12-11）。
+/// Siri・ショートカット（App Intents）と端末の検索（Spotlight）と、サイトのリンクから、アプリの画面へ渡す口（案8）。
 ///
 /// 行き先は今ある道（`TabRouter`）だけを使う。冷えた起動でも `TabRouter` が持ち越して、
 /// 画面が出たところで開く（見頃のお知らせと同じ道）。
@@ -26,8 +26,8 @@ enum AppShortcutRoutes {
         }
     }
 
-    /// サイトのリンク（写真・人・QR・観光スポット）。ホームに積んで開く（`SiteLink`・札 #545 の第2段）。
-    /// サイトの形でなければ何もしないで false（Google のログインの戻りなど、ほかの URL はほかの口が受ける）
+    /// サイトのリンク（写真・人・QR・観光スポット）。ホームに積んで開く（`SiteLink`）。サイトの形でなければ何もしないで
+    /// false（Google のログインの戻りなど、ほかの URL はほかの口が受ける）
     @discardableResult
     static func openSiteLink(_ url: URL, base: URL = AppConfig.siteBaseURL) -> Bool {
         guard let link = SiteLink.parse(url, base: base) else { return false }

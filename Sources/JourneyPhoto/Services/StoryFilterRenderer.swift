@@ -27,8 +27,7 @@ enum StoryFilterRenderer {
         return filtered
     }
 
-    /// 帯の見本（全フィルターと「なし」・id → 絵）。**写真を1回だけ小さく読み**、フィルターごとに当てる。
-    /// 読めなければ空
+    /// 帯の見本（全フィルターと「なし」・id → 絵）。**写真を1回だけ小さく読み**、フィルターごとに当てる。読めなければ空
     static func swatches(data: Data, maxPixelSize: Int) -> [String: UIImage] {
         guard let loaded = PhotoRenderer.load(data: data, maxPixelSize: maxPixelSize) else { return [:] }
         var result: [String: UIImage] = [:]

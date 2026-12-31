@@ -1,21 +1,11 @@
 import Foundation
 
-/// 撮影スポットの台帳の1件——Web の `content/spots.json` から
-/// アプリ向けに薄く落とした**索引**（`app/data/spots.json`）の形。
+/// 撮影スポットの台帳の1件。Web の `content/spots.json` からアプリ向けに薄く落とした**索引**の形で、見どころや季節の本文は載らない。
 ///
-/// **台帳そのものではない。** 見どころ・季節・アクセスといった本文は
-/// 索引に載らない（v1 のアプリは索引しか読まない）。載っているのは
-/// 地図に置く・名前で探す・画面の頭を出すのに要るぶんだけ。
+/// 🔴 **`stage` が `published` でない行は「運営の下書き」。** 画面では**「公式」と呼ばない**（`SpotScreen.eyebrow`、`reviewNotice`）。型名の
+/// `Official` は Web の入れ物の名前で、利用者に見える語ではない。
 ///
-/// 🔴 **`stage` が `published` でない行は「運営の下書き」。** 2026-09-25 時点で
-/// 台帳の全件（1,417件）が `review`——機械が1日で書いた下書きで、人が
-/// 1件も確かめていない。画面では**「公式」と呼ばない**（`SpotScreen.eyebrow` /
-/// `reviewNotice`）。Swift の型名に `Official` と付いているのは Web の
-/// 「公式撮影地ガイド」の入れ物を指す名前で、**利用者に見える語ではない**。
-///
-/// 写真との紐づけは `Photo.spotId` だけ（`DerivedSpot` の撮影地の集まりとは
-/// 別の軸）。知らない項目は読み飛ばし、壊れた行は `LenientOfficialSpotList` が
-/// 1件だけ落とす。
+/// 写真との紐づけは `Photo.spotId` だけ。知らない項目は読み飛ばし、壊れた行は `LenientOfficialSpotList` が1件だけ落とす
 struct OfficialSpot: Decodable, Identifiable, Equatable {
     /// 台帳の鍵（`sp_` + 12桁の16進）。名前から作らない
     let spotId: String
@@ -38,8 +28,8 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
     var draftedAt: String?
     /// 人が確かめた日。`published` の行だけが持つ
     var verifiedAt: String?
-    /// スポットの写真（Wikimedia Commons・2026-09-26〜）。**owner が写真を確かめた
-    /// 公開済みの行だけ**が持つ。壊れていても行ごと落とさない（`LenientSpotImage`）
+    /// スポットの写真（Wikimedia Commons）。**owner が写真を確かめた公開済みの行だけ**が持つ。壊れていても行ごと
+    /// 落とさない（`LenientSpotImage`）
     var image: LenientSpotImage?
     /// 季節の案内（2026-09-29〜 索引に載る。Web の `spotFeed.ts`）。**公開済みの行だけ**が持つ。
     /// 壊れた1件・知らない季節・空の文は落とし、**行ごとは落とさない**（`LenientSeasonalGuide`）。
@@ -47,15 +37,14 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
     var seasonalGuide: LenientSeasonalGuide? = nil
     /// 時間帯の案内（夜明け・朝・日中・夕方の斜光・日没後・夜）。
     ///
-    /// 2026-10-03 には索引に載っておらず、読む口だけ先に置いた（本文・台帳と同じ名前・
-    /// 同じ形 `[{time, text}]`）。**2026-10-07 の実データでは索引に載っている**
-    /// （公開済み 1079件中 315件）。載っていない行・古い索引は nil で、時間帯で絞ると
-    /// その撮影地は出ない（`ShootingTime.spots`）
+    /// 2026-10-03 には索引に載っておらず、読む口だけ先に置いた（本文・台帳と同じ名前・同じ形 `[{time, text}]`）。
+    /// **2026-10-07 の実データでは索引に載っている**（公開済み 1079件中 315件）。載っていない行・古い索引は nil で、
+    /// 時間帯で絞るとその撮影地は出ない（`ShootingTime.spots`）
     var timeOfDayGuide: LenientTimeOfDayGuide? = nil
     /// その場所の時刻帯（IANA 名・例 "America/New_York"）。**台帳に書いた行だけ**サイトが載せる
-    /// （`lib/data/spotFeed.ts`・2026-10-07）。光の時刻はこれを国より先に使う（`SunTimes.timeZone(named:country:)`）。
-    /// アメリカ・カナダ・オーストラリアのように時刻帯が複数ある国は、これが無いと時計を決められない。
-    /// 古い索引には無い。読めない名前は国の表に落とす
+    /// （`lib/data/spotFeed.ts`）。光の時刻はこれを国より先に使う（`SunTimes.timeZone(named:country:)`）。
+    /// アメリカ・カナダ・オーストラリアのように時刻帯が複数ある国は、これが無いと時計を決められない。古い索引には無い。
+    /// 読めない名前は国の表に落とす
     var timeZone: String? = nil
 
     // MARK: 分けた置き場の索引（`/app/data/spot-feed/index.json`・2026-10-07）
@@ -66,19 +55,19 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
     var timeKinds: LenientStringList? = nil
     /// 索引の「写真が詳細にある」
     var hasImage: LenientFlag? = nil
-    /// 索引の「その写真の縦横比」（幅 ÷ 高さ・索引の鍵は `ar`・2026-12-27〜）。写真の住所が届く前に、頁の頭の枠の高さを決める。
-    /// 古い索引には無い（nil）
+    /// 索引の「その写真の縦横比」（幅 ÷ 高さ・索引の鍵は `ar`）。写真の住所が届く前に、頁の頭の枠の高さを決める。古い
+    /// 索引には無い（nil）
     var photoRatio: LenientPhotoRatio? = nil
-    /// 索引の「頁に代表写真か作例がある」（Web の `spotPageHasEditorialPhotos`・利用者の写真は数えない・2026-11-29）。
-    /// 写真の無い観光スポットへの誘い（`FirstPhotoInvite`）が読む。古い索引・古い置き場の行には無い（nil）
+    /// 索引の「頁に代表写真か作例がある」（Web の `spotPageHasEditorialPhotos`・利用者の写真は数えない）。写真の無い
+    /// 観光スポットへの誘い（`FirstPhotoInvite`）が読む。古い索引・古い置き場の行には無い（nil）
     var pagePhotos: LenientFlag? = nil
     /// 索引の別名（`spot-search.json` と同じもの）。古い置き場の行には無い
     var aliases: LenientStringList? = nil
-    /// 索引の見どころ（`sakura`・`koyo`・`snow`・札 #797）。季節の案内の文から作る印で、配る側が載せたら読む。
-    /// **今の索引には無い**（2026-12-02）。無い行は、詳細を重ねた後の季節の案内の文から読む（`SpotSight.sights(of:)`）
+    /// 索引の見どころ（`sakura`・`koyo`・`snow`）。季節の案内の文から作る印で、配る側が載せたら読む。**今の索引には
+    /// 無い**。無い行は、詳細を重ねた後の季節の案内の文から読む（`SpotSight.sights(of:)`）
     var sightKinds: LenientStringList? = nil
-    /// 索引の「どれくらい知られた所か」（1〜9、大きいほど知られている。Wikipedia の言語版の数から配る側が作る・2026-12-23〜）。
-    /// 「AI に聞く」の並びだけが使う。点の付かない行と、古い索引の行には無い（nil）
+    /// 索引の「どれくらい知られた所か」（1〜9、大きいほど知られている。Wikipedia の言語版の数から配る側が作る）。「AI
+    /// に聞く」の並びだけが使う。点の付かない行と、古い索引の行には無い（nil）
     var fame: LenientFame? = nil
     /// 詳細の区分（`/app/data/spot-feed/<shard>.json`）。**サービスが付ける**（JSON の鍵ではない）
     var shard: String? = nil
@@ -103,10 +92,10 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
         isIndexOnly ? (seasonKinds?.value ?? []).filter { SpotBodyText.seasonOrder.contains($0) } : seasons.map(\.season)
     }
 
-    /// この季節の案内があるか。**`seasonKeys.contains(season)` と同じ答えを、配列を作らずに返す**
-    /// （2026-11-07 判断・札 #435 / #429。ホームの季節の札と段が 2,853 件を何度も走査し、行ごとに配列を作って
-    /// 解析の直後に 0.4〜1 秒メインスレッドを止めていた——Mac の積みで `seasonKeys.getter` を確認）。
-    /// 索引だけの行は台帳の綴りの季節だけを数える（`seasonKeys` の `filter` と同じ）
+    /// この季節の案内があるか。**`seasonKeys.contains(season)` と同じ答えを、配列を作らずに返す**（札 #435 / #429。
+    /// ホームの季節の札と段が 2,853 件を何度も走査し、行ごとに配列を作って解析の直後に 0.4〜1 秒メインスレッドを
+    /// 止めていた——Mac の積みで `seasonKeys.getter` を確認）。索引だけの行は台帳の綴りの季節だけを数える（`seasonKeys`
+    /// の `filter` と同じ）
     func hasSeason(_ season: String) -> Bool {
         if isIndexOnly {
             return SpotBodyText.seasonOrder.contains(season) && (seasonKinds?.value ?? []).contains(season)
@@ -126,10 +115,9 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
 
     /// 索引の行に詳細の行を重ねる。**詳細は同じ `spotId` のときだけ**使う。
     ///
-    /// 🔴 **名前・座標・地域・stage・slug などは索引の値を残す**（2026-10-07 のレビュー）。索引と区分は
-    /// 別のファイルで、CDN の入れ替わりの途中や控えの区分では食い違いうる——地図のピン・下書きの印・
-    /// 「行きたい」の鍵が詳細の側で入れ替わらないように、詳細からは**索引に無いもの**だけを足す
-    /// （写真・概要・季節/時間帯の文・時刻帯・日付）
+    /// 🔴 **名前・座標・地域・stage・slug などは索引の値を残す**。索引と区分は別のファイルで、CDN の入れ替わりの途中や
+    /// 控えの区分では食い違いうる——地図のピン・下書きの印・「行きたい」の鍵が詳細の側で入れ替わらないように、詳細からは
+    /// **索引に無いもの**だけを足す（写真・概要・季節/時間帯の文・時刻帯・日付）
     func merged(with detail: OfficialSpot) -> OfficialSpot {
         guard detail.spotId == spotId else { return self }
         var row = self
@@ -145,9 +133,9 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
         return row
     }
 
-    /// 一覧の並びに使う「写真があるか」。**詳細を重ねても答えが変わらない**（札 #1057）。
-    /// 索引の印（`hasImage`）があればそれだけで決める。詳細を重ねたあとの `photo` は、作者やライセンスが欠けると nil になり、
-    /// `hasPhoto` で並べると、詳細を読むたびに行が入れ替わって、流している一覧の中身が動いた。印が無い行は古い置き場で、写真が最初から載っている
+    /// 一覧の並びに使う「写真があるか」。**詳細を重ねても答えが変わらない**。索引の印（`hasImage`）があればそれだけで
+    /// 決める。詳細を重ねたあとの `photo` は、作者やライセンスが欠けると nil になり、`hasPhoto` で並べると、詳細を
+    /// 読むたびに行が入れ替わって、流している一覧の中身が動いた。印が無い行は古い置き場で、写真が最初から載っている
     ///
     /// 印が無い**索引だけの行**は、詳細を重ねる前も後も false に固定する（重ねたあとの `photo` で答えを変えない）
     var listHasPhoto: Bool {
@@ -177,8 +165,8 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
     struct Region: Decodable, Equatable {
         let prefecture: String?
         let city: String?
-        /// 国名（日本語表記・例「フランス」）。**日本の外の行だけ**サイトが載せる
-        /// （`lib/data/spotFeed.ts`・2026-09-29）。古い索引には無い
+        /// 国名（日本語表記・例「フランス」）。**日本の外の行だけ**サイトが載せる（`lib/data/spotFeed.ts`）。古い
+        /// 索引には無い
         var country: String? = nil
     }
 
@@ -197,9 +185,9 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
         return country
     }
 
-    /// 47都道府県のどれかに数える県（日本の行だけ・国の欄が空か「日本」の行）。スタンプ帳、県の件数、結びの表も、これで決める。
-    /// 2026-12-23 判断（札 #1057）: **国が日本の外の行は、県の欄が47の名前と同じでも県に数えない**。
-    /// 県の欄だけを見ると、海外の行が「47都道府県」の県の一覧と件数に混ざる。海外は国の段に置く
+    /// 47都道府県のどれかに数える県（日本の行だけ・国の欄が空か「日本」の行）。スタンプ帳、県の件数、結びの表も、これで
+    /// 決める。2026-12-23 判断: **国が日本の外の行は、県の欄が47の名前と同じでも県に数えない**。県の欄だけを見ると、
+    /// 海外の行が「47都道府県」の県の一覧と件数に混ざる。海外は国の段に置く
     var japanPrefecture: String? {
         guard !isAbroad, let p = region?.prefecture, RegionList.prefectures.contains(p) else { return nil }
         return p
@@ -224,10 +212,10 @@ struct SpotImage: Equatable {
     /// ライセンスの文面（Web と同じ欄名 `licenseUrl`）。CC BY・CC BY-SA は
     /// 作者・**ライセンスの URI**・出典の表示が条件。パブリックドメインなどは無い
     var licenseUrl: URL? = nil
-    /// 小さな縮小版（短い辺 約240px の JPEG・Web の索引の `image.thumbUrl`・2026-10-08〜）。
-    /// **縮小版を作れた行だけ**サイトが載せる。無い・読めない値は nil（行も写真も落とさない）
+    /// 小さな縮小版（短い辺 約240px の JPEG・Web の索引の `image.thumbUrl`）。**縮小版を作れた行だけ**サイトが載せる。
+    /// 無い・読めない値は nil（行も写真も落とさない）
     var thumbUrl: URL? = nil
-    /// 写真の縦横比（幅 ÷ 高さ・Web の詳細の `image.ar`・2026-12-27〜）。無い・使えない値は nil（写真は落とさない）
+    /// 写真の縦横比（幅 ÷ 高さ・Web の詳細の `image.ar`）。無い・使えない値は nil（写真は落とさない）
     var ratio: Double? = nil
 
     /// 小さな枠（〜100pt・地図のピン・一覧の丸・行の頭）に出す画像。**縮小版があればそれ、
@@ -235,9 +223,8 @@ struct SpotImage: Equatable {
     /// 大きな枠（スポットの画面の頭・ホームの札・今日の一問・地図の札の頭）は `url` のまま
     var smallURL: URL { thumbUrl ?? url }
 
-    /// 縮小版が読めなかったときに切り替える先（元の画像）。縮小版の無い行は nil——元の画像を
-    /// 二度読まない（`SpotThumbImage`）。Web が索引を先に出し、縮小版のファイルが CDN に
-    /// 届く前の間がありうる
+    /// 縮小版が読めなかったときに切り替える先（元の画像）。縮小版の無い行は nil——元の画像を二度読まない
+    /// （`SpotThumbImage`）。Web が索引を先に出し、縮小版のファイルが CDN に届く前の間がありうる
     var smallFallbackURL: URL? {
         guard let thumbUrl, thumbUrl != url else { return nil }
         return url
@@ -255,10 +242,9 @@ struct SpotImage: Equatable {
     /// 出典の1行を、**文字は `credit` と同じまま**、部分にリンクを付けて返す:
     /// 「写真: 作者」→ 出典のページ（`pageUrl`）・「ライセンス」→ 文面（`licenseUrl`）。
     ///
-    /// Web（`SpotGuideClient`）は「写真: 作者 / ライセンス（文面へ）/ Wikimedia Commons
-    /// （出典のページへ）」で、出典へのリンクは末尾の「Wikimedia Commons」に付く。
-    /// アプリは**画面の文字を変えない**ため末尾の語は足さず、出典のページへの
-    /// リンクを作者の側に付ける（リンク先の2つは Web と同じ）
+    /// Web（`SpotGuideClient`）は「写真: 作者 / ライセンス（文面へ）/ Wikimedia Commons（出典のページへ）」で、出典への
+    /// リンクは末尾の「Wikimedia Commons」に付く。アプリは**画面の文字を変えない**ため末尾の語は足さず、出典の
+    /// ページへのリンクを作者の側に付ける（リンク先の2つは Web と同じ）
     var linkedCredit: AttributedString {
         var head = AttributedString(creditAuthor)
         head.link = pageUrl
@@ -318,9 +304,8 @@ struct LenientSpotImage: Decodable, Equatable {
         return url
     }
 
-    /// 出典のページ・ライセンスの文面の URL。**http は https に上げる**（Web の
-    /// `spotCoverImage` と同じ扱い。台帳には `http://creativecommons.org/…` が141件ある）。
-    /// 空・https/http 以外は nil（押せないリンクを出さない）
+    /// 出典のページ・ライセンスの文面の URL。**http は https に上げる**（Web の`spotCoverImage` と同じ扱い。台帳には
+    /// `http://creativecommons.org/…` が141件ある）。空・https/http 以外は nil（押せないリンクを出さない）
     static func httpsURL(_ raw: String?) -> URL? {
         guard var s = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return nil }
         if s.hasPrefix("http://") { s = "https://" + s.dropFirst("http://".count) }
@@ -409,17 +394,14 @@ struct LenientTimeOfDayGuide: Decodable, Equatable {
     }
 }
 
-/// 1件ずつ復号して、**読めなかった行だけを落とす**入れ物
-/// （`LenientPhotoList` と同じ理由・同じ形）。
+/// 1件ずつ復号して、**読めなかった行だけを落とす**入れ物（`LenientPhotoList` と同じ理由・同じ形）。
 ///
-/// **同じ `spotId` の2行目以降も落とす（先勝ち）。** 画面は `spotId` を
-/// `Identifiable` の鍵に並べる（近くの撮影スポットの `ForEach(id: \.spot.id)`）
-/// ので、重なると同じ札が2つ並ぶ。落とした数は `dropped` に入れる。
+/// **同じ `spotId` の2行目以降も落とす（先勝ち）。** 画面は `spotId` を`Identifiable` の鍵に並べる（近くの
+/// 撮影スポットの `ForEach(id: \.spot.id)`）ので、重なると同じ札が2つ並ぶ。落とした数は `dropped` に入れる。
 ///
-/// 加えて、**鍵になる3つ（`spotId`・`slug`・`name`）が空の行も落とす**。
-/// 型は合っていても、空の `slug` は「行きたい」の鍵を `SPOT-` だけにし、
-/// 空の名前は札に何も出さない——Web 側の門（`reviewBlockers`）が塞いでいる
-/// 形だが、索引を読む側でも受け止める。
+/// 加えて、**鍵になる3つ（`spotId`・`slug`・`name`）が空の行も落とす**。型は合っていても、空の `slug` は「行きたい」の
+/// 鍵を `SPOT-` だけにし、空の名前は札に何も出さない——Web 側の門（`reviewBlockers`）が塞いでいる形だが、索引を読む
+/// 側でも受け止める。
 struct LenientOfficialSpotList: Decodable {
 
     let spots: [OfficialSpot]

@@ -4,7 +4,7 @@ import CoreSpotlight
 import UniformTypeIdentifiers
 #endif
 
-/// 端末の検索（Spotlight）の索引を書き換える係（案8・2026-12-11）。中身は `OwnSpotlight` が決める。
+/// 端末の検索（Spotlight）の索引を書き換える係（案8）。中身は `OwnSpotlight` が決める。
 ///
 /// 書くたびに自分の区分（`OwnSpotlight.domain`）を消してから載せ直す（消した写真・旅を残さない）。
 /// Linux の型の確かめでは CoreSpotlight が無いので、何もしない形になる。

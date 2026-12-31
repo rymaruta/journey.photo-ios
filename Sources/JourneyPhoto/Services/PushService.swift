@@ -12,15 +12,14 @@ struct PushService {
         self.api = api
     }
 
-    /// このアプリが持っている通知の文言の段（サーバーの `devices.ts` の `PUSH_KEYS_LATEST`・2026-11-15 札 #618）。
+    /// このアプリが持っている通知の文言の段（サーバーの `devices.ts` の `PUSH_KEYS_LATEST`）。
     ///
-    /// サーバーは通知の文を鍵（`NOTIF_COMMENT_REPLY` など）で送り、端末が `Localizable.strings` で引く。
-    /// **鍵を持たない古いアプリは鍵の文字列をそのまま出す**ので、サーバーは段を名乗った端末にだけ新しい鍵を送る。
-    /// 段 2 = `NOTIF_COMMENT_REPLY`・`NOTIF_STORY_MENTION`・`NOTIF_STORY_SHARE` を持つ（`NotificationTextTests` が見る）。
-    /// 段 3 = 夜の知らせを朝にまとめる鍵（`NOTIF_NIGHT_*`・2026-12-13）を持つ。サーバーは段 3 の端末にだけ、
-    /// その人の時間の 23 時から 7 時のいいねとフォローを止めて、7 時に1つにまとめて送る。
-    /// 段 4 = コメントで呼んだ知らせの鍵（`NOTIF_COMMENT_MENTION`・2026-12-14・#901）を持つ。
-    /// **鍵を足して段を上げるときは、サーバーの段と一緒に上げる**
+    /// サーバーは通知の文を鍵（`NOTIF_COMMENT_REPLY` など）で送り、端末が `Localizable.strings` で引く。**鍵を持たない
+    /// 古いアプリは鍵の文字列をそのまま出す**ので、サーバーは段を名乗った端末にだけ新しい鍵を送る。段 2 =
+    /// `NOTIF_COMMENT_REPLY`・`NOTIF_STORY_MENTION`・`NOTIF_STORY_SHARE` を持つ（`NotificationTextTests` が見る）。段 3
+    /// = 夜の知らせを朝にまとめる鍵（`NOTIF_NIGHT_*`）を持つ。サーバーは段 3 の端末にだけ、その人の時間の 23 時から 7
+    /// 時のいいねとフォローを止めて、7 時に1つにまとめて送る。段 4 = コメントで呼んだ知らせの鍵
+    /// （`NOTIF_COMMENT_MENTION`）を持つ。**鍵を足して段を上げるときは、サーバーの段と一緒に上げる**
     static let pushKeys = 4
 
     /// 端末を登録する。`POST /user/devices`
@@ -40,8 +39,7 @@ struct PushService {
 
     /// 端末を外す。`DELETE /user/devices`
     ///
-    /// **ログアウトの前に呼ぶ。** あとだと認証が通らず、外せないまま
-    /// 次にその端末を使う別の人へ通知が飛ぶ。
+    /// **ログアウトの前に呼ぶ。** あとだと認証が通らず、外せないまま次にその端末を使う別の人へ通知が飛ぶ。
     func unregister(token: String) async throws {
         struct Body: Encodable { let token: String }
         try await api.authorizedVoid(.delete, "/user/devices", body: Body(token: token))

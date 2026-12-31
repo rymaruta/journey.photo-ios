@@ -16,7 +16,7 @@ struct NotificationService {
         /// （2026-11-10 から）。**アプリで数え直さない**（数え方をサーバーと割らない）。欄が無い（口が古い）ときは nil
         var unreadExcludingDm: Int?
 
-        /// ベルの未読（2026-11-10・札 #505）。受信箱に入った返信はベルに出さないので数えない。欄が無ければ `unread`
+        /// ベルの未読。受信箱に入った返信はベルに出さないので数えない。欄が無ければ `unread`
         var bellUnread: Int { max(0, unreadExcludingDm ?? unread) }
 
         private enum CodingKeys: String, CodingKey { case items, unread, unreadExcludingDm }
@@ -43,29 +43,20 @@ extension NotificationService.Page {
 
 /// 1件のお知らせ。`api-user/src/notify.ts` の型に対応する。
 ///
-/// **知らない種類は何も出さない**——サーバーが種類を足したときに、
-/// 既定の文言で嘘を出すより、出さない方がまし（Web 側の
+/// **知らない種類は何も出さない**——サーバーが種類を足したときに、既定の文言で嘘を出すより、出さない方がまし（Web 側の
 /// `NotificationsBell` と同じ判断）。
 struct AppNotification: Decodable, Identifiable, Equatable {
 
     enum Kind: String, Decodable {
         case like, comment, follow, storyreply, badge, inspired, storymention, storyshare, commentreply, commentmention
-        // `commentmention`＝コメントで呼ばれた（@名前・2026-12-14・#901・`comments.ts`）。`photoId` はコメントの付いた写真、
-        // `commentId` は呼んだコメント（押すとそのコメントへ）。写真の持ち主と返信の相手には届かない（今までの知らせ1つだけ）。
-        // `storyshare`＝自分の写真をストーリーで紹介された（2026-11-11・札 #541 の ①・`stories.ts`）。`photoId`・`photoSrc` は
-        // **紹介された自分の写真**（押すとそこへ）、`byId` / `byName` は紹介した人。
-        // `commentreply`＝自分のコメントに返信が付いた（同 ②・`comments.ts`）。`photoId` はコメントの付いた写真（押すとそこへ）。
-        // `storymention`＝ストーリーでメンションされた（2026-11-09・`notify.ts`・札 #505）。`photoId` はそのストーリーの id、
-        // `byId` / `byName` は投稿者。押したら投稿者のプロフィール（ストーリーは24時間で消えるので、写真としては開かない）
-        // `inspired`＝「この写真を見て撮影」（2026-10-14・`api-user/src/inspired.ts`）。だれかが**自分の写真を元に**
-        // 撮った写真を公開した。`photoId`・`photoSrc` は**付けた人の新しい写真**（押すとそこへ）、
-        // `sourcePhotoId` は元になった自分の写真。1枚につき1回だけ届く。
-        // 🔴 **サーバーの種別（`notify.ts` の union）は `{` の直後の1行目の `case` に並べる**——Web 版との
-        // 突き合わせ（`check-api-parity.py`）はそこだけを読む。別の行に置くと「アプリが知りません」と NG になる
-        /// 光と天気の知らせ（Pro・前の晩 20:00 のプッシュ・2026-10-09）。**プッシュにだけ来る**——
-        /// サーバーはお知らせの一覧に積まない（`lightForecast.ts` の `alertOne`）。押したら一覧
-        /// 「行きたい場所の光」を開く。一覧に紛れ込んでも行の文言を持たないので描かれない
-        /// （`NotificationText.line`）
+        // `photoId` の意味は種別で違う:
+        // - `commentmention`、`commentreply`: コメントの付いた写真（`commentId` は呼んだコメント）
+        // - `storyshare`: 紹介された自分の写真。`byId` は紹介した人
+        // - `storymention`: ストーリーの id。押したら投稿者のプロフィール（ストーリーは24時間で消える）
+        // - `inspired`: **付けた人の新しい写真**。`sourcePhotoId` が元になった自分の写真
+        // 🔴 **サーバーの種別（`notify.ts` の union）は `{` の直後の1行目の `case` に並べる。** Web 版との突き合わせ（`check-api-parity.py`）は
+        // そこだけを読む
+    /// 光と天気の知らせ（Pro・前の晩のプッシュ）。**プッシュにだけ来る**（お知らせの一覧には積まない）。押したら「行きたい場所の光」を開く
         case light
     }
 
@@ -92,8 +83,8 @@ struct AppNotification: Decodable, Identifiable, Equatable {
     /// `storyreply` だけ: 文字の返信がメッセージの**ふつうの受信箱**に入った会話。**この行はベルに出さない**
     /// （受信箱と二重になる・`NotificationsView.shown`）。リクエストの棚に入った回は付かない（ベルが唯一の知らせ）
     let dmConvId: String?
-    /// `commentreply`: 返信のコメントの id（札 #541）。`comment`（2026-11-18 から・案 B4）: 付いたコメントの id。
-    /// どちらも押すとそのコメントの位置で返信の欄を開く。形の崩れた値は捨てる
+    /// `commentreply`: 返信のコメントの id。`comment`（2026-11-18 から・案 B4）: 付いたコメントの id。どちらも
+    /// 押すとそのコメントの位置で返信の欄を開く。形の崩れた値は捨てる
     let commentId: String?
     /// `comment` だけ（2026-11-18 から・案 B4）: コメントの本文の抜粋（サーバーが 80 字で切る・`commentExcerpt.ts`）。
     /// 行に「：「…」」で出す。空・空白だけは nil（古い行・消されたコメントは持たない）
@@ -102,8 +93,7 @@ struct AppNotification: Decodable, Identifiable, Equatable {
     /// メッセージの受信箱に出すので、ベルには出さない行か
     var isInMessages: Bool { kind == .storyreply && dmConvId != nil }
 
-    /// サーバーは id を持たない。並びは安定しているので、
-    /// 時刻と相手と写真の組で区別する
+    /// サーバーは id を持たない。並びは安定しているので、時刻と相手と写真の組で区別する
     var id: String {
         var parts = [t ?? "", byId ?? "", photoId ?? "", kind?.rawValue ?? ""]
         // メダルは同じ時刻に2つ届きうる（段が2つ上がった・2種類同時）ので鍵と段でも分ける
@@ -129,8 +119,7 @@ struct AppNotification: Decodable, Identifiable, Equatable {
         self.targetUserId = try container.decodeIfPresent(String.self, forKey: .targetUserId)
         self.t = try container.decodeIfPresent(String.self, forKey: .t)
         self.deleted = try container.decodeIfPresent(Bool.self, forKey: .deleted)
-        // 段は数でも数の文字列でも読む（プッシュの中身は文字にして通す・`fromPush`）。
-        // 壊れていても行は落とさない
+        // 段は数でも数の文字列でも読む（プッシュの中身は文字にして通す・`fromPush`）。壊れていても行は落とさない
         let rawKey: String? = try? container.decodeIfPresent(String.self, forKey: .key)
         self.key = (rawKey?.isEmpty ?? true) ? nil : rawKey
         self.tier = LenientInt.read(container, .tier)
@@ -149,11 +138,10 @@ struct AppNotification: Decodable, Identifiable, Equatable {
 
     /// 押されたプッシュ通知の中身から、行き先を決めるための1件を作る。
     ///
-    /// サーバーは中身の最上位に `type`・`photoId`・`byId`・`targetUserId`（メダルは `key`・`tier`、
-    /// この写真を見て撮影は `sourcePhotoId`）を入れて送る
-    /// （`api-user/src/notify.ts` の `deliverPush`・`apns.ts` の `pushPayload`）。
-    /// **お知らせの一覧と同じ復号を通す**——知らない種類は nil のまま（行き先なし）。
-    /// 文字列でない値・`aps` は読まない。種類が無ければ nil（押しても一覧を開くだけ）
+    /// サーバーは中身の最上位に `type`・`photoId`・`byId`・`targetUserId`（メダルは `key`・`tier`、この写真を見て撮影は
+    /// `sourcePhotoId`）を入れて送る（`api-user/src/notify.ts` の `deliverPush`・`apns.ts` の `pushPayload`）。**お
+    /// 知らせの一覧と同じ復号を通す**——知らない種類は nil のまま（行き先なし）。文字列でない値・`aps` は読まない。
+    /// 種類が無ければ nil（押しても一覧を開くだけ）
     static func fromPush(_ userInfo: [AnyHashable: Any]) -> AppNotification? {
         var fields: [String: String] = [:]
         for key in ["type", "photoId", "byId", "targetUserId", "key", "sourcePhotoId", "commentId"] {

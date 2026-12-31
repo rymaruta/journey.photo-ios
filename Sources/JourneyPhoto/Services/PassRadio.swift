@@ -4,39 +4,24 @@ import Foundation
 @preconcurrency import CoreBluetooth
 import Combine
 
-/// すれちがいの電波（Bluetooth Low Energy・2026-10-16）。
+/// すれちがいの電波（Bluetooth Low Energy）。サーバーを使わず、近くの人を見つける。
 ///
-/// **2026-10-16 判断: サーバーを使わず、近くの人を Bluetooth で見つける。**
-///
-/// 1. 自分の端末は、アプリ固有のサービス（`serviceUUID`）で広告する（周辺機器の役）。特性は1つ
-///    （`characteristicUUID`・読むだけ）で、中身は `PassExchange.Payload`（版・乗車券の写真の id・
-///    出身を出すか・ひとこと）。値は特性に焼いて渡す（読みの依頼に応える処理を持たない）
-/// 2. 同時に、同じサービスを探す（中心の役）。見つけたら繋いで特性を1つ読み、**読んだらすぐ切る**
+/// 1. アプリ固有のサービス（`serviceUUID`）で広告する。特性は1つ（`characteristicUUID`・読むだけ）で、中身は `PassExchange.Payload`
+/// 2. 同時に、同じサービスを探す。見つけたら繋いで特性を1つ読み、**読んだらすぐ切る**
 /// 3. 読んだ中身は `PassStore` が綴じる。**同じ相手（同じ写真）は1日1回まで**（`PassStore.accepts`）
 ///
-/// 🔴 **中身は暗号化していない・誰でも読める**（2026-10-16 の読み直し）。アプリでなくても、近くで
-/// Bluetooth を調べる道具（LightBlue など）から繋げば、乗車券の写真の id とひとことが読める。写真の id から
-/// 公開一覧で持ち主が分かり、**値は乗車券を変えるまで日をまたいでも同じ**。誰が読んだかはこちらでは分からず、
-/// ブロックした人の端末にも届きうる。画面と説明の文はこの事実に合わせてある（`PassSettingsView`）。
-/// 値を日ごとに変わる形で包む・サーバーで回る合言葉にする案は owner が決める（v1 ではしない）
+/// 🔴 **中身は暗号化していない。誰でも読める。** Bluetooth を調べる道具から、乗車券の写真の id とひとことが読め、公開一覧で持ち主が分かる。
+/// 値は乗車券を変えるまで同じ。誰が読んだかは分からず、ブロックした人の端末にも届きうる。画面と説明の文はこの事実に合わせる（`PassSettingsView`）。
 ///
-/// 背景でも動くように `bluetooth-central`・`bluetooth-peripheral` の背景の仕事を宣言してあり
-/// （`project.yml`）、OS に起こされたときのために復元の識別子を付ける。
+/// 背景でも動くように `bluetooth-central`、`bluetooth-peripheral` を宣言し（`project.yml`）、復元の識別子を付ける。背景での動き（Apple の文書）:
+/// - 探す側が背景だと、探す間隔が長くなる。広告する側が背景だと、**その UUID を名指しで探している iOS 端末にだけ**見つかる。
+///   背景どうしで見つかるかは**確かめていない**
+/// - 起こされたアプリが使えるのはおよそ 10 秒
+/// - **利用者がアプリを上へ払って終わらせると、起こされない**。次に開くまで交換しない
+/// - 画面が消えている間は背景と同じ扱い。帳はロック中にも書ける保護にしてある（`PassStore.save`）
 ///
-/// ⚠️ **背景での動き（2026-11-10 に Apple の文書で確かめた事実・「すぐ届く」にしたときの読み直し）**
-/// （Core Bluetooth Programming Guide「Core Bluetooth Background Processing for iOS Apps」・TN3115）:
-/// - 探す側が背景: 重ねて受ける指定（`AllowDuplicates`）は無視され、同じ相手の知らせは1回にまとめられる。
-///   **背景のアプリしか探していないと、探す間隔が長くなり、見つかるまで時間がかかることがある**（間隔の数字は書かれていない）
-/// - 広告する側が背景: サービスの UUID は「あふれ領域」に移り、**その UUID を名指しで探している iOS 端末にだけ**
-///   見つかる（こちらは名指しで探している）。広告の頻度も下がることがある。背景の端末が背景の広告を見つけられるかは
-///   文書に書かれておらず、**確かめていない**（実機2台が要る）
-/// - 起こされたアプリが使えるのはおよそ 10 秒（文書）。読むのは特性1つで、綴じるのは端末の中だけ
-/// - **利用者がアプリを上へ払って終わらせると、Bluetooth の出来事で起こされない**（TN3115）。次に開くまで交換しない
-/// - 画面が消えている（ロック中）は背景と同じ扱い。帳はロック中にも書ける保護にしてある（`PassStore.save`）
-///
-/// 2026-11-25（Swift 6）: **メインアクタに置く。** 電波の管理役は `queue: nil` で作るので、受け手の呼び出しはみな
-/// メインスレッドに来る。受け手の約束（`CBCentralManagerDelegate` など）はアクタに属さない形なので、
-/// `@preconcurrency` の適合にして、呼ばれたときにメインアクタの上かを実行時に確かめる
+/// **メインアクタに置く**（管理役は `queue: nil` で作るので、受け手はみなメインスレッドに来る）。受け手の約束はアクタに属さない形なので
+/// `@preconcurrency` で適合する
 @MainActor
 final class PassRadio: NSObject, ObservableObject, PassRadioLink {
 
@@ -46,9 +31,9 @@ final class PassRadio: NSObject, ObservableObject, PassRadioLink {
     nonisolated static let serviceUUID = CBUUID(string: "6A3E2C1B-7F44-4D0B-9C3E-1B5A0D2F8E61")
     /// 版 1 の中身の特性（前のアプリが読む・ひとことまで）
     nonisolated static let characteristicUUID = CBUUID(string: "6A3E2C1C-7F44-4D0B-9C3E-1B5A0D2F8E61")
-    /// 版 2 の中身の特性（発・着の字つき・2026-10-16）。**版 1 と並べて出す**——前のアプリとも交換できる
+    /// 版 2 の中身の特性（発・着の字つき）。**版 1 と並べて出す**——前のアプリとも交換できる
     nonisolated static let characteristicV2UUID = CBUUID(string: "6A3E2C1D-7F44-4D0B-9C3E-1B5A0D2F8E61")
-    /// 版 3 の中身の特性（券面の番号つき・2026-10-17）。**版 1・2 と並べて出す**——版 2 までの前のアプリとも交換できる
+    /// 版 3 の中身の特性（券面の番号つき）。**版 1・2 と並べて出す**——版 2 までの前のアプリとも交換できる
     nonisolated static let characteristicV3UUID = CBUUID(string: "6A3E2C1E-7F44-4D0B-9C3E-1B5A0D2F8E61")
 
     /// 読む特性を選ぶ: **版 3 があれば版 3、無ければ版 2、無ければ版 1**（前のアプリの端末は版 2 か 1 だけを出している）
@@ -90,9 +75,9 @@ final class PassRadio: NSObject, ObservableObject, PassRadioLink {
     /// 台帳が待っている端末。**手放すと接続が切れる**ので、終わるまで持つ
     private var peripherals: [UUID: CBPeripheral] = [:]
 
-    /// 電波の管理者が知らせてきた Bluetooth の状態（設定の画面の案内・2026-10-16）。
-    /// 🔴 **Bluetooth を切っても何も知らせていなかった**——オンのまま、すれちがいが黙って止まっていた。
-    /// 管理者を手放したら（止めた）分からないので `.unknown` に戻す
+    /// 電波の管理者が知らせてきた Bluetooth の状態（設定の画面の案内）。🔴 **Bluetooth を切っても何も
+    /// 知らせていなかった**——オンのまま、すれちがいが黙って止まっていた。管理者を手放したら（止めた）分からないので
+    /// `.unknown` に戻す
     @Combine.Published private(set) var powerState: CBManagerState = .unknown
 
     /// 設定の画面に「Bluetooth がオフです」を出すか。すれちがいをオンにしていて、電源が切れているときだけ
@@ -100,8 +85,7 @@ final class PassRadio: NSObject, ObservableObject, PassRadioLink {
         enabled && state == .poweredOff
     }
 
-    /// 載せる中身を決める。**nil なら止めて、電波の管理者も手放す**
-    /// （手放さないと OS の Bluetooth の印が残る）。
+    /// 載せる中身を決める。**nil なら止めて、電波の管理者も手放す**（手放さないと OS の Bluetooth の印が残る）。
     ///
     /// 🔴 **初めて管理者を作ったときに、OS の Bluetooth の許可のダイアログが出る**。
     /// オンにする説明（`PassIntroSheet`）を見せてからだけ呼ぶ
@@ -138,8 +122,8 @@ final class PassRadio: NSObject, ObservableObject, PassRadioLink {
     /// Bluetooth の許可をいま尋ねる（オンにする説明の「オンにする」を押したとき）。まだ尋ねていないときだけ
     /// 管理者を作り、交換してよい時でなければ、答えが来たところで手放す（`centralManagerDidUpdateState`）。
     ///
-    /// 2026-10-16 判断: 「旅のあいだ」では、家から離れた日まで電波を出さない。そのときに初めて尋ねると、
-    /// 旅先で何の前触れもなくダイアログが出るので、説明を読んだその場で尋ねる
+    /// 「旅のあいだ」では、家から離れた日まで電波を出さない。そのときに初めて尋ねると、旅先で何の前触れもなく
+    /// ダイアログが出るので、説明を読んだその場で尋ねる
     func requestAuthorization() {
         guard CBManager.authorization == .notDetermined, central == nil else { return }
         central = CBCentralManager(delegate: self, queue: nil,
@@ -412,7 +396,7 @@ extension PassRadio: @preconcurrency CBPeripheralManagerDelegate {
             retriedPayload = nil
             if !peripheral.isAdvertising { startAdvertising(peripheral) }
         case .stop:
-            // **足せなかったサービスを広告しない**（前の版は .clear でも広告へ進んでいた・2026-10-16 の読み直し）
+            // **足せなかったサービスを広告しない**
             peripheral.stopAdvertising()
         case .stopAndRetry:
             peripheral.stopAdvertising()

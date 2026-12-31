@@ -279,10 +279,10 @@ extension TravelStoryRenderer {
         let left = rect.minX + u(5)
         let right = rect.maxX - u(5)
         let inner = right - left
-        // 上の段: JOURNEY PASS だけ。右上の場面の日本語（行ってきます・今ここ・ただいま）は描かない
-        // （2026-11-14 判断: owner「今ここ」がダサいのでなくていい。場面は下の眉ラベル TO・NOW・FROM で伝わる）。
-        // 段の高さと字の並びの線は、前に右上にあった明朝 4.8 の行のまま残す——本体の高さ（`passBodyHeight`）が
-        // 決まっているので、段を詰めると下の字がミシン目から離れて、本体の下に空きができる（章の模型の縦の釣り合いを保つ）
+        // 上の段: JOURNEY PASS だけ。右上の場面の日本語（行ってきます・今ここ・ただいま）は描かない（owner「今ここ」が
+        // ダサいのでなくていい。場面は下の眉ラベル TO・NOW・FROM で伝わる）。段の高さと字の並びの線は、前に右上にあった
+        // 明朝 4.8 の行のまま残す——本体の高さ（`passBodyHeight`）が決まっているので、段を詰めると下の字がミシン目から
+        // 離れて、本体の下に空きができる（章の模型の縦の釣り合いを保つ）
         var y = rect.minY + u(4.4)
         let top = sans(u(2.9), .heavy)
         let row = mincho(u(4.8))
@@ -625,7 +625,7 @@ extension TravelStoryRenderer {
             let titleFont = mincho(u(7))
             text(caption.title, font: titleFont, color: .white, at: CGPoint(x: box.minX, y: box.minY),
                  maxWidth: box.width, align: .center)
-            // 2行目: 日付（細め・白 80%）と何日目（太め・白）を、中黒でなく余白（3cqw）で分けて並べる（2026-11-12）
+            // 2行目: 日付（細め・白 80%）と何日目（太め・白）を、中黒でなく余白（3cqw）で分けて並べる
             if !caption.sub.isEmpty {
                 let y = box.minY + titleFont.lineHeight + u(1.4)
                 let gap = u(3)

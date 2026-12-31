@@ -1,8 +1,8 @@
 #if !os(Linux)
 import UIKit
 
-/// 描画の線を画像に焼き込む（Core Graphics・2026-11-09）。**Linux の模型には無い口を使うので、
-/// 本物の UIKit がある環境だけ**（`SignatureShareCardRenderer` と同じ扱い）。呼ぶ側も `#if !os(Linux)` で囲む。
+/// 描画の線を画像に焼き込む（Core Graphics）。**Linux の模型には無い口を使うので、本物の UIKit がある環境だけ**
+/// （`SignatureShareCardRenderer` と同じ扱い）。呼ぶ側も `#if !os(Linux)` で囲む。
 ///
 /// 命令・太さ・不透明度は画面の `Canvas`（`StoryDrawingPaint`）と同じもの（`StoryDrawingGeometry`・`StoryPenTool.opacity`）から。
 /// **線だけを透明な層にまとめて描いてから写真へ重ねる**——消しゴム（`.clear`）は層の中の線だけを消し、写真は消さない。

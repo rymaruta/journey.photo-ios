@@ -1,7 +1,7 @@
 import Foundation
 import Combine
 
-/// 投稿の入口の「旅の下書き」に出す旅（2026-12-27 判断・札 #874 の 6・板 EntryPostA）。
+/// 投稿の入口の「旅の下書き」に出す旅（札 #874 の 6・板 EntryPostA）。
 ///
 /// 旅は端末の一冊（`DeviceTripShelfStore`）、投稿済みかどうかは**ホームが読んだ自分の写真**で決める。
 /// 写真の一覧を開くたびに読み直さないので、開いた瞬間から正しい数が出る。
@@ -43,7 +43,7 @@ final class TripDraftShelf: ObservableObject {
     }
 
     /// 写真が上がった（一部だけ上がった回も・`PostUploadCenter`）。**ホームが読み直すのを待たない**——ほかの札にいる間は
-    /// 読み直さないので、投稿の入口に、載せた写真も入った旅がそのまま並んでいた（2026-12-29）
+    /// 読み直さないので、投稿の入口に、載せた写真も入った旅がそのまま並んでいた
     func add(_ posted: [Photo], for userId: String?) {
         guard !posted.isEmpty, let userId, owner == userId else { return }
         let had = Set(photos.map(\.id))
@@ -57,7 +57,6 @@ final class TripDraftShelf: ObservableObject {
     }
 
     /// 旅の写真が上がった（ホームの札を下ろす・`DevelopProgress.postedEnd`）。**送る前には下ろさない**
-    /// （前は投稿の画面を開いただけで「二度と出さない」にしていて、やめた人にも戻らなかった・2026-12-28）
     func markPosted(_ trip: LibraryTrip, for userId: String?, store: DevelopProgressStore = .forHome(), now: Date = Date()) {
         store.markPosted(trip, for: userId, now: now)
         revision += 1
@@ -77,15 +76,15 @@ final class TripDraftShelf: ObservableObject {
     /// 送っている写真が変わった（`PostUploadCenter.heldShotIds`）
     func noteChanged() { revision += 1 }
 
-    /// もう投稿の途中にある端末の写真（係が送っている写真と、送信の控えか下書きに残っている写真・2026-12-29）。
-    /// **旅の id ではなく写真で見る**——同じ写真が、ホームの旅、今日撮った写真、旅行プランの一冊の別々の id に入っている
+    /// もう投稿の途中にある端末の写真（係が送っている写真と、送信の控えか下書きに残っている写真）。**旅の id ではなく
+    /// 写真で見る**——同じ写真が、ホームの旅、今日撮った写真、旅行プランの一冊の別々の id に入っている
     func heldShotIds(for userId: String?, drafts: UploadDraftStore = UploadDraftStore()) -> Set<String> {
         guard let userId else { return [] }
         return PostUploadCenter.shared.heldShotIds.union(stored(for: userId, drafts: drafts).trip)
     }
 
-    /// 旅でない投稿の途中にある端末の写真（グループに足した写真、写真の一覧から選んだ写真など・2026-12-30）。
-    /// 旅の札は消さず、残りの写真だけを出す（1枚を下書きに置いただけで、旅ごと消さない・`DevelopTrips.leavingOut`）
+    /// 旅でない投稿の途中にある端末の写真（グループに足した写真、写真の一覧から選んだ写真など）。旅の札は消さず、残りの
+    /// 写真だけを出す（1枚を下書きに置いただけで、旅ごと消さない・`DevelopTrips.leavingOut`）
     func looseShotIds(for userId: String?, drafts: UploadDraftStore = UploadDraftStore()) -> Set<String> {
         guard let userId else { return [] }
         return PostUploadCenter.shared.looseShotIds.union(stored(for: userId, drafts: drafts).loose)

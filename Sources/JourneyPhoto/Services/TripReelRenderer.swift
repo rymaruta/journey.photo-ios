@@ -5,7 +5,7 @@ import AVFoundation
 import ImageIO
 #endif
 
-/// 旅の縦の動画（`TripReel`）を mp4 に書き出す（2026-12-13 判断・次のおすすめ6案の案2）。
+/// 旅の縦の動画（`TripReel`）を mp4 に書き出す（次のおすすめ6案の案2）。
 ///
 /// 1コマずつ CoreGraphics で描いて `AVAssetWriter` に渡す（H.264・1080×1920・30コマ/秒・15秒・音なし）。
 /// 字と写真は旅をストーリーにの絵と同じ部品で描く（`TravelStoryRenderer` の明朝・字・写真の読み方）。

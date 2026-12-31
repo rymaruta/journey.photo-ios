@@ -1,20 +1,14 @@
 import CryptoKit
 import Foundation
 
-/// 「Apple でサインイン」のサーバーの口（札 #601・2026-11-23 owner「すすめたい！」）。
+/// 「Apple でサインイン」のサーバーの口（`api-user/src/appleSignin.ts`・別スタック）。
 ///
-/// 流れ（押す回数は2回: ボタン → Face ID）:
-/// 1. 乱数の nonce を作り、その **SHA-256** を Apple の頼みに入れる。Apple の標準シートで identity token・
-///    認可コード・（初回だけ）名前を受け取る（`SignInView`）
-/// 2. `POST /auth/apple`: identity token と **nonce の元の値**を渡す。サーバーが Apple の鍵で確かめ、
-///    元の値の SHA-256 が token の nonce と同じかを照らし（使った nonce は1回きり）、**今の Cognito の利用者**を決める
-///    （結ぶ・作る）。答えは Cognito のユーザー名と**使い捨ての券**（5分）
-/// 3. Cognito の CUSTOM_AUTH でそのユーザー名にログインし、券を答えに出す
-///    （`AuthGateway.signInWithTicket`）。出てくるのは今と同じ Cognito のトークン
+/// 1. 乱数の nonce を作り、その **SHA-256** を Apple の頼みに入れる。標準シートで identity token、認可コード、（初回だけ）名前を受け取る
+/// 2. `POST /auth/apple` に identity token と **nonce の元の値**を渡す。サーバーが確かめ（nonce は1回きり）、**今の Cognito の利用者**を決める。
+///    答えは Cognito のユーザー名と**使い捨ての券**（5分）
+/// 3. Cognito の CUSTOM_AUTH でそのユーザー名にログインし、券を答えに出す（`AuthGateway.signInWithTicket`）
 ///
-/// 退会のときの Apple の取り消しはサーバーの退会（`DELETE /user/account`）が行う（2026-11-23 確かめ役の指摘）
-///
-/// サーバーの作りは photo-gallery の `api-user/src/appleSignin.ts`（別スタック `serverless.apple-signin.yml`）。
+/// 退会のときの Apple の取り消しは、サーバーの退会（`DELETE /user/account`）が行う
 struct AppleSignInService {
 
     private let api: APIClient
@@ -33,8 +27,8 @@ struct AppleSignInService {
         await availability() ?? false
     }
 
-    /// サーバーの答え。**はっきり答えたときだけ** true / false、圏外・サーバーの不調は nil
-    /// （前回の答えを変えない・`ExternalSignInMemory`・2026-11-23 判断）。口がまだ無い 404・読めない答えは false
+    /// サーバーの答え。**はっきり答えたときだけ** true / false、圏外・サーバーの不調は nil（前回の答えを
+    /// 変えない・`ExternalSignInMemory`）。口がまだ無い 404・読めない答えは false
     func availability() async -> Bool? {
         do {
             return try await api.anonymous(.get, "/auth/apple/status", as: Status.self).available
@@ -153,9 +147,9 @@ enum AppleSignInName {
 
 /// Apple・Google の頼みに入れる使い捨ての印（nonce）。
 ///
-/// 🔴 **提供元には SHA-256（`hashed`）を、サーバーには元の値（`raw`）を渡す**（Apple の案内どおり・
-/// 2026-11-23 確かめ役の指摘。Google も同じ形・札 #715）。サーバーは「元の値の SHA-256 が token の nonce と同じか」を照らし、
-/// 使った nonce を1回きりにする。ID トークンだけ盗まれても、元の値が無いので入れない
+/// 🔴 **提供元には SHA-256（`hashed`）を、サーバーには元の値（`raw`）を渡す**（Apple の案内どおり・2026-11-23 確かめ
+/// 役の指摘。Google も同じ形）。サーバーは「元の値の SHA-256 が token の nonce と同じか」を照らし、使った nonce を
+/// 1回きりにする。ID トークンだけ盗まれても、元の値が無いので入れない
 typealias AppleSignInNonce = SignInNonce
 
 struct SignInNonce: Equatable, Sendable {

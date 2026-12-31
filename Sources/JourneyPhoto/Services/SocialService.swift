@@ -61,12 +61,10 @@ struct SocialService {
 
     /// **自分がいいねした写真の ID**（新しい順・要ログイン）。
     ///
-    /// これが無かった頃、「お気に入り」は**この端末に覚えたぶんしか**
-    /// 出せなかった——別の端末で押したいいねは0件に見えるのに、同じ写真の
-    /// 詳細は「いいね済み」と出る（Web が実際に踏んだ食い違い）。
+    /// これが無かった頃、「お気に入り」は**この端末に覚えたぶんしか**出せなかった——別の端末で押したいいねは0件に
+    /// 見えるのに、同じ写真の詳細は「いいね済み」と出る（Web が実際に踏んだ食い違い）。
     ///
-    /// **返るのは ID だけ。** 中身は手元の一覧から引く（サーバーで写真を
-    /// 引くと、1000件のいいねで 1000回の取得になる）。
+    /// **返るのは ID だけ。** 中身は手元の一覧から引く（サーバーで写真を引くと、1000件のいいねで 1000回の取得になる）。
     func myLikedPhotoIds() async throws -> [String] {
         try await api.authorized(.get, "/user/likes", as: MyLikes.self).photoIds
     }
@@ -76,23 +74,19 @@ struct SocialService {
     struct CloseFriends: Decodable { let userIds: [String] }
     struct CloseFriendResult: Decodable { let userId: String; let closeFriend: Bool }
 
-    /// 自分が選んだ「親しい友達」。**他人の一覧は引けない**
-    /// （誰が入っているかは本人だけのもの）。
+    /// 自分が選んだ「親しい友達」。**他人の一覧は引けない**（誰が入っているかは本人だけのもの）。
     func closeFriendIds() async throws -> [String] {
         try await api.authorized(.get, "/user/close-friends", as: CloseFriends.self).userIds
     }
 
     /// 入れる / 外す。**返ってきた状態を使う**（自分で反転しない）。
     ///
-    /// **道は文字列のまま書き下す。** 口の突き合わせ
-    /// （`Tools/check-api-parity.py`）はソースの見た目で数えるので、
-    /// メソッドを三項演算子で選んだり、道を変数に入れたりすると
-    /// **どちらも「使っていない」**に見えて、サーバーに在るのに誰も
-    /// 叩いていない口として報告される。
+    /// **道は文字列のまま書き下す。** 口の突き合わせ（`Tools/check-api-parity.py`）はソースの見た目で数えるので、
+    /// メソッドを三項演算子で選んだり、道を変数に入れたりすると**どちらも「使っていない」**に見えて、サーバーに在るのに
+    /// 誰も叩いていない口として報告される。
     ///
-    /// ⚠️ **コメントに呼び出しの形を書かない。** 検査はコメントも本文も
-    /// 区別しないので、例として書くと**在りもしない口を叩いている**ことに
-    /// なる（これを書いた最初の版で実際にそうなった）
+    /// ⚠️ **コメントに呼び出しの形を書かない。** 検査はコメントも本文も区別しないので、例として書くと**在りもしない口を
+    /// 叩いている**ことになる（これを書いた最初の版で実際にそうなった）
     func setCloseFriend(userId: String, wanted: Bool) async throws -> Bool {
         let id = try PathID.segment(userId)
         if wanted {
@@ -114,11 +108,10 @@ struct SocialService {
 
     /// いいねする。
     ///
-    /// **404 は「付かなかった」とは限らない**（`likes.ts`）。見えなくなった写真でも、
-    /// 前から付いていた回は `{error, liked: true}` の 404 が返る。付かなかったと読んで
-    /// 画面を戻すと、サーバーには付いたまま**画面から外せなくなる**。`APIError` は本文を
-    /// 持ち歩かないので、404 のときは自分の印（`GET /user/likes/{id}`・公開状態を見ない）を
-    /// 聞き直して、付いていれば「付いている・数は無し」として返す
+    /// **404 は「付かなかった」とは限らない**（`likes.ts`）。見えなくなった写真でも、前から付いていた回は
+    /// `{error, liked: true}` の 404 が返る。付かなかったと読んで画面を戻すと、サーバーには付いたまま**画面から
+    /// 外せなくなる**。`APIError` は本文を持ち歩かないので、404 のときは自分の印（`GET /user/likes/{id}`・公開状態を
+    /// 見ない）を聞き直して、付いていれば「付いている・数は無し」として返す
     func like(photoId: String) async throws -> LikeResult {
         // ⚠️ catch の中で await しない（Xcode 26.3 のコンパイラが落ちる）
         let outcome: Result<LikeResult, Error>
@@ -169,9 +162,8 @@ struct SocialService {
     /// 写真は未認証の口では閲覧者が分からず 404 になり、本人・フォロワーにも
     /// 「読み込めませんでした」と出ていた（photo-gallery #269）。答えの形は同じ。
     ///
-    /// **戻るのは「道が無い」404 のときだけ**（`APIError.isMissingRoute`・アプリが API より
-    /// 先に出た回）。サーバーが断った 404 で未認証の口に戻っても同じ 404 で、往復が増えるだけ。
-    /// 未ログインは今までどおり未認証の口
+    /// **戻るのは「道が無い」404 のときだけ**（`APIError.isMissingRoute`・アプリが API より先に出た回）。サーバーが
+    /// 断った 404 で未認証の口に戻っても同じ 404 で、往復が増えるだけ。未ログインは今までどおり未認証の口
     func comments(photoId: String, signedIn: Bool) async throws -> CommentPage {
         let id = try PathID.segment(photoId)
         guard signedIn else { return try await publicComments(id) }
@@ -198,7 +190,7 @@ struct SocialService {
 
     /// - Parameter replyTo: 返信するコメントの id（札 #541 の ②）。無ければふつうのコメント。
     ///   相手への知らせはサーバーが決める（自分自身・ブロックのある相手・退会した人には送らない・`comments.ts`）
-    /// - Parameter mentions: 呼んだ人の id（札 #901・最大5人）。呼べない人はサーバーが黙って落とす
+    /// - Parameter mentions: 呼んだ人の id（最大5人）。呼べない人はサーバーが黙って落とす
     func postComment(photoId: String, text: String, replyTo: String? = nil, mentions: [String] = []) async throws -> PhotoComment {
         struct Body: Encodable {
             let text: String
@@ -214,7 +206,7 @@ struct SocialService {
                        mentions: ids.isEmpty ? nil : ids),
             as: PostedComment.self
         ).comment
-        // 返事が来る理由ができた: 通知の説明の合図（初めての1回だけ出る・`PushPrimerStore`・2026-11-15 札 #618）
+        // 返事が来る理由ができた: 通知の説明の合図（初めての1回だけ出る・`PushPrimerStore`）
         PushPrimerStore.reachedOut()
         return posted
     }
@@ -235,8 +227,7 @@ struct SocialService {
         let likeCount: Int
     }
 
-    /// コメントにいいねを付ける（`liked: true`）か外す。何度押しても同じ結果（2026-12-13・札 #895）。
-    /// 知らせは送らない（サーバーが決める）
+    /// コメントにいいねを付ける（`liked: true`）か外す。何度押しても同じ結果。知らせは送らない（サーバーが決める）
     func setCommentLike(photoId: String, commentId: String, liked: Bool) async throws -> CommentLikeResult {
         try await api.authorized(
             liked ? .post : .delete,
@@ -257,9 +248,8 @@ struct SocialService {
     }
     struct FollowList: Decodable {
         let users: [FollowUser]
-        /// 数え札（`followstats#`）の値。**一覧の長さとは一致しない**
-        /// ——50人で切ったぶん・一覧が追いついていないぶん・ブロックで
-        /// 落としたぶんがあるため（`api-user/src/follow.ts` の注記）。
+        /// 数え札（`followstats#`）の値。**一覧の長さとは一致しない**——50人で切ったぶん・一覧が
+        /// 追いついていないぶん・ブロックで落としたぶんがあるため（`api-user/src/follow.ts` の注記）。
         let total: Int
         /// 一覧に入っている人数（サーバーがブロックの関係を落としたあと）。古いサーバー・フォロー一覧の画面は読まない。
         /// いいねした人（`photoLikers`）では、`total − listed` が名前の出ない前のいいね（`PhotoLikers.earlier`）
@@ -274,7 +264,7 @@ struct SocialService {
     func follow(userId: String) async throws -> FollowResult {
         let result = try await api.authorized(.post, "/users/\(PathID.segment(userId))/follow", as: FollowResult.self)
         await followChanged()
-        // フォローの返し・相手の反応が来る理由ができた（通知の説明の合図・2026-11-15 札 #618）
+        // フォローの返し・相手の反応が来る理由ができた（通知の説明の合図）
         if result.following { PushPrimerStore.reachedOut() }
         return result
     }
@@ -309,9 +299,8 @@ struct SocialService {
 
 /// 1件のコメント。`api-user/src/comments.ts` の `Comment`。
 ///
-/// **`deleted` が立っていたら、その人のプロフィールへの導線を出さない。**
-/// 退会した人の名前はサーバー側で伏せ字に差し替わるが、`uid` はそのまま
-/// 返る（`/users/<sub>` は公開ルートなので sub は秘密ではない）。
+/// **`deleted` が立っていたら、その人のプロフィールへの導線を出さない。**退会した人の名前はサーバー側で伏せ字に差し
+/// 替わるが、`uid` はそのまま返る（`/users/<sub>` は公開ルートなので sub は秘密ではない）。
 struct PhotoComment: Decodable, Identifiable, Equatable {
     let id: String
     let uid: String
@@ -320,16 +309,16 @@ struct PhotoComment: Decodable, Identifiable, Equatable {
     /// 投稿時刻（ISO8601）
     let t: String?
     let deleted: Bool?
-    /// **返信の相手**（2026-11-11・札 #541 の ②）。返信のときだけ在る。`name` は返信した時点の相手の名前の写しで、
-    /// 相手が退会していればサーバーが伏せて `deleted` を立てる（`comments.ts`）。形が崩れていても1件ごと落とさない
+    /// **返信の相手**（札 #541 の ②）。返信のときだけ在る。`name` は返信した時点の相手の名前の写しで、相手が
+    /// 退会していればサーバーが伏せて `deleted` を立てる（`comments.ts`）。形が崩れていても1件ごと落とさない
     var replyTo: ReplyTo? = nil
-    /// コメントへのいいね（2026-12-13・札 #895・`commentLikes.ts`）。古いサーバーは送らない（0 と false）。
-    /// 誰が押したかは受け取らない。数と、自分が押したかと、写真を投稿した人が押したかだけ
+    /// コメントへのいいね（`commentLikes.ts`）。古いサーバーは送らない（0 と false）。誰が押したかは受け取らない。
+    /// 数と、自分が押したかと、写真を投稿した人が押したかだけ
     var likeCount = 0
     var likedByMe = false
     var likedByOwner = false
-    /// **コメントで呼んだ人**（2026-12-14・札 #901）。`name` は呼んだ時点の名前の写しで、退会した人は
-    /// サーバーが伏せて `deleted` を立てる。古いサーバーは送らない（空）。壊れた1人は落とす
+    /// **コメントで呼んだ人**。`name` は呼んだ時点の名前の写しで、退会した人はサーバーが伏せて `deleted` を立てる。古い
+    /// サーバーは送らない（空）。壊れた1人は落とす
     var mentions: [Mention] = []
 
     struct Mention: Decodable, Equatable {

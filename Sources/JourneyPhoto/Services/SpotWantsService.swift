@@ -5,11 +5,11 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// みんなの「行きたい」（2026-11-11・`SpotWants`）。読むのは静的な JSON（`app/data/spot-wants.json`・
-/// 毎日1回の集計が書く）、送るのは未認証の口（`POST /spots/wants`）。
+/// みんなの「行きたい」（`SpotWants`）。読むのは静的な JSON（`app/data/spot-wants.json`・毎日1回の集計が書く）、
+/// 送るのは未認証の口（`POST /spots/wants`）。
 ///
-/// 読んだ中身は**その日のあいだ覚える**（集計は毎日1回）。日をまたいだら読み直す（月が替わった数を前の月のまま出さない）。
-/// 読めない・無い（404/403）回は覚えない——次に開いたときにもう一度読む（2026-11-11 確かめ役の指摘 11）
+/// 読んだ中身は**その日のあいだ覚える**（集計は毎日1回）。日をまたいだら読み直す（月が替わった数を前の月のまま
+/// 出さない）。読めない・無い（404/403）回は覚えない——次に開いたときにもう一度読む（確かめ役の指摘 11）
 actor SpotWantsService {
 
     private let api: APIClient
