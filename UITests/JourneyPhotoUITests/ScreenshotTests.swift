@@ -3629,14 +3629,14 @@ final class ScreenshotTests: JPUITestCase {
             row.tap()
             let ready = mode == "sample"
                 ? app.buttons["lightForecast.card"].firstMatch
-                : app.links["lightForecast.attribution"].firstMatch
+                : app.descendants(matching: .any)["lightForecast.attribution"].firstMatch
             XCTAssertTrue(ready.waitForExistence(timeout: 20), "札か出典が出ない（\(mode)）")
             // 見本は索引の本物のスポットで組むので、札の写真が読み込まれるのを待つ
             Thread.sleep(forTimeInterval: mode == "sample" ? 4 : 1)
             shoot(app, name)
             if mode == "sample", ready.exists, ready.isHittable {
                 // Apple Weather の出典は一覧に必ず出す（Apple の求め）
-                XCTAssertTrue(app.links["lightForecast.attribution"].firstMatch.exists, "天気の出典が無い")
+                XCTAssertTrue(app.descendants(matching: .any)["lightForecast.attribution"].firstMatch.exists, "天気の出典が無い")
                 // 札を開いた姿（その場所の7日と「スポットを見る」「経路」）
                 let closedValue = ready.value as? String
                 ready.tap()
