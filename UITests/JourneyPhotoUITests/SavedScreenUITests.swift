@@ -46,6 +46,33 @@ final class SavedScreenUITests: JPUITestCase {
         app.buttons["\(name)を行きたい場所から外す"].firstMatch
     }
 
+    /// 測るだけ: 払って替えたあと「旅行プランに入れる」が押せない所と原因の候補
+    func testProbeTripA() { probeTrip([(0, true), (3, true), (4, true)]) }
+    func testProbeTripB() { probeTrip([(5, true), (6, true), (7, true)]) }
+    func testProbeTripC() { probeTrip([(0, false), (0, true)]) }
+
+    private func probeTrip(_ cases: [(Int, Bool)]) {
+        for (probe, swipes) in cases {
+            let app = openSaved(["-JPProbePager", "\(probe)"])
+            let places = app.buttons["saved.tab.places"].firstMatch
+            if swipes { app.swipeLeft() } else { places.tap() }
+            _ = waitForPredicate(places, "selected == true")
+            _ = flag("伏見稲荷大社", app).waitForExistence(timeout: 15)
+            let trip = app.buttons[probe == 5 ? "probe.plain" : "mypage.wishlistTrip"].firstMatch
+            _ = waitUntilStill(trip)
+            let f = trip.frame
+            let next = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["tripAdd.new", "tripCreate.toDraft"])).firstMatch
+            print("[tripTouch] probe=\(probe) swipe=\(swipes) hittable=\(trip.isHittable) frame=\(f)")
+            for (dx, dy) in [(0.5, 0.5), (0.05, 0.5), (0.95, 0.5), (0.5, 0.1), (0.5, 0.92)] {
+                coordinate(CGPoint(x: f.minX + f.width * dx, y: f.minY + f.height * dy), in: app).tap()
+                let opened = next.waitForExistence(timeout: 3)
+                print("[tripTouch] probe=\(probe) swipe=\(swipes) at=\(dx),\(dy) opened=\(opened) title=\(app.navigationBars.firstMatch.identifier)")
+                if opened || !trip.exists { break }
+            }
+            app.terminate()
+        }
+    }
+
     /// 写真 → 払って行きたい場所。「旅行プランに入れる」と「地図で見る」があり、旗で外して「元に戻す」で戻る
     func testWantToGoKeepsEverything() {
         let app = openSaved()

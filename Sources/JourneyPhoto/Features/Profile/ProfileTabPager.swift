@@ -70,13 +70,14 @@ struct ProfileTabPager<Tab: PagedTab, Page: View>: View {
 
     /// 横の量の箱。外から分け合う箱（`control`）があればそれ、無ければ自分の箱
     private var dragBox: ProfileTabDrag { control?.drag ?? drag }
+    private static var probe: Int { UserDefaults.standard.integer(forKey: "JPProbePager") }
 
     /// 払っている間（毎フレーム）: 隣の札を下げる量を写し、まだ作っていなければ作る（指の後ろから空の札が出てこない）。
     /// 状態を書くのは変わるときだけ
     private func prepare(_ next: Tab) {
         let overflow = rowOverflow()
         if lift != overflow { lift = overflow }
-        if !pages.isBuilt(next) { pages.select(next) }
+        if !pages.isBuilt(next), Self.probe != 7 { pages.select(next) }
     }
 
     var body: some View {
@@ -85,7 +86,7 @@ struct ProfileTabPager<Tab: PagedTab, Page: View>: View {
                 ForEach(tabs, id: \.self) { option in
                     let shown = option == selection
                     Group {
-                        if pages.isBuilt(option) || shown {
+                        if Self.probe == 4 ? shown : (pages.isBuilt(option) || shown) {
                             page(option)
                         } else {
                             Color.clear.frame(height: 0)
@@ -101,6 +102,7 @@ struct ProfileTabPager<Tab: PagedTab, Page: View>: View {
                     .environment(\.isShownTabPage, shown)
                     .allowsHitTesting(shown)
                     .accessibilityHidden(!shown)
+                    .id(Self.probe == 6 ? "\(option)\(shown)" : "\(option)")
                 }
             }
         )

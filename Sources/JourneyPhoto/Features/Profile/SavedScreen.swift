@@ -223,7 +223,7 @@ struct SavedScreen: View {
 
     @ViewBuilder
     private var photosArea: some View {
-        likedPhotosRow.viewTypeBoundary()
+        if UserDefaults.standard.integer(forKey: "JPProbePager") != 3 { likedPhotosRow.viewTypeBoundary() }
         savedGrid.viewTypeBoundary()
     }
 
@@ -394,6 +394,11 @@ struct SavedScreen: View {
             case .list:
                 // 先頭に「旅行プランに入れる」（2026-12-11 札 #875・12-02 の決定、言葉は 2026-12-30）。まだ終わっていないプランが無い人は、
                 // 行きたい場所を全部選んだ状態で日付の画面（押す回数 1）。写真のある画面の主ボタン＝白
+                if UserDefaults.standard.integer(forKey: "JPProbePager") == 5 {
+                    Button("probe") { wishlistTrip = .asked([]) }
+                        .frame(maxWidth: .infinity, minHeight: 50).background(Color.gray)
+                        .accessibilityIdentifier("probe.plain")
+                }
                 Button {
                     wishlistTrip = .asked([])
                 } label: {
