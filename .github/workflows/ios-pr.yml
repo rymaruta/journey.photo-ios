@@ -115,6 +115,9 @@ jobs:
       # 2026-12-04（run 2149）: 同じ名前のシミュレータを1台の UDID に決める（別の台を起こして Mac が応答しなくなった）
       - name: シミュレータの選び方の回帰テスト
         run: python3 Tools/test_pick_simulator.py
+      # 2026-12-31: 組んだ品の使い回し（同じ sha・同じ台・同じ Xcode・終わった回だけ）
+      - name: 組んだ品の使い回し方の回帰テスト
+        run: python3 Tools/test_test_products.py
       - name: 更新時刻を中身から決める道具の回帰テスト
         run: python3 Tools/test_normalize_mtimes.py
       - name: アプリの大きさの内訳（リンクの地図・Assets.car）の数え方の回帰テスト

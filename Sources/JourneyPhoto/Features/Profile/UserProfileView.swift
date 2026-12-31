@@ -118,7 +118,6 @@ struct UserProfileView: View {
         .navigationTitle(model.shownName ?? Labels.Navigation.profile)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbar { toolbarItems }
         .boxedDestination(item: $opened)
         .boxedDestination(item: $openedPhoto, input: NoPageInput())
         .sheet(isPresented: $showReport) {
@@ -129,6 +128,8 @@ struct UserProfileView: View {
         .blockConfirmation(isPresented: $showBlockConfirm) {
             Task { await run(.block) }
         }
+        // いちばん深い枝なので外側に置く（内側だと、上の修飾子のぶんまで深くなる）
+        .toolbar { toolbarItems }
     }
 
     var body: some View {

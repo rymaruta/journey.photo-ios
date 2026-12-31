@@ -22,7 +22,6 @@ final class DetailBehaviorTests: XCTestCase {
     private var session: URLSession!
 
     override func setUp() async throws {
-        try await super.setUp()
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StubProtocol.self]
         session = URLSession(configuration: config)
@@ -42,7 +41,6 @@ final class DetailBehaviorTests: XCTestCase {
         StubProtocol.reset()
         TypingDrafts.session.value = TypingDrafts()
         AppConfig.testOverrides = nil
-        try await super.tearDown()
     }
 
     private func api() -> APIClient {

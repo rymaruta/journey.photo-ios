@@ -68,7 +68,9 @@ final class PhotoEditDepthTests: XCTestCase {
         XCTAssertEqual(steps.map(\.filter), ["CISharpenLuminance", "CIVignetteEffect", PhotoRecipePlan.grainFilter])
         XCTAssertEqual(steps[0].parameters, ["inputSharpness": .number(0.6), "inputRadius": .number(1.5)])
         guard case .number(let radius)? = steps[1].parameters["inputRadius"] else { return XCTFail() }
-        XCTAssertEqual(radius, 0.75 * (1920.0 * 1920 + 1080 * 1080).squareRoot() / 2, accuracy: 1e-9)
+        // 型を書いて分ける（1つの式だと Swift 6.3 が型の確かめを諦める・2026-12-31）
+        let diagonal: Double = (1920.0 * 1920.0 + 1080.0 * 1080.0).squareRoot()
+        XCTAssertEqual(radius, 0.75 * diagonal / 2, accuracy: 1e-9)
         XCTAssertEqual(steps[2].parameters, ["amount": .number(0.12), "size": .number(1.4)])
     }
 

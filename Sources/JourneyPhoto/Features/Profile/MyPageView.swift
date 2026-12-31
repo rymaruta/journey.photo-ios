@@ -2077,8 +2077,11 @@ final class MyPageViewModel: ObservableObject {
         let publicProfile = try? await self.profiles.publicProfile(userId: userId)
         guard gen == generation else { return }
         self.profile = publicProfile
-        self.pinnedIds = publicProfile?.pinnedPhotoIds ?? []
-        let all = try? await self.gallery.fetchPhotos()
+        // 見本の管理者（`-JPPreviewAdmin`）は、非公開の写真も入った自分の一覧を見本の通信から読む
+        // （公開の一覧には、運営が非公開にした写真が無い）。いちばん新しい1枚を先頭で見るので、留めた写真は並べない
+        let sample = PreviewSession.admin
+        self.pinnedIds = sample ? [] : publicProfile?.pinnedPhotoIds ?? []
+        let all = try? await (sample ? self.photoService.myPhotos() : self.gallery.fetchPhotos())
         if let all, gen == generation {
             let mine = all.filter { ($0.userId ?? $0.uploadedBy) == userId }
             self.photos = PhotoPinning.pinnedFirst(mine, pinned: self.pinnedIds)

@@ -1961,36 +1961,67 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
-    /// **管理画面**（2026-12-18・`AdminHomeView`）。管理者でない人には設定に行が出ないので、出なければ撮らずに抜ける。
+    /// **管理画面**（2026-12-18・`AdminHomeView`）。見本の管理者（`-JPPreviewAdmin`）で開く。
     /// 管理トップ、写真の確認、1枚の画面を撮る（削除はしない）
-    func testCapturesAdminScreens() {
-        guard let app = openAdminHome() else { return }
-        let review = app.buttons["admin.review"].firstMatch
-        guard review.waitForExistence(timeout: 10) else { return }
+    func testCapturesAdminScreens() throws {
+        guard let app = openAdminHome(sample: true) else { return XCTFail("見本の管理者で管理画面が開かない") }
         // 数が入るまで待つ（骨組みの「読み込み中」のままで撮らない）
-        _ = app.descendants(matching: .any)["admin.todo.loading"].firstMatch.waitForNonExistence(timeout: 10)
+        try requireAdminPhotos(app)
+        XCTAssertTrue(app.descendants(matching: .any)["admin.todo.loading"].firstMatch.waitForNonExistence(timeout: 10),
+                      "今日やることが骨組みのまま: \(marks(app, "admin."))")
         shoot(app, "02i-管理画面")
+        let review = app.buttons["admin.review"].firstMatch
+        var pushes = 0
+        while !review.isHittable, pushes < 4 { app.swipeUp(); pushes += 1 }
         review.tap()
         let first = app.buttons["admin.review.row"].firstMatch
-        guard first.waitForExistence(timeout: 20) else {
-            // 権限が無い・空・読めない回も、その状態の絵を残す
-            shoot(app, "02j-写真の確認（行なし）")
-            return
-        }
+        guard first.waitForExistence(timeout: 20) else { return XCTFail("写真の行が出ない: \(marks(app, "admin."))") }
         shoot(app, "02j-写真の確認")
         first.tap()
         // 下に固定の帯の「…」（削除はこの中）。メニューなので型を決めずに探す
-        guard app.descendants(matching: .any)["admin.detail.more"].firstMatch.waitForExistence(timeout: 10) else { return }
+        guard app.descendants(matching: .any)["admin.detail.more"].firstMatch.waitForExistence(timeout: 10) else {
+            return XCTFail("1枚の画面が開かない: \(marks(app, "admin."))")
+        }
         shoot(app, "02k-写真の確認（1枚）")
+    }
+
+    /// 落ちたときの文に出す、画面に出ている目印の一覧（目印、要素の型、読み上げの字と値）。
+    /// 目印があるのに見つからないとき、型の違い（ボタンの印が落ちた）か、まだ読んでいるだけか、本当に無いかが分かる
+    private func marks(_ app: XCUIApplication, _ prefix: String) -> String {
+        var found: [String] = []
+        func visit(_ node: any XCUIElementSnapshot) {
+            if node.identifier.hasPrefix(prefix) {
+                let value = (node.value as? String) ?? ""
+                found.append("\(node.identifier) 型=\(node.elementType.rawValue)「\(node.label)」\(value)")
+            }
+            for child in node.children { visit(child) }
+        }
+        guard let root = try? app.snapshot() else { return "画面の木が読めない" }
+        visit(root)
+        return found.isEmpty ? "\(prefix) の目印が1つも無い" : found.joined(separator: " / ")
+    }
+
+    /// 管理画面の写真の見本が届くまで待つ。見本は本物の新着を借りるので、**1枚も借りられない回だけ** XCTSkip（理由が残る）。
+    /// 読み終わらない、読めない、権限が無い回は落とす
+    private func requireAdminPhotos(_ app: XCUIApplication) throws {
+        let published = app.buttons["admin.number.published"].firstMatch
+        guard published.waitForExistence(timeout: 10),
+              pollUntil(timeout: 20, what: "管理画面の写真の数", { !published.label.contains("読み込み中") }) else {
+            return XCTFail("写真の数が出ない: \(marks(app, "admin."))")
+        }
+        XCTAssertFalse(published.label.contains("—"), "写真の見本が読めない: \(marks(app, "admin."))")
+        if published.label.hasSuffix("、0") { throw XCTSkip("本物の新着を借りられず、写真の見本が0枚") }
     }
 
     /// **管理画面の「今日やること」と1枚の画面**（2026-12-30）。中身は見本（`PreviewBackend.adminReply`）。
     /// 通報を読むと札が消えること、説明の「続きを読む」、名前からプロフィールが開くことを見る
-    func testAdminTodoAndPhotoDetail() {
+    func testAdminTodoAndPhotoDetail() throws {
         guard let app = openAdminHome(sample: true) else { return XCTFail("見本の管理者で管理画面が開かない") }
         func any(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
         let reports = app.buttons["admin.todo.reports"].firstMatch
-        XCTAssertTrue(reports.waitForExistence(timeout: 20), "新しい通報の札が出ない")
+        guard reports.waitForExistence(timeout: 20) else {
+            return XCTFail("新しい通報の札が出ない: \(marks(app, "admin."))")
+        }
         XCTAssertTrue(reports.label.contains("2"), "通報の数が違う: \(reports.label)")
         XCTAssertGreaterThanOrEqual(reports.frame.height, 44)
         let feedback = app.buttons["admin.todo.feedback"].firstMatch
@@ -2006,9 +2037,9 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(pollUntil(timeout: 10, what: "読んだ通報の札が消える") { !reports.exists }, "一覧を読んだのに札が残る")
         shoot(app, "02p-管理画面（通報を読んだあと）")
 
-        // 写真の見本は本物の新着を借りる。読めない回は、ここまでで終える
+        try requireAdminPhotos(app)
         let start = app.buttons["admin.start"].firstMatch
-        guard start.waitForExistence(timeout: 10) else { return }
+        guard start.waitForExistence(timeout: 10) else { return XCTFail("「確認を始める」が出ない: \(marks(app, "admin."))") }
         XCTAssertTrue(start.label.contains("3"), "自分の写真が確認待ちに入っている: \(start.label)")
         start.tap()
         let author = app.buttons["admin.detail.author"].firstMatch
@@ -2036,14 +2067,14 @@ final class ScreenshotTests: JPUITestCase {
 
     /// **運営が非公開にした写真**（2026-12-30・管理画面）。非公開の一覧で、運営の非公開と、本人の非公開か下書きが
     /// 言葉で分かること、本人の側は公開に戻す前に確かめ、「…」に印だけを付ける操作があることを見る。押し切らない
-    func testAdminHiddenPhotos() {
+    func testAdminHiddenPhotos() throws {
         guard let app = openAdminHome(sample: true) else { return XCTFail("見本の管理者で管理画面が開かない") }
-        let number = app.buttons["admin.number.drafts"].firstMatch
-        // 写真の見本は本物の新着を借りる。読めない回は、ここまでで終える
-        guard number.waitForExistence(timeout: 20) else { return }
-        number.tap()
+        try requireAdminPhotos(app)
+        app.buttons["admin.number.drafts"].firstMatch.tap()
         let rows = app.buttons.matching(identifier: "admin.review.row")
-        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10), "非公開の一覧が開かない")
+        guard rows.firstMatch.waitForExistence(timeout: 10) else {
+            return XCTFail("非公開の一覧が開かない: \(marks(app, "admin."))")
+        }
         XCTAssertTrue(rows.matching(NSPredicate(format: "label CONTAINS %@", "運営が非公開")).firstMatch.exists)
         let own = rows.matching(NSPredicate(format: "label CONTAINS %@", "本人が非公開か下書き")).firstMatch
         XCTAssertTrue(own.exists)
@@ -2063,11 +2094,14 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **運営が非公開にした自分の写真の編集**（2026-12-30）。公開範囲の代わりに理由とお問い合わせの1行が出る
-    func testEditPhotoHiddenByOperator() {
+    func testEditPhotoHiddenByOperator() throws {
         guard let app = openMyPage(sample: true) else { return XCTFail("見本のマイページが開かない") }
-        // 自分の写真の見本は本物の一覧から借りる。1枚も無い回は、ここまでで終える
+        // 自分の写真の見本は本物の新着を借りる。1枚も借りられない回だけ XCTSkip（読めない回は落とす）
         let mine = app.buttons["mypage.photo"].firstMatch
-        guard mine.waitForExistence(timeout: 20) else { return }
+        guard mine.waitForExistence(timeout: 20) else {
+            if app.buttons["mypage.emptyPost"].firstMatch.exists { throw XCTSkip("本物の新着を借りられず、自分の写真の見本が0枚") }
+            return XCTFail("自分の写真が出ない: \(marks(app, "mypage."))")
+        }
         if !mine.isHittable { app.swipeUp() }
         mine.tap()
         let menu = app.buttons["photo.menu"].firstMatch
@@ -2077,7 +2111,9 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(edit.waitForExistence(timeout: 5))
         edit.tap()
         let reason = app.descendants(matching: .any)["editPhoto.hiddenByOperator"].firstMatch
-        XCTAssertTrue(reason.waitForExistence(timeout: 10), "理由の1行が出ない")
+        guard reason.waitForExistence(timeout: 10) else {
+            return XCTFail("理由の1行が出ない: \(marks(app, "editPhoto."))")
+        }
         var pushes = 0
         while !reason.isHittable, pushes < 5 { app.swipeUp(); pushes += 1 }
         XCTAssertTrue(reason.label.contains("運営が非公開にしました"), reason.label)
@@ -3594,7 +3630,7 @@ final class ScreenshotTests: JPUITestCase {
             let ready = mode == "sample"
                 ? app.buttons["lightForecast.card"].firstMatch
                 : app.links["lightForecast.attribution"].firstMatch
-            _ = ready.waitForExistence(timeout: 10)
+            XCTAssertTrue(ready.waitForExistence(timeout: 20), "札か出典が出ない（\(mode)）")
             // 見本は索引の本物のスポットで組むので、札の写真が読み込まれるのを待つ
             Thread.sleep(forTimeInterval: mode == "sample" ? 4 : 1)
             shoot(app, name)
@@ -4631,8 +4667,10 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(add.isEnabled, "場所を1つも選んでいないのに押せる")
         waitUntilStill(newPlan)
         shoot(app, "64a-旅行プランに入れる（行きたい場所の一覧から）")
+        // プランが多いと一覧は画面の下にあり、送るまで作られない
         let choice = app.buttons["tripCreate.choice"].firstMatch
-        guard choice.waitForExistence(timeout: 10) else { return unreached(app, "tripCreate.choice") }
+        for _ in 0..<4 where !choice.waitForExistence(timeout: 3) { app.swipeUp() }
+        guard choice.exists else { return unreached(app, "tripCreate.choice") }
         if !choice.isHittable { app.swipeUp() }
         waitUntilStill(choice)
         choice.tap()

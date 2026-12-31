@@ -306,6 +306,8 @@ private struct AdminNumberTile: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(phase == .loading ? "\(kind.title)、\(L("読み込み中", "loading"))" : "\(kind.title)、\(numberText)")
+        // 子を畳む（`.ignore`）とボタンの印が落ちる（`DMSpotCard` の注記と同じ）。印を付け直す
+        .accessibilityAddTraits(.isButton)
         .accessibilityHint(L("一覧を開きます", "Opens the list"))
         .accessibilityIdentifier("admin.number.\(kind)")
     }

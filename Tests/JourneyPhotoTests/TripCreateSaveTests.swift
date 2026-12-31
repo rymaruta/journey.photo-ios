@@ -37,14 +37,12 @@ final class TripCreateSaveTests: XCTestCase {
     }
 
     override func setUp() async throws {
-        try await super.setUp()
         StubProtocol.reset()
     }
 
     override func tearDown() async throws {
         StubProtocol.reset()
         AppConfig.testOverrides = nil
-        try await super.tearDown()
     }
 
     private func place() -> TripDraft.Place {
