@@ -8,11 +8,7 @@ import Foundation
 ///   ひとつ戻した札は、まだ送っていなければ外す
 struct SpotWantQueue {
 
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+    var defaults: UserDefaults = .standard
 
     private static let deviceKey = "journey-photo-want-device"
     private static let queueKey = "journey-photo-want-queue"

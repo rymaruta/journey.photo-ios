@@ -1,6 +1,6 @@
 import Foundation
 
-/// みんなの一冊（2026-12-14・頁23の案4・サーバーの `api-user/src/tripShare.ts` の `GET/PUT /trip-share/{planId}/book`）。
+/// みんなの一冊（頁23の案4・サーバーの `api-user/src/tripShare.ts` の `GET/PUT /trip-share/{planId}/book`）。
 ///
 /// 共有した旅行プランの仲間が、旅の日付に撮った**公開の写真**を、1冊にまとめて日ごとに見る。
 /// - **入れるかは本人だけが決める。** 自分の写真を入れる、やめるだけができる（人の写真を足す道は無い）
@@ -12,21 +12,12 @@ enum TripBookTogether {
     struct Member: Decodable, Equatable, Identifiable, Sendable {
         let id: String
         let name: String
-        let username: String?
-        let deleted: Bool?
-        let owner: Bool?
+        var username: String?
+        var deleted: Bool?
+        var owner: Bool?
         let inBook: Bool
 
         private enum CodingKeys: String, CodingKey { case id, name, username, deleted, owner, inBook = "in" }
-
-        init(id: String, name: String, username: String? = nil, deleted: Bool? = nil, owner: Bool? = nil, inBook: Bool) {
-            self.id = id
-            self.name = name
-            self.username = username
-            self.deleted = deleted
-            self.owner = owner
-            self.inBook = inBook
-        }
     }
 
     /// サーバーの答え（読む口と、入れる・やめる口で同じ形）
@@ -37,22 +28,6 @@ enum TripBookTogether {
         let endDate: String?
 
         private enum CodingKeys: String, CodingKey { case members, photos, startDate, endDate }
-
-        init(members: [Member], photos: [Photo], startDate: String?, endDate: String?) {
-            self.members = members
-            self.photos = photos
-            self.startDate = startDate
-            self.endDate = endDate
-        }
-
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            // 読めない行は落とす（1人のせいで一冊ごと開けなくしない）
-            members = try c.decode([Lenient<Member>].self, forKey: .members).compactMap(\.value)
-            photos = (try? c.decode(LenientPhotoList.self, forKey: .photos))?.photos ?? []
-            startDate = try c.decodeIfPresent(String.self, forKey: .startDate)
-            endDate = try c.decodeIfPresent(String.self, forKey: .endDate)
-        }
 
         /// 写真だけをふるいに通した一冊（通報した写真、ブロックした人の写真を外す）
         func showing(_ keep: ([Photo]) -> [Photo]) -> Book {
@@ -81,7 +56,7 @@ enum TripBookTogether {
         var photos: [Photo] { people.flatMap(\.photos) }
     }
 
-    /// 1日の中の1人ぶん（2026-12-29 owner「一覧の写真に字を重ねない」）。撮った人の名前は、写真の上ではなくこの見出しに出す
+    /// 1日の中の1人ぶん（owner「一覧の写真に字を重ねない」）。撮った人の名前は、写真の上ではなくこの見出しに出す
     struct Person: Equatable, Identifiable {
         /// 撮った人の ID（分からない写真は空の文字でまとめる）
         let id: String
@@ -250,5 +225,16 @@ enum TripBookTogether {
         let joined = shown.joined(separator: L("、", ", ")) + (rest > 0 ? L("、ほか\(rest)人", " and \(rest) more") : "")
         return L("\(joined)は、まだ写真を入れていません。入れるかどうかは本人が決めます。",
                  "\(joined) hasn't added photos yet. Each person decides for themselves.")
+    }
+}
+
+extension TripBookTogether.Book {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        // 読めない行は落とす（1人のせいで一冊ごと開けなくしない）
+        members = try c.decode([Lenient<TripBookTogether.Member>].self, forKey: .members).compactMap(\.value)
+        photos = (try? c.decode(LenientPhotoList.self, forKey: .photos))?.photos ?? []
+        startDate = try c.decodeIfPresent(String.self, forKey: .startDate)
+        endDate = try c.decodeIfPresent(String.self, forKey: .endDate)
     }
 }

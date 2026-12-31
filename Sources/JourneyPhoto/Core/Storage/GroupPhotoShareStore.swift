@@ -14,9 +14,7 @@ struct GroupPhotoShareStore {
     /// 残す件数（古い方から消す）
     static let limit = 100
 
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    var defaults: UserDefaults = .standard
 
     private func key(_ userId: String) -> String { "\(Self.baseKey):\(userId)" }
 

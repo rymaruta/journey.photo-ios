@@ -79,12 +79,6 @@ struct PhotoRecipe: Equatable, Codable {
         /// 「自分のフィルム」の id の頭（`own-<UUID>`・`OwnPhotoFilm`）
         static let ownPrefix = "own-"
 
-        init(id: String, strength: Double = 1, look: PhotoLook? = nil) {
-            self.id = id
-            self.strength = strength
-            self.look = look
-        }
-
         /// 描く見た目（強さ 1 のとき）。台帳に無い id で `look` も無ければ nil
         var resolvedLook: PhotoLook? { look ?? PhotoPresets.preset(id: id)?.look }
 
@@ -102,14 +96,6 @@ struct PhotoRecipe: Equatable, Codable {
         }
 
         private enum CodingKeys: String, CodingKey { case id, strength, look }
-
-        /// 投げない。壊れた `look` は無かったことにする（台帳の id なら台帳の色で、それ以外は `sanitized` が外す）
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? ""
-            strength = (try? c.decodeIfPresent(Double.self, forKey: .strength)) ?? 1
-            look = (try? c.decodeIfPresent(PhotoLook.self, forKey: .look)) ?? nil
-        }
     }
 
     static let identity = PhotoRecipe()
@@ -120,45 +106,6 @@ struct PhotoRecipe: Equatable, Codable {
     static let unitRange: ClosedRange<Double> = -1...1
     /// 片側だけの項目（粒子・シャープ・ノイズ軽減）とプリセットの強さの幅
     static let strengthRange: ClosedRange<Double> = 0...1
-
-    init(exposure: Double = 0, contrast: Double = 0, saturation: Double = 0,
-         temperature: Double = 0, highlights: Double = 0, shadows: Double = 0,
-         preset: PresetChoice? = nil,
-         whites: Double = 0, blacks: Double = 0, tint: Double = 0, vibrance: Double = 0,
-         clarity: Double = 0, dehaze: Double = 0, vignette: Double = 0,
-         grain: Double = 0, sharpness: Double = 0, noiseReduction: Double = 0,
-         curves: PhotoCurves = .identity, mixer: PhotoColorMixer = .identity,
-         geometry: PhotoGeometry = .identity, grading: PhotoColorGrading = .identity,
-         vignetteSpread: Double = 0, grainSize: Double = 0, sharpenRadius: Double = 0,
-         sharpenMasking: Double = 0, colorNoise: Double = 0, regions: [PhotoRegion] = []) {
-        self.exposure = exposure
-        self.contrast = contrast
-        self.saturation = saturation
-        self.temperature = temperature
-        self.highlights = highlights
-        self.shadows = shadows
-        self.preset = preset
-        self.whites = whites
-        self.blacks = blacks
-        self.tint = tint
-        self.vibrance = vibrance
-        self.clarity = clarity
-        self.dehaze = dehaze
-        self.vignette = vignette
-        self.grain = grain
-        self.sharpness = sharpness
-        self.noiseReduction = noiseReduction
-        self.curves = curves
-        self.mixer = mixer
-        self.geometry = geometry
-        self.grading = grading
-        self.vignetteSpread = vignetteSpread
-        self.grainSize = grainSize
-        self.sharpenRadius = sharpenRadius
-        self.sharpenMasking = sharpenMasking
-        self.colorNoise = colorNoise
-        self.regions = regions
-    }
 
     /// 両側（−1…+1）の項目。読み書き・無編集の判定・幅の収め方を1か所で回す
     static var unitKeys: [WritableKeyPath<PhotoRecipe, Double>] { [
@@ -292,7 +239,9 @@ struct PhotoRecipe: Equatable, Codable {
         if !s.regions.isEmpty { try c.encode(s.regions, forKey: .regions) }
         if !s.savedDials.isEmpty { try c.encode(s.savedDials, forKey: .savedDials) }
     }
+}
 
+extension PhotoRecipe {
     /// **投げない。** 鍵が無い・型が違う値は 0（無変更）。`v` が無ければ 1 として読む。
     /// 読めない新しい版は無編集にする（上の注記）
     init(from decoder: Decoder) throws {
@@ -317,5 +266,15 @@ struct PhotoRecipe: Equatable, Codable {
         next.regions = (try? c.decodeIfPresent(PhotoRegion.List.self, forKey: .regions))?.regions ?? []
         next.savedDials = ((try? c.decodeIfPresent([String: PhotoRecipe].self, forKey: .savedDials)) ?? nil) ?? [:]
         self = next.sanitized
+    }
+}
+
+extension PhotoRecipe.PresetChoice {
+    /// 投げない。壊れた `look` は無かったことにする（台帳の id なら台帳の色で、それ以外は `sanitized` が外す）
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? ""
+        strength = (try? c.decodeIfPresent(Double.self, forKey: .strength)) ?? 1
+        look = (try? c.decodeIfPresent(PhotoLook.self, forKey: .look)) ?? nil
     }
 }

@@ -14,11 +14,7 @@ struct TripAIEntryMemory {
         var usage: TripAIService.Usage?
     }
 
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+    var defaults: UserDefaults = .standard
 
     private static let key = "journey-photo-trip-ai-entry"
 

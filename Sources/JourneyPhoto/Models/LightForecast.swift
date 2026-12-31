@@ -1,6 +1,6 @@
 import Foundation
 
-/// 光と天気の知らせ（Pro・2026-10-09）。`GET /user/light-forecast` の応答。
+/// 光と天気の知らせ（Pro）。`GET /user/light-forecast` の応答。
 ///
 /// 形はサーバーの `api-user/src/lightForecast.ts`（`getLightForecast`）と `lightOutlook.ts`（`DayLight`）:
 ///
@@ -9,9 +9,8 @@ import Foundation
 ///                               "eveningBlue": {start, end}, "morning": {weather, chance}|null, "evening", "night" }] }],
 ///       "note": "…", "attribution": { "serviceName": "Apple Weather", "legalUrl": "…" } }
 ///
-/// **壊れた1か所で全体を落とさない**（場所・日・見込みはそれぞれ読めなければ落とす）。
-/// ただし `places` そのものが無い応答は投げる——形の違う応答を「行きたい場所が無い」と混ぜない
-/// （`TripPlanList` と同じ考え）。
+/// **壊れた1か所で全体を落とさない**（場所・日・見込みはそれぞれ読めなければ落とす）。ただし `places` そのものが無い
+/// 応答は投げる——形の違う応答を「行きたい場所が無い」と混ぜない（`TripPlanList` と同じ考え）。
 struct LightForecast: Decodable, Equatable {
 
     /// 天気の言葉（窓の平均の雲量と降水確率から・サーバーが決める）
@@ -67,46 +66,19 @@ struct LightForecast: Decodable, Equatable {
     struct Day: Decodable, Equatable {
         /// その土地の暦日 "YYYY-MM-DD"
         let date: String
-        let sunrise: Clock?
-        let sunset: Clock?
-        let morningBlue: Span?
-        let eveningBlue: Span?
+        var sunrise: Clock?
+        var sunset: Clock?
+        var morningBlue: Span?
+        var eveningBlue: Span?
         /// 朝焼け。予報の届かない日・日が昇らない日は nil
-        let morning: Outlook?
+        var morning: Outlook?
         /// 夕焼け
-        let evening: Outlook?
+        var evening: Outlook?
         /// 夜景（夕方のブルーアワーから2時間）
-        let night: Outlook?
-
-        init(date: String, sunrise: Clock? = nil, sunset: Clock? = nil,
-             morningBlue: Span? = nil, eveningBlue: Span? = nil,
-             morning: Outlook? = nil, evening: Outlook? = nil, night: Outlook? = nil) {
-            self.date = date
-            self.sunrise = sunrise
-            self.sunset = sunset
-            self.morningBlue = morningBlue
-            self.eveningBlue = eveningBlue
-            self.morning = morning
-            self.evening = evening
-            self.night = night
-        }
+        var night: Outlook?
 
         private enum CodingKeys: String, CodingKey {
             case date, sunrise, sunset, morningBlue, eveningBlue, morning, evening, night
-        }
-
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            // 日付が無い日は意味を持たないので、この日だけ落とす（`Lenient`）
-            date = try c.decode(String.self, forKey: .date)
-            // 知らない天気・見込みの言葉（サーバーが足した）は、その時間帯だけ「見込み無し」にする
-            sunrise = (try? c.decodeIfPresent(Clock.self, forKey: .sunrise)) ?? nil
-            sunset = (try? c.decodeIfPresent(Clock.self, forKey: .sunset)) ?? nil
-            morningBlue = (try? c.decodeIfPresent(Span.self, forKey: .morningBlue)) ?? nil
-            eveningBlue = (try? c.decodeIfPresent(Span.self, forKey: .eveningBlue)) ?? nil
-            morning = (try? c.decodeIfPresent(Outlook.self, forKey: .morning)) ?? nil
-            evening = (try? c.decodeIfPresent(Outlook.self, forKey: .evening)) ?? nil
-            night = (try? c.decodeIfPresent(Outlook.self, forKey: .night)) ?? nil
         }
     }
 
@@ -116,7 +88,7 @@ struct LightForecast: Decodable, Equatable {
         let key: String
         let slug: String
         let name: String
-        let nameEn: String?
+        var nameEn: String?
         /// IANA の時刻帯（日付の「今日・明日」をその土地の暦で決める）
         let timeZone: String?
         /// 予報が読めたか。false なら光の時刻だけ（見込みは全部 nil）
@@ -131,32 +103,8 @@ struct LightForecast: Decodable, Equatable {
             return name
         }
 
-        init(key: String, slug: String, name: String, nameEn: String? = nil, timeZone: String?,
-             forecast: Bool, days: [Day]) {
-            self.key = key
-            self.slug = slug
-            self.name = name
-            self.nameEn = nameEn
-            self.timeZone = timeZone
-            self.forecast = forecast
-            self.days = days
-        }
-
         private enum CodingKeys: String, CodingKey {
             case key, slug, name, nameEn, timeZone, forecast, days
-        }
-
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            // 名前の無い場所は出しようがないので、この場所だけ落とす（`Lenient`）
-            name = try c.decode(String.self, forKey: .name)
-            slug = (try? c.decodeIfPresent(String.self, forKey: .slug)) ?? ""
-            key = (try? c.decodeIfPresent(String.self, forKey: .key)) ?? SavedSpotKey.official(slug)
-            nameEn = (try? c.decodeIfPresent(String.self, forKey: .nameEn)) ?? nil
-            timeZone = (try? c.decodeIfPresent(String.self, forKey: .timeZone)) ?? nil
-            forecast = (try? c.decodeIfPresent(Bool.self, forKey: .forecast)) ?? false
-            days = ((try? c.decodeIfPresent([Lenient<Day>].self, forKey: .days)) ?? nil)?
-                .compactMap(\.value) ?? []
         }
     }
 
@@ -164,11 +112,6 @@ struct LightForecast: Decodable, Equatable {
     struct Attribution: Decodable, Equatable {
         let serviceName: String
         let legalURL: URL
-
-        init(serviceName: String, legalURL: URL) {
-            self.serviceName = serviceName
-            self.legalURL = legalURL
-        }
 
         private enum CodingKeys: String, CodingKey {
             case serviceName
@@ -191,7 +134,7 @@ struct LightForecast: Decodable, Equatable {
         self.attribution = attribution
     }
 
-    /// サーバーの `note`（`LIGHT_NOTE`）は読まない（2026-12-10 判断: 画面はアプリの短い注記 `LightForecastText.note`）
+    /// サーバーの `note`（`LIGHT_NOTE`）は読まない（画面はアプリの短い注記 `LightForecastText.note`）
     private enum CodingKeys: String, CodingKey { case places, attribution }
 
     init(from decoder: Decoder) throws {
@@ -204,5 +147,36 @@ struct LightForecast: Decodable, Equatable {
         } else {
             attribution = .appleWeather
         }
+    }
+}
+
+extension LightForecast.Day {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        // 日付が無い日は意味を持たないので、この日だけ落とす（`Lenient`）
+        date = try c.decode(String.self, forKey: .date)
+        // 知らない天気・見込みの言葉（サーバーが足した）は、その時間帯だけ「見込み無し」にする
+        sunrise = (try? c.decodeIfPresent(LightForecast.Clock.self, forKey: .sunrise)) ?? nil
+        sunset = (try? c.decodeIfPresent(LightForecast.Clock.self, forKey: .sunset)) ?? nil
+        morningBlue = (try? c.decodeIfPresent(LightForecast.Span.self, forKey: .morningBlue)) ?? nil
+        eveningBlue = (try? c.decodeIfPresent(LightForecast.Span.self, forKey: .eveningBlue)) ?? nil
+        morning = (try? c.decodeIfPresent(LightForecast.Outlook.self, forKey: .morning)) ?? nil
+        evening = (try? c.decodeIfPresent(LightForecast.Outlook.self, forKey: .evening)) ?? nil
+        night = (try? c.decodeIfPresent(LightForecast.Outlook.self, forKey: .night)) ?? nil
+    }
+}
+
+extension LightForecast.Place {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        // 名前の無い場所は出しようがないので、この場所だけ落とす（`Lenient`）
+        name = try c.decode(String.self, forKey: .name)
+        slug = (try? c.decodeIfPresent(String.self, forKey: .slug)) ?? ""
+        key = (try? c.decodeIfPresent(String.self, forKey: .key)) ?? SavedSpotKey.official(slug)
+        nameEn = (try? c.decodeIfPresent(String.self, forKey: .nameEn)) ?? nil
+        timeZone = (try? c.decodeIfPresent(String.self, forKey: .timeZone)) ?? nil
+        forecast = (try? c.decodeIfPresent(Bool.self, forKey: .forecast)) ?? false
+        days = ((try? c.decodeIfPresent([Lenient<LightForecast.Day>].self, forKey: .days)) ?? nil)?
+            .compactMap(\.value) ?? []
     }
 }

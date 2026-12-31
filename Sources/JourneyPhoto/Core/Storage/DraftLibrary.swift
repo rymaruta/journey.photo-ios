@@ -496,9 +496,7 @@ final class DraftLibrary: ObservableObject {
 struct DraftViewPreference {
     enum Layout: String, Equatable { case grid, rows }
 
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    var defaults: UserDefaults = .standard
 
     static let keyPrefix = "journey-photo-drafts-layout"
 

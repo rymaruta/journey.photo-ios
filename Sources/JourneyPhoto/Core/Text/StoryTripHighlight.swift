@@ -216,9 +216,7 @@ struct StoryTripHighlightStore {
     /// 残す id の数。提案は最後の1本から14日で出なくなるので、直近の数束ぶんで足りる
     static let limit = 300
 
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    var defaults: UserDefaults = .standard
 
     private func key(_ userId: String) -> String { "\(Self.baseKey):\(userId)" }
 

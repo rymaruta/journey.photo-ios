@@ -11,11 +11,7 @@ import Foundation
 /// 増え続けないよう新しい順に `limit` 件だけ残す。山が全部見た札で空になったら、呼び手が `resetSeen` して最初から
 struct SpotSwipeProgress {
 
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+    var defaults: UserDefaults = .standard
 
     private static let startedKey = "journey-photo-spot-swipe-started"
     private static let seenKey = "journey-photo-spot-swipe-seen"

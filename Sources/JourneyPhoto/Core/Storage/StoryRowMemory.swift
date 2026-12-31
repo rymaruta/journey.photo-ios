@@ -5,9 +5,7 @@ import Foundation
 /// 読み込み中に、輪の高さを先に取るか（いた人）、低い「ストーリーに載せる」の行のままにするか（いなかった人）を決める。
 /// 覚えが無ければ「いない」（最初の写真を下げない）。外れた回だけ、読み終えたときに1度動く
 struct StoryRowMemory {
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    var defaults: UserDefaults = .standard
 
     private func key(_ userId: String) -> String { "stories.row.hadRings:\(userId)" }
 

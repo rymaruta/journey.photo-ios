@@ -718,21 +718,8 @@ struct StoryReplyOutcome: Decodable, Equatable {
 
     static let unknown = StoryReplyOutcome(conversationId: nil, skipped: nil, knowsMirror: false)
 
-    init(conversationId: String?, skipped: String?, knowsMirror: Bool) {
-        self.conversationId = conversationId
-        self.skipped = skipped
-        self.knowsMirror = knowsMirror
-    }
-
     private enum CodingKeys: String, CodingKey { case dm, dmSkipped }
     private struct Ref: Decodable { let conversationId: String? }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        knowsMirror = c.contains(.dm)
-        conversationId = (try? c.decodeIfPresent(Ref.self, forKey: .dm))?.conversationId
-        skipped = try? c.decodeIfPresent(String.self, forKey: .dmSkipped)
-    }
 
     /// 「送りました ›メッセージを見る」で開く会話。**欄があれば欄だけを信じる**（写らなかった返信で
     /// 会話へ誘わない）。欄が無ければ2人から組む（今までの作り）
@@ -740,6 +727,15 @@ struct StoryReplyOutcome: Decodable, Equatable {
         if knowsMirror { return conversationId.flatMap { PathID.isSafe($0) ? $0 : nil } }
         guard let me, let owner, me != owner else { return nil }
         return DMRules.conversationId(me, owner)
+    }
+}
+
+extension StoryReplyOutcome {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        knowsMirror = c.contains(.dm)
+        conversationId = (try? c.decodeIfPresent(Ref.self, forKey: .dm))?.conversationId
+        skipped = try? c.decodeIfPresent(String.self, forKey: .dmSkipped)
     }
 }
 

@@ -50,22 +50,6 @@ enum InspiredBy {
         /// 撮影地（読み上げ・題の無い写真の言い換え）
         var location: String?
 
-        init(id: String, title: String, thumbURL: String?, authorName: String?, location: String?) {
-            self.id = id
-            self.title = title
-            self.thumbURL = thumbURL
-            self.authorName = authorName
-            self.location = location
-        }
-
-        init(photo: Photo) {
-            let thumb = [photo.thumbSm, photo.src256, photo.thumbSrc].compactMap { $0 }
-                .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? photo.src
-            self.init(id: photo.id, title: photo.displayTitle, thumbURL: thumb,
-                      authorName: photo.displayName.flatMap { $0.isEmpty ? nil : $0 },
-                      location: photo.location)
-        }
-
         /// 欄の右に出す一言（題 → 撮影地 → 「写真」）
         var label: String {
             if !title.isEmpty { return title }
@@ -401,5 +385,15 @@ enum InspiredBy {
             if !here.isEmpty && LocationSlug.make(photo.location) == here { first.append(photo) } else { rest.append(photo) }
         }
         return Array((first + rest).prefix(shelfLimit))
+    }
+}
+
+extension InspiredBy.Pick {
+    init(photo: Photo) {
+        let thumb = [photo.thumbSm, photo.src256, photo.thumbSrc].compactMap { $0 }
+            .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? photo.src
+        self.init(id: photo.id, title: photo.displayTitle, thumbURL: thumb,
+                  authorName: photo.displayName.flatMap { $0.isEmpty ? nil : $0 },
+                  location: photo.location)
     }
 }

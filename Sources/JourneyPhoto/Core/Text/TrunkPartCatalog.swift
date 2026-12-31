@@ -196,18 +196,11 @@ struct TrunkPartDots: Equatable {
     let cy: Double
     let inner: Double
     let outer: Double
+}
 
+extension TrunkPartDots {
     init(color: TrunkRGBA, tile: Double, center: Double, inner: Double, outer: Double) {
         self.init(color: color, tile: tile, cx: center, cy: center, inner: inner, outer: outer)
-    }
-
-    init(color: TrunkRGBA, tile: Double, cx: Double, cy: Double, inner: Double, outer: Double) {
-        self.color = color
-        self.tile = tile
-        self.cx = cx
-        self.cy = cy
-        self.inner = inner
-        self.outer = outer
     }
 }
 

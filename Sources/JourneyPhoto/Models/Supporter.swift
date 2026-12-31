@@ -14,14 +14,10 @@ struct SupporterInfo: Decodable, Equatable {
     let since: String?
     let months: Int
 
-    init(number: Int, since: String?, months: Int) {
-        self.number = number
-        self.since = since
-        self.months = months
-    }
-
     private enum CodingKeys: String, CodingKey { case number, since, months }
+}
 
+extension SupporterInfo {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         guard let number = LenientInt.read(c, .number), number >= 1 else {

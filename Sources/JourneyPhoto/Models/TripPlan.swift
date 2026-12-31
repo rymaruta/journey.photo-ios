@@ -15,35 +15,21 @@ struct TripPlan: Decodable, Identifiable, Equatable {
     let planId: String
     let title: String
     /// `YYYY-MM-DD`。**無ければ nil**（作り話をしない）
-    let startDate: String?
-    let endDate: String?
-    let days: [TripDay]
-    let createdAt: String?
-    let updatedAt: String?
+    var startDate: String?
+    var endDate: String?
+    var days: [TripDay] = []
+    var createdAt: String?
+    var updatedAt: String?
     /// 仲間と共有したプラン（2026-11-12・サーバーの `trip#<planId>`）。**共有していなければ nil**
-    let share: TripShare?
+    var share: TripShare?
     /// 場所を足した人（`TripShareText.itemKey` → 利用者 ID）。共有したプランで、ほかの仲間が足した項目だけ持つ。
     /// `TripItem` には持たせない（日程の直しは今までどおり項目だけを送り、足した人はサーバーが前の日程から決める）
-    let addedBy: [String: String]
+    var addedBy: [String: String] = [:]
 
     var id: String { planId }
 
     /// 何か所ぶん置いてあるか（日をまたいで数える）。**数えた値**
     var itemCount: Int { days.reduce(0) { $0 + $1.items.count } }
-
-    init(planId: String, title: String, startDate: String? = nil, endDate: String? = nil,
-         days: [TripDay] = [], createdAt: String? = nil, updatedAt: String? = nil,
-         share: TripShare? = nil, addedBy: [String: String] = [:]) {
-        self.planId = planId
-        self.title = title
-        self.startDate = startDate
-        self.endDate = endDate
-        self.days = days
-        self.createdAt = createdAt
-        self.updatedAt = updatedAt
-        self.share = share
-        self.addedBy = addedBy
-    }
 
     private enum CodingKeys: String, CodingKey {
         case planId, title, startDate, endDate, days, createdAt, updatedAt, shared, ownerId, memberIds, rev
@@ -52,7 +38,9 @@ struct TripPlan: Decodable, Identifiable, Equatable {
     /// 足した人だけを読む軽い形（項目の `by`）
     private struct ByDay: Decodable { let items: [Lenient<ByItem>]? }
     private struct ByItem: Decodable { let kind: String; let spotId: String?; let slug: String?; let by: String? }
+}
 
+extension TripPlan {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         // **ID の無い行は読まない**（開いても直せない・消せない）

@@ -24,7 +24,7 @@ final class StoryUploadCenter: ObservableObject {
 
     /// 1本ぶん。**焼き込み済みの画像**を持つ（文字の配置は投稿画面の中の話）
     struct Job: Identifiable {
-        let id: UUID
+        var id: UUID = UUID()
         /// 見せる相手。**既定の値を置かない**（`StoryAudience` の注記）。送り直しも、起動し直しも、この値のまま送る
         let audience: StoryAudience
         let imageData: Data
@@ -35,14 +35,14 @@ final class StoryUploadCenter: ObservableObject {
         let durationSec: Int
         let archive: Bool
         /// 返信を受けるか（切ったときだけサーバーへ `false` を送る）
-        let allowReplies: Bool
+        var allowReplies: Bool = true
         /// 写真の上にデータで置くもの（投票と、そのときのひとこと・`StoryPostText.list`）。
         /// 無ければ送らない
-        let texts: [StoryPostText]?
+        var texts: [StoryPostText]?
         /// 曲の札をこの写真に焼き込んだか（見る画面の ♪ の行を出さない）
-        let songOnPhoto: Bool
+        var songOnPhoto: Bool = false
         /// 撮影地の札をこの写真に焼き込んだか（見る画面は固定の撮影地の札を出さない・札 #499）
-        let locationOnPhoto: Bool
+        var locationOnPhoto: Bool = false
         /// 動画の本体（札 #500）。**動画の1本は `imageData` に表紙の1コマ（JPEG）を持ち、本体はここ**。
         /// 無ければ写真
         var video: Video?
@@ -56,32 +56,6 @@ final class StoryUploadCenter: ObservableObject {
         /// 言葉の判定で断られたとき、作る画面へ戻して書いた文を直してもらう（`takeBackForEditing`・2026-11-26 判断）。
         /// 動画の1本・起動し直して戻した並びは nil（戻せないので「やめる」だけ）
         var editShot: StoryDraftStore.ShotInput? = nil
-
-        init(id: UUID = UUID(), audience: StoryAudience, imageData: Data, caption: String, location: String,
-             coords: Photo.Coords?, song: Photo.Song?, durationSec: Int, archive: Bool,
-             allowReplies: Bool = true, texts: [StoryPostText]? = nil,
-             songOnPhoto: Bool = false, locationOnPhoto: Bool = false,
-             video: Video? = nil,
-             uploaded: StoryService.UploadedMedia? = nil,
-             sharedPhotoId: String? = nil, photoText: String? = nil) {
-            self.id = id
-            self.audience = audience
-            self.imageData = imageData
-            self.caption = caption
-            self.location = location
-            self.coords = coords
-            self.song = song
-            self.durationSec = durationSec
-            self.archive = archive
-            self.allowReplies = allowReplies
-            self.texts = texts
-            self.songOnPhoto = songOnPhoto
-            self.locationOnPhoto = locationOnPhoto
-            self.video = video
-            self.uploaded = uploaded
-            self.sharedPhotoId = sharedPhotoId
-            self.photoText = photoText
-        }
     }
 
     /// 動画の本体（端末の中のファイル）と送る種類（`StoryVideoRules.allowedFileTypes`）

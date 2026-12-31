@@ -17,16 +17,6 @@ struct HomeHiddenTrips {
         let startDate: String?
         let endDate: String?
 
-        init(planId: String, startDate: String?, endDate: String?) {
-            self.planId = planId
-            self.startDate = startDate
-            self.endDate = endDate
-        }
-
-        init(_ plan: TripPlan) {
-            self.init(planId: plan.planId, startDate: plan.startDate, endDate: plan.endDate)
-        }
-
         /// この印が、このプランの**今の日付の旅**を指しているか
         func matches(_ plan: TripPlan) -> Bool {
             plan.planId == planId && plan.startDate == startDate && plan.endDate == endDate
@@ -39,11 +29,7 @@ struct HomeHiddenTrips {
         }
     }
 
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+    var defaults: UserDefaults = .standard
 
     private static let key = "journey-photo-home-hidden-trips"
     /// 増え続けないよう新しい順にこの件数だけ残す（旅が終われば消えるので、ふつうは数件）
@@ -96,5 +82,11 @@ struct HomeHiddenTrips {
         plans.filter { plan in
             !excluding.contains(plan.planId) && !hidden.contains { $0.matches(plan) }
         }
+    }
+}
+
+extension HomeHiddenTrips.Entry {
+    init(_ plan: TripPlan) {
+        self.init(planId: plan.planId, startDate: plan.startDate, endDate: plan.endDate)
     }
 }

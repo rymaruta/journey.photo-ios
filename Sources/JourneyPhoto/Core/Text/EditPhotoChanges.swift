@@ -23,45 +23,11 @@ enum EditPhotoChanges {
         var published: Bool
         var audience: Audience
         /// 「この写真を見て撮影」の元の写真を外す（2026-10-14）。開いたときは false
-        var removeInspired: Bool
+        var removeInspired: Bool = false
         /// 付けた曲（2026-12-21）。無ければ nil
         var song: Photo.Song?
 
-        init(title: String, caption: String, location: String, pickedCoords: Photo.Coords?,
-             tagsText: String, category: String, date: String, published: Bool, audience: Audience,
-             removeInspired: Bool = false, song: Photo.Song? = nil) {
-            self.title = title
-            self.caption = caption
-            self.location = location
-            self.pickedCoords = pickedCoords
-            self.tagsText = tagsText
-            self.category = category
-            self.date = date
-            self.published = published
-            self.audience = audience
-            self.removeInspired = removeInspired
-            self.song = song
-        }
-
-        /// 開いたときの欄（画面の初期値）。**知らない公開範囲は「全体」で置く**
-        /// ——その段は出さず、送りもしない（`openedAudience` が nil）。
-        ///
-        /// - Parameter posting: 「投稿として残す」から開いた（2026-12-21・最高の案 43b）。**公開を選んだ状態で開く**
-        ///   （ほかの欄は写真のまま）。写真は非公開なので、そのまま「投稿する」を押せば公開を送る。
-        ///   閉じるときは「変更あり」として確かめる（`closeWording` の投稿の言葉）
-        init(opening photo: Photo, posting: Bool = false) {
-            self.init(title: LocalizedEdit.titleField(photo.title),
-                      caption: LocalizedEdit.descriptionField(photo.description),
-                      location: photo.location ?? "",
-                      pickedCoords: nil,
-                      tagsText: (photo.tags ?? []).joined(separator: ", "),
-                      category: photo.category ?? "",
-                      date: EditDay.field(date: photo.date),
-                      published: posting || photo.published != false,
-                      audience: EditPhotoChanges.openedAudience(photo) ?? .everyone,
-                      song: photo.song)
-        }
-    }
+   }
 
     /// 開いたときの公開範囲。**知らない値なら nil**（触らせない・送らない）
     static func openedAudience(_ photo: Photo) -> Audience? {
@@ -199,5 +165,26 @@ enum EditPhotoChanges {
                       isSaving: Bool, readingPick: Bool = false) -> UnsavedLeave {
         UnsavedLeave.decide(hasChanges: readingPick || hasChanges(photo: photo, openedAudience: openedAudience, fields: fields),
                             isSaving: isSaving)
+    }
+}
+
+extension EditPhotoChanges.Fields {
+    /// 開いたときの欄（画面の初期値）。**知らない公開範囲は「全体」で置く**
+    /// ——その段は出さず、送りもしない（`openedAudience` が nil）。
+    ///
+    /// - Parameter posting: 「投稿として残す」から開いた（2026-12-21・最高の案 43b）。**公開を選んだ状態で開く**
+    ///   （ほかの欄は写真のまま）。写真は非公開なので、そのまま「投稿する」を押せば公開を送る。
+    ///   閉じるときは「変更あり」として確かめる（`closeWording` の投稿の言葉）
+    init(opening photo: Photo, posting: Bool = false) {
+        self.init(title: LocalizedEdit.titleField(photo.title),
+                  caption: LocalizedEdit.descriptionField(photo.description),
+                  location: photo.location ?? "",
+                  pickedCoords: nil,
+                  tagsText: (photo.tags ?? []).joined(separator: ", "),
+                  category: photo.category ?? "",
+                  date: EditDay.field(date: photo.date),
+                  published: posting || photo.published != false,
+                  audience: EditPhotoChanges.openedAudience(photo) ?? .everyone,
+                  song: photo.song)
     }
 }

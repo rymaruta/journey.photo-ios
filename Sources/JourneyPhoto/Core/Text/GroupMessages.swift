@@ -230,23 +230,19 @@ struct MutualFollow: Equatable {
 
     static let unknownAll = MutualFollow(following: nil, followers: nil, followersComplete: false)
 
-    init(following: Set<String>?, followers: Set<String>?, followersComplete: Bool) {
-        self.following = following
-        self.followers = followers
-        self.followersComplete = followersComplete
-    }
-
-    /// フォロワーの一覧の答えから作る（`total` が一覧の人数以下なら全員そろっている）
-    init(following: Set<String>?, followerList: [FollowUser], followerTotal: Int) {
-        self.init(following: following, followers: Set(followerList.map(\.id)),
-                  followersComplete: followerTotal <= followerList.count)
-    }
-
     func status(of id: String) -> Status {
         if let following, !following.contains(id) { return .no }
         guard let followers else { return .unknown }
         if followers.contains(id) { return following == nil ? .unknown : .yes }
         return followersComplete ? .no : .unknown
+    }
+}
+
+extension MutualFollow {
+    /// フォロワーの一覧の答えから作る（`total` が一覧の人数以下なら全員そろっている）
+    init(following: Set<String>?, followerList: [FollowUser], followerTotal: Int) {
+        self.init(following: following, followers: Set(followerList.map(\.id)),
+                  followersComplete: followerTotal <= followerList.count)
     }
 }
 

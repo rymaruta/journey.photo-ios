@@ -11,11 +11,7 @@ import Foundation
 /// 見分けるため（`TripBook.word`）
 struct TripBookNames {
 
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+    var defaults: UserDefaults = .standard
 
     /// 一冊に添えるもの（束の印 → 名前、束の印 → ひとこと）
     struct Labels: Equatable, Sendable {

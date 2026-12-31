@@ -13,29 +13,7 @@ struct TrunkRGBA: Equatable, Hashable {
     let r: Double
     let g: Double
     let b: Double
-    let a: Double
-
-    init(r: Double, g: Double, b: Double, a: Double = 1) {
-        self.r = r
-        self.g = g
-        self.b = b
-        self.a = a
-    }
-
-    /// `0xRRGGBB`
-    init(_ hex: UInt32, alpha: Double = 1) {
-        r = Double((hex >> 16) & 0xFF)
-        g = Double((hex >> 8) & 0xFF)
-        b = Double(hex & 0xFF)
-        a = alpha
-    }
-
-    /// `#RRGGBB`（読めなければ nil）
-    init?(css: String) {
-        let raw = css.hasPrefix("#") ? String(css.dropFirst()) : css
-        guard raw.count == 6, let value = UInt32(raw, radix: 16) else { return nil }
-        self.init(value)
-    }
+    var a: Double = 1
 
     /// 同じ色で不透明度だけ替える
     func alpha(_ a: Double) -> TrunkRGBA { TrunkRGBA(r: r, g: g, b: b, a: a) }
@@ -76,6 +54,23 @@ struct TrunkRGBA: Equatable, Hashable {
         (x, y, z) = (x * k, y * k, z * k)
         func clamp(_ v: Double) -> Double { min(255, max(0, v)) }
         return TrunkRGBA(r: clamp(x), g: clamp(y), b: clamp(z), a: a)
+    }
+}
+
+extension TrunkRGBA {
+    /// `0xRRGGBB`
+    init(_ hex: UInt32, alpha: Double = 1) {
+        r = Double((hex >> 16) & 0xFF)
+        g = Double((hex >> 8) & 0xFF)
+        b = Double(hex & 0xFF)
+        a = alpha
+    }
+
+    /// `#RRGGBB`（読めなければ nil）
+    init?(css: String) {
+        let raw = css.hasPrefix("#") ? String(css.dropFirst()) : css
+        guard raw.count == 6, let value = UInt32(raw, radix: 16) else { return nil }
+        self.init(value)
     }
 }
 

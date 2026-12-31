@@ -144,9 +144,7 @@ struct DailyQuiz: Equatable {
 /// 鍵は Web と同じ形（`journey-photo:quiz:<日付>`）——端末も入れ物も別なので混ざりはしないが、
 /// 読む人が同じものだと分かるように揃える
 struct QuizAnswers {
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    var defaults: UserDefaults = .standard
 
     static func key(_ date: String) -> String { "journey-photo:quiz:\(date)" }
 

@@ -186,12 +186,6 @@ struct TrunkLabelCustom: Codable, Equatable, Hashable {
     let palette: Int
     let art: Int
 
-    init(shape: Int, palette: Int, art: Int) {
-        self.shape = shape
-        self.palette = palette
-        self.art = art
-    }
-
     /// 番号がどれも並びの中か
     var isValid: Bool {
         (0..<TrunkLabelDesign.customShapes.count).contains(shape)
@@ -200,7 +194,9 @@ struct TrunkLabelCustom: Codable, Equatable, Hashable {
     }
 
     private enum CodingKeys: String, CodingKey { case shape, palette, art }
+}
 
+extension TrunkLabelCustom {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         guard let shape = LenientInt.read(c, .shape), let palette = LenientInt.read(c, .palette),
@@ -256,25 +252,27 @@ struct TrunkPos: Codable, Equatable, Hashable {
     let x: Double
     let y: Double
     let rot: Double
-    let side: TrunkSide
-
-    init(x: Double, y: Double, rot: Double, side: TrunkSide = .front) {
-        self.x = x
-        self.y = y
-        self.rot = rot
-        self.side = side
-    }
+    var side: TrunkSide = .front
 
     /// 傾きの上限（サーバーの `ROT_MAX`）
     static let rotMax: Double = 30
-
-    var isBack: Bool { side == .back }
 
     /// 同じ所のまま面だけ替えたもの
     func on(_ side: TrunkSide) -> TrunkPos { TrunkPos(x: x, y: y, rot: rot, side: side) }
 
     private enum CodingKeys: String, CodingKey { case x, y, rot, side }
 
+    /// 送るときは背面のときだけ `side` を付ける（正面は今までと同じ本文）
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(x, forKey: .x)
+        try c.encode(y, forKey: .y)
+        try c.encode(rot, forKey: .rot)
+        if side == .back { try c.encode(side, forKey: .side) }
+    }
+}
+
+extension TrunkPos {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let x = try c.decode(Double.self, forKey: .x)
@@ -286,15 +284,6 @@ struct TrunkPos: Codable, Equatable, Hashable {
         }
         let side = try c.decodeIfPresent(TrunkSide.self, forKey: .side) ?? .front
         self.init(x: x, y: y, rot: rot, side: side)
-    }
-
-    /// 送るときは背面のときだけ `side` を付ける（正面は今までと同じ本文）
-    func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(x, forKey: .x)
-        try c.encode(y, forKey: .y)
-        try c.encode(rot, forKey: .rot)
-        if side == .back { try c.encode(side, forKey: .side) }
     }
 }
 
@@ -313,19 +302,6 @@ struct TrunkEquipped: Codable, Equatable, Hashable {
     var patches: [String] = []
 
     static let none = TrunkEquipped()
-
-    init(handle: String? = nil, corner: String? = nil, lock: String? = nil, lining: String? = nil, tag: String? = nil,
-         charm: String? = nil, key: String? = nil, pins: [String] = [], patches: [String] = []) {
-        self.handle = handle
-        self.corner = corner
-        self.lock = lock
-        self.lining = lining
-        self.tag = tag
-        self.charm = charm
-        self.key = key
-        self.pins = pins
-        self.patches = patches
-    }
 
     /// 1つの場所に付けている id（ピン・ワッペンは並び）
     func ids(_ kind: TrunkPartKind) -> [String] {
@@ -380,16 +356,6 @@ struct TrunkEquipped: Codable, Equatable, Hashable {
 
     private enum CodingKeys: String, CodingKey { case handle, corner, lock, lining, tag, charm, key, pins, patches }
 
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        func one(_ key: CodingKeys) -> String? { (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil }
-        func list(_ key: CodingKeys) -> [String] {
-            ((try? c.decodeIfPresent([Lenient<String>].self, forKey: key)) ?? nil)?.compactMap(\.value) ?? []
-        }
-        self.init(handle: one(.handle), corner: one(.corner), lock: one(.lock), lining: one(.lining), tag: one(.tag),
-                  charm: one(.charm), key: one(.key), pins: list(.pins), patches: list(.patches))
-    }
-
     /// `PUT /user/trunk/equip` の本文。**場所を全部送り、外した場所は null**（サーバーは null を「外す」と読む）
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -402,6 +368,17 @@ struct TrunkEquipped: Codable, Equatable, Hashable {
     }
 }
 
+extension TrunkEquipped {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func one(_ key: CodingKeys) -> String? { (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil }
+        func list(_ key: CodingKeys) -> [String] {
+            ((try? c.decodeIfPresent([Lenient<String>].self, forKey: key)) ?? nil)?.compactMap(\.value) ?? []
+        }
+        self.init(handle: one(.handle), corner: one(.corner), lock: one(.lock), lining: one(.lining), tag: one(.tag),
+                  charm: one(.charm), key: one(.key), pins: list(.pins), patches: list(.patches))
+    }
+}
 
 /// トランクの型（サーバーの `FREE_MODELS`・`PRO_MODELS`）
 enum TrunkModel: String, CaseIterable, Identifiable {
@@ -665,21 +642,22 @@ struct TrunkState: Decodable, Equatable {
 /// 配った結果（`POST /upload/save` と、下書きを公開した `PUT /photos/{id}` の応答の `label`・`labelSkipped`）。
 /// **どちらも包みで読み、古いサーバーが返さなくても、形が違っても投げない**
 struct TrunkDealt: Decodable, Equatable {
-    let label: TrunkLabel?
-    let labelSkipped: TrunkLabelSkip?
+    var label: TrunkLabel?
+    var labelSkipped: TrunkLabelSkip?
     /// 配った硬貨（0 か 1・2026-10-17 次の版）。**手持ちがいっぱい・受け取らない設定でも配られる**
-    let coin: Int
+    var coin: Int = 0
     // 2026-11-29 判断（札 #763）: 投稿のお礼はラベルと硬貨だけ。応答の `fragment` は読まない（サーバーはいつも 0 を返す）
     // 2026-11-23（札 #709）: とおまわり号を消したので、応答の `camper.added` は読まない（サーバーは返し続けても害は無い）
 
-    init(label: TrunkLabel? = nil, labelSkipped: TrunkLabelSkip? = nil, coin: Int = 0) {
-        self.label = label
-        self.labelSkipped = labelSkipped
-        self.coin = coin
-    }
-
     private enum CodingKeys: String, CodingKey { case label, labelSkipped, coin }
 
+    /// 応答の本文から読む（読めなければ空）
+    static func read(_ data: Data) -> TrunkDealt {
+        (try? JSONDecoder.api.decode(TrunkDealt.self, from: data)) ?? TrunkDealt()
+    }
+}
+
+extension TrunkDealt {
     init(from decoder: Decoder) throws {
         guard let c = try? decoder.container(keyedBy: CodingKeys.self) else {
             self.init()
@@ -690,11 +668,6 @@ struct TrunkDealt: Decodable, Equatable {
         self.init(label: (try? c.decodeIfPresent(Lenient<TrunkLabel>.self, forKey: .label))??.value,
                   labelSkipped: ((try? c.decodeIfPresent(String.self, forKey: .labelSkipped)) ?? nil).map(TrunkLabelSkip.init),
                   coin: coin == 1 ? 1 : 0)
-    }
-
-    /// 応答の本文から読む（読めなければ空）
-    static func read(_ data: Data) -> TrunkDealt {
-        (try? JSONDecoder.api.decode(TrunkDealt.self, from: data)) ?? TrunkDealt()
     }
 }
 

@@ -12,11 +12,7 @@ struct DiscoverFeedMemory {
         case list
     }
 
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+    var defaults: UserDefaults = .standard
 
     /// 覚える「見た」の数（新しい順にこの数だけ残す）
     static let seenLimit = 1_500

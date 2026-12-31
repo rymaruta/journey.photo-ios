@@ -1,6 +1,6 @@
 import Foundation
 
-/// 旅行プランのお金のメモ（2026-12-13・次のおすすめ6案の案4・札 #896・サーバーの `api-user/src/tripMoney.ts`）。
+/// 旅行プランのお金のメモ（次のおすすめ6案の案4・サーバーの `api-user/src/tripMoney.ts`）。
 ///
 /// 誰が何にいくら払ったかを書き、合計と1人あたりと、精算するならの送り方を出す。**お金は動かさない**（メモだけ）。
 /// いまは円だけ（サーバーの `currency` は "JPY"）。割るのは今の仲間の人数。抜けた人が払った分は「抜けた人」として残し、
@@ -28,25 +28,11 @@ enum TripMoney {
 
     /// サーバーの答え（一覧・書いたあと、同じ形）
     struct Book: Decodable, Equatable {
-        var currency: String
-        var items: [Expense]
-        var members: [Member]
-
-        init(currency: String = "JPY", items: [Expense] = [], members: [Member] = []) {
-            self.currency = currency
-            self.items = items
-            self.members = members
-        }
+        var currency: String = "JPY"
+        var items: [Expense] = []
+        var members: [Member] = []
 
         private enum CodingKeys: String, CodingKey { case currency, items, members }
-
-        /// 壊れた1件で一覧ごと落とさない
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            currency = ((try? c.decodeIfPresent(String.self, forKey: .currency)) ?? nil) ?? "JPY"
-            items = ((try? c.decodeIfPresent([Lossy<Expense>].self, forKey: .items)) ?? nil)?.compactMap(\.value) ?? []
-            members = ((try? c.decodeIfPresent([Lossy<Member>].self, forKey: .members)) ?? nil)?.compactMap(\.value) ?? []
-        }
     }
 
     private struct Lossy<T: Decodable>: Decodable {
@@ -70,9 +56,8 @@ enum TripMoney {
         let amount: Int
     }
 
-    /// 精算するなら、誰から誰へいくら送るか（送る回数がなるべく少ない形）。
-    /// 今の仲間だけで割る。抜けた人の払いは数えない（その人には返せないので、残る人の分だけで合わせる）。
-    /// 1円の端数は払った少ない人の側に寄せる（合計がずれない）
+    /// 精算するなら、誰から誰へいくら送るか（送る回数がなるべく少ない形）。今の仲間だけで割る。抜けた人の払いは数えない
+    /// （その人には返せないので、残る人の分だけで合わせる）。1円の端数は払った少ない人の側に寄せる（合計がずれない）
     static func settlements(_ book: Book) -> [Transfer] {
         let ids = book.members.map(\.userId)
         guard ids.count > 1 else { return [] }
@@ -145,5 +130,15 @@ enum TripMoney {
         })
         guard !cleaned.isEmpty, cleaned.count <= 9, let value = Int(cleaned), value > 0, value <= amountMax else { return nil }
         return value
+    }
+}
+
+extension TripMoney.Book {
+    /// 壊れた1件で一覧ごと落とさない
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        currency = ((try? c.decodeIfPresent(String.self, forKey: .currency)) ?? nil) ?? "JPY"
+        items = ((try? c.decodeIfPresent([TripMoney.Lossy<TripMoney.Expense>].self, forKey: .items)) ?? nil)?.compactMap(\.value) ?? []
+        members = ((try? c.decodeIfPresent([TripMoney.Lossy<TripMoney.Member>].self, forKey: .members)) ?? nil)?.compactMap(\.value) ?? []
     }
 }

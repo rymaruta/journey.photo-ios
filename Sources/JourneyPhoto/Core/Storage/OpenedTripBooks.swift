@@ -13,11 +13,7 @@ import Foundation
 /// **増え続けないよう、新しい順に `limit` 件だけ残す**
 struct OpenedTripBooks {
 
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+    var defaults: UserDefaults = .standard
 
     private static let key = "journey-photo-opened-trip-books"
     static let limit = 50

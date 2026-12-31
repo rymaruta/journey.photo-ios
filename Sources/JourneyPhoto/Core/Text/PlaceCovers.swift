@@ -255,14 +255,9 @@ struct PhotoCredit: Equatable, Identifiable {
     /// 「写真: 作者 / ライセンス」
     let line: String
     let links: [CreditLink]
+}
 
-    init(id: String, spot: String, line: String, links: [CreditLink]) {
-        self.id = id
-        self.spot = spot
-        self.line = line
-        self.links = links
-    }
-
+extension PhotoCredit {
     init(spot: OfficialSpot, image: SpotImage) {
         self.init(id: spot.spotId, spot: spot.name, line: image.credit, links: image.creditLinks)
     }

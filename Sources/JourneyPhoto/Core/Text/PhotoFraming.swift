@@ -88,15 +88,10 @@ struct PhotoFraming: Equatable, Codable {
          CGSize(width: size.width * scale, height: size.height * scale))
     }
 
-    init(scale: Double = 1, offsetX: Double = 0, offsetY: Double = 0, rotation: Double = 0) {
-        self.scale = scale
-        self.offsetX = offsetX
-        self.offsetY = offsetY
-        self.rotation = rotation
-    }
-
     private enum CodingKeys: String, CodingKey { case scale, offsetX, offsetY, rotation }
+}
 
+extension PhotoFraming {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self = PhotoFraming(scale: (try? c.decodeIfPresent(Double.self, forKey: .scale)) ?? 1,

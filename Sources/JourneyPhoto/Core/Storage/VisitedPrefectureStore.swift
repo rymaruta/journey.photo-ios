@@ -9,11 +9,7 @@ import Foundation
 ///   （`VisitedPrefectures.init`）。新しい欄を足しても古い値を捨てないよう、欄ごとに `decodeIfPresent`
 struct VisitedPrefectureStore {
 
-    let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+    var defaults: UserDefaults = .standard
 
     private static let key = "journey-photo-visited-prefectures"
 
