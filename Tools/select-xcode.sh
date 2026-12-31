@@ -3,6 +3,7 @@
 # Mac の CI で使う Xcode を選ぶ（2026-10-31・#429。UI テストを分けて流す台で使う）。
 #
 #     bash Tools/select-xcode.sh            # Tools/toolchain.env の JP_XCODE（入っていなければ、いちばん新しい Xcode）
+#     JP_RUNNER=macos-26 bash Tools/select-xcode.sh   # macos-26 の台では JP_XCODE_MACOS_26（2026-12-31）
 #     bash Tools/select-xcode.sh 26.3.0     # この版（組んだ台と同じ版）。無ければ、いちばん新しいものにして警告
 #
 # 選び方は `ios-testflight.yml` の「Xcodeを選択（iOS 27 SDK）」と同じ——版は `Xcode_26.3.0.app` の
@@ -20,8 +21,10 @@ newest="$(ls -d ${XCODE_APPS_DIR:-/Applications}/Xcode_*.app 2>/dev/null \
 ver="$newest"
 # 版を渡されなければ、Tools/toolchain.env で決めた版（2026-12-17 判断・理由は toolchain.env の JP_XCODE）。
 # 入っていなければ、いちばん新しいものにして警告する
+key=JP_XCODE
+[ "${JP_RUNNER:-}" = "macos-26" ] && key=JP_XCODE_MACOS_26
 if [ -z "$want" ]; then
-    pinned="$(grep -E '^JP_XCODE=' "$(dirname "$0")/toolchain.env" 2>/dev/null | tail -1 | cut -d= -f2)"
+    pinned="$(grep -E "^${key}=" "$(dirname "$0")/toolchain.env" 2>/dev/null | tail -1 | cut -d= -f2)"
     if [ -n "$pinned" ]; then
         if [ -d "${XCODE_APPS_DIR:-/Applications}/Xcode_$pinned.app/Contents/Developer" ]; then
             ver="$pinned"
