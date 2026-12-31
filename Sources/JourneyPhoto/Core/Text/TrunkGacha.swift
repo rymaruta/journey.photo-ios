@@ -142,9 +142,6 @@ enum TrunkGachaText {
         L("手持ちの硬貨\(max(0, n))枚", "\(Plural.count(max(0, n), "coin")) on hand")
     }
 
-    /// 持っている部品が出た画面の舞台の置き場（影の部品は左へ寄せ、右に戻った硬貨。舞台は 390×360）
-    static let refundLayout = (partX: 70.0, coinSize: 88.0, coinX: 236.0, coinY: 116.0)
-
     /// 「中身と確率」の下の説明（2026-11-29 判断（札 #763）: 硬貨が戻ることと、残りが少ないときの決まり）
     static var oddsNote: String {
         L("硬貨は公開の投稿1件につき1枚（1日3枚まで）。お金では買えません。持っている部品が出たときは、硬貨が戻ります。"
@@ -158,6 +155,14 @@ enum TrunkGachaText {
 
     /// 部品の札の右（古び方）
     static var agingNote: String { L("トランクと一緒に\n古びていきます", "Ages along\nwith your trunk") }
+
+    /// 閉じたトランクでは見えない部品（内張り）の札の右
+    static var insideNote: String { L("ふたを開けたときに\n見えます", "You\u{2019}ll see it when\nyou open the lid") }
+
+    /// 「トランクに付ける」を押したあとの、ボタンの所の字
+    static func attachTitle(done: Bool) -> String {
+        done ? L("付けました", "It\u{2019}s on") : L("付けています", "Putting it on")
+    }
 
     /// 開けた画面の副ボタン（新しい部品）
     static var keepTitle: String { L("部品箱に入れる", "Put it in the parts box") }
@@ -301,5 +306,19 @@ enum TrunkEquipText {
         case .charm: return TrunkRect(x: 126, y: 6, w: 36, h: 58)
         case .key: return TrunkRect(x: 200, y: 10, w: 52, h: 62)
         }
+    }
+
+    /// 飛んできた部品が重なる所（部品1点の絵の中心、一辺、傾き。360×300 の絵の座標）。見えない内張りは nil
+    static func landing(_ part: TrunkPart, on equipped: TrunkEquipped,
+                        look: TrunkLook) -> (x: Double, y: Double, side: Double, turn: Double)? {
+        let fittings = TrunkFittings(equipped)
+        if let p = fittings.placements.first(where: { $0.part.id == part.id }) {
+            let a = p.rot * .pi / 180, dx = p.x + p.side / 2 - p.hangX, dy = p.y + p.side / 2 - p.hangY
+            return (p.hangX + dx * cos(a) - dy * sin(a), p.hangY + dx * sin(a) + dy * cos(a), p.side, p.rot)
+        }
+        if part.kind == .lock, let m = fittings.lockMount(look) {
+            return (m.x + m.side / 2, m.y + m.side / 2 + TrunkLooks.bodyTop, m.side, 0)
+        }
+        return outline(part.kind).map { ($0.midX, $0.midY, $0.w, 0) }
     }
 }

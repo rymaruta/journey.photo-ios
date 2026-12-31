@@ -166,6 +166,8 @@ enum TrunkMotion {
     static let landsAt = 0.26
     static let dropSeconds = 1.05
     static let restTurn = -14.0
+    /// 底に着いてから、弾んで戻るまで
+    static let bounceSeconds = 0.2
 
     /// 落ちるカプセルの、止まる所からのずれと向き
     static func drop(elapsed: Double) -> (x: Double, y: Double, turn: Double) {
@@ -178,7 +180,7 @@ enum TrunkMotion {
             x = 0
         } else {
             x = -15 * exp(-5 * s) * (cos(8.5 * s) + 0.588 * sin(8.5 * s))
-            if s < 0.2 { y = -40 * (s / 0.2) * (1 - s / 0.2) } else if s < 0.31 { let p = (s - 0.2) / 0.11; y = -10.4 * p * (1 - p) }
+            if s < bounceSeconds { y = -40 * (s / bounceSeconds) * (1 - s / bounceSeconds) } else if s < 0.31 { let p = (s - bounceSeconds) / 0.11; y = -10.4 * p * (1 - p) }
         }
         return (x, y - x * x * 0.012, x / 20 * 180 / .pi + restTurn)
     }
@@ -186,8 +188,11 @@ enum TrunkMotion {
     /// 取り出し口のふたの開き（度）。閉じたまま受け、当たると揺れて止まる
     static func flap(sinceLanding s: Double) -> Double {
         func swing(_ kick: Double, _ t: Double) -> Double { t <= 0 ? 0 : kick / 19.435 * exp(-6.5 * t) * sin(19.435 * t) }
-        return swing(260, s) + swing(60, s - 0.2)
+        return swing(260, s) + swing(60, s - bounceSeconds)
     }
+    /// 手に取るときに開く
+    static let liftDegrees = 88.0
+    static let liftSeconds = 0.12
     /// ふたの縦の縮み（上端を軸に開く）
     static func flapScale(degrees: Double) -> Double { max(0.1, 1 - abs(sin(degrees * .pi / 180)) * 0.92) }
 
@@ -197,7 +202,7 @@ enum TrunkMotion {
 
     static func clamp(_ v: Double) -> Double { min(1, max(0, v)) }
 
-    // MARK: 手元へ来る、割れる、付く
+    // MARK: 手元へ来る、割れる、付く、閉じる
 
     /// 開けるときの姿。舞台は 390×360、閉じたカプセル（直径 120）の中心は (195, 160)
     struct OpenPose: Equatable {
@@ -207,8 +212,8 @@ enum TrunkMotion {
         var dip = 0.0
         /// 押されてつぶれる割合、継ぎ目のすき間、半分の離れ具合（0〜1）、部品の出（1 を少し越える）
         var squash = 0.0, gap = 0.0, open = 0.0, rise = 0.0
-        /// 継ぎ目の光、部品の後ろの光
-        var seam = 0.0, glow = 0.0
+        /// 継ぎ目の光、部品の後ろと床の光、床に着いた半分の影
+        var seam = 0.0, glow = 0.0, shade = 0.0
 
         /// 上の半分は左へ弧を描いて床に伏せ、下の半分は右の床へすべる（中心の位置と向き）
         var top: (x: Double, y: Double, turn: Double) {
@@ -219,8 +224,12 @@ enum TrunkMotion {
             (195 + 105 * open * open * (1.6 - 0.6 * open), 160 + 98 * open * (1.25 - 0.25 * open) + gap * 0.4, 9 * open)
         }
         var halfScale: Double { 1 - 0.26 * open }
-        var partScale: Double { 0.36 + 0.64 * rise }
-        var partY: Double { 18 * (1 - rise) }
+        var isSplit: Bool { gap > 0 || open > 0 }
+        /// 部品（幅 186）の中心と大きさ。持っている部品なら左へ寄り、戻った硬貨（幅 80）が右に並ぶ
+        func part(duplicate: Bool) -> (x: Double, y: Double, scale: Double) {
+            (195 - (duplicate ? 52 * rise : 0), 165 + 18 * (1 - rise), 0.36 + 0.64 * rise)
+        }
+        var coin: (x: Double, y: Double, scale: Double) { (195 + 76 * rise, 165 + 18 * (1 - rise), 0.45 + 0.55 * rise) }
     }
 
     /// 手に取ってから割れるまで（音と触覚はこの瞬間）、部品が止まるまで（触覚）、姿が終わるまで
@@ -237,79 +246,82 @@ enum TrunkMotion {
                         open: TrunkBezier(0.3, 0.1, 0.35, 1).value(apart),
                         rise: TrunkBezier(0.2, 0.75, 0.25, 1.12).value(apart * 1.15),
                         seam: t < popAt ? 0 : t < 0.67 ? 1 : 0.9 * (1 - out.value((t - 0.67) / 0.28)),
-                        glow: out.value((t - 0.67) / 0.6))
+                        glow: out.value((t - 0.67) / 0.6), shade: clamp((t - 1.03) / 0.14))
     }
 
     /// 部品がトランクの付く所へ飛ぶ（道のり 0〜1 と、上へふくらむ高さ）
     static let attachSeconds = 0.46
+    /// その間に、割れた半分と床の光が消える
+    static let clearSeconds = 0.26
+    /// 付いた姿を見せてから、機械へ戻る
+    static let fittedSeconds = 0.8
+    static let leaveSeconds = 0.28
     static func attach(elapsed: Double) -> (along: Double, lift: Double) {
         let p = TrunkBezier.easeInOut.value(elapsed / attachSeconds)
         return (p, -34 * sin(.pi * p))
     }
 
-    // MARK: 開けた画面
-
-    /// 全画面が下から出たあと、カプセルが割れ始めるまで
-    static let openDelay = 0.4
-    /// 半分2つが離れる・部品が 0.6 倍から出る
-    static let splitSeconds = 0.46
-    static let partFrom = 0.6
-    /// 段階で出る文（眉 0.3・見出し 0.4・線 0.45・一行 0.5・札 0.55・ボタン 0.65 秒遅れて 0.5 秒で）
-    static let stageDelays: [Double] = [0.3, 0.4, 0.45, 0.5, 0.55, 0.65]
-    static let stageSeconds = 0.5
-    /// 出た物の文が順に出る曲線（ふたと同じ形）
-    static let stageCurve = TrunkBezier(0.2, 0.8, 0.2, 1)
-    static let stageRise = 12.0
-    /// 衝撃の輪（0.7 秒・0.3 倍 → 3.4 倍、0.9 → 0）
-    static let shockSeconds = 0.7
-    static func shock(elapsed: Double) -> (scale: Double, opacity: Double) {
-        let p = TrunkBezier.easeOut.value(min(1, max(0, elapsed / shockSeconds)))
-        return (0.3 + 3.1 * p, elapsed >= shockSeconds || elapsed < 0 ? 0 : 0.9 * (1 - p))
-    }
-    /// きらめき（2.6 秒で一回り・遅れは1つずつ）
-    static let twinkleSeconds = 2.6
-    static func twinkle(elapsed: Double, delay: Double) -> (scale: Double, opacity: Double, rotation: Double) {
-        let t = elapsed - delay
-        guard t > 0 else { return (0.3, 0, 0) }
-        let p = t.truncatingRemainder(dividingBy: twinkleSeconds) / twinkleSeconds
-        // 0 → 50% → 100% を ease-in-out で行って戻る
-        let half = p < 0.5 ? TrunkBezier.easeInOut.value(p * 2) : TrunkBezier.easeInOut.value((1 - p) * 2)
-        return (0.3 + 0.7 * half, half, 45 * half)
-    }
-    /// 部品の揺れ（3.6 秒で 6pt 上下）
-    static let bobSeconds = 3.6
-    static let bobHeight = 6.0
-    static func bob(elapsed: Double) -> Double {
-        let p = elapsed.truncatingRemainder(dividingBy: bobSeconds) / bobSeconds
-        let half = p < 0.5 ? TrunkBezier.easeInOut.value(p * 2) : TrunkBezier.easeInOut.value((1 - p) * 2)
-        return -bobHeight * half
-    }
-    /// 光の放射（20 秒で一回り）
-    static let raysSeconds = 20.0
+    /// 文が下から上がりながら出る。閉じる、眉、見出し、線、一行、札、ボタンの順（部品が止まってからの秒）
+    static let textDelays = [0, 0.04, 0.08, 0.12, 0.16, 0.22, 0.28]
+    static let textSeconds = 0.36
+    static let textRise = 10.0
+    static let textCurve = TrunkBezier(0.2, 0.8, 0.2, 1)
+    /// めずらしい部品の面を、光が1度だけ通る（部品が止まってからの秒と長さ）
+    static let glintDelay = 0.32
+    static let glintSeconds = 0.8
 }
 
-/// 開けた画面の時計（確かめ役の指摘 2026-11-23: 画面全体を毎コマ作り直していた）。
-/// 時計で動かすのは舞台（`stage`）だけ。割れる、輪、までの一度きりの動きは毎コマ（`nil`）、
-/// 出そろったら回り続ける物（光の筋、きらめき、揺れ）だけを 30 コマ毎秒にする。文は時計ではなく段で出す
-enum TrunkOpenClock {
-    /// 回り続ける物のコマの間（秒）
-    static let loopInterval = 1.0 / 30
-    /// 部品が出始める時刻
-    static var partAt: Double { TrunkMotion.openDelay + 0.12 }
-    /// 一度きりの動きが全部終わる時刻（これより後は回り続ける物だけ）。
-    /// 2026-11-29 判断（札 #763）: かけらの切れ端が飛ぶ動きをやめたので、持っている部品でも同じ時刻
-    static var settleAt: Double {
-        let split = TrunkMotion.openDelay + TrunkMotion.splitSeconds
-        let part = partAt + TrunkMotion.splitSeconds
-        let shock = partAt + TrunkMotion.shockSeconds
-        return max(split, part, shock)
+/// 開けた画面の時計。始めの時刻から数え、画面を押したら残りを早送りする
+struct TrunkOpenClock: Equatable {
+    /// 済んだ所: 手の中、割れた、部品が止まった、出そろった
+    enum Step: Int, Comparable {
+        case held, popped, seated, done
+        static func < (a: Step, b: Step) -> Bool { a.rawValue < b.rawValue }
     }
 
-    /// 時計のコマの間（nil は毎コマ）。出そろったら 30 コマ毎秒
-    static func frameInterval(settled: Bool) -> Double? { settled ? loopInterval : nil }
+    let start: Date
+    private(set) var skippedAt: Date?
+    static let hurry = 9.0
 
-    /// 時計を止めるか（動きを減らす設定・まだ始めていない・画面に出ていない）
-    static func paused(started: Bool, visible: Bool) -> Bool { !started || !visible }
+    init(start: Date) { self.start = start }
+
+    mutating func skip(at now: Date) {
+        if skippedAt == nil { skippedAt = now }
+    }
+
+    func elapsed(at now: Date) -> Double {
+        let hurried = skippedAt.map { max(0, now.timeIntervalSince($0)) } ?? 0
+        return max(0, now.timeIntervalSince(start)) + hurried * (Self.hurry - 1)
+    }
+
+    static func step(elapsed t: Double) -> Step {
+        t >= TrunkMotion.openSeconds ? .done : t >= TrunkMotion.seatAt ? .seated : t >= TrunkMotion.popAt ? .popped : .held
+    }
+}
+
+/// 開けた画面の舞台（390×360。中身は y 82〜332）を、見出しと札の間の枠に収める
+struct TrunkOpenStage: Equatable {
+    let midX: Double, top: Double, scale: Double
+
+    init(slot: CGRect) {
+        let width = Double(slot.width), height = Double(slot.height)
+        scale = min(1, max(0.3, min(height / 250, width / 360)))
+        midX = Double(slot.minX) + width / 2
+        top = Double(slot.minY) + (height - 250 * scale) * 0.38 - 82 * scale
+    }
+
+    /// 画面の座標を、舞台の座標に
+    func local(x: Double, y: Double) -> (x: Double, y: Double) {
+        ((x - midX) / scale + 195, (y - top) / scale)
+    }
+
+    /// 部品の場所。飛んでいる間は `to`（トランクの付く所）へ、上へふくらみながら
+    static func flying(from rest: (x: Double, y: Double, scale: Double), to end: (x: Double, y: Double, scale: Double, turn: Double)?,
+                elapsed: Double?) -> (x: Double, y: Double, scale: Double, turn: Double) {
+        guard let elapsed, let end else { return (rest.x, rest.y, rest.scale, 0) }
+        let (p, lift) = TrunkMotion.attach(elapsed: elapsed)
+        return (rest.x + (end.x - rest.x) * p, rest.y + (end.y - rest.y) * p + lift, rest.scale + (end.scale - rest.scale) * p, end.turn * p)
+    }
 }
 
 extension TrunkCrank {

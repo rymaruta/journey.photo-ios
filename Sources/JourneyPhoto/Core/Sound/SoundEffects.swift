@@ -64,11 +64,11 @@ enum SoundEffects {
         AudioScene.shared.playEffect(within: .seconds(5)) { effects.forEach { players.load($0)?.prepareToPlay() } }
     }
 
-    /// 鳴らす。読み込みがまだなら、ここで読んでから鳴らす
-    static func play(_ effect: SoundEffect) {
+    /// 鳴らす（`volume` は 0〜1）。読み込みがまだなら、ここで読んでから鳴らす
+    static func play(_ effect: SoundEffect, volume: Double = 1) {
         guard isAllowed else { return }
         let players = players
-        AudioScene.shared.playEffect { players.play(effect) }
+        AudioScene.shared.playEffect { players.play(effect, volume: volume) }
     }
 }
 
@@ -85,11 +85,14 @@ private final class SoundEffectPlayers: @unchecked Sendable {
 
     /// 前の音が残っていたら、頭から鳴らし直す。鳴らせなければ、読み直して1回だけ試す
     /// （端末の音声の仕組みが作り直されると、持っていた分は使えなくなる）
-    func play(_ effect: SoundEffect) {
+    func play(_ effect: SoundEffect, volume: Double) {
         guard let player = load(effect) else { return }
         player.currentTime = 0
+        player.volume = Float(volume)
         if player.play() { return }
         loaded[effect] = nil
-        load(effect)?.play()
+        let again = load(effect)
+        again?.volume = Float(volume)
+        again?.play()
     }
 }

@@ -87,20 +87,32 @@ final class SoundEffectsTests: XCTestCase {
     }
     #endif
 
-    // MARK: つなぎ
+    // MARK: カプセルの機械の手ごたえ
 
-    /// カプセルが開く瞬間（`openDelay`）に、音と触覚を同時に。動きを減らす設定でも鳴らす。硬貨は入れ口へ沈む瞬間
-    func testGachaPlaysSounds() throws {
-        let gacha = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkGachaView.swift")
-        guard let popRange = gacha.range(of: "private func popOpen() {") else { return XCTFail("開いた音の関数が無い") }
-        let pop = String(gacha[popRange.lowerBound...].prefix(160))
-        XCTAssertTrue(pop.contains("SoundEffects" + ".play(.capsuleOpen)"), "カプセルが開いても音が鳴らない")
-        XCTAssertTrue(pop.contains("pops += 1"), "開いた音と同じ瞬間に触覚が無い")
-        XCTAssertTrue(gacha.contains(".sensoryFeedback(.impact(weight: .medium), trigger: pops)"))
-        XCTAssertTrue(gacha.contains("Task.sleep(nanoseconds: UInt64(TrunkMotion.openDelay * 1_000_000_000))"),
-                      "ふたが外れる瞬間に合わせていない")
-        XCTAssertGreaterThanOrEqual(gacha.components(separatedBy: "popOpen()").count - 1, 3, "動きを減らす設定の道で鳴らしていない")
-        XCTAssertTrue(gacha.contains("SoundEffects" + ".play(.coinIn)"), "硬貨を入れても音が鳴らない")
-        XCTAssertTrue(gacha.contains("SoundEffects" + ".prepare(["), "先に読み込んでいない（押した瞬間に遅れる）")
+    /// 🔴 目盛りは回すほど重く、1周でかみ合う所がいちばん重い。音も同じ向き
+    func testCrankFeelGetsHeavier() {
+        let teeth = (0..<12).map { TrunkFeel.tooth($0) }
+        for (a, b) in zip(teeth, teeth.dropFirst()) {
+            XCTAssertLessThan(a.touch.strength, b.touch.strength)
+            XCTAssertLessThan(a.sound?.volume ?? 0, b.sound?.volume ?? 0)
+        }
+        XCTAssertEqual(teeth[0].touch.strength, 0.35, accuracy: 0.001)
+        XCTAssertEqual(teeth[10].touch.kind, .rigid)
+        XCTAssertEqual(teeth[11].touch.kind, .heavy)
+        XCTAssertEqual(teeth[11].touch.strength, 0.9)
+    }
+
+    /// 硬貨、底に着く、割れる、付くは音も出す。割れるのがいちばん硬い。強さと音量は 0〜1
+    func testCapsuleFeelsAndSounds() {
+        XCTAssertEqual(TrunkFeel.coin.sound?.effect, .coinIn)
+        XCTAssertEqual(TrunkFeel.land.sound?.effect, .capsuleDrop)
+        XCTAssertEqual(TrunkFeel.pop.sound?.effect, .capsuleOpen)
+        XCTAssertEqual(TrunkFeel.fit.sound?.effect, .trunkTick)
+        XCTAssertNil(TrunkFeel.flap.sound)
+        XCTAssertLessThan(TrunkFeel.bounce.sound?.volume ?? 1, TrunkFeel.land.sound?.volume ?? 0, "弾む音が着く音より大きい")
+        for feel in [TrunkFeel.coin, .chute, .land, .bounce, .flap, .pop, .seat, .fit] {
+            XCTAssertTrue((0.2...1).contains(feel.touch.strength), "\(feel)")
+            if let sound = feel.sound { XCTAssertTrue((0.2...1).contains(sound.volume), "\(feel)") }
+        }
     }
 }

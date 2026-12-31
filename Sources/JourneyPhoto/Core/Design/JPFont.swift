@@ -142,6 +142,12 @@ enum JPFont {
         return .system(size: size, weight: .bold, design: .serif)
     }
 
+    /// 文字の大きさの設定に付いて伸びる明朝。決まりは `mincho(_:for:)` と同じ（「真鍮」の「鍮」が同梱の明朝に無い）
+    static func display(_ size: Double, relativeTo style: Font.TextStyle, for text: String) -> Font {
+        if let font = UIFont(name: displayName, size: size), covers(font, text) { return display(size, relativeTo: style) }
+        return .system(style, design: .serif, weight: .bold)
+    }
+
     /// 書体が字をすべて持っているか
     static func covers(_ font: UIFont, _ text: String) -> Bool {
         #if canImport(CoreText)

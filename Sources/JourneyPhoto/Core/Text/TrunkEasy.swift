@@ -194,6 +194,12 @@ enum TrunkGachaFlow {
         return min(1, max(0.42, (height - 6 - row - bottom - air) / 540), (width - 40) / 300)
     }
 
+    /// 開けた画面の下に置くトランクの幅。低い画面では縮める
+    static let trunkWidth = 164.0
+    static func trunkWidth(width: Double, height: Double) -> Double {
+        min(trunkWidth, max(60, (height - 420) * 0.42), width * 0.42)
+    }
+
     static func release(_ crank: TrunkCrank) -> Release {
         if crank.isDone { return .draw }
         if crank.moved <= TrunkCrank.tapSlop { return .autoTurn }

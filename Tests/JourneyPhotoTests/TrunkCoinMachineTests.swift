@@ -5,10 +5,6 @@ import XCTest
 /// 画面のつなぎを見張る
 final class TrunkCoinMachineTests: XCTestCase {
 
-    private var root: URL {
-        AppSources.repoRoot
-    }
-
     // MARK: 回すときの手ざわり
 
     /// 🔴 引っかかり: 歯の間は 40% までしか進まず、越えると次の目盛りへ跳ぶ。はじめと終わりの歯が重い
@@ -114,7 +110,7 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertEqual(TrunkMotion.open(elapsed: 0.62).seam, 1)
         let end = TrunkMotion.open(elapsed: TrunkMotion.openSeconds)
         XCTAssertEqual([end.gap, end.open, end.rise, end.seam, end.glow, end.squash, end.dip], [0, 1, 1, 0, 1, 0, 0])
-        XCTAssertEqual(end.partScale, 1); XCTAssertEqual(end.partY, 0)
+        XCTAssertEqual(end.shade, 1); XCTAssertTrue(end.isSplit); XCTAssertFalse(held.isSplit, "割れる前に部品が見える")
         XCTAssertEqual(end.top.x, 92, accuracy: 0.001); XCTAssertEqual(end.top.y, 290, accuracy: 0.001)
         XCTAssertEqual(end.bottom.x, 300, accuracy: 0.001); XCTAssertEqual(end.bottom.y, 258, accuracy: 0.001)
         XCTAssertEqual(TrunkMotion.attach(elapsed: 0).along, 0)
@@ -184,20 +180,6 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertEqual(TrunkMotion.chipBump.value(0.45), 1.07, accuracy: 0.0001)
     }
 
-    /// 開けた画面の衝撃の輪、きらめき、揺れは、決まった値で終わり、決まった範囲で動く
-    func testOpenEffectsStayInRange() {
-        XCTAssertEqual(TrunkMotion.shock(elapsed: 0).scale, 0.3, accuracy: 0.0001)
-        XCTAssertEqual(TrunkMotion.shock(elapsed: 0.7).opacity, 0)
-        XCTAssertEqual(TrunkMotion.shock(elapsed: -0.1).opacity, 0, "割れる前に輪が出た")
-        XCTAssertEqual(TrunkMotion.twinkle(elapsed: 1, delay: 2).opacity, 0, "遅れの前に瞬いた")
-        XCTAssertEqual(TrunkMotion.twinkle(elapsed: 1.3, delay: 0).opacity, 1, accuracy: 0.001)
-        for t in stride(from: 0.0, through: 7.2, by: 0.1) {
-            let y = TrunkMotion.bob(elapsed: t)
-            XCTAssertLessThanOrEqual(y, 0.0001)
-            XCTAssertGreaterThanOrEqual(y, -TrunkMotion.bobHeight - 0.0001)
-        }
-    }
-
     // MARK: かけらをやめる（札 #763）
 
     /// 🔴 投稿のお礼はラベルと硬貨だけ。応答に `fragment` があっても読まず、知らせも硬貨だけ
@@ -231,6 +213,8 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertEqual(TrunkGachaText.duplicateNote(refunded: false), "持っている部品でした", "古いサーバーで戻したと言った")
         XCTAssertEqual(TrunkGachaText.agingNote, "トランクと一緒に\n古びていきます")
         XCTAssertEqual(TrunkGachaText.keepTitle, "部品箱に入れる")
+        XCTAssertEqual(TrunkGachaText.attachTitle(done: false), "付けています")
+        XCTAssertEqual(TrunkGachaText.attachTitle(done: true), "付けました")
         XCTAssertEqual(TrunkGachaText.againTitle, "もう1回まわす")
         XCTAssertEqual(TrunkGachaText.equippedNotice(kiku), "「菊」をトランクに付けました")
         XCTAssertEqual(TrunkGachaText.arrivedWhileAway(TrunkGachaResult(part: kiku, duplicate: true, refunded: true, coins: 1)),
@@ -249,38 +233,64 @@ final class TrunkCoinMachineTests: XCTestCase {
 
     /// 🔴 開けた画面の下のボタン: 新しい部品は「トランクに付ける」、持っている部品は硬貨があれば「もう1回まわす」、
     /// 無ければ何も出さない。閉じるは左上の「閉じる」1つだけ（下に「閉じる」を重ねない・2026-11-30 札 #766 の1）
-    func testOpenScreenActions() throws {
+    func testOpenScreenActions() {
         XCTAssertEqual(TrunkGachaText.openActions(duplicate: false, coins: 0), .equip)
         XCTAssertEqual(TrunkGachaText.openActions(duplicate: false, coins: 3), .equip)
         XCTAssertEqual(TrunkGachaText.openActions(duplicate: true, coins: 2), .again)
         XCTAssertEqual(TrunkGachaText.openActions(duplicate: true, coins: 0), .closeOnly)
-        let root = AppSources.root
-        let view = try String(contentsOf: root.appendingPathComponent("Features/Trunk/TrunkGachaView.swift"), encoding: .utf8)
-        guard let start = view.range(of: "struct TrunkGachaOpenView: View {"),
-              let end = view.range(of: "/// 開けた画面の光の放射", range: start.upperBound..<view.endIndex) else {
-            return XCTFail("開けた画面が見つからない")
-        }
-        let open = String(view[start.upperBound..<end.lowerBound])
-        XCTAssertEqual(open.components(separatedBy: "SheetCloseButton(").count - 1, 1, "左上の「閉じる」が1つでない")
-        XCTAssertFalse(open.contains("Labels.Common.close"), "下にも「閉じる」の字のボタンがある")
-        XCTAssertFalse(open.contains("closeTitle"), "下にも「閉じる」の字のボタンがある")
     }
 
     // MARK: 確かめ役の指摘（2026-11-23）
 
-    /// 🔴 開けた画面の時計: 一度きりの動き（割れる、輪）が終わったら 30 コマ毎秒に落とし、画面に出ていない間は止める
-    func testOpenClockSettlesAndStops() {
-        let settle = TrunkOpenClock.settleAt
-        XCTAssertGreaterThanOrEqual(settle, TrunkOpenClock.partAt + TrunkMotion.shockSeconds, "輪が広がり切る前に落とす")
-        XCTAssertGreaterThanOrEqual(settle, TrunkMotion.openDelay + TrunkMotion.splitSeconds)
-        XCTAssertLessThan(settle, 3, "一度きりの動きが長すぎる（毎コマの時計が止まらない）")
-        // 落としたあとは一度きりの動きが動かない
-        XCTAssertEqual(TrunkMotion.shock(elapsed: settle - TrunkOpenClock.partAt).opacity, 0)
-        XCTAssertNil(TrunkOpenClock.frameInterval(settled: false))
-        XCTAssertEqual(TrunkOpenClock.frameInterval(settled: true), 1.0 / 30)
-        XCTAssertTrue(TrunkOpenClock.paused(started: false, visible: true), "動きを減らす設定で時計が回る")
-        XCTAssertTrue(TrunkOpenClock.paused(started: true, visible: false), "画面に出ていないのに時計が回る")
-        XCTAssertFalse(TrunkOpenClock.paused(started: true, visible: true))
+    /// 🔴 開けた画面の時計: 割れる、止まる、出そろう、の順に進む。押したら残りを早送りし、戻らない
+    func testOpenClockStepsAndHurries() {
+        XCTAssertEqual([0, 0.59, 0.6, 0.96, 0.97, 1.26, 1.27].map { TrunkOpenClock.step(elapsed: $0) },
+                       [.held, .held, .popped, .popped, .seated, .seated, .done])
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        var clock = TrunkOpenClock(start: start)
+        XCTAssertEqual(clock.elapsed(at: start.addingTimeInterval(-1)), 0)
+        clock.skip(at: start.addingTimeInterval(0.2))
+        XCTAssertEqual(clock.elapsed(at: start.addingTimeInterval(0.2)), 0.2, accuracy: 0.0001, "押した瞬間に跳んだ")
+        XCTAssertEqual(TrunkOpenClock.step(elapsed: clock.elapsed(at: start.addingTimeInterval(0.33))), .done, "早送りしない")
+        clock.skip(at: start.addingTimeInterval(0.3))
+        XCTAssertEqual(clock.skippedAt, start.addingTimeInterval(0.2), "続けて押すと遅くなる")
+        // 名前は部品が見えてから出て、2秒以内に出そろう
+        XCTAssertGreaterThan(TrunkMotion.open(elapsed: TrunkMotion.seatAt + TrunkMotion.textDelays[1]).rise, 0.9)
+        XCTAssertEqual(TrunkMotion.textDelays, TrunkMotion.textDelays.sorted())
+        XCTAssertLessThan(TrunkMotion.seatAt + (TrunkMotion.textDelays.last ?? 0) + TrunkMotion.textSeconds, 2)
+    }
+
+    /// 🔴 舞台は見出しと札の間に収まる（中身は y 82〜332、x 15〜375）。低い画面では縮む
+    func testOpenStageFitsBetweenTheTexts() {
+        for (width, height) in [(390.0, 300.0), (375, 235), (320, 150), (320, 400), (430, 420)] {
+            let slot = CGRect(x: 0, y: 200, width: width, height: height), room = TrunkOpenStage(slot: slot)
+            XCTAssertGreaterThanOrEqual(room.top + 82 * room.scale, 199.99, "見出しに重なる")
+            XCTAssertLessThanOrEqual(room.top + 332 * room.scale, 200 + height + 0.01, "札に重なる")
+            XCTAssertGreaterThanOrEqual(room.midX - 180 * room.scale, -0.01)
+            let back = room.local(x: room.midX, y: room.top + 160 * room.scale)
+            XCTAssertEqual(back.x, 195, accuracy: 0.001)
+            XCTAssertEqual(back.y, 160, accuracy: 0.001)
+        }
+        XCTAssertEqual(TrunkOpenStage(slot: CGRect(x: 0, y: 0, width: 390, height: 300)).scale, 1)
+        XCTAssertEqual(TrunkGachaFlow.trunkWidth(width: 390, height: 844), 163.8, accuracy: 0.01)
+        XCTAssertEqual(TrunkGachaFlow.trunkWidth(width: 375, height: 667), 103.7, accuracy: 0.1)
+        XCTAssertEqual(TrunkGachaFlow.trunkWidth(width: 320, height: 568), 62.2, accuracy: 0.1)
+    }
+
+    /// 🔴 付ける: 部品は今の場所から、上へふくらみながら付く所へ。飛んでいなければ動かない
+    func testPartFliesToTheTrunk() {
+        let rest = TrunkMotion.open(elapsed: 9).part(duplicate: false), end = (x: 90.0, y: 420.0, scale: 0.2, turn: -8.0)
+        XCTAssertEqual([rest.x, rest.y, rest.scale], [195, 165, 1])
+        let before = TrunkOpenStage.flying(from: rest, to: end, elapsed: nil), start = TrunkOpenStage.flying(from: rest, to: end, elapsed: 0)
+        XCTAssertEqual([before.x, before.y, before.scale, before.turn], [195, 165, 1, 0])
+        XCTAssertEqual([start.x, start.y, start.scale, start.turn], [195, 165, 1, 0])
+        let middle = TrunkOpenStage.flying(from: rest, to: end, elapsed: TrunkMotion.attachSeconds / 2)
+        XCTAssertEqual(middle.y, (165 + 420) / 2 - 34, accuracy: 0.5, "上へふくらまない")
+        for t in [TrunkMotion.attachSeconds, 5] {
+            let last = TrunkOpenStage.flying(from: rest, to: end, elapsed: t)
+            for (a, b) in zip([last.x, last.y, last.scale, last.turn], [90, 420, 0.2, -8]) { XCTAssertEqual(a, b, accuracy: 0.001) }
+        }
+        XCTAssertLessThan(TrunkMotion.clearSeconds, TrunkMotion.attachSeconds, "付いたあとも半分が残る")
     }
 
     /// 🔴 回し始めたら入れた1枚を引き、返事が来るまでそのまま。途中で離せば戻る

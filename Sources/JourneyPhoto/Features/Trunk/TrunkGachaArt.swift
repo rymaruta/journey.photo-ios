@@ -273,7 +273,7 @@ enum TrunkGachaArt {
             shadow.opacity = min(1, max(0, 1 + pose.y / 30))
             shadow.glow(50 + pose.x, 61, 26, 4.5, "000000 0 .9, 000000 1 0")
             let ball = inside.moved(capsuleRest.x + pose.x, capsuleRest.y + pose.y)
-            colors(ball.moved(0, 0, pose.turn), 20, seam(20, tilt: 0.34), top: top, bottom: Color(trunk: TrunkRGBA(0xF4F1EA)))
+            colors(ball.moved(0, 0, pose.turn), 20, seam(20, tilt: 0.34), top: top, bottom: bottomColor)
             light(ball, 20)
         }
         inside.fill(box(0, 0, 100, 12, 0), .lin(0, 0, 0, 12, "000000 0 .8, 000000 1 0"))
@@ -288,6 +288,64 @@ enum TrunkGachaArt {
         bead(c, 14, 0, 14, 6)
         bead(c, 72, 0, 14, 6)
         c.line(opening, .lin(0, 0, 100, 66, "5A4322 0, 5A4322 .35, F3DDA8 1"), 1.1)
+    }
+
+    // MARK: 開けた画面（舞台 390×360 の座標。閉じたカプセルは直径 120）
+
+    /// 閉じたカプセル（中心が原点）。継ぎ目だけが傾き、照りは左上のまま
+    static func shut(_ c: GraphicsContext, top: Color, turn: Double, tilt: Double) {
+        colors(c.moved(0, 0, turn), 60, seam(60, tilt: tilt), top: top, bottom: bottomColor)
+        light(c, 60)
+    }
+
+    static let bottomColor = Color(trunk: TrunkRGBA(0xF4F1EA))
+    private static let half = "M-60 0A60 60 0 0 1 60 0Z"
+    private static let bowl = "M-60 0A60 60 0 0 0 60 0A60 11 0 0 1 -60 0Z"
+
+    private static func placed(_ c: GraphicsContext, _ at: (x: Double, y: Double, turn: Double), _ pose: TrunkMotion.OpenPose) -> GraphicsContext {
+        var c = c.moved(at.x, at.y, at.turn)
+        c.scaleBy(x: pose.halfScale * (1 + pose.squash), y: pose.halfScale * (1 - pose.squash))
+        return c
+    }
+
+    /// 部品の後ろ: 淡い光、床、床に着いた影、下の半分の内側
+    static func openBehind(_ c: GraphicsContext, _ pose: TrunkMotion.OpenPose, glow: Double) {
+        func under(_ opacity: Double, _ draw: (GraphicsContext) -> Void) {
+            var layer = c
+            layer.opacity = opacity
+            draw(layer)
+        }
+        under(glow * pose.glow) { $0.glow(195, 165, 150, 140, "F3DCA6 0 .26, C9A66B .45 .09, C9A66B 1 0") }
+        under(pose.glow) { $0.glow(195, 298, 190, 26, "C9A66B 0 .3, C9A66B .55 .12, C9A66B 1 0") }
+        under(0.85 * pose.shade) {
+            $0.glow(92, 290, 52, 7, "000000 0 1, 000000 .6 .8, 000000 1 0")
+            $0.glow(302, 301, 42, 7, "000000 0 1, 000000 .6 .8, 000000 1 0")
+        }
+        under(0.75 * pose.glow) { $0.glow(195, 285, 74, 8, "000000 0 .95, 000000 1 0") }
+        guard pose.isSplit else { return }
+        let lip = placed(c, pose.bottom, pose)
+        lip.fill("M-59.4 0A59.4 11 0 1 1 59.4 0A59.4 11 0 1 1 -59.4 0Z", .lin(-56, -10, 56, 8, "6F6A5E 0, A39D8F .5, D8D2C3 1"))
+        lip.line("M-59 0A59.4 11 0 0 1 59 0", .hex(0xFFF8E6, 0.8), 1.4)
+    }
+
+    /// 部品の手前: 下の半分、継ぎ目の光、上の半分
+    static func openFront(_ c: GraphicsContext, _ pose: TrunkMotion.OpenPose, top: Color) {
+        guard pose.isSplit else { return }
+        let bottom = placed(c, pose.bottom, pose), inBowl = bottom.clipped(bowl)
+        inBowl.disc(0, 0, 76, .color(bottomColor))
+        light(inBowl, 60)
+        bottom.line("M-59.4 0A59.4 11 0 0 0 59.4 0", .hex(0xFFF8E6, 0.85), 1.4)
+        var gleam = c
+        gleam.opacity = pose.seam
+        gleam.glow(195, 160, 68, 9, "FFF1C4 0 .95, F3DCA6 .5 .5, F3DCA6 1 0")
+        let lid = placed(c, pose.top, pose)
+        var inside = lid
+        inside.opacity = min(1, pose.open * 4)
+        inside.fill("M-59.6 0A59.6 9 0 1 1 59.6 0A59.6 9 0 1 1 -59.6 0Z", .lin(0, -9, 0, 9, "2A2010 0, 5A4522 1"))
+        let dome = lid.clipped(half)
+        dome.disc(0, 0, 61, .color(top))
+        light(dome, 60)
+        dome.fill("M-60 -2H60V0H-60Z", .hex(0x3A270C, 0.4))
     }
 }
 
@@ -339,6 +397,16 @@ extension GraphicsContext {
         var c = self
         c.clip(to: TrunkPaint.path(SVGPath.parse(d)))
         return c
+    }
+}
+
+extension View {
+    /// 止まった姿を1枚の絵にする
+    @MainActor
+    func picture() -> Image? {
+        let renderer = ImageRenderer(content: self)
+        renderer.scale = 3
+        return renderer.uiImage.map { Image(uiImage: $0) }
     }
 }
 
@@ -435,9 +503,7 @@ struct TrunkGachaPileView: View {
     }
 
     private static func picture(_ draw: @escaping (GraphicsContext) -> Void) -> Image? {
-        let renderer = ImageRenderer(content: Canvas { ctx, _ in draw(ctx.moved(35, 35)) }.frame(width: 70, height: 70))
-        renderer.scale = 3
-        return renderer.uiImage.map { Image(uiImage: $0) }
+        Canvas { ctx, _ in draw(ctx.moved(35, 35)) }.frame(width: 70, height: 70).picture()
     }
 
     var body: some View {
@@ -511,17 +577,24 @@ struct TrunkGachaSinkingCoin: View {
 }
 
 /// 取り出し口の中（出てきたカプセル、煙ガラスのふた）。落ちて止まるまでだけ時計を回す
-struct TrunkGachaMouth: View {
-    /// カプセルの上の半分の色（まだ出ていなければ nil）
+struct TrunkGachaMouth: View, Animatable {
+    /// カプセルの上の半分の色（まだ出ていない、もう手に取ったなら nil）
     let top: Color?
     let dropAt: Date?
+    /// 手に取るときに開くふたの角度
+    var lift: Double
+
+    nonisolated var animatableData: Double {
+        get { lift }
+        set { lift = newValue }
+    }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: nil, paused: dropAt == nil)) { time in
             let t = dropAt.map { time.date.timeIntervalSince($0) } ?? TrunkMotion.dropSeconds
             Canvas { ctx, _ in
-                TrunkGachaArt.mouthInside(ctx.moved(2, 2), top: top, at: TrunkMotion.drop(elapsed: t),
-                                          flap: TrunkMotion.flapScale(degrees: dropAt == nil ? 0 : TrunkMotion.flap(sinceLanding: t - TrunkMotion.landsAt)))
+                TrunkGachaArt.mouthInside(ctx.moved(2, 2), top: top, at: TrunkMotion.drop(elapsed: t), flap: TrunkMotion.flapScale(
+                    degrees: lift + (dropAt == nil ? 0 : TrunkMotion.flap(sinceLanding: t - TrunkMotion.landsAt))))
             }
         }
         .frame(width: 104, height: 70)

@@ -89,6 +89,7 @@ extension NSNotification.Name {
 
 /// 本物と同じ形（束の中の短い音を鳴らす・`SoundEffects`）
 open class AVAudioPlayer: NSObject {
+    public var volume: Float = 1
     public init(contentsOf url: URL) throws {}
     open var currentTime: TimeInterval = 0
     @discardableResult open func prepareToPlay() -> Bool { true }

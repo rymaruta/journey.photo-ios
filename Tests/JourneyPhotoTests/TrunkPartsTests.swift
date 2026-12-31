@@ -488,14 +488,41 @@ final class TrunkPartsTests: XCTestCase {
         for line in (help?.lines ?? []) + [TrunkGachaText.oddsNote] { XCTAssertFalse(line.contains("かけら"), line) }
     }
 
-    /// 🔴 持っている部品が出た画面（模型の案3）: 影の部品の右に硬貨、一行の下に手持ちの硬貨の数
+    /// 🔴 持っている部品が出た画面: どの部品も、右に戻った硬貨と重ならず、舞台（390）の中に収まる
     func testRefundScreenValues() {
         XCTAssertEqual(TrunkGachaText.coinsInHand(3), "手持ちの硬貨3枚")
         XCTAssertEqual(TrunkGachaText.coinsInHand(-1), "手持ちの硬貨0枚")
-        let l = TrunkGachaText.refundLayout
-        // 舞台 390 の中で、影の部品（160）と硬貨が重ならず、どちらも舞台の中
-        XCTAssertLessThanOrEqual(l.partX + 160, l.coinX, "部品と硬貨が重なる")
-        XCTAssertLessThanOrEqual(l.coinX + l.coinSize, 390, "硬貨が舞台からはみ出す")
-        XCTAssertGreaterThanOrEqual(l.partX, 0)
+        let pose = TrunkMotion.open(elapsed: TrunkMotion.openSeconds), at = pose.part(duplicate: true), k = 186 / TrunkPartDrawing.size
+        XCTAssertLessThanOrEqual(pose.coin.x + 40, 390, "硬貨が舞台からはみ出す")
+        for part in TrunkPartCatalog.all {
+            guard let box = TrunkPartDrawing.contentBounds(TrunkPartDrawing.ops(part)) else { continue }
+            XCTAssertGreaterThanOrEqual(at.x - 93 + box.x * k, 0, part.id)
+            XCTAssertLessThanOrEqual(at.x - 93 + (box.x + box.w) * k, pose.coin.x - 40, "\(part.id) と硬貨が重なる")
+        }
+    }
+
+    /// 🔴 飛んだ部品は、付けたあとの絵と同じ所に重なる。見えない内張りは飛ばない
+    func testFlyingPartLandsWhereItIsDrawn() throws {
+        for model in TrunkModel.allCases {
+            let look = TrunkLooks.look(model, stage: 0)
+            for part in TrunkPartCatalog.all {
+                let on = TrunkEquipText.equipping(part, on: TrunkEquipped(pins: ["pin.1"])).equipped
+                guard part.kind != .lining else {
+                    XCTAssertNil(TrunkEquipText.landing(part, on: on, look: look))
+                    continue
+                }
+                let at = try XCTUnwrap(TrunkEquipText.landing(part, on: on, look: look), part.id)
+                if let drawn = TrunkFittings(on).placements.first(where: { $0.part.id == part.id })?.frame,
+                   let box = TrunkPartDrawing.contentBounds(TrunkPartDrawing.ops(part)) {
+                    let k = at.side / 96, mine = TrunkRect(x: at.x + (box.x - 48) * k, y: at.y + (box.y - 48) * k, w: box.w * k, h: box.h * k)
+                        .rotated(at.turn, aroundX: at.x, y: at.y)
+                    XCTAssertEqual(mine.midX, drawn.midX, accuracy: 0.01, part.id)
+                    XCTAssertEqual(mine.midY, drawn.midY, accuracy: 0.01, part.id)
+                } else if let spot = TrunkEquipText.outline(part.kind) {
+                    XCTAssertEqual(at.x, spot.midX, accuracy: 12, "\(model) \(part.id)")
+                    XCTAssertEqual(at.y, spot.midY, accuracy: 24, "\(model) \(part.id)")
+                }
+            }
+        }
     }
 }

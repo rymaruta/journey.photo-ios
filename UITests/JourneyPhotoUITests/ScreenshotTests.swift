@@ -9219,7 +9219,7 @@ final class ScreenshotTests: JPUITestCase {
         open.tap()
         let equip = app.buttons["trunk.gachaOpen.equip"].firstMatch
         guard equip.waitForExistence(timeout: 10) else { return XCTFail("開けた画面が出ない") }
-        // 割れて部品が出て、文が段階で出そろうまで（約 1.2 秒）
+        // カプセルが手元へ来て割れ、文が出そろうまで（約 1.6 秒）
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "98a-カプセルを開けた")
         let title = app.descendants(matching: .any)["trunk.gachaOpen.title"].firstMatch
@@ -9236,6 +9236,29 @@ final class ScreenshotTests: JPUITestCase {
         }
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "98b-中身と確率")
+    }
+
+    /// **開けた部品をトランクに付ける**: 出たカプセルを押して開け、「トランクに付ける」で部品が下のトランクへ飛び、
+    /// 「付けました」のあと自分で機械へ戻る（押す回数は、回す、開ける、付けるの3回）
+    func testCapturesTrunkGachaEquip() {
+        let app = launchTrunk(["-JPPreviewTrunk", "YES"])
+        guard openTrunk(app) else { return XCTFail("旅のトランクを開けない") }
+        guard openTrunkRow(app, "trunk.gacha.open") else { return XCTFail("カプセルの機械の入口が無い") }
+        let insert = app.buttons["trunk.gacha.insert"].firstMatch
+        guard insert.waitForExistence(timeout: 10) else { return XCTFail("「硬貨を入れて回す」が無い") }
+        insert.tap()
+        let capsule = app.buttons["trunk.gacha.capsule"].firstMatch
+        guard capsule.waitForExistence(timeout: 10) else { return XCTFail("1周してもカプセルが出ない") }
+        XCTAssertGreaterThanOrEqual(capsule.frame.height, 44, "出たカプセルの当たりが 44pt 未満")
+        capsule.tap()
+        let equip = app.buttons["trunk.gachaOpen.equip"].firstMatch
+        guard equip.waitForExistence(timeout: 10) else { return XCTFail("開けた画面が出ない") }
+        equip.tap()
+        XCTAssertTrue(app.staticTexts["trunk.gachaOpen.attached"].firstMatch.waitForExistence(timeout: 5), "付けたことが分からない")
+        shoot(app, "98h-部品がトランクに付く")
+        XCTAssertTrue(insert.waitForExistence(timeout: 10), "付けたあと、自分で機械へ戻らない")
+        XCTAssertFalse(equip.exists, "開けた画面が残っている")
+        shoot(app, "98i-カプセルの機械（付けて戻った）")
     }
 
     /// **カプセルの機械（硬貨がありません）**: `-JPPreviewTrunkCoins 0`。回すボタンの代わりに「写真を投稿する」の一手
@@ -9294,7 +9317,7 @@ final class ScreenshotTests: JPUITestCase {
                 Thread.sleep(forTimeInterval: 1)
                 continue
             }
-            // 割れて部品が出て、文が出そろうまで（約 2 秒）
+            // カプセルが手元へ来て割れ、文が出そろうまで（約 1.6 秒）
             Thread.sleep(forTimeInterval: 3)
             shoot(app, "98e-カプセルを開けた（持っている部品・硬貨が戻る）")
             let note = app.staticTexts["trunk.gachaOpen.note"].firstMatch
