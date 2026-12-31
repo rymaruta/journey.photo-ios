@@ -1,0 +1,126 @@
+import XCTest
+
+/// **マイページの写真を押すと、必ずその写真の詳細が開く**（2026-12-31 owner）。
+/// 見本（`-JPStoreDemo`）の利用者に、写真 55枚、まとめて出した投稿、ピン留め、下書きを持たせて押す
+final class MyPagePhotoTests: JPUITestCase {
+
+    private static let userId = "5d0e5d0e-0000-4000-8000-000000000001"
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func launchMyPage() -> XCUIApplication {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0", "-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPStoreDemo", "YES", "-JPPreviewDisplayName", "わたしの旅"]
+        app.launchArguments += ["-foundingGift.done.\(Self.userId)", "YES"]
+        app.launchArguments += ["-JPPreviewMyPhotos", "55", "-JPPreviewDrafts", "YES"]
+        app.launch()
+        let agree = app.buttons["legal.agree"].firstMatch
+        XCTAssertTrue(agree.waitForExistence(timeout: 25), "同意の画面が出ない")
+        agree.tap()
+        XCTAssertTrue(waitUntilGone(agree), "同意の画面が消えない")
+        let myPage = app.tabBars.firstMatch.buttons.element(boundBy: 4)
+        XCTAssertTrue(myPage.waitForExistence(timeout: 20), "タブが出ない")
+        myPage.tap()
+        XCTAssertTrue(app.buttons["mypage.photo"].firstMatch.waitForExistence(timeout: 20), "投稿の格子が出ない")
+        return app
+    }
+
+    /// 「自分の写真 n」のマス
+    private func cell(_ n: Int, _ app: XCUIApplication, id: String = "mypage.photo") -> XCUIElement {
+        app.buttons.matching(identifier: id)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "自分の写真 \(n)。")).firstMatch
+    }
+
+    /// 押せる所まで送る
+    private func reveal(_ element: XCUIElement, _ app: XCUIApplication) {
+        var swipes = 0
+        while !(element.exists && element.isHittable), swipes < 15 {
+            app.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(waitUntilStill(element, hittable: true), "送っても押せる所に出ない: \(element)")
+    }
+
+    private func assertOpened(_ n: Int, _ app: XCUIApplication, _ when: String) {
+        XCTAssertTrue(app.buttons["photo.menu"].firstMatch.waitForExistence(timeout: 10), "\(when): 詳細が開かない")
+        XCTAssertTrue(app.staticTexts["自分の写真 \(n)"].firstMatch.waitForExistence(timeout: 10),
+                      "\(when): 押した写真と違う詳細が開いた")
+    }
+
+    private func back(_ app: XCUIApplication) {
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(waitUntilGone(app.buttons["photo.menu"].firstMatch), "詳細が閉じない")
+    }
+
+    /// ピン留め（まとめて出した投稿の1枚）→ 戻ってすぐ別の写真 → 同じ写真をもう一度 → 端から払って戻って次 → 深く送った最後の1枚
+    func testOpensEveryTimeFromPosts() {
+        let app = launchMyPage()
+        XCTAssertTrue(app.buttons["mypage.drafts"].firstMatch.exists, "下書きの札が無い")
+        for (n, when) in [(5, "ピン留めの1枚"), (1, "戻ってすぐ別の写真"), (1, "同じ写真をもう一度")] {
+            reveal(cell(n, app), app)
+            cell(n, app).tap()
+            assertOpened(n, app, when)
+            back(app)
+        }
+
+        reveal(cell(2, app), app)
+        cell(2, app).tap()
+        assertOpened(2, app, "端から払って戻る前")
+        let frame = app.frame
+        coordinate(CGPoint(x: frame.minX + 2, y: frame.midY), in: app)
+            .press(forDuration: 0.01, thenDragTo: coordinate(CGPoint(x: frame.maxX - 40, y: frame.midY), in: app),
+                   withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(waitUntilGone(app.buttons["photo.menu"].firstMatch), "端から払っても戻らない")
+        cell(1, app).tap()
+        assertOpened(1, app, "端から払って戻ったあと")
+        back(app)
+
+        let last = cell(55, app)
+        reveal(last, app)
+        last.tap()
+        assertOpened(55, app, "深く送ったあと")
+        back(app)
+        XCTAssertTrue(last.isHittable, "戻ったら格子の位置が変わった")
+    }
+
+    /// 押した指が左へ少しずれても開く（札の横の払いに取られない）
+    func testOpensWhenFingerDriftsSideways() {
+        let app = launchMyPage()
+        let photo = cell(1, app)
+        reveal(photo, app)
+        let center = CGPoint(x: photo.frame.midX, y: photo.frame.midY)
+        coordinate(center, in: app)
+            .press(forDuration: 0.05, thenDragTo: coordinate(CGPoint(x: center.x - 14, y: center.y), in: app),
+                   withVelocity: .slow, thenHoldForDuration: 0)
+        assertOpened(1, app, "14pt 左へずれた押し")
+    }
+
+    /// 保存の札の写真も開く。保存の札から戻ったあと、投稿の写真も開く
+    func testOpensFromSavedAndBackToPosts() {
+        let app = launchMyPage()
+        reveal(cell(1, app), app)
+        cell(1, app).tap()
+        assertOpened(1, app, "はじめの1枚")
+        let save = app.buttons["photo.save"].firstMatch
+        reveal(save, app)
+        save.tap()
+        XCTAssertTrue(waitForPredicate(save, "selected == true"), "保存できない")
+        back(app)
+
+        app.buttons["profile.tab.favorites"].firstMatch.tap()
+        let saved = cell(1, app, id: "mypage.saved.photo")
+        XCTAssertTrue(saved.waitForExistence(timeout: 10), "保存の札に写真が出ない")
+        reveal(saved, app)
+        saved.tap()
+        assertOpened(1, app, "保存の札")
+        back(app)
+
+        app.buttons["profile.tab.posts"].firstMatch.tap()
+        reveal(cell(2, app), app)
+        cell(2, app).tap()
+        assertOpened(2, app, "保存の札から戻ったあと")
+    }
+}

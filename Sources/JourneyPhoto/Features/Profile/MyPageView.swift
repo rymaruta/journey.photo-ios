@@ -91,6 +91,8 @@ struct MyPageView: View {
     @State private var showDraftsList = false
     /// 行きたい場所の「この中から旅行プランを作る」（2026-12-11 札 #875・ホームの先頭の旅行プランの札と同じ行き先）
     @State private var showWishlistCreate = false
+    /// 投稿か保存の格子で押した写真
+    @State private var openedPhoto: PageBox<ZoomedPhotoPage>?
     /// 旅のトランクの口が在るか（無い間は入口を出さない・2026-10-17）
     @ObservedObject private var trunkAvailability = TrunkAvailability.shared
     @State private var trunkForeground = TrunkForegroundGate()
@@ -134,6 +136,7 @@ struct MyPageView: View {
         .background { DraftRevisionWatcher { refreshDraftCount() } }
         // 行きたい場所から旅行プランを作る流れも格子の外から積む（作ったプランの日程の画面を積む・`wishlistTripCreate`）
         .wishlistTripCreate(isPresented: $showWishlistCreate)
+        .boxedDestination(item: $openedPhoto, input: NoPageInput())
         // 下書きの一覧は格子の外から積む（遅延の格子の中の `navigationDestination` は効かないことがある）
         .navigationDestination(isPresented: $showDraftsList) {
             DraftsView(presentation: .pushed,
@@ -988,14 +991,16 @@ struct MyPageView: View {
             // 板 v2 MyPage（保存）: 投稿と同じ 3 列・縦長 4:5 の格子と、何の一覧かの一行
             LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
                 ForEach(saved) { photo in
-                    PhotoZoomLink(photo: photo) {
-                        PhotoDetailView(photo: photo, fromPublicFeed: isPublic(photo), context: saved)
+                    PhotoZoomButton(photo: photo) { space in
+                        ZoomedPhotoPage(photo: photo, fromPublicFeed: isPublic(photo), context: saved, space: space)
+                            .open(in: $openedPhoto)
                     } label: {
                         PhotoFrame(photo: photo, aspect: ProfileV2.gridAspect, corner: 0)
                             .background(WebTheme.card)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(PhotoSpoken.label(photo))
+                    .accessibilityIdentifier("mypage.saved.photo")
                 }
             }
             // 押したマスから写真の詳細が広がる（`PhotoZoom`）
@@ -1614,8 +1619,9 @@ struct MyPageView: View {
                 // はじめの読み込み: 下書きの札は残したまま、続きのマスに骨組み（あとから写真が現れても形が変わらない）
                 if postsState == .bones { postBones }
                 ForEach(model.photos) { photo in
-                    PhotoZoomLink(photo: photo) {
-                        PhotoDetailView(photo: photo, fromPublicFeed: false, context: model.photos)
+                    PhotoZoomButton(photo: photo) { space in
+                        ZoomedPhotoPage(photo: photo, fromPublicFeed: false, context: model.photos, space: space)
+                            .open(in: $openedPhoto)
                     } label: {
                         gridCell(photo, multiple: multiple.contains(photo.id))
                     }
