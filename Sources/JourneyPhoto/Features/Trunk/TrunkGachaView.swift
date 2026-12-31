@@ -33,8 +33,12 @@ struct TrunkGachaView: View {
     @State private var againRequested = false
     /// ハンドルが自分で回っている。その間は指で回さない
     @State private var autoTurning = false
-    /// 回せないハンドルを触った（1回の押さえで1回だけ揺れる）
-    @State private var wiggled = false
+    /// この押さえの用は済んだ（回せずに揺れた、1周した）。指を離すまで、もう何もしない
+    @State private var spent = false
+    /// ハンドルを押さえている。電話や裏に回って取り消されても必ず下がる
+    @GestureState private var touching = false
+    /// 回し始めてから元へ戻るまで見せる枚数（入れた1枚を引いた数）
+    @State private var paid: Int?
     /// 飛んでいる硬貨（飛び始めた時刻と、重ねた硬貨のいちばん上の位置）
     @State private var flight: (start: Date, from: CGPoint)?
     /// カプセルが落ち始めた時刻
@@ -55,7 +59,7 @@ struct TrunkGachaView: View {
     nonisolated private static let space = "trunk.gacha.space" // 寸法を測る閉包（@Sendable）からも読む（2026-11-25 Swift 6）
 
     /// 数の行に出す枚数（まだ分からなければ nil）
-    private var shownCoins: Int? { TrunkGachaFlow.shownCoins(stored: model.state?.coins, known: knownCoins, phase: phase) }
+    private var shownCoins: Int? { TrunkGachaFlow.shownCoins(stored: model.state?.coins, known: knownCoins, paid: paid) }
     private var coins: Int { shownCoins ?? 0 }
     /// トランクを読めているか。読めるまで、硬貨が 0 枚のとき・回すときの操作は出さない（2026-12-27 判断、札 #1099）
     private var ready: Bool { model.reading == .ready }
@@ -97,7 +101,7 @@ struct TrunkGachaView: View {
         }
         .onDisappear { visible = false }
         .fullScreenCover(item: $opening, onDismiss: closedOpen) { item in
-            TrunkGachaOpenView(model: model, opening: item, onLeave: { again in
+            TrunkGachaOpenView(model: model, opening: item, onShown: taken, onLeave: { again in
                 againRequested = again
                 reset()
             }, onClosed: { present(nil) })
@@ -129,6 +133,8 @@ struct TrunkGachaView: View {
                 }
                 flyingCoin(k).viewTypeBoundary()
             }
+            // これより大きい字では、機械を縮めても下のボタンが画面から出る
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .coordinateSpace(.named(Self.space))
             .onGeometryChange(for: CGPoint.self, of: { $0.frame(in: .global).origin }, action: { origin = $0 })
         }
@@ -167,7 +173,7 @@ struct TrunkGachaView: View {
             if let flight { TrunkGachaSinkingCoin(start: flight.start) }
             crankControl.viewTypeBoundary()
                 .offset(x: TrunkGachaArt.crank.x - 54, y: TrunkGachaArt.crank.y - 54)
-            TrunkGachaMouth(top: opening != nil ? nil : result.map { Color(trunk: TrunkGachaColors.top($0.part)) }, dropAt: dropAt, lift: lift)
+            TrunkGachaMouth(top: lift > 0 ? nil : result.map { Color(trunk: TrunkGachaColors.top($0.part)) }, dropAt: dropAt, lift: lift)
             // 回せないときは、入れ口とハンドルにだけ影を落とす（球と胴は明るいまま）
             if phase == .idle, ready, !complete, coins == 0 || offline { shade.viewTypeBoundary() }
             if phase == .out { takeButton.viewTypeBoundary() }
@@ -177,10 +183,10 @@ struct TrunkGachaView: View {
         .accessibilityLabel(L("黒塗りに真鍮の金具のカプセルの機械", "A black capsule machine with brass fittings"))
     }
 
-    /// 球の中: カプセルの山。全部そろったら、自分のトランク
+    /// 球の中: カプセルの山。全部そろったら、自分のトランク（最後の1つを開け終えてから替える）
     @ViewBuilder
     private var globe: some View {
-        if complete, let state = model.state {
+        if complete, phase == .idle, let state = model.state {
             TrunkFigure(model: state.effectiveModel, posts: state.posts ?? 0, stuck: state.stuck, ownerName: ownerName,
                         parts: state.equipped, wrinkles: TrunkWrinkles(userId: auth.userId).strengths, width: 164, tagPicks: state.tagPicks)
                 .offset(x: 68, y: 96)
@@ -230,6 +236,7 @@ struct TrunkGachaView: View {
         TrunkGachaLever(angle: lever, lit: phase == .idle ? 0 : crank.litTicks)
             .contentShape(Circle())
             .gesture(crankGesture)
+            .onChange(of: touching) { _, now in if !now { Task { dropTouch() } } }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(phase == .idle ? TrunkGachaText.spinTitle(coins: ready ? coins : nil) : TrunkGachaText.turningTitle(phase, auto: autoTurning))
             .accessibilityValue("\(crank.percent)%")
@@ -243,9 +250,10 @@ struct TrunkGachaView: View {
     private var crankGesture: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                guard !autoTurning, phase == .idle || phase == .turning else { return }
+                guard !spent, !autoTurning, phase == .idle || phase == .turning else { return }
                 guard phase == .turning || canTurn else {
-                    if !wiggled { wiggled = true; Task { await wiggle() } }
+                    spent = true
+                    Task { await wiggle() }
                     return
                 }
                 let dx = Double(value.location.x) - 54, dy = Double(value.location.y) - 54
@@ -257,8 +265,7 @@ struct TrunkGachaView: View {
                 }
                 let passed = crank.drag(dx: dx, dy: dy)
                 if phase == .idle, crank.moved > TrunkCrank.tapSlop {
-                    let from = coinTop
-                    phase = .turning
+                    let from = startTurning()
                     Task { await insertCoin(from: from, start: Date()) }
                 }
                 if passed > 0 && !reduceMotion {
@@ -267,10 +274,14 @@ struct TrunkGachaView: View {
                     lever = crank.angle
                 }
                 if passed > 0 { crossed() }
-                if crank.isDone { Task { await draw() } }
+                if crank.isDone {
+                    spent = true
+                    crank.letGo()
+                    Task { await draw() }
+                }
             }
             .onEnded { _ in
-                wiggled = false
+                spent = false
                 guard crank.isHolding, !autoTurning else { return }
                 let next = TrunkGachaFlow.release(crank)
                 crank.letGo()
@@ -280,6 +291,16 @@ struct TrunkGachaView: View {
                 case .springBack: springBack()
                 }
             }
+            .updating($touching) { _, state, _ in state = true }
+    }
+
+    /// 離した知らせ（`onEnded`）が来ないまま押さえが取り消された: 途中なら元へ戻す。押しただけでも回さない
+    private func dropTouch() {
+        guard !touching else { return }
+        spent = false
+        guard crank.isHolding else { return }
+        crank.letGo()
+        if phase == .turning { springBack() }
     }
 
     /// 読み上げの「まわす」
@@ -309,8 +330,7 @@ struct TrunkGachaView: View {
         defer { autoTurning = false }
         model.actionError = nil
         crank = TrunkCrank()
-        let from = coinTop
-        phase = .turning
+        let from = startTurning()
         if reduceMotion {
             for _ in TrunkMotion.toothSeconds { crank.autoAdvance() }
             lever = crank.angle
@@ -332,12 +352,16 @@ struct TrunkGachaView: View {
             }
             guard TrunkGachaFlow.keepsAutoTurning(visible: visible) else { return reset() }
         }
+        autoTurning = false
         await draw()
     }
 
-    /// 重ねた硬貨のいちばん上（回し始めると数の行は1枚引いて描くので、その前に読む）
-    private var coinTop: CGPoint {
-        CGPoint(x: Double(stackFrame.minX) + TrunkCoinStack.xShift(TrunkCoinStack.drawn(coins) - 1) + 13, y: Double(stackFrame.minY) + 7)
+    /// 回し始める。数の行から1枚引き、その硬貨があった所（重ねたいちばん上）を返す
+    private func startTurning() -> CGPoint {
+        let top = CGPoint(x: Double(stackFrame.minX) + TrunkCoinStack.xShift(TrunkCoinStack.drawn(coins) - 1) + 13, y: Double(stackFrame.minY) + 7)
+        paid = max(0, coins - 1)
+        phase = .turning
+        return top
     }
 
     /// 硬貨が入れ口へ飛んで、口の中へ落ちる（落ち始めに「ちゃりん」）
@@ -363,6 +387,7 @@ struct TrunkGachaView: View {
     /// ハンドルを元へ戻す（硬貨は減っていない）。目盛りの灯りも消える
     private func springBack() {
         phase = .idle
+        paid = nil
         flight = nil
         crank = TrunkCrank()
         guard !reduceMotion else { lever = 0; return }
@@ -560,9 +585,12 @@ struct TrunkGachaView: View {
                                   x: Double(origin.x + machineFrame.minX) + Double(TrunkGachaArt.mouth.x + TrunkGachaArt.capsuleRest.x + at.x) * k,
                                   y: Double(origin.y + machineFrame.minY) + Double(TrunkGachaArt.mouth.y + TrunkGachaArt.capsuleRest.y + at.y) * k,
                                   size: 40 * k, turn: at.turn))
-        guard !reduceMotion else { return }
-        feels.hit(.flap)
-        withAnimation(.timingCurve(TrunkBezier.easeOut, duration: TrunkMotion.liftSeconds)) { lift = TrunkMotion.liftDegrees }
+        if !reduceMotion { feels.hit(.flap) }
+    }
+
+    /// 開けた画面が出た: 取り出し口のカプセルを引き取り、ふたを開く（先に消すと、1コマ見えなくなる）
+    private func taken() {
+        withAnimation(reduceMotion ? nil : .timingCurve(TrunkBezier.easeOut, duration: TrunkMotion.liftSeconds)) { lift = TrunkMotion.liftDegrees }
     }
 
     /// 全画面が下からせり上がらないように出し入れする（移り変わりは開けた画面が自分で描く）
@@ -584,6 +612,7 @@ struct TrunkGachaView: View {
 
     private func reset() {
         phase = .idle
+        paid = nil
         crank = TrunkCrank()
         lever = 0
         result = nil

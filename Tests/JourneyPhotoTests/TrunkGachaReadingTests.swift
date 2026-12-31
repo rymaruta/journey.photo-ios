@@ -41,10 +41,9 @@ final class TrunkGachaReadingTests: XCTestCase {
 
     /// 枚数は読めるまで「—」（nil）。前の画面が知っている数があれば先に使い、読めたらサーバーの数
     func testShownCoinsUntilRead() {
-        XCTAssertNil(TrunkGachaFlow.shownCoins(stored: nil, known: nil, phase: .idle))
-        XCTAssertEqual(TrunkGachaFlow.shownCoins(stored: nil, known: 12, phase: .idle), 12)
-        XCTAssertEqual(TrunkGachaFlow.shownCoins(stored: 3, known: 12, phase: .idle), 3)
-        XCTAssertEqual(TrunkGachaFlow.shownCoins(stored: 3, known: 12, phase: .turning), 2)
+        XCTAssertNil(TrunkGachaFlow.shownCoins(stored: nil, known: nil))
+        XCTAssertEqual(TrunkGachaFlow.shownCoins(stored: nil, known: 12), 12)
+        XCTAssertEqual(TrunkGachaFlow.shownCoins(stored: 3, known: 12), 3)
         XCTAssertNotEqual(TrunkGachaText.spinTitle(coins: nil), TrunkGachaText.spinTitle(coins: 0), "読む前に「硬貨がありません」と読み上げる")
     }
 

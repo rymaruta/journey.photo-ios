@@ -293,12 +293,11 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertLessThan(TrunkMotion.clearSeconds, TrunkMotion.attachSeconds, "付いたあとも半分が残る")
     }
 
-    /// 🔴 回し始めたら入れた1枚を引き、返事が来るまでそのまま。途中で離せば戻る
+    /// 🔴 回し始めたら入れた1枚を引き、機械へ戻るまでそのまま。返事で手元の数が減っても二重に引かず、
+    /// 戻った硬貨（持っている部品）を開ける前に見せない
     func testInsertedCoinStaysGoneWhileTurning() {
-        for (phase, shown) in [(TrunkGachaPhase.idle, 6), (.turning, 5), (.waiting, 5)] {
-            XCTAssertEqual(TrunkGachaFlow.shownCoins(stored: 6, phase: phase), shown)
-        }
-        XCTAssertEqual(TrunkGachaFlow.shownCoins(stored: 0, phase: .turning), 0)
+        for stored in [6, 5] { XCTAssertEqual(TrunkGachaFlow.shownCoins(stored: stored, known: 9, paid: 5), 5) }
+        XCTAssertEqual(TrunkGachaFlow.shownCoins(stored: 6), 6)
     }
 
     /// 🔴 機械の大きさ: 見本の比（390×844 で 0.889、667 の高さで 0.73）。幅 320 と 375、大きな字でも、行とボタンに重ならない
@@ -307,7 +306,7 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertEqual(TrunkGachaFlow.scale(width: 375, height: 554, row: 22, bottom: 102), 0.733, accuracy: 0.002)
         XCTAssertEqual(TrunkGachaFlow.scale(width: 320, height: 900, row: 22, bottom: 102), 280.0 / 300, accuracy: 0.001, "幅からはみ出す")
         for (width, height) in [(320.0, 455.0), (375, 554), (390, 670)] {
-            for (row, bottom) in [(22.0, 102.0), (22, 142), (44, 150)] {
+            for (row, bottom) in [(22.0, 102.0), (22, 142), (44, 150), (60, 180)] {
                 let k = TrunkGachaFlow.scale(width: width, height: height, row: row, bottom: bottom)
                 XCTAssertLessThanOrEqual(6 + 540 * k + row + bottom, height, "\(width)×\(height) で重なる")
             }

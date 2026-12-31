@@ -44,7 +44,8 @@ struct TrunkGachaOpening: Identifiable {
 struct TrunkGachaOpenView: View {
     @ObservedObject var model: TrunkViewModel
     let opening: TrunkGachaOpening
-    /// 閉じ始めた（機械を元へ戻す。true は「もう1回まわす」）と、消え終わった
+    /// 画面に出た、閉じ始めた（機械を元へ戻す。true は「もう1回まわす」）、消え終わった
+    let onShown: () -> Void
     let onLeave: (Bool) -> Void
     let onClosed: () -> Void
 
@@ -59,6 +60,8 @@ struct TrunkGachaOpenView: View {
     /// 文を出した、面を光が通った
     @State private var shown = false
     @State private var glinted = false
+    /// ボタンを押せる（文が見えてから。カプセルを続けて押した指で、付けてしまわない）
+    @State private var pressable = false
     /// 付けている、飛び始めた時刻、付いた、付いた瞬間の沈み
     @State private var attaching = false
     @State private var flight: Date?
@@ -88,10 +91,11 @@ struct TrunkGachaOpenView: View {
         .presentationBackground(Color.clear)
         .trunkFeel(feels)
         .onAppear {
+            onShown()
             withAnimation(.timingCurve(TrunkBezier.easeInOut, duration: reduceMotion ? 0.2 : 0.34)) { presence = 1 }
             guard reduceMotion, !shown else { return }
             step = .done
-            shown = true
+            show()
             feels.hit(.pop)
         }
         // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける
@@ -146,7 +150,7 @@ struct TrunkGachaOpenView: View {
         if step < .popped, reached >= .popped { feels.hit(.pop) }
         if step < .seated, reached >= .seated {
             feels.hit(.seat)
-            shown = true
+            show()
             // 割れるまで読み上げる物が無いので、出たらここから読ませる
             UIAccessibility.post(notification: .screenChanged, argument: nil)
             withAnimation(.timingCurve(TrunkBezier.easeInOut, duration: TrunkMotion.glintSeconds).delay(TrunkMotion.glintDelay)) { glinted = true }
@@ -155,9 +159,17 @@ struct TrunkGachaOpenView: View {
         if let flight, !fitted, now.timeIntervalSince(flight) >= TrunkMotion.attachSeconds { fit() }
     }
 
+    private func show() {
+        shown = true
+        Task {
+            try? await Task.sleep(for: .seconds(0.3))
+            pressable = true
+        }
+    }
+
     /// サーバーが受け取ってから飛ばす。いっぱいなら黙って外さず、付け替えの画面と同じ一言
     private func attach() {
-        guard !attaching, let state = model.state else { return }
+        guard !attaching, !leaving, let state = model.state else { return }
         let next = TrunkEquipText.equipping(part, on: state.equipped)
         guard !next.full else {
             model.actionError = TrunkEquipText.fullNote(part.kind)
@@ -184,7 +196,7 @@ struct TrunkGachaOpenView: View {
     /// 部品がトランクに付いた
     private func fit() {
         feels.hit(.fit)
-        withAnimation(.easeOut(duration: 0.3)) { fitted = true }
+        fitted = true
         guard !reduceMotion else { return }
         withAnimation(.easeOut(duration: 0.15)) { nudge = 2 }
         Task {
@@ -226,7 +238,7 @@ struct TrunkGachaOpenView: View {
 
     private func scene(_ pose: TrunkMotion.OpenPose, flown: Double?, slot: CGRect) -> some View {
         let room = TrunkOpenStage(slot: slot), top = Color(trunk: TrunkGachaColors.top(part))
-        let rest = pose.part(duplicate: duplicate), clear = fitted ? 0 : flown.map { 1 - TrunkMotion.clamp($0 / TrunkMotion.clearSeconds) } ?? 1
+        let rest = pose.part(duplicate: duplicate), clear = flown.map { 1 - TrunkMotion.clamp($0 / TrunkMotion.clearSeconds) } ?? 1
         let place = TrunkOpenStage.flying(from: rest, to: target(room), elapsed: flown)
         return ZStack {
             Canvas { ctx, _ in TrunkGachaArt.openBehind(ctx, pose, glow: duplicate ? 0.35 : [0.45, 0.75, 1][part.rarity.rawValue]) }
@@ -236,7 +248,8 @@ struct TrunkGachaOpenView: View {
                 .rotationEffect(.degrees(place.turn))
                 .scaleEffect(place.scale)
                 .position(x: place.x, y: place.y)
-                .opacity(pose.isSplit && !fitted ? 1 : 0)
+                // 付いたらトランクの絵の方に出る（閉じたトランクで見えない部品は、ここに残す）
+                .opacity(pose.isSplit && !(fitted && opening.pictures.landing != nil) ? 1 : 0)
             if duplicate {
                 TrunkCoinMark(size: 80)
                     .scaleEffect(pose.coin.scale)
@@ -314,7 +327,8 @@ struct TrunkGachaOpenView: View {
                     .frame(width: 64, height: 1)
                     .accessibilityHidden(true)
             }
-            .padding(.vertical, 8)
+            .padding(.top, 8)
+            .padding(.bottom, 7)
             appearing(4) {
                 Text(duplicate ? TrunkGachaText.duplicateNote(refunded: opening.result.refunded) : TrunkGachaText.freshNote)
                     .font(JPFont.footnote)
@@ -359,7 +373,7 @@ struct TrunkGachaOpenView: View {
                 if trunk == nil { note.multilineTextAlignment(.trailing) }
             }
             .padding(.horizontal, trunk == nil ? 16 : 12)
-            .padding(.vertical, 12)
+            .padding(.vertical, trunk == nil ? 14 : 12)
             .trunkCard(radius: 14)
             .accessibilityElement(children: .combine)
         }
@@ -379,6 +393,7 @@ struct TrunkGachaOpenView: View {
                         .frame(width: spot.w * k + 6, height: spot.h * k + 6)
                         .offset(x: spot.x * k - 3, y: spot.y * k - 3)
                         .opacity(fitted ? 0 : 1)
+                        .animation(.linear(duration: 0.3), value: fitted)
                 }
             }
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }, action: { trunkFrame = $0 })
@@ -410,6 +425,7 @@ struct TrunkGachaOpenView: View {
             .padding(.top, 16)
             .padding(.bottom, 26)
         }
+        .allowsHitTesting(pressable)
     }
 
     @ViewBuilder

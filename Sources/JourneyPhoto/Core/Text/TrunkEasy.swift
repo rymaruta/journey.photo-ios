@@ -120,12 +120,6 @@ extension TrunkGachaText {
 /// - ハンドルを指で回す: 押さえた所から回り始め、1周で出る。**途中で離すと元へ戻り、硬貨は減らない**
 ///   （部品は1周したときにサーバーが決める・硬貨もそのとき減る。今の決まりのまま）
 enum TrunkGachaFlow {
-    /// 自分で回すときの1歩（目盛り 30° ずつ・12 歩で1周）
-    static let autoStep = TrunkCrank.tickStep
-
-    /// 自分で回すときの歩数（1周まで）
-    static var autoSteps: Int { Int((TrunkCrank.goal / autoStep).rounded(.up)) }
-
     /// 指を離したときの行き先
     enum Release: Equatable {
         /// 1周した: 回す（サーバーに聞く）
@@ -139,10 +133,9 @@ enum TrunkGachaFlow {
     /// 自分で回している途中で、次の1歩を進めるか（画面を離れたら止めて元へ戻し、サーバーには送らない）
     static func keepsAutoTurning(visible: Bool) -> Bool { visible }
 
-    /// 数の行に出す枚数。回し始めたら入れた1枚を引く。読めるまでは前の画面から渡された数（`known`）、それも無ければ nil（「—」と出す）
-    static func shownCoins(stored: Int?, known: Int? = nil, phase: TrunkGachaPhase) -> Int? {
-        (stored ?? known).map { phase == .turning || phase == .waiting ? max(0, $0 - 1) : $0 }
-    }
+    /// 数の行に出す枚数。回し始めたら、返事で手元の数が変わっても、機械へ戻るまで入れた1枚を引いた数（`paid`）のまま。
+    /// 読めるまでは前の画面から渡された数（`known`）、それも無ければ nil（「—」と出す）
+    static func shownCoins(stored: Int?, known: Int? = nil, paid: Int? = nil) -> Int? { paid ?? stored ?? known }
 
     /// トランクを読めているか（2026-12-27 判断、札 #1099: 読めるまで「0 枚」「写真を投稿する」を出さない）
     enum Reading: Equatable {
@@ -191,7 +184,7 @@ enum TrunkGachaFlow {
     /// 機械の絵（300×540）の縮み。硬貨の行と下のボタンは測った高さで、残りに機械と少しの間を置く
     static func scale(width: Double, height: Double, row: Double, bottom: Double) -> Double {
         let air = height >= 620 ? 60.0 : 28
-        return min(1, max(0.42, (height - 6 - row - bottom - air) / 540), (width - 40) / 300)
+        return min(1, max(0.3, (height - 6 - row - bottom - air) / 540), (width - 40) / 300)
     }
 
     /// 開けた画面の下に置くトランクの幅。低い画面では縮める
@@ -208,11 +201,11 @@ enum TrunkGachaFlow {
 }
 
 extension TrunkCrank {
-    /// 自分で1歩回す（`TrunkGachaFlow.autoStep`）。越えた目盛りの数を返す
+    /// 自分で目盛り1つぶん回す。越えた目盛りの数を返す
     @discardableResult
     mutating func autoAdvance() -> Int {
         guard !isDone else { return 0 }
-        return turn(by: TrunkGachaFlow.autoStep)
+        return turn(by: Self.tickStep)
     }
 }
 
