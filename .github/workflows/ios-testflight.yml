@@ -12,8 +12,9 @@
 name: TestFlight
 # ビルドだけの回（screens=build）は一覧で見分けられる名前にする（`Tools/wait-mac-run.sh` もこの名前で見分ける）。
 # 他の回は今までどおり「TestFlight」。workflow_call で呼ばれた回は呼んだ側の名前になる（ここは効かない）
-# 2026-12-31: macos-26 の台で流した回は、後ろに（macos-26）を付ける
-run-name: ${{ inputs.screens == 'build' && 'ビルドだけ' || 'TestFlight' }}${{ inputs.runner == 'macos-26' && '（macos-26）' || '' }}
+# 2026-12-31: macos-26 の台で流した回は、後ろに（macos-26）を付ける。単体テストを流さない回（unit=false）は（単体なし）を付ける
+# （緑でもマージの条件を満たさない回を、一覧と `Tools/wait-mac-run.sh` の答えで見分ける）
+run-name: ${{ inputs.screens == 'build' && 'ビルドだけ' || 'TestFlight' }}${{ inputs.screens != 'build' && inputs.unit == false && '（単体なし）' || '' }}${{ inputs.runner == 'macos-26' && '（macos-26）' || '' }}
 
 on:
   workflow_call:

@@ -513,7 +513,7 @@ if testflight_yml.exists() and pr_yml.exists():
         if f"    name: {_name}\n" not in flow:
             fail(f"ios-testflight.yml に「{_name}」の job がありません（Tools/test-products.py の BUILDER_JOBS が使い回す品を探せない）")
     _mark_action = (ROOT / ".github/actions/mac-test-build/action.yml").read_text(encoding="utf-8")
-    if "name: built-${{ env.JP_RUNNER || 'xcode-27' }}-${{ steps.xcode.outputs.version }}\n" not in _mark_action \
+    if "name: built-${{ env.JP_RUNNER }}-${{ steps.xcode.outputs.version }}\n" not in _mark_action \
             or not -1 < _mark_action.find("name: test-products\n") < _mark_action.find("name: built-"):
         fail("mac-test-build が、品を置いたあとに台と Xcode の版の印（built-<台>-<版>）を置いていません（違う台の品を使い回しうる）")
     # **台を選ぶ**（2026-12-31）: 組む・試験の4つの job は runs-on と JP_RUNNER を同じ式で決める（決めた2つの台だけ）。
