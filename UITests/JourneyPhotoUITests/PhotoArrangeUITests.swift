@@ -4,25 +4,28 @@ import XCTest
 /// 見本の利用者は鍵を持たないので、保存は試さない
 final class PhotoArrangeUITests: JPUITestCase {
 
+    private static let userId = "5d0e5d0e-0000-4000-8000-000000000001"
+
+    /// 本番の人の写真では試さない（その人が並べ替えていると「元の順に戻す」が初めから押せる）。見本の利用者の20枚で試す
     func testArrangesPhotosFromTheMyPageMenu() throws {
         continueAfterFailure = false
         let app = XCUIApplication.jp()
-        app.launchArguments += ["-legal.consent.version", "0"]
-        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
-        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", "67d49a68-80f1-7083-b0e0-c767886ef868"]
-        app.launchArguments += ["-foundingGift.done.67d49a68-80f1-7083-b0e0-c767886ef868", "YES"]
+        app.launchArguments += ["-legal.consent.version", "0", "-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPStoreDemo", "YES", "-JPPreviewDisplayName", "わたしの旅", "-JPPreviewMyPhotos", "20"]
+        app.launchArguments += ["-foundingGift.done.\(Self.userId)", "YES"]
         app.launch()
-        let agree = app.buttons["legal.agree"]
-        if agree.waitForExistence(timeout: 25) { agree.tap() }
-        let tabBar = app.tabBars.firstMatch
-        XCTAssertTrue(tabBar.waitForExistence(timeout: 20))
-        tabBar.buttons.element(boundBy: 4).tap()
+        let agree = app.buttons["legal.agree"].firstMatch
+        XCTAssertTrue(agree.waitForExistence(timeout: 25), "同意の画面が出ない")
+        agree.tap()
+        XCTAssertTrue(waitUntilGone(agree), "同意の画面が消えない")
+        let myPage = app.tabBars.firstMatch.buttons.element(boundBy: 4)
+        XCTAssertTrue(myPage.waitForExistence(timeout: 20), "タブが出ない")
+        myPage.tap()
 
         let photo = app.buttons["mypage.photo"].firstMatch
-        try XCTSkipUnless(photo.waitForExistence(timeout: 20), "自分の写真を読めなかった")
-        if !photo.isHittable { app.swipeUp() }
+        XCTAssertTrue(photo.waitForExistence(timeout: 20), "自分の写真が並ばない")
+        while !photo.isHittable, app.buttons["mypage.edit"].firstMatch.isHittable { app.swipeUp() }
+        XCTAssertTrue(waitUntilStill(photo, hittable: true), "写真を押せる所まで送れない")
         photo.press(forDuration: 1.2)
         let arrange = app.buttons["並び順を変える"].firstMatch
         XCTAssertTrue(arrange.waitForExistence(timeout: 5), "長押しのメニューに「並び順を変える」が無い")
