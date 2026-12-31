@@ -323,8 +323,9 @@ final class TrunkPartsTests: XCTestCase {
         XCTAssertFalse(TrunkPartsBoxText.allCollected(all.subtracting(["key.12"])), "1つ足りないのに機械を止める")
         XCTAssertFalse(TrunkPartsBoxText.allCollected([]))
         // 全部そろった機械では、硬貨の数の行のもらい方を出さない（札 #763）
-        XCTAssertEqual(TrunkGachaText.coinRowNote(complete: false), "公開の投稿1件で1枚")
-        XCTAssertNil(TrunkGachaText.coinRowNote(complete: true), "止めた機械にもらい方が残る")
+        XCTAssertEqual(TrunkGachaText.coinRowNote(coins: 2, complete: false), "公開の投稿1件で1枚")
+        XCTAssertNil(TrunkGachaText.coinRowNote(coins: 2, complete: true), "止めた機械にもらい方が残る")
+        XCTAssertNil(TrunkGachaText.coinRowNote(coins: 0, complete: false), "0枚のもらい方が2か所に出る")
         // 全部そろったら、トランクの最初の画面のカプセルに硬貨の数を付けない（止めた機械へ向けない・2026-12-12 案1）
         let complete = TrunkSample.state(isPro: false, coins: 3).copy(pocket: [], parts: Array(all))
         XCTAssertNil(TrunkHome.badge(.gacha, state: complete), "止めた機械に硬貨の数が付く")
@@ -430,16 +431,6 @@ final class TrunkPartsTests: XCTestCase {
         c.tap()
         XCTAssertTrue(c.isDone)
         XCTAssertEqual(c.tap(), 0, "1 周のあとも回った")
-    }
-
-    func testCapsulesStayInTheGlobe() {
-        let all = TrunkCapsules.all
-        XCTAssertEqual(all, TrunkCapsules.all)
-        XCTAssertGreaterThan(all.count, 12)
-        for c in all {
-            let dx = c.x + 23 - 130, dy = c.y + 23 - 130
-            XCTAssertLessThanOrEqual((dx * dx + dy * dy).squareRoot(), 130, "球の外のカプセル")
-        }
     }
 
     // MARK: かけらを硬貨に替えた知らせ（札 #763）

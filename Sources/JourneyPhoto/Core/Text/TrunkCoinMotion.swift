@@ -121,100 +121,131 @@ enum TrunkMotion {
 
     // MARK: カプセルの機械
 
-    /// ハンドルの目盛りを跳ぶ（カチッ）長さ。曲線はボタンで回す1歩と同じ（`autoStepCurve`）
+    /// 硬貨が口へ飛びながら横を向き（0.27 秒）、口の中へ落ちる（0.15 秒）
+    static let coinFlySeconds = 0.27
+    static let coinSinkSeconds = 0.15
+    static var coinSeconds: Double { coinFlySeconds + coinSinkSeconds }
+    private static let coinLift = TrunkBezier(0.35, 0.6, 0.3, 1), coinSink = TrunkBezier(0.55, 0, 0.9, 0.6)
+
+    /// 口へ飛ぶ硬貨。`along` は道のり（0〜1）、`side` は左へふくらむ幅、`width` は横の縮み（1 は正面、細いほど横向き）
+    static func coinFly(elapsed: Double) -> (along: Double, side: Double, width: Double) {
+        let p = clamp(elapsed / coinFlySeconds), t = clamp((p - 0.45) / 0.55)
+        return (coinLift.value(p), -10 * sin(p * .pi), cos(t * t * 82 * .pi / 180))
+    }
+
+    /// 口の中を落ちた深さ（まだ飛んでいる間と、落ち切ったあとは nil）
+    static func coinSink(elapsed: Double) -> Double? {
+        let p = (elapsed - coinFlySeconds) / coinSinkSeconds
+        return p < 0 || p >= 1 ? nil : 32 * coinSink.value(p)
+    }
+
+    /// 目盛り1つぶんの秒（自分で1周）。重く動き出し、中ほどは軽く、最後の歯がいちばん重い。計 0.862 秒
+    static let toothSeconds = [0.095, 0.08, 0.068, 0.06, 0.055, 0.055, 0.055, 0.058, 0.064, 0.074, 0.088, 0.11]
+    /// 歯の間をじわりと進み（30% まで、半分の時間）、残りを跳ぶ
+    static let toothCreep = 0.3
+    static let toothCreepCurve = TrunkBezier(0.4, 0, 0.9, 0.7)
+    static let toothSnapCurve = TrunkBezier(0.2, 0.9, 0.3, 1.35)
+    /// 指で回したときに跳ぶ秒
     static let detentSnapSeconds = 0.06
-    /// ボタンで回すときの1歩の曲線（少し行き過ぎる・0.055 秒）
-    static let autoStepSnapSeconds = 0.055
-    static let autoStepCurve = TrunkBezier(0.2, 0.9, 0.3, 1.35)
-    /// 途中で離したときに 0° へ戻る（0.45 秒・cubic-bezier(.3,1.35,.5,1)）
+    /// 歯の重さ（触覚の強さ 0.35 → 0.80。中の山を押す強さもここから）
+    static func toothWeight(_ i: Int) -> Double { 0.35 + 0.45 * pow(Double(i) / 11, 1.6) }
+
+    /// 途中で離したときに 0° へ戻る
     static let springBackSeconds = 0.45
     static let springBackCurve = TrunkBezier(0.3, 1.35, 0.5, 1)
-    /// 0枚・圏外でハンドルを触ったときの小さな揺れ（0.36 秒・-9°、7°）
-    static let wiggleSeconds = 0.36
-    static let wiggle = TrunkKeyframes([(0, 0), (0.25, -9), (0.6, 7), (1, 0)], curve: .ease)
-
-    /// 1周したところの溜め（0.06 秒待って、0.12 秒で 8° 行き過ぎ、0.16 秒で戻る）
-    static let windUpPause = 0.06
+    /// 回せないときに触ると小さく揺れる（向きと、そこまでの秒）
+    static let wiggle: [(angle: Double, seconds: Double)] = [(-9, 0.09), (7, 0.126), (0, 0.144)]
+    /// 1周したところで 8° 行き過ぎて、かみ合って戻る
     static let windUpOvershoot = 8.0
-    static let windUpOutSeconds = 0.12
-    static let windUpBackSeconds = 0.16
+    static let windUpOutSeconds = 0.1
+    static let windUpBackSeconds = 0.17
     static let windUpBackCurve = TrunkBezier(0.3, 1.4, 0.5, 1)
 
-    /// カプセルが落ちる（0.62 秒。55% で底に着き、76% で 11pt 弾み、100% で止まる）
-    static let dropSeconds = 0.62
-    static let dropFrom = -64.0
-    static let drop = TrunkKeyframes([
-        .init(at: 0, value: -64, curve: TrunkBezier(0.55, 0, 1, 0.6)),
-        .init(at: 0.55, value: 0, curve: TrunkBezier(0, 0.45, 0.4, 1)),
-        .init(at: 0.76, value: -11, curve: TrunkBezier(0.6, 0, 1, 0.6)),
-        .init(at: 1, value: 0, curve: .linear),
-    ])
-    /// 底に着いた瞬間（重い触覚・光の輪）
-    static var landsAt: Double { dropSeconds * 0.55 }
+    /// カプセルが取り出し口に出る: 機械の中を転がり（0.07 秒）、左上から落ちて（0.26 秒）、弾み、転がって止まる
+    static let chuteSeconds = 0.07
+    static let landsAt = 0.26
+    static let dropSeconds = 1.05
+    static let restTurn = -14.0
 
-    static func dropOffset(elapsed: Double) -> Double { drop.value(elapsed / dropSeconds) }
-
-    /// 取り出し口のふた（上へ跳ね上がって 0.3 秒で戻る）
-    static let flapSeconds = 0.3
-    static let flapCurve = TrunkBezier(0.2, 0.8, 0.2, 1)
-    static let flapOpen = -0.15
-
-    /// 取り出し口の光の輪（0.55 秒・0.4 倍 → 1.7 倍、0.9 → 0）
-    static let outletRingSeconds = 0.55
-    static func outletRing(elapsed: Double) -> (scale: Double, opacity: Double) {
-        let p = TrunkBezier.easeOut.value(min(1, max(0, elapsed / outletRingSeconds)))
-        return (0.4 + 1.3 * p, elapsed >= outletRingSeconds ? 0 : 0.9 * (1 - p))
-    }
-
-    /// 硬貨を入れる（重ねた硬貨のいちばん上が、顔を見せたまま入れ口の上へ 0.26 秒、入れ口へ 0.16 秒で沈んで消える）
-    static let insertLiftSeconds = 0.26
-    static let insertLiftCurve = TrunkBezier(0.3, 0.7, 0.3, 1)
-    static let insertSinkSeconds = 0.16
-    static let insertSinkCurve = TrunkBezier(0.5, 0, 0.9, 0.5)
-    static let insertSinkScale = 0.8
-
-    /// 中のカプセルの層が目盛りでずれる（0.07 秒でずれ、0.32 秒で弾んで戻る）
-    static let jostleOutSeconds = 0.07
-    static let jostleBackSeconds = 0.32
-    static let jostleBackCurve = TrunkBezier(0.3, 1.5, 0.5, 1)
-
-    /// 目盛りを越えた回の、層ごとのずれ（乱数の代わりに回と層から決める・強さ k）
-    static func jostle(layer: Int, beat: Int, k: Double) -> (dx: Double, dy: Double, rotation: Double) {
-        func unit(_ salt: Int) -> Double {
-            // 0〜1 の決まった値（同じ回と層なら同じ）
-            var h = UInt64(truncatingIfNeeded: beat &* 2_654_435_761 &+ layer &* 40_503 &+ salt &* 97)
-            h ^= h >> 13; h = h &* 0x5bd1e995; h ^= h >> 15
-            return Double(h % 10_000) / 10_000
+    /// 落ちるカプセルの、止まる所からのずれと向き
+    static func drop(elapsed: Double) -> (x: Double, y: Double, turn: Double) {
+        let s = elapsed - landsAt
+        var x = -15.0, y = 0.0
+        if s < 0 {
+            let p = clamp(elapsed / landsAt)
+            y = -62 * (1 - p * p)
+        } else if elapsed >= dropSeconds {
+            x = 0
+        } else {
+            x = -15 * exp(-5 * s) * (cos(8.5 * s) + 0.588 * sin(8.5 * s))
+            if s < 0.2 { y = -40 * (s / 0.2) * (1 - s / 0.2) } else if s < 0.31 { let p = (s - 0.2) / 0.11; y = -10.4 * p * (1 - p) }
         }
-        let dx = (unit(1) * 2 - 1) * 3.2 * k
-        let dy = -(1.2 + unit(2) * 3) * k
-        let r = (unit(3) * 2 - 1) * 4 * k + Double(layer - 1) * 1.5 * k
-        return (dx, dy, r)
+        return (x, y - x * x * 0.012, x / 20 * 180 / .pi + restTurn)
     }
 
-    /// 回している間の小さな震え（0.32 秒で一回り）
-    static let jigSeconds = 0.32
-    static let jigX = TrunkKeyframes([(0, 0), (0.25, -1.6), (0.5, 1), (0.75, 1.6), (1, 0)], curve: .linear)
-    static let jigY = TrunkKeyframes([(0, 0), (0.25, 1), (0.5, -1.4), (0.75, 0.8), (1, 0)], curve: .linear)
+    /// 取り出し口のふたの開き（度）。閉じたまま受け、当たると揺れて止まる
+    static func flap(sinceLanding s: Double) -> Double {
+        func swing(_ kick: Double, _ t: Double) -> Double { t <= 0 ? 0 : kick / 19.435 * exp(-6.5 * t) * sin(19.435 * t) }
+        return swing(260, s) + swing(60, s - 0.2)
+    }
+    /// ふたの縦の縮み（上端を軸に開く）
+    static func flapScale(degrees: Double) -> Double { max(0.1, 1 - abs(sin(degrees * .pi / 180)) * 0.92) }
 
-    static func jig(elapsed: Double) -> (dx: Double, dy: Double) {
-        let p = elapsed.truncatingRemainder(dividingBy: jigSeconds) / jigSeconds
-        return (jigX.value(p), jigY.value(p))
+    /// 開いたときに1度だけ、ガラスを光が通る
+    static let sweepSeconds = 3.2
+    static let sweepDelay = 0.5
+
+    static func clamp(_ v: Double) -> Double { min(1, max(0, v)) }
+
+    // MARK: 手元へ来る、割れる、付く
+
+    /// 開けるときの姿。舞台は 390×360、閉じたカプセル（直径 120）の中心は (195, 160)
+    struct OpenPose: Equatable {
+        /// 取り出し口（0）から手元（1）まで。位置と大きさは別の曲線
+        var travel = 1.0, grow = 1.0
+        /// 手に取った瞬間の沈み
+        var dip = 0.0
+        /// 押されてつぶれる割合、継ぎ目のすき間、半分の離れ具合（0〜1）、部品の出（1 を少し越える）
+        var squash = 0.0, gap = 0.0, open = 0.0, rise = 0.0
+        /// 継ぎ目の光、部品の後ろの光
+        var seam = 0.0, glow = 0.0
+
+        /// 上の半分は左へ弧を描いて床に伏せ、下の半分は右の床へすべる（中心の位置と向き）
+        var top: (x: Double, y: Double, turn: Double) {
+            let arc = sin(.pi * open)
+            return (195 - 103 * open, 160 + 130 * open * open - 52 * arc - gap, -20 * arc - 3 * open)
+        }
+        var bottom: (x: Double, y: Double, turn: Double) {
+            (195 + 105 * open * open * (1.6 - 0.6 * open), 160 + 98 * open * (1.25 - 0.25 * open) + gap * 0.4, 9 * open)
+        }
+        var halfScale: Double { 1 - 0.26 * open }
+        var partScale: Double { 0.36 + 0.64 * rise }
+        var partY: Double { 18 * (1 - rise) }
     }
 
-    /// 待っているときガラスを走る光（6 秒ごと・55% まで休み、65% で見え、100% で 420pt 右へ）
-    static let sweepSeconds = 6.0
-    static func sweep(elapsed: Double) -> (x: Double, opacity: Double) {
-        let p = elapsed.truncatingRemainder(dividingBy: sweepSeconds) / sweepSeconds
-        let e = TrunkBezier.easeInOut.value(p)
-        guard p > 0.55 else { return (0, 0) }
-        let move = (e - TrunkBezier.easeInOut.value(0.55)) / (1 - TrunkBezier.easeInOut.value(0.55))
-        let opacity = p < 0.65 ? (p - 0.55) / 0.1 : 1 - (p - 0.65) / 0.35
-        return (420 * move, max(0, min(1, opacity)))
+    /// 手に取ってから割れるまで（音と触覚はこの瞬間）、部品が止まるまで（触覚）、姿が終わるまで
+    static let popAt = 0.6
+    static let seatAt = 0.97
+    static let openSeconds = 1.27
+
+    static func open(elapsed t: Double) -> OpenPose {
+        let out = TrunkBezier.easeOut
+        let p = clamp(t / 0.44), apart = clamp((t - 0.67) / 0.5), press = out.value((t - 0.51) / 0.09), split = out.value((t - popAt) / 0.07)
+        return OpenPose(travel: TrunkBezier(0.45, 0, 0.15, 1).value(p), grow: TrunkBezier(0.3, 0, 0.2, 1).value(p),
+                        dip: p < 0.42 ? 10 * sin(.pi * min(1, p * 2.4)) : 0,
+                        squash: -0.028 * press * (1 - split), gap: 7 * split * (1 - apart),
+                        open: TrunkBezier(0.3, 0.1, 0.35, 1).value(apart),
+                        rise: TrunkBezier(0.2, 0.75, 0.25, 1.12).value(apart * 1.15),
+                        seam: t < popAt ? 0 : t < 0.67 ? 1 : 0.9 * (1 - out.value((t - 0.67) / 0.28)),
+                        glow: out.value((t - 0.67) / 0.6))
     }
 
-    /// 入れ口の背の光（2.4 秒で呼吸・0.45 ↔ 1）
-    static let pulseSeconds = 2.4
+    /// 部品がトランクの付く所へ飛ぶ（道のり 0〜1 と、上へふくらむ高さ）
+    static let attachSeconds = 0.46
+    static func attach(elapsed: Double) -> (along: Double, lift: Double) {
+        let p = TrunkBezier.easeInOut.value(elapsed / attachSeconds)
+        return (p, -34 * sin(.pi * p))
+    }
 
     // MARK: 開けた画面
 
@@ -282,20 +313,17 @@ enum TrunkOpenClock {
 }
 
 extension TrunkCrank {
-    /// ハンドルの引っかかり（札 #716・案「回すときの手ざわり」）。指の角度 `raw`（0〜360）から、見せる角度を決める:
-    /// 目盛り（30°）の間は指の 45% しか進まず（重さ）、目盛りの間の 72% を越えると次の目盛りへ跳ぶ（カチッ）。360 で1周
+    /// ハンドルの引っかかり。指の角度 `raw`（0〜360）から見せる角度を決める: 歯の間は指の 40% までしか進まず、
+    /// `jump` を越えると次の目盛りへ跳ぶ（はじめと終わりの歯が重い）。360 で1周
     static func detent(raw: Double) -> Double {
         if raw >= goal { return goal }
         guard raw > 0 else { return 0 }
-        let k = floor(raw / tickStep)
-        let t = raw / tickStep - k
-        return tickStep * k + (t < detentJump ? tickStep * detentDrag * (t / detentJump) : tickStep)
+        let k = floor(raw / tickStep), t = raw / tickStep - k, j = jump(tooth: Int(k))
+        return tickStep * (k + (t < j ? 0.4 * pow(t / j, 0.8) : 1))
     }
 
-    /// 目盛りの間で指に付いて進む割合
-    static let detentDrag = 0.45
-    /// 次の目盛りへ跳ぶ位置（目盛りの間の割合）
-    static let detentJump = 0.72
+    /// 次の目盛りへ跳ぶ位置（歯の間の割合）
+    static func jump(tooth: Int) -> Double { tooth == 0 ? 0.8 : tooth >= 10 ? 0.84 : 0.7 }
 
     /// 点いている目盛りの数（0〜12・見せる角度から）
     var litTicks: Int { min(12, Int(floor(angle / Self.tickStep + 1e-6))) }

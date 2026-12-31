@@ -23,7 +23,7 @@ final class PassTrunkDynamicTypeTests: XCTestCase {
     /// 物に刷った字（行の中身の一部で当てる）
     private static let allowed: [String: [String]] = [
         // カプセルの機械の硬貨の口（金属に刷った字・読み上げから外している）。硬貨の刻印は羅針盤にしてなくした（札 #716）
-        "Trunk/TrunkGachaView.swift": [".font(.system(size: 7, weight: .bold))"],
+        "Trunk/TrunkGachaArt.swift": [".font(.system(size: 7, weight: .bold))"],
         // ふたの裏の「ほか N」（64pt の丸の中）と縫い付けの札（22pt の革の札）
         "Trunk/TrunkInsideView.swift": [".font(.system(size: 12, weight: .semibold).monospacedDigit())",
                                         ".font(.system(size: 11, weight: .semibold).monospacedDigit())"],
@@ -42,6 +42,7 @@ final class PassTrunkDynamicTypeTests: XCTestCase {
         "Pro/SupporterCardView.swift",
         "Trunk/LabelArrivedView.swift",
         "Trunk/TheirTrunkView.swift",
+        "Trunk/TrunkGachaArt.swift",
         "Trunk/TrunkGachaView.swift",
         "Trunk/TrunkInsideView.swift",
         "Trunk/TrunkModelsView.swift",

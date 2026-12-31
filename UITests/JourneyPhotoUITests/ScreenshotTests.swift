@@ -9252,7 +9252,7 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(app.buttons["trunk.gacha.insert"].firstMatch.exists, "硬貨 0 で回すボタンが出ている")
     }
 
-    /// **カプセルの機械（圏外）**（札 #716）: 回す前に「電波が無いので回せません。硬貨は減りません」と言い、ボタンは押せない。
+    /// **カプセルの機械（圏外）**（札 #716）: 回す前に「電波が戻ると回せます。硬貨は減りません」と言い、ボタンは押せない。
     /// 見本の入り方で電波なしの帯が出ない作りなら撮らずに抜ける
     func testCapturesTrunkGachaOffline() {
         let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewOffline", "YES"])
@@ -9518,7 +9518,7 @@ final class ScreenshotTests: JPUITestCase {
             guard insert.waitForExistence(timeout: 10), insert.isEnabled else { return XCTFail("\(draw + 1) 回目の硬貨を入れられない") }
             // 「硬貨を入れて回す」1つでハンドルが自分で1周する（2026-11-12 判断）
             insert.tap()
-            let capsule = app.buttons["trunk.gacha.openCapsule"].firstMatch
+            let capsule = app.buttons["trunk.gacha.capsule"].firstMatch
             guard capsule.waitForExistence(timeout: 10) else { return XCTFail("1周してもカプセルが出ない") }
             capsule.tap()
             let keep = app.buttons["trunk.gachaOpen.keep"].firstMatch

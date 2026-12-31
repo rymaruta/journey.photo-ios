@@ -538,7 +538,7 @@ struct TrunkView: View {
     private func destination(_ tile: TrunkHomeTile) -> some View {
         switch tile {
         case .gacha:
-            TrunkGachaView(model: model)
+            TrunkGachaView(model: model, ownerName: ownerName)
         case .parts:
             TrunkPartsBoxView(model: model, ownerName: ownerName)
         case .tags:

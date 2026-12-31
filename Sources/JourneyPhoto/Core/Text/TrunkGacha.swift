@@ -28,7 +28,7 @@ struct TrunkCrank: Equatable {
 
     init() {}
 
-    /// 1周した（見せる角度が 360 に届いた。指は目盛りの間の 72% で次へ跳ぶので、最後の目盛りも同じ）
+    /// 1周した（見せる角度が 360 に届いた。指は歯の途中で次へ跳ぶので、最後の目盛りも同じ）
     var isDone: Bool { angle >= Self.goal }
     var isHolding: Bool { last != nil }
 
@@ -88,42 +88,6 @@ struct TrunkCrank: Equatable {
     }
 }
 
-/// ガラスの球の中のカプセル（モック Gacha の `pos`・`colors`）
-enum TrunkCapsules {
-
-    struct Capsule: Equatable {
-        let x: Double
-        let y: Double
-        /// 上の半分の色・下の半分の色
-        let top: TrunkRGBA
-        let bottom: TrunkRGBA
-        let rot: Double
-    }
-
-    static let colors: [(UInt32, UInt32)] = [(0xC8352A, 0xF4F1EA), (0x1F4E8C, 0xF4F1EA), (0xE3B23C, 0xF4F1EA),
-                                             (0x2E5D50, 0xF4F1EA), (0x6F5A8E, 0xF4F1EA), (0xC9A66B, 0x1A1A1A),
-                                             (0x8C2F2B, 0xEFE3C8), (0x5B8FC9, 0xF4F1EA)]
-
-    /// 260×260 の球の中の並び（左上の点・46×46）
-    static let all: [Capsule] = {
-        var pos: [(Double, Double)] = []
-        let r = 130.0, cx = 130.0, cy = 130.0
-        for (y, off) in [(206.0, 0.0), (176, 22), (146, 6), (118, 26), (92, 12)] {
-            let dy = y + 23 - cy
-            let half = max(0, (r - 10) * (r - 10) - dy * dy).squareRoot()
-            var x = cx - half + off
-            while x + 46 <= cx + half + 4 {
-                pos.append((TrunkRGBA.jsRound(x), y))
-                x += 44
-            }
-        }
-        return pos.enumerated().map { i, p in
-            let c = colors[i % colors.count]
-            return Capsule(x: p.0, y: p.1, top: TrunkRGBA(c.0), bottom: TrunkRGBA(c.1), rot: Double((i * 47) % 180))
-        }
-    }()
-}
-
 /// カプセルの機械まわりの言葉
 enum TrunkGachaText {
 
@@ -168,10 +132,9 @@ enum TrunkGachaText {
             : L("持っている部品でした", "You already had this.")
     }
 
-    /// 機械の下の硬貨の数の行に添えるもらい方（「公開の投稿1件で1枚」）。
-    /// 2026-11-29 判断（札 #763）: 部品が全部そろって機械を止めたら出さない（回せないのに、もらい方だけ残さない）
-    static func coinRowNote(complete: Bool) -> String? {
-        complete ? nil : L("公開の投稿1件で1枚", "One per public post")
+    /// 硬貨の数の行に添えるもらい方。回せないとき（全部そろった、0枚、まだ分からない）は出さない（0枚は下の1行が言う）
+    static func coinRowNote(coins: Int?, complete: Bool) -> String? {
+        complete || (coins ?? 0) == 0 ? nil : L("公開の投稿1件で1枚", "One per public post")
     }
 
     /// 持っている部品が出た画面の、硬貨の行（「手持ちの硬貨 3 枚」・模型の案3）
