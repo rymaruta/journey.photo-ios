@@ -69,7 +69,8 @@ final class ProfileTabPagerTests: XCTestCase {
         let swipe = String(pager[pager.range(of: "struct ProfileTabSwipe")!.lowerBound...])
         XCTAssertFalse(swipe.contains("DragGesture("), "払いが SwiftUI の DragGesture に戻っている")
         XCTAssertFalse(swipe.contains(".simultaneousGesture("))
-        XCTAssertTrue(swipe.contains("UIPanGestureRecognizer("))
+        XCTAssertTrue(swipe.contains("final class ProfileSwipePan: UIPanGestureRecognizer {"))
+        XCTAssertTrue(swipe.contains("ProfileSwipePan(target: self,"))
         XCTAssertTrue(swipe.contains("shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {\n            gestureRecognizer === pan && otherGestureRecognizer === host?.panGestureRecognizer"),
                       "縦の送りがパンの判定を待たない（向きが固定されない）")
         XCTAssertTrue(swipe.contains("Tab.startsSwipe(from: selection, in: tabs, dx: dx, dy: dy)"))
