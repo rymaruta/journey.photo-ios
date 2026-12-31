@@ -86,8 +86,8 @@ struct UserProfileView: View {
     // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
     // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
 
-    /// 頁の中身と、見出しのバーとシートの段（いちばん内側）
-    private var profilePage: some View {
+    /// 頁の中身（いちばん内側の段）
+    private var pageContent: some View {
         GeometryReader { geo in
             if model.isMissing {
                 missingState
@@ -108,6 +108,12 @@ struct UserProfileView: View {
             }
         }
         .webScreen()
+    }
+
+    /// 見出しのバーと、積む画面とシートの段
+    private var profilePage: some View {
+        pageContent
+        .viewTypeBoundary()
         // 題は戻る文字（次の画面）と読み上げのために持つ。見えるところには出さない
         .navigationTitle(model.shownName ?? Labels.Navigation.profile)
         .navigationBarTitleDisplayMode(.inline)
@@ -1176,6 +1182,7 @@ extension UserProfileView {
         typealias D = ViewTypeDepth
         return [
             ("body", V.Body.self),
+            ("pageContent", D.type { (v: V) in v.pageContent }),
             ("profilePage", D.type { (v: V) in v.profilePage }),
             ("missingState", D.type { (v: V) in v.missingState }),
             ("scroll", D.type { (v: V, a: CGFloat, b: CGFloat) in v.scroll(topInset: a, viewport: b) }),
