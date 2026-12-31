@@ -207,7 +207,7 @@ final class SpotLightEditUXTests: XCTestCase {
         XCTAssertEqual(count("StoryPhotoLink.editorSaveTitle(", in: edit), 2, "保存ボタンが2つある")
         XCTAssertEqual(count("Labels.Common.save", in: edit), 0, "保存の字を別に書いている（投稿の形で「投稿する」にならない）")
         XCTAssertTrue(edit.contains(#"JPField(L("題", "Title"))"#))
-        XCTAssertTrue(edit.contains(#"JPField(L("説明", "Description"), multiline: true)"#))
+        XCTAssertTrue(edit.contains(#": L("説明", "Description"), multiline: true)"#))
         XCTAssertTrue(edit.contains(#"Text(L("撮影地", "Place"))"#))
         XCTAssertTrue(edit.contains(#"Text(L("撮影日", "Date taken"))"#))
         XCTAssertTrue(edit.contains("DatePicker("), "撮影日が日付ピッカーでない")

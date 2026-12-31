@@ -646,7 +646,7 @@ final class MagazineCardTests: XCTestCase {
         XCTAssertTrue(posted.contains("photo: card.photo))"))
         // 数えるのは読めない行の無い全件だけ
         let service = try AppSources.text("Sources/JourneyPhoto/Services/PhotoService.swift")
-        XCTAssertTrue(service.contains("return list.dropped == 0 ? list.photos : nil"))
+        XCTAssertTrue(service.contains("return list.dropped == 0 ? list.photos.filter { !$0.isDaily } : nil"))
     }
 
     /// 画面・絵の字に中黒を使わない

@@ -155,7 +155,8 @@ final class SheetSwipeGuardTests: XCTestCase {
         XCTAssertTrue(bar.contains("sendInBackground()"))
         XCTAssertTrue(bar.contains(".disabled(!model.canSubmit)"))
         XCTAssertTrue(bar.contains(".accessibilityIdentifier(\"upload.submit\")"), "UI テストが押す名前が無い")
-        XCTAssertTrue(bar.contains("UploadSubmitBar.title(count: model.items.count)"))
+        XCTAssertTrue(bar.contains("Text(submitTitle)"))
+        XCTAssertTrue(bar.contains("UploadSubmitBar.title(count: model.items.count, daily:"))
         XCTAssertEqual(JPPillStyle.primary.height, JPHeight.primaryButton)
         XCTAssertEqual(JPHeight.primaryButton, 50)
     }
