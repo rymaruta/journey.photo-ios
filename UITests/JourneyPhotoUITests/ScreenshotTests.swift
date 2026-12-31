@@ -10405,6 +10405,12 @@ final class ScreenshotTests: JPUITestCase {
 
     // MARK: - アイコンとカバー（#304・2026-10-18・板「12 アイコンとカバー」）
 
+    /// マイページの「投稿」の右隣の札（「人気」は、いいねの付いた写真が足りる利用者だけに出る）
+    private func rightOfPosts(_ app: XCUIApplication) -> XCUIElement {
+        let popular = app.buttons["profile.tab.popular"].firstMatch
+        return popular.exists ? popular : app.buttons["profile.tab.trips"].firstMatch
+    }
+
     /// 起動（見本の利用者・`-JPPreviewNoCover` でカバーが無い姿）してマイページを開く
     /// - Parameter userId: 端末に残る操作（ブロック）をする試験は、ほかの試験と違う人にする
     private func launchProfileLooks(_ extra: [String] = [], userId: String? = nil) -> XCUIApplication {
@@ -10547,7 +10553,6 @@ final class ScreenshotTests: JPUITestCase {
         tabBar.buttons.element(boundBy: 4).tap()
         guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 20) else { return }
         let posts = app.buttons["profile.tab.posts"].firstMatch
-        let trips = app.buttons["profile.tab.trips"].firstMatch
         guard posts.waitForExistence(timeout: 10) else { return }
         let photo = app.buttons["mypage.photo"].firstMatch
         guard photo.waitForExistence(timeout: 15) else { return }
@@ -10563,22 +10568,24 @@ final class ScreenshotTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 1)
         }
         guard photo.isHittable else { return }
-        // 写真の高さは先に控える（旅の記録へ替わると、投稿の格子は読み上げから外れて引けない）
+        // 「投稿」の右隣。いいねの付いた写真が足りる利用者では「人気」、足りなければ「旅の記録」
+        let next = rightOfPosts(app)
+        // 写真の高さは先に控える（右隣の札へ替わると、投稿の格子は読み上げから外れて引けない）
         let photoY = photo.frame.midY
         let spot = origin.withOffset(CGVector(dx: width * 0.5, dy: photoY))
 
         // 写真の上で、勢いのある払い（指を離すまで止めない）
         photo.swipeLeft()
         Thread.sleep(forTimeInterval: 1.5)
-        XCTAssertTrue(trips.isSelected, "格子の上を勢いよく左へ払っても「旅の記録」に替わらない")
-        shoot(app, "14q-マイページ（格子の上を払って旅の記録へ）")
+        XCTAssertTrue(next.isSelected, "格子の上を勢いよく左へ払っても右隣の札に替わらない")
+        shoot(app, "14q-マイページ（格子の上を払って右隣の札へ）")
 
         // 同じ所を右へ速く払って戻る
         origin.withOffset(CGVector(dx: width * 0.2, dy: photoY))
             .press(forDuration: 0.01, thenDragTo: origin.withOffset(CGVector(dx: width * 0.85, dy: photoY)),
                    withVelocity: .fast, thenHoldForDuration: 0)
         Thread.sleep(forTimeInterval: 1.5)
-        XCTAssertTrue(posts.isSelected, "旅の記録の中身を右へ速く払っても「投稿」に戻らない")
+        XCTAssertTrue(posts.isSelected, "右隣の札の中身を右へ速く払っても「投稿」に戻らない")
 
         // 縦に送れる（払いが縦のスクロールを奪わない）
         let rowY = posts.frame.minY
@@ -10900,7 +10907,6 @@ final class ScreenshotTests: JPUITestCase {
         tabBar.buttons.element(boundBy: 4).tap()
         guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 20) else { return }
         let posts = app.buttons["profile.tab.posts"].firstMatch
-        let trips = app.buttons["profile.tab.trips"].firstMatch
         guard posts.waitForExistence(timeout: 10) else { return }
         // 札の行を画面の上のほう（高さの 35%）まで、勢いを付けずに引き上げる。`swipeUp` は勢いで
         // 札の行を画面の外まで飛ばすことがあり、run 702 はそれで何も撮らずに抜けた
@@ -10917,6 +10923,8 @@ final class ScreenshotTests: JPUITestCase {
         guard posts.isHittable else { return }
         let rowY = posts.frame.minY
         let hadPhoto = app.buttons["mypage.photo"].firstMatch.waitForExistence(timeout: 10)
+        // 「投稿」の右隣。いいねの付いた写真が足りる利用者では「人気」、足りなければ「旅の記録」
+        let next = rightOfPosts(app)
 
         // 札の行の高さで、画面の横幅の半分ほどを払う（小さな札1つの上の `swipeLeft` だと距離が足りないことがある）
         func swipeRow(left: Bool) {
@@ -10929,9 +10937,9 @@ final class ScreenshotTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 1)
         }
         swipeRow(left: true)
-        XCTAssertTrue(trips.isSelected, "札の行を左へ払っても「旅の記録」に替わらない")
+        XCTAssertTrue(next.isSelected, "札の行を左へ払っても右隣の札に替わらない")
         XCTAssertEqual(posts.frame.minY, rowY, accuracy: 2, "切り替えで札の行の位置が跳んだ")
-        shoot(app, "14n-マイページ（払って旅の記録へ）")
+        shoot(app, "14n-マイページ（払って右隣の札へ）")
 
         swipeRow(left: false)
         XCTAssertTrue(posts.isSelected, "札の行を右へ払っても「投稿」に戻らない")
@@ -10959,7 +10967,7 @@ final class ScreenshotTests: JPUITestCase {
         origin.withOffset(CGVector(dx: app.frame.width * 0.8, dy: gridY))
             .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: app.frame.width * 0.2, dy: gridY)))
         Thread.sleep(forTimeInterval: 1.5)
-        XCTAssertTrue(trips.isSelected, "格子の上を左へ払っても「旅の記録」に替わらない")
+        XCTAssertTrue(next.isSelected, "格子の上を左へ払っても右隣の札に替わらない")
         shoot(app, "14p-マイページ（深く送ってから替えると頭から）")
         // 札の行は上に留まるので、札の位置では「頭から」を言えない（いつも上端に居る）。
         // 投稿へ戻し、格子の1枚目が札の行のすぐ下に来ていれば、替えたときに頭へ送れている
@@ -11327,11 +11335,11 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **とても大きい字で、留まった札の行を横に払う**（#187 案 B「絵と字」の確かめ役の指摘・2026-11-13）。
-    /// 札の行は2行に折っても4列に入らないと、横に送る並び（`ProfileTabColumnRow` の `ScrollView(.horizontal)`）に替わる。
+    /// 札の行は2行に折っても等しい列に入らないと、横に送る並び（`ProfileTabColumnRow` の `ScrollView(.horizontal)`）に替わる。
     /// 留まった札の払い（`ProfileTabOverlaySwipe` の `simultaneousGesture`）と、横に送る並びの指がぶつかるかは
     /// コードから読んだだけでは分からない——**推定で直さず、数を取る**（CLAUDE.md「推定で直さない」）。
     /// 字の大きさ（AX1・AX3・AX5）ごとに、留まったときと払った後の「選んでいる札・札の位置・横に送る並びか・中身の位置」を
-    /// `[tabsAX]` の行でログ（と注記）に出す。合否: 選んでいる札がちょうど1つ・左へ払えば「旅の記録」、右へ払えば「投稿」に
+    /// `[tabsAX]` の行でログ（と注記）に出す。合否: 選んでいる札がちょうど1つ・左へ払えば「投稿」の右隣、右へ払えば「投稿」に
     /// 替わる（2026-11-14 Mac run 1233 の記録で原因を確かめてから足した・`ProfileTabSwipe.yieldsToHorizontalScrollers`）・
     /// 中身が選んでいる札のもので、横にずれて止まっていない。
     /// 名指し: `screens=testPinsMyPageTabs`（既存の `testPinsMyPageTabs` と一緒に選ばれる）
@@ -11361,13 +11369,14 @@ final class ScreenshotTests: JPUITestCase {
         tabBar.buttons.element(boundBy: 4).tap()
         let edit = app.buttons["mypage.edit"].firstMatch
         XCTAssertTrue(edit.waitForExistence(timeout: 20), "\(tag): マイページの見出しが出ない")
-        // マイページの札の並び（`ProfileTab.tabs(isMe: true)`）
-        let ids = ["posts", "trips", "wishlist", "favorites"]
-        let tabs = ids.map { app.buttons["profile.tab.\($0)"].firstMatch }
-        XCTAssertTrue(tabs[0].waitForExistence(timeout: 10), "\(tag): 区分の札（投稿）が見つからない")
+        XCTAssertTrue(app.buttons["profile.tab.posts"].firstMatch.waitForExistence(timeout: 10), "\(tag): 区分の札（投稿）が見つからない")
         let photo = app.buttons["mypage.photo"].firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 20), "\(tag): 投稿の格子が出ない（深く送れない）")
-        guard tabs[0].exists, photo.exists else { return }
+        guard photo.exists else { return }
+        // マイページの札の並び（`ProfileTab.tabs`）。「人気」は写真を読んだあとに、足りる利用者だけに出る
+        let ids = ["posts", "popular", "trips", "wishlist", "favorites"]
+            .filter { $0 != "popular" || app.buttons["profile.tab.popular"].firstMatch.exists }
+        let tabs = ids.map { app.buttons["profile.tab.\($0)"].firstMatch }
         // カバーは通信で来る（来てから測る）
         Thread.sleep(forTimeInterval: 3)
         let pinnedRow = app.descendants(matching: .any)["mypage.tabs.pinned"].firstMatch
@@ -11432,6 +11441,15 @@ final class ScreenshotTests: JPUITestCase {
                 if photo.exists {
                     XCTAssertEqual(photo.frame.minX, photoX, accuracy: 2, "\(tag) \(step): 投稿の中身が横にずれて止まった")
                 }
+            case "popular":
+                XCTAssertFalse(onScreen(photo) && photo.isHittable, "\(tag) \(step): 人気を選んでいるのに投稿の格子が押せる")
+                let popularPhoto = app.buttons["profile.popular.photo"].firstMatch
+                XCTAssertTrue(popularPhoto.exists, "\(tag) \(step): 人気を選んでいるのに格子が見えない")
+                if popularPhoto.exists {
+                    // 1枚目はいつも左端の列（投稿の格子は下書きの札が先頭に並ぶことがあるので、位置を比べない）
+                    XCTAssertTrue((-2...width * 0.2).contains(popularPhoto.frame.minX),
+                                  "\(tag) \(step): 人気の中身が横にずれて止まった（\(frame(popularPhoto))）")
+                }
             case "trips":
                 // 選んでいない札は読み上げから外す（`ProfileTabPager`）——投稿の格子が押せれば中身が替わっていない
                 XCTAssertFalse(onScreen(photo) && photo.isHittable, "\(tag) \(step): 旅の記録を選んでいるのに投稿の格子が押せる")
@@ -11459,11 +11477,11 @@ final class ScreenshotTests: JPUITestCase {
         let photoX = photo.exists ? photo.frame.minX : 0
         shoot(app, "14y-マイページ（大きい字で札が留まる・\(tag)）")
 
-        // 1. 留まった札の行を左へ払う（投稿 → 旅の記録のはず。替わらなくても数は残す）
+        // 1. 留まった札の行を左へ払う（投稿 → 右隣の札のはず。替わらなくても数は残す）
         swipeRow(left: true)
         log("after-left")
         shoot(app, "14y-マイページ（大きい字で留まった札を左へ払う・\(tag)）")
-        checkSettled("左へ払った後", allowed: ["trips"], photoX: photoX)
+        checkSettled("左へ払った後", allowed: [ids[1]], photoX: photoX)
 
         // 2. 右へ払って戻す（替えた札は頭から見せるので、留まりが外れていれば元の行の上で払う。どちらかはログの pinned=）
         swipeRow(left: false)

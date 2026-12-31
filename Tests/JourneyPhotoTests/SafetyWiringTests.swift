@@ -135,7 +135,7 @@ final class SafetyWiringTests: XCTestCase {
             XCTAssertFalse(code.contains(part), "人のページが \(part) を使っている")
         }
         XCTAssertTrue(user.contains("TravelSummaryCard(summary: summary, isMine: false)"))
-        XCTAssertTrue(user.contains("if ProfileTab.tabs(isMe: false).count > 1 {"), "札が1つでも札の行を出す")
+        XCTAssertTrue(user.contains("if tabs.count > 1 {"), "札が1つでも札の行を出す")
     }
 
     private func slice(_ text: String, from start: String, to end: String,

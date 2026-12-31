@@ -34,6 +34,8 @@ struct PostPreviewSheet: View {
     @State private var neighbors: [Photo]?
     /// マイページの自分の写真。nil は読み込み中
     @State private var mine: [Photo]?
+    /// マイページの札に「人気」が並ぶ人か（本物と同じ札の数で見せる）
+    @State private var showsPopular = false
     /// 自分のピン留め（マイページの格子の先頭・`PhotoPinning.pinnedFirst`）
     @State private var pinned: [String] = []
     /// この回の一時ファイルの置き場（開くたびに別の場所・`PostPreview.directory`）
@@ -220,7 +222,7 @@ struct PostPreviewSheet: View {
         let previewIds = Set(photos.map(\.id))
         return ScrollView {
             VStack(spacing: 0) {
-                ProfileTabBar(tabs: ProfileTab.tabs(isMe: true), selection: .constant(.posts), iconColumns: true)
+                ProfileTabBar(tabs: ProfileTab.tabs(isMe: true, showsPopular: showsPopular), selection: .constant(.posts), iconColumns: true)
                 LazyVGrid(columns: ProfileV2.gridItems, spacing: ProfileV2.gridSpacing) {
                     ForEach(grid) { photo in
                         MyPageGridCell(photo: photo, multiple: multiple.contains(photo.id),
@@ -294,6 +296,7 @@ struct PostPreviewSheet: View {
         let (feedPhotos, ownPhotos) = await (feed, own)
         guard !Task.isCancelled else { return }
         neighbors = hidden.visible(feedPhotos ?? [])
+        showsPopular = ProfilePopular(ownPhotos ?? []).isEnough
         mine = ownPhotos ?? []
     }
 

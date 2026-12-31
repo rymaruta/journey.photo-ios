@@ -255,7 +255,7 @@ final class TabSwitchUnifyTests: XCTestCase {
         let mine = try source("Features/Profile/MyPageView.swift")
         let pinned = mine.components(separatedBy: "private var pinnedTabRow: some View {")[1]
             .components(separatedBy: "\n    }\n")[0]
-        XCTAssertTrue(pinned.contains(".modifier(ProfileTabOverlaySwipe(tabs: ProfileTab.tabs(isMe: true), selection: $tab, control: tabPager))"),
+        XCTAssertTrue(pinned.contains(".modifier(ProfileTabOverlaySwipe(tabs: tabs, selection: $tab, control: tabPager))"),
                       "マイページの留まった札の上で払えない")
         XCTAssertTrue(mine.contains("control: tabPager) { page in"), "留まった札の払いが中身の箱を動かさない（指に付いてこない）")
     }

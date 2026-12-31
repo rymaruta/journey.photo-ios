@@ -1,13 +1,16 @@
 import Foundation
 
-/// プロフィールの表示切り替え。本人は 投稿 / 旅の記録 / 行きたい場所 / お気に入り
-/// （整理案 05c）、他人のページは 投稿だけ（旅の記録と地図は本人だけのもの・2026-12-31 owner）。
+/// プロフィールの表示切り替え。本人は 投稿 / 人気 / 旅の記録 / 行きたい場所 / お気に入り
+/// （整理案 05c）、他人のページは 投稿 / 人気（旅の記録と地図は本人だけのもの・2026-12-31 owner）。
+/// 「人気」は写真が足りる人だけ（`ProfilePopular`）
 ///
 /// **年表は外した。** 同じ写真を日付で並べ直すだけの見せ方で、
 /// **「旅」の一冊**（`TripBook`——表紙・時間順のページ・足取り）が
 /// その役目をより強く果たす。マイページではタブの「旅の記録」から入る。
 enum ProfileTab: String, CaseIterable, Identifiable {
     case posts
+    /// いいねの多い写真（`ProfilePopular`）
+    case popular
     /// 旅の一冊の棚（`TripBook`）。**本人のページだけ**——以前は写真の上に
     /// 「旅の記録」の札を別に置いていた（整理案 05c でタブへ移した）
     case trips
@@ -20,6 +23,7 @@ enum ProfileTab: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .posts: return L("投稿", "Posts")
+        case .popular: return GallerySort.popular.chipLabel
         case .trips: return L("旅の記録", "Trips")
         case .wishlist: return L("行きたい場所", "Want to go")
         // 2026-10-16: 「お気に入り」→「保存」。メニューの「保存した写真」・写真の詳細のしおり（保存）と呼び名をそろえた
@@ -30,6 +34,8 @@ enum ProfileTab: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .posts: return "square.grid.2x2"  // 板 05c: 2×2 の格子
+        // 2026-12-31: ハートにしない。ハートはメニューの「いいねした写真」の印なので、自分がいいねした写真に見える
+        case .popular: return "star"
         case .trips: return "book.closed"
         // 2026-11-13（#187・案 B）: ハートから旗へ。ハートはいいねの印で意味が重なる。写真の詳細の「行きたい」も旗
         case .wishlist: return "flag"
@@ -45,8 +51,10 @@ enum ProfileTab: String, CaseIterable, Identifiable {
     /// ページにも「お気に入り」の札を出して、押すと「本人だけが見られます」と
     /// 返していた——押しても何も出ない札は、壊れているのと見分けが付かない。
     /// 出さない方が正直。
-    static func tabs(isMe: Bool) -> [ProfileTab] {
-        isMe ? [.posts, .trips, .wishlist, .favorites] : [.posts]
+    ///
+    /// - Parameter showsPopular: 「人気」を並べるか（`ProfilePopular.showsTab`）。「投稿」のすぐ右
+    static func tabs(isMe: Bool, showsPopular: Bool = false) -> [ProfileTab] {
+        [.posts] + (showsPopular ? [.popular] : []) + (isMe ? [.trips, .wishlist, .favorites] : [])
     }
 }
 
@@ -81,7 +89,7 @@ extension ProfileTab: PagedTab {
         switch self {
         case .trips: return L("旅の\n記録", "Trips")
         case .wishlist: return L("行きたい\n場所", "Want to\ngo")
-        case .posts, .favorites: return nil
+        case .posts, .popular, .favorites: return nil
         }
     }
 }

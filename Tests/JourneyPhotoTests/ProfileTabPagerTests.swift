@@ -137,7 +137,7 @@ final class ProfileTabPagerTests: XCTestCase {
     /// 札の行でも払える・最低の高さを渡している
     func testBothPagesUseThePager() throws {
         let mine = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        XCTAssertTrue(mine.contains("ProfileTabPager(tabs: ProfileTab.tabs(isMe: true), selection: $tab,"))
+        XCTAssertTrue(mine.contains("ProfileTabPager(tabs: tabs, selection: $tab,"))
         XCTAssertTrue(mine.contains("minHeight: ProfileTabScroll.minPageHeight(viewport: scrollHeight, visibleTop: visibleTop,"))
         // 流れている札の行で払える（上に留まった札は重ねて描く・2026-10-30 #418）
         XCTAssertTrue(mine.contains("tabPicker(stuck: false)\n                            .modifier(ProfileTabSwipe("))
@@ -145,7 +145,7 @@ final class ProfileTabPagerTests: XCTestCase {
         XCTAssertFalse(mine.contains("simultaneousGesture(tabSwipe)"))
         let theirs = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         XCTAssertTrue(theirs.contains("minHeight: ProfileTabScroll.minPageHeight(viewport: scrollHeight, visibleTop: visibleTop,"))
-        XCTAssertTrue(theirs.contains(".modifier(ProfileTabSwipe(tabs: ProfileTab.tabs(isMe: false)"))
+        XCTAssertTrue(theirs.contains(".modifier(ProfileTabSwipe(tabs: tabs, selection: $tab,"))
         XCTAssertFalse(theirs.contains("private var photoArea"))
         // 選んでいない札は押せず、読み上げにも出さない
         let pager = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabPager.swift")

@@ -547,7 +547,7 @@ struct MyPageView: View {
                         // （重ねた札と二重にしない。場所は取り続けるので、位置の控えと「替えたら頭から」の目印はそのまま）
                         // 札の行の払いも中身と線を指に付ける（横の量の箱 `tabPager` を分け合う・2026-11-13 #187 案 B）
                         tabPicker(stuck: false)
-                            .modifier(ProfileTabSwipe(tabs: ProfileTab.tabs(isMe: true), selection: $tab,
+                            .modifier(ProfileTabSwipe(tabs: tabs, selection: $tab,
                                                       follow: tabPager.drag,
                                                       willShow: { next in tabPager.willShow?(next) },
                                                       probeTag: "row", yieldsToHorizontalScrollers: false))
@@ -567,7 +567,7 @@ struct MyPageView: View {
                         photoBanners
                         // 一度開いた札の中身は持ち続ける（`ProfileTabPager`・2026-10-24 判断）。最低の高さは
                         // 「見えている高さ − 札の行と間」——いちばん下まで送っても札の行が上端に残る
-                        ProfileTabPager(tabs: ProfileTab.tabs(isMe: true), selection: $tab,
+                        ProfileTabPager(tabs: tabs, selection: $tab,
                                         minHeight: ProfileTabScroll.minPageHeight(viewport: scrollHeight, visibleTop: visibleTop,
                                                                                   rowHeight: tabRowHeight, spacing: 14),
                                         rowOverflow: { ProfileTabScroll.rowOverflow(rowMinY: tabRow.minY, visibleTop: visibleTop) },
@@ -1395,13 +1395,22 @@ struct MyPageView: View {
             .padding(.horizontal, ProfileV2.gutter)
     }
 
-    /// 整理案 05c の4つ（投稿 / 旅の記録 / 行きたい場所 / お気に入り）。
+    /// 札「人気」の中身（公開の写真だけ・`ProfilePopular`）
+    private var popular: ProfilePopular {
+        tabMemo.popular.value(for: model.photos) { ProfilePopular(model.photos) }
+    }
+
+    private var tabs: [ProfileTab] {
+        ProfileTab.tabs(isMe: true, showsPopular: popular.showsTab(open: tab))
+    }
+
+    /// 整理案 05c の4つ（投稿 / 旅の記録 / 行きたい場所 / お気に入り）に、写真が足りる人だけ「人気」。
     /// 見た目は人のページと同じ下線の札（`ProfileTabBar`）
     /// 区分の札。`stuck` は上に留まった姿（地を黒 100%・下の線を白 12%・2026-10-30 owner 採用 #418）
-    /// 2026-11-13 owner 承認（#187・案 B「絵と字」）: 幅を4つに等しく割り、印の下に名前・高さ 56。
+    /// 2026-11-13 owner 承認（#187・案 B「絵と字」）: 幅を札の数で等しく割り、印の下に名前・高さ 56。
     /// 払っている間、線が指に付いてくる（中身の横の量 `tabPager.drag` を見る）
     private func tabPicker(stuck: Bool) -> some View {
-        ProfileTabBar(tabs: ProfileTab.tabs(isMe: true), selection: $tab, stuck: stuck,
+        ProfileTabBar(tabs: tabs, selection: $tab, stuck: stuck,
                       iconColumns: true, follow: tabPager.drag)
     }
 
@@ -1414,7 +1423,7 @@ struct MyPageView: View {
     /// 中身と横の量の箱を分け合う——札の行の上で払っても中身が指に付いてくる（ホームと手ざわりを割らない）
     private var pinnedTabRow: some View {
         tabPicker(stuck: true)
-            .modifier(ProfileTabOverlaySwipe(tabs: ProfileTab.tabs(isMe: true), selection: $tab, control: tabPager))
+            .modifier(ProfileTabOverlaySwipe(tabs: tabs, selection: $tab, control: tabPager))
             // 札の目印（`profile.tab.*`）は中に残す（入れ物の目印で上書きしない）
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("mypage.tabs.pinned")
@@ -1607,6 +1616,8 @@ struct MyPageView: View {
         } else if tab == .trips {
             // **写真の有無とは無関係に、ここで空の理由まで言う**
             tripsArea
+        } else if tab == .popular {
+            ProfilePopularGrid(photos: popular.photos, isMine: true, opened: $openedPhoto)
         } else if postsState == .empty {
             // 一度も読めていない回（初回が知らせ無しで取り消された）には言わない
             // 読み直しに失敗した回は上の知らせ1枚だけ（「読めなかった」と
