@@ -92,7 +92,7 @@ struct MyPageView: View {
     private let columns = ProfileV2.gridItems
     private let perfInitEnd: Void = PerfRecorder.shared.event("MyPageView.init<")
 
-    /// 中身とバー（いちばん内側の段。段の頭は型の境目で切る・`ScreenTypeStackTests`）
+    /// 中身（いちばん内側の段。段の頭は型の境目で切る・`ScreenTypeStackTests`）
     private var pageBase: some View {
         Group {
             if auth.isResolving {
@@ -123,6 +123,12 @@ struct MyPageView: View {
                 Task { await model.load(for: auth.userId) }
             }
         }
+    }
+
+    /// 上のバーと、積む画面の段
+    private var pageBars: some View {
+        pageBase
+        .viewTypeBoundary()
         .navigationDestination(isPresented: $showTripPlans) { TripPlansView() }
         .boxedDestination(item: $openedPhoto, input: NoPageInput())
         .boxedDestination(item: $openedSaved, input: NoPageInput())
@@ -153,7 +159,7 @@ struct MyPageView: View {
 
     /// 読み込みの段
     private var pageLoads: some View {
-        pageBase
+        pageBars
         .viewTypeBoundary()
         .task(id: auth.userId) {
             guard auth.userId != nil else { return }
@@ -450,7 +456,7 @@ struct MyPageView: View {
                 .viewTypeBoundary()
                 if let profile = model.profile {
                     // BGM は見出しの中の1行へ移した（`header`・2026-10-21 判断）
-                    profileSetupNotice(profile)
+                    profileSetupNotice(profile).viewTypeBoundary()
                 }
                 // **「投稿する」とストーリーの行は置かない**（下の札の「投稿」とホームのストーリーの行と入口が重なる）
                 // ハイライトは0件の間は列ごと出さない（2026-12-02 案 A）。出ないときに上下の間が二重に残らないよう、
@@ -1006,7 +1012,7 @@ struct MyPageView: View {
         if let error = model.errorMessage {
             ErrorBanner(message: error) { Task { await model.load(for: auth.userId) } }
             // 旅行プランは自分の写真の読み込みと無関係なので、読めない回も入口を残す
-            if tab == .trips { shelfHeader }
+            if tab == .trips { shelfHeader.viewTypeBoundary() }
         } else if tab == .trips {
             // **写真の有無とは無関係に、ここで空の理由まで言う**
             tripsArea
@@ -1167,6 +1173,7 @@ struct MyPageView: View {
         return [
             ("body", V.Body.self),
             ("pageBase", D.type { (v: V) in v.pageBase }),
+            ("pageBars", D.type { (v: V) in v.pageBars }),
             ("pageLoads", D.type { (v: V) in v.pageLoads }),
             ("pageLifecycle", D.type { (v: V) in v.pageLifecycle }),
             ("pageSheets", D.type { (v: V) in v.pageSheets }),

@@ -407,6 +407,7 @@ struct SavedScreen: View {
                 .disabled(wishlistTrip == .working)
                 .padding(.horizontal, ProfileV2.gutter)
                 .accessibilityIdentifier("mypage.wishlistTrip")
+                .viewTypeBoundary()
                 // 「地図で見る」（保存を地図で見る・2026-10-03）。並べるのは下の一覧と同じ行
                 wishlistMapLink(SavedSpotsMap.split(places: wanted, officialRows: officialRows),
                                 pool: pool,
@@ -415,6 +416,7 @@ struct SavedScreen: View {
                                 progress: official.withheld > 0 ? nil
                                     : WishVisit.progress(visited: visits.count, total: wanted.count + officialRows.count),
                                 withheld: official.withheld, spotBand: spotBand)
+                    .viewTypeBoundary()
                     // 前から行っていた場所は、次の投稿で「行けました」と言わない（`WishVisitMemory`）
                     .task(id: visits.keys.sorted()) { WishVisitMemory().note(visits.keys, for: auth.userId) }
                 // 公開一覧の失敗（自分の写真の失敗は上の一行が既に言う）か、観光スポットを読めていないとき
@@ -692,6 +694,7 @@ struct SavedScreen: View {
             ("likedPhotosRow", D.type { (v: V) in v.likedPhotosRow }),
             ("savedGrid", D.type { (v: V) in v.savedGrid }),
             ("placesArea", D.type { (v: V) in v.placesArea }),
+            ("wishlistMapLink", D.type { (v: V, s: SavedSpotsMap.Split) in v.wishlistMapLink(s, pool: [], photosKnown: true) }),
             ("wantedPlaceLink", D.type { (v: V, p: DerivedSpot.Place) in v.wantedPlaceLink(p, pool: [], visit: nil) }),
             ("wishlistRow", D.type { (v: V, p: DerivedSpot.Place) in v.wishlistRow(p) }),
             ("officialRowLink", D.type { (v: V, r: OfficialWishlist.Row) in v.officialRowLink(r, pool: [], visit: nil, photosKnown: true) }),
