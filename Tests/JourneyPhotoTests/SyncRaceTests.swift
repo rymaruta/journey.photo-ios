@@ -4,8 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 読み込みの答えが、その間に押した操作を後から上書きしないか
-/// （バグ探し 2026-09-27 の M-5・L-1・L-11）。
+/// 読み込みの答えが、その間に押した操作を後から上書きしないか（バグ探し 2026-09-27 の M-5・L-1・L-11）。
 @MainActor
 final class SyncRaceTests: XCTestCase {
 
@@ -14,7 +13,6 @@ final class SyncRaceTests: XCTestCase {
         try await super.setUp()
         TypingDrafts.session.value = TypingDrafts()
     }
-
 
     private func defaults() -> UserDefaults {
         UserDefaults(suiteName: UUID().uuidString)!
@@ -131,9 +129,8 @@ final class SyncRaceTests: XCTestCase {
         XCTAssertTrue(hidden.blockedUserIds.isEmpty, "前の人のブロック一覧を書いている")
     }
 
-    /// 🔴 **前の人の送信の答えが、人が替わった後に届いても次の人の控えに書かない。**
-    /// 書くと「同期の間に押した分」（`LocalEdits`）として次の人の同期の入れ替えでも
-    /// 消えずに残っていた（G2 と C の併合で生まれた穴）
+    /// 🔴 **前の人の送信の答えが、人が替わった後に届いても次の人の控えに書かない。**書くと「同期の間に押した分」
+    /// （`LocalEdits`）として次の人の同期の入れ替えでも消えずに残っていた（G2 と C の併合で生まれた穴）
     func testLateAnswerForThePreviousPersonIsNotKeptBySync() async {
         let likes = FavoritesStore(defaults: defaults())
         let saves = SavedPhotosStore(defaults: defaults())
@@ -182,18 +179,9 @@ final class SyncRaceTests: XCTestCase {
 
     /// `gates` を渡すと、その道の要求だけ手前で止める（「この口だけ遅い」）
     private func stubbedSocial(gates: PathGates? = nil) -> SocialService {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = StubProtocol.session()
         StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
         return SocialService(api: APIClient(
             baseURL: URL(string: "https://api.example.test")!,
             tokenProvider: StubTokenProvider(token: "t"), session: session,
@@ -248,18 +236,9 @@ final class SyncRaceTests: XCTestCase {
 
     /// 🔴 **開いた直後に押したいいねを、先に出ていた読み込みの答えで戻さない**
     func testDetailLoadDoesNotUndoALikePressedWhileLoading() async {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = StubProtocol.session()
         StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
         // 「自分が押しているか」は押す前の答え（押していない）が遅れて届く（止めておく）
         let mine = Gate()
         let gates = PathGates(["/user/likes/p1": mine])
@@ -401,9 +380,8 @@ final class SyncRaceTests: XCTestCase {
         return social
     }
 
-    /// 🔴 **ホームが送っている間に読み始め・読み終えた読みで、数とハートを固めない。**
-    /// beginSending → 読み込み（送信中に読み終わる）→ ホームの答え の順。
-    /// 以前は押す前の 5 を書いて `likesFromServer` が立ち、答え（`show`）の 6 が入らなかった
+    /// 🔴 **ホームが送っている間に読み始め・読み終えた読みで、数とハートを固めない。** beginSending → 読み込み
+    /// （送信中に読み終わる）→ ホームの答え の順。
     func testLoadWhileHomeIsSendingDoesNotFreezeTheDetail() async {
         let mine = Gate()
         let model = PhotoDetailViewModel(photoId: "p1", social: socialWithPrePressRead(mine), initialLikes: 5)
@@ -495,9 +473,8 @@ final class SyncRaceTests: XCTestCase {
 
     // MARK: - 写真詳細: 中身の印・確かめた♥（2026-10-03 レビュー）
 
-    /// 🔴 **「いまコメントの中身が入っている写真」は読み終えたときだけ立ち、読みに行く前・
-    /// 取り消し・失敗・別の1枚へ送ったときに外れる。** 前の1枚の印が残り、戻った1枚が
-    /// 空のまま読み直されなかった
+    /// 🔴 **「いまコメントの中身が入っている写真」は読み終えたときだけ立ち、読みに行く前・取り消し・失敗・別の1枚へ
+    /// 送ったときに外れる。** 前の1枚の印が残り、戻った1枚が空のまま読み直されなかった
     func testCommentsPhotoIdTracksOnlyLoadedContent() async {
         let page = Gate(holds: 1, skip: 1)   // 1回目は通し、2回目（取り消す回）を止める
         let social = stubbedSocial(gates: PathGates(["GET /user/comments/p1": page]))

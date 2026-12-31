@@ -6,9 +6,8 @@ import FoundationNetworking
 
 /// 端末トークンの形。
 ///
-/// **`Data.description` を使わない。** iOS 15 までは `<a1b2 c3d4>`、
-/// それ以降は `32 bytes` が返る——どちらを送ってもサーバーに弾かれ、
-/// 「許可したのに通知が来ない」という調べにくい形になる。
+/// **`Data.description` を使わない。** iOS 15 までは `<a1b2 c3d4>`、それ以降は `32 bytes` が返る——どちらを送っても
+/// サーバーに弾かれ、「許可したのに通知が来ない」という調べにくい形になる。
 final class PushTokenTests: XCTestCase {
 
     func testTokenIsLowercaseHexWithoutSeparators() {
@@ -17,8 +16,7 @@ final class PushTokenTests: XCTestCase {
     }
 
     func testEveryByteIsTwoCharacters() {
-        // **0 埋めを落とさない。** 落とすと長さが変わり、別の端末の
-        // トークンと衝突しうる
+        // **0 埋めを落とさない。** 落とすと長さが変わり、別の端末のトークンと衝突しうる
         XCTAssertEqual(PushToken.hex(from: Data([0x01, 0x02])), "0102")
         XCTAssertEqual(PushToken.hex(from: Data(repeating: 0xab, count: 32)).count, 64)
     }
@@ -30,8 +28,7 @@ final class PushTokenTests: XCTestCase {
         XCTAssertFalse(PushToken.isValid("<a1b2 c3d4>"), "iOS 15 までの description の形")
         XCTAssertFalse(PushToken.isValid("32 bytes"), "iOS 15 以降の description の形")
         XCTAssertFalse(PushToken.isValid(String(repeating: "a", count: 16)), "短すぎる")
-        // **全角を通さない。** Swift の `isHexDigit` は `ａ` も `９` も真に
-        // するので、それだけに頼るとサーバーの
+        // **全角を通さない。** Swift の `isHexDigit` は `ａ` も `９` も真にするので、それだけに頼るとサーバーの
         // `/^[0-9a-f]{32,200}$/i` と食い違い、**通らない要求を出す**
         XCTAssertFalse(PushToken.isValid(String(repeating: "ａ", count: 64)),
                        "全角の a を通している")
@@ -47,24 +44,13 @@ final class PushServiceTests: XCTestCase {
     private var session: URLSession!
 
     private func prepare() {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
+        session = StubProtocol.session()
         StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     private func service(token: String? = "t") -> PushService {
-        PushService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                   tokenProvider: StubTokenProvider(token: token),
-                                   session: session))
+        PushService(api: .stub(session, token: token))
     }
 
     func testRegisterSendsTheTokenToTheServer() async throws {
@@ -79,15 +65,13 @@ final class PushServiceTests: XCTestCase {
         let body = try XCTUnwrap(StubProtocol.lastBody)
         let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: body) as? [String: Any])
         XCTAssertEqual(json["token"] as? String, String(repeating: "a", count: 64))
-        // 文言の段（2026-11-15 札 #618）。送らないとサーバーはコメントへの返信・メンションをこの端末に送らない
-        // 段 3（2026-12-13）: 夜のいいねとフォローを朝にまとめる鍵を持つ。夜かどうかは端末の時間帯で決める
-        // 段 4（2026-12-14・#901）: コメントで呼んだ知らせの鍵を持つ
+        // 文言の段。送らないとサーバーはコメントへの返信・メンションをこの端末に送らない段 3: 夜のいいねとフォローを
+        // 朝にまとめる鍵を持つ。夜かどうかは端末の時間帯で決める段 4: コメントで呼んだ知らせの鍵を持つ
         XCTAssertEqual(json["pushKeys"] as? Int, 4)
         XCTAssertEqual(json["timeZone"] as? String, TimeZone.current.identifier)
     }
 
-    /// **ログアウトの前に外す。** あとだと認証が通らず、外せないまま
-    /// 次にこの端末を使う人へ前の人あての通知が飛ぶ。
+    /// **ログアウトの前に外す。** あとだと認証が通らず、外せないまま次にこの端末を使う人へ前の人あての通知が飛ぶ。
     func testUnregisterUsesDelete() async throws {
         prepare()
         StubProtocol.respond(status: 200, body: #"{"ok":true}"#)
@@ -114,10 +98,8 @@ final class PushServiceTests: XCTestCase {
 /// 「受け取る」の意思。
 ///
 /// **画面の拠り所をどこに置くかで3通りの壊れ方がある**（全部踏んだ）:
-/// - 「預けられたか」で見る → APNs のトークンは遅れて届くので、押した直後は
-///   必ずオフに戻る
-/// - 「端末の許可」で見る → 自分でオフにしたのに、再起動で復活する
-///   （OS の許可は残るため）
+/// - 「預けられたか」で見る → APNs のトークンは遅れて届くので、押した直後は必ずオフに戻る
+/// - 「端末の許可」で見る → 自分でオフにしたのに、再起動で復活する（OS の許可は残るため）
 /// - どこにも残さない → 再起動のたびに判断できない
 @MainActor
 final class PushIntentTests: XCTestCase {
@@ -187,9 +169,8 @@ final class PushIntentTests: XCTestCase {
 
 /// 🔴 **前の人の宛先を、次にログインした人で外す**（バグ探し 2026-09-27 #6）。
 ///
-/// サーバーの `DELETE /user/devices` はその人の集合からしか消せず、前の持ち主から
-/// 外せるのは `POST` だけ（`devices.ts` の `releasePreviousOwner`）。この端末を
-/// 最後に登録した人（`photo-gallery-push-owner`）が残っていたら、次の人で
+/// サーバーの `DELETE /user/devices` はその人の集合からしか消せず、前の持ち主から外せるのは `POST` だけ（`devices.ts`
+/// の `releasePreviousOwner`）。この端末を最後に登録した人（`photo-gallery-push-owner`）が残っていたら、次の人で
 /// 「登録してから外す」を流す。
 @MainActor
 final class PushTakeoverTests: XCTestCase {
@@ -197,13 +178,9 @@ final class PushTakeoverTests: XCTestCase {
     private let token = Data(repeating: 0xab, count: 32)
     private let ownerKey = "photo-gallery-push-owner"
     private func center(_ defaults: UserDefaults) -> PushCenter {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = StubProtocol.session()
         return PushCenter(service: {
-            PushService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                       tokenProvider: StubTokenProvider(token: "t"),
-                                       session: session))
+            PushService(api: .stub(session))
         }, defaults: defaults)
     }
 
@@ -229,8 +206,7 @@ final class PushTakeoverTests: XCTestCase {
         super.tearDown()
     }
 
-    /// 🔴 **起動時に期限切れが見つかった**（`restore` → 一度も A にならない）→
-    /// B がログイン → 登録してから外す
+    /// 🔴 **起動時に期限切れが見つかった**（`restore` → 一度も A にならない）→B がログイン → 登録してから外す
     func testExpiredAtLaunchIsReleasedByTheNextUser() async {
         let defaults = registeredByA("push-release-1")
         let push = center(defaults)
@@ -345,8 +321,7 @@ final class PushTakeoverTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requests, [])
     }
 
-    /// 受け取る人が引き取るときは外さない（外すと、APNs からトークンが返らない回に
-    /// その人の通知まで止まる）
+    /// 受け取る人が引き取るときは外さない（外すと、APNs からトークンが返らない回にその人の通知まで止まる）
     func testReceivingUserTakesOverWithoutDelete() async {
         let defaults = registeredByA("push-release-9")
         defaults.set(true, forKey: "photo-gallery-push-enabled.b")
@@ -392,18 +367,13 @@ final class PushTakeoverTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requests, [], "外し終えたのに前面に戻るたびに流している")
     }
 
-    /// 🔴 **ログアウト・退会の途中（`signingOut` のあと）に前面へ戻っても預け直さない。**
-    /// 外した直後の「預けていない」を見て登録し直し、退会済みの人の宛先がサーバーに残った。
-    /// 人が替わったら下ろす
+    /// 🔴 **ログアウト・退会の途中（`signingOut` のあと）に前面へ戻っても預け直さない。**外した直後の「預けていない」を
+    /// 見て登録し直し、退会済みの人の宛先がサーバーに残った。人が替わったら下ろす
     func testNoReRegistrationWhileSigningOut() async {
         let defaults = registeredByA("push-signing-out")
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = StubProtocol.session()
         let push = PushCenter(service: {
-            PushService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                       tokenProvider: StubTokenProvider(token: "t"),
-                                       session: session))
+            PushService(api: .stub(session))
         }, defaults: defaults, releaseDevice: {}, readAuthorization: { true })
         await push.use(userId: "a")
         await push.signingOut()
@@ -426,14 +396,10 @@ final class PushTakeoverTests: XCTestCase {
     /// `isSigningOut` は起動し直すと消え、「受け取る」の意思が残っていた
     func testDeletedAccountIsNotReRegisteredAfterRelaunch() async {
         let defaults = registeredByA("push-deleted")
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = StubProtocol.session()
         func make() -> PushCenter {
             PushCenter(service: {
-                PushService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                           tokenProvider: StubTokenProvider(token: "t"),
-                                           session: session))
+                PushService(api: .stub(session))
             }, defaults: defaults, releaseDevice: {}, readAuthorization: { true })
         }
         let push = make()
@@ -466,22 +432,17 @@ final class PushTakeoverTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requests, ["DELETE /user/devices"], "重ねて外している")
     }
 
-    /// 🔴 **2つの後始末が続けて効く**（C と F1 の併合）。A の宛先が残ったまま
-    /// 誰もログインしない間は端末ごと APNs から外し（`registeredOwner`）、
-    /// そのあと B がログインしたらサーバーからも引き取って外す（`owner`）。
-    /// 端末ごと外したときにサーバーの持ち主まで消すと、A の集合に 410 まで残る
+    /// 🔴 **2つの後始末が続けて効く**（C と F1 の併合）。A の宛先が残ったまま誰もログインしない間は端末ごと APNs から
+    /// 外し（`registeredOwner`）、そのあと B がログインしたらサーバーからも引き取って外す（`owner`）。端末ごと
+    /// 外したときにサーバーの持ち主まで消すと、A の集合に 410 まで残る
     func testNobodyThenNextUserReleasesBothOnDeviceAndOnServer() async {
         let defaults = registeredByA("push-release-11")
         // この版で登録した端末は、2つの印が両方 A
         defaults.set("a", forKey: "photo-gallery-push-registered-owner")
         var released = 0
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = StubProtocol.session()
         let push = PushCenter(service: {
-            PushService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                       tokenProvider: StubTokenProvider(token: "t"),
-                                       session: session))
+            PushService(api: .stub(session))
         }, defaults: defaults, releaseDevice: { released += 1 })
 
         await push.use(userId: nil)
@@ -499,13 +460,9 @@ final class PushTakeoverTests: XCTestCase {
     }
 
     private func failingCenter(_ defaults: UserDefaults, released: @escaping @MainActor () -> Void) -> PushCenter {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = StubProtocol.session()
         return PushCenter(service: {
-            PushService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                       tokenProvider: StubTokenProvider(token: "t"),
-                                       session: session))
+            PushService(api: .stub(session))
         }, defaults: defaults, releaseDevice: released, readAuthorization: { true })
     }
 
@@ -561,9 +518,7 @@ final class PushTakeoverTests: XCTestCase {
         var released = 0
         var push: PushCenter!
         var interrupted = false
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = StubProtocol.session()
         push = PushCenter(service: {
             PushService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
                                        tokenProvider: SignOutOnceTokenProvider {
@@ -596,9 +551,8 @@ final class PushTakeoverTests: XCTestCase {
 
 /// 通知を押したときの行き先。
 ///
-/// **真偽値にしない**——お知らせタブを開いたまま2回続けて押すと、
-/// 「変わっていない」と見なされて2回目が効かなくなる。画面側は
-/// この数を `.task(id:)` に渡して読み直している。
+/// **真偽値にしない**——お知らせタブを開いたまま2回続けて押すと、「変わっていない」と見なされて2回目が効かなくなる。
+/// 画面側はこの数を `.task(id:)` に渡して読み直している。
 @MainActor
 final class NotificationRouterTests: XCTestCase {
 
@@ -619,8 +573,7 @@ final class NotificationRouterTests: XCTestCase {
         _ = router.takePendingActivity()
     }
 
-    /// **画面が居ない間に押した分を落とさない**（冷えた起動・規約の同意画面）。
-    /// 画面が出てきたときに1回だけ受け取れる
+    /// **画面が居ない間に押した分を落とさない**（冷えた起動・規約の同意画面）。画面が出てきたときに1回だけ受け取れる
     func testTapBeforeTheScreenExistsIsKeptUntilTaken() async {
         let router = freshRouter()
         router.openActivity()
@@ -648,7 +601,7 @@ final class NotificationRouterTests: XCTestCase {
     }
 }
 
-/// システムの通知の窓口に触らない回の見分け方（2026-12-07・札 #848）。
+/// システムの通知の窓口に触らない回の見分け方。
 ///
 /// UI テストは起動の引数（`-JPNoSystemNotifications YES`）、Mac の CI の単体テストは環境変数
 /// （`Tools/xcode-test.sh` の `TEST_RUNNER_JP_NO_SYSTEM_NOTIFICATIONS=1`）で渡す。どちらも無ければ、ふだんどおり窓口を使う

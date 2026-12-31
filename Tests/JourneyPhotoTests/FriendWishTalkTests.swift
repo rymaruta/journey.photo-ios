@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 「話す」のシートの文と鍵（1.6.30・2026-12-28）。閉じて開き直した形は、同じ置き場から新しく作った中身で試す
+/// 「話す」のシートの文と鍵（1.6.30）。閉じて開き直した形は、同じ置き場から新しく作った中身で試す
 @MainActor
 final class FriendWishTalkTests: XCTestCase {
 
@@ -13,15 +13,12 @@ final class FriendWishTalkTests: XCTestCase {
     private let peer = "0a1b2c3d-0000-4000-8000-000000000002"
 
     private func prepare() {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
+        session = StubProtocol.session()
         StubProtocol.reset()
     }
 
     private func service() -> DMService {
-        DMService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                 tokenProvider: StubTokenProvider(token: "t"), session: session))
+        DMService(api: .stub(session))
     }
 
     private func answerOK() {

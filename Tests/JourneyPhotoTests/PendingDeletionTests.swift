@@ -13,12 +13,10 @@ import FoundationNetworking
 final class PendingDeletionTests: XCTestCase {
 
     private func profiles() -> ProfileService {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         StubProtocol.reset()
         return ProfileService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
                                              tokenProvider: GoneAnnouncingTokenProvider(token: FakeJWT.make(sub: "u1", tag: "t")),
-                                             session: URLSession(configuration: config)))
+                                             session: StubProtocol.session()))
     }
 
     private final class Calls: @unchecked Sendable {

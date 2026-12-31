@@ -4,14 +4,12 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 静的 JSON（`photos.json`・`spots.json`）の**条件付きの取得**（2026-10-02）。
+/// 静的 JSON（`photos.json`・`spots.json`）の**条件付きの取得**。
 ///
-/// 前回の `ETag` を `If-None-Match` で送り、304 なら端末の控えの中身を使う。
-/// 304 なのに控えが無い・壊れているときは、条件なしで取り直す。
-/// 60秒の控えの判断は手前のままなので、ここでは `force: true` で通信まで行かせる。
-final class ConditionalGetTests: XCTestCase {
+/// 前回の `ETag` を `If-None-Match` で送り、304 なら端末の控えの中身を使う。304 なのに控えが無い・壊れているときは、
+/// 条件なしで取り直す。60秒の控えの判断は手前のままなので、ここでは `force: true` で通信まで行かせる。
+final class ConditionalGetTests: StubbedTestCase {
 
-    private var session: URLSession!
     /// この試験で作った控えの名前（`tearDown` で消す）
     private var names: [String] = []
 
@@ -25,18 +23,7 @@ final class ConditionalGetTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     override func tearDown() {
@@ -126,9 +113,8 @@ final class ConditionalGetTests: XCTestCase {
         XCTAssertEqual(header("If-None-Match", ofRequest: 2), #""v2""#, "印が新しい回のものになっていない")
     }
 
-    /// 🔴 **控えの中身と印の指紋が食い違う → 条件を付けない。** 別々の入れ物
-    /// （本番でも2つ以上ある）の書き込みが交わって「中身は前の回・印は次の回」が
-    /// 残ったとき、304 で古い一覧を出し続けない
+    /// 🔴 **控えの中身と印の指紋が食い違う → 条件を付けない。** 別々の入れ物（本番でも2つ以上ある）の書き込みが交わって
+    /// 「中身は前の回・印は次の回」が残ったとき、304 で古い一覧を出し続けない
     func testMismatchedSnapshotAndValidatorSendsNoCondition() async throws {
         let name = newName()
         respond(200, feed, etag: #""v1""#)

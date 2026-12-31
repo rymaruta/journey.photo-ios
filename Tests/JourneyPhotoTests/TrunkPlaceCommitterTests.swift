@@ -30,8 +30,8 @@ final class SlowTrunkProtocol: URLProtocol {
     override func startLoading() {
         let method = request.httpMethod ?? ""
         let path = request.url?.path ?? ""
-        if method == "PUT" { Self.puts.append((path, request.httpBody ?? Self.read(request.httpBodyStream))) }
-        if method == "POST" { Self.posts.append((path, request.httpBody ?? Self.read(request.httpBodyStream))) }
+        if method == "PUT" { Self.puts.append((path, request.httpBody ?? readAll(request.httpBodyStream))) }
+        if method == "POST" { Self.posts.append((path, request.httpBody ?? readAll(request.httpBodyStream))) }
         let wait = method == "GET" ? 0 : Self.delay
         let status = method == "GET" ? 200 : (Self.failPath.map { path.contains($0) } == true ? 500 : Self.status)
         // 2026-11-25 判断（Swift 6・試験だけ）: 答えを遅らせて別の糸から返す。URLProtocol は Sendable にできない
@@ -47,20 +47,6 @@ final class SlowTrunkProtocol: URLProtocol {
     }
 
     override func stopLoading() {}
-
-    private static func read(_ stream: InputStream?) -> Data? {
-        guard let stream else { return nil }
-        stream.open()
-        defer { stream.close() }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 4096)
-        while stream.hasBytesAvailable {
-            let n = stream.read(&buffer, maxLength: buffer.count)
-            if n <= 0 { break }
-            data.append(buffer, count: n)
-        }
-        return data
-    }
 }
 
 /// 自分の手で貼る画面の保存（2026-10-17 の見直し 3回目）: 「完了」の数え方・保存せずに閉じる・新しい頼みが勝つ
@@ -85,8 +71,7 @@ final class TrunkPlaceCommitterTests: XCTestCase {
 
     @MainActor
     private func makeModel() async -> TrunkViewModel {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let model = TrunkViewModel(preview: nil)
         model.bind(TrunkService(api: api))
         await model.load(offline: false)
@@ -346,7 +331,7 @@ final class TrunkPlaceCommitterTests: XCTestCase {
         XCTAssertEqual(told, [.saved], "送れていた1枚のよれを閉じたときに落とした")
     }
 
-    /// 🔴 はがす前の1枚の取り消し（2026-10-19）: その1枚の置き場は送らず、ほかのラベルの分は残す
+    /// 🔴 はがす前の1枚の取り消し: その1枚の置き場は送らず、ほかのラベルの分は残す
     @MainActor
     func testDiscardOneKeepsTheOthers() async throws {
         let model = await makeModel()

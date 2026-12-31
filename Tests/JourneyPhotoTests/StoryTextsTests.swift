@@ -112,27 +112,11 @@ final class StoryTextsTests: XCTestCase {
 }
 
 /// 票を送る（`POST /stories/{id}/vote`）
-final class StoryVoteRequestTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
+final class StoryVoteRequestTests: StubbedTestCase {
 
     func testVoteSendsTheChoiceAndReadsTheState() async throws {
         StubProtocol.respond(status: 200, body: #"{"success":true,"myVote":"b","counts":{"a":2,"b":5}}"#)
-        let service = StoryService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                                  tokenProvider: StubTokenProvider(token: "t"), session: session))
+        let service = StoryService(api: .stub(session))
         let state = try await service.vote(id: "story-1", choice: "b")
         XCTAssertEqual(state, StoryVoteState(myVote: "b", counts: .init(a: 2, b: 5)))
         XCTAssertEqual(StubProtocol.lastRequest?.httpMethod, "POST")

@@ -8,22 +8,7 @@ import FoundationNetworking
 ///
 /// 🔴 以前は 401 をそのまま投げていたので、ID トークンが切れた瞬間に開いた画面は
 /// 「ログインの有効期限が切れました」を出したまま、ログイン中の見た目で何もできなかった。
-final class AuthRetryTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
+final class AuthRetryTests: StubbedTestCase {
 
     private struct Payload: Decodable, Equatable { let ok: Bool }
 
@@ -115,9 +100,8 @@ final class AuthRetryTests: XCTestCase {
         XCTAssertEqual(refreshes, 0)
     }
 
-    /// 🔴 **同時に何本 401 になっても、取り直しは1本。** 画面は口を一斉に叩くので、
-    /// 1本ずつ取り直すと同じ更新トークンで何本も Cognito に頼むことになる。
-    /// `APIClient` は画面ごとに別の実体があるので、2つの実体から叩く
+    /// 🔴 **同時に何本 401 になっても、取り直しは1本。** 画面は口を一斉に叩くので、1本ずつ取り直すと同じ更新トークンで
+    /// 何本も Cognito に頼むことになる。`APIClient` は画面ごとに別の実体があるので、2つの実体から叩く
     func testConcurrentUnauthorizedCallsShareOneRefresh() async throws {
         // 1本目・2本目の 401、送り直しはどちらも 200
         StubProtocol.respondInOrder([(401, ""), (401, ""), (200, #"{"ok":true}"#)])

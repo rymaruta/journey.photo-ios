@@ -4,8 +4,8 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// 旅のトランクの「はじめての硬貨」（2026-10-18 owner 承認）。
-/// 呼ぶ条件・granted の扱い・失敗で印を残さない・同じ起動中は1回・案内の数・順番・硬貨の数の読み直し
+/// 旅のトランクの「はじめての硬貨」。呼ぶ条件・granted の扱い・失敗で印を残さない・同じ起動中は1回・案内の
+/// 数・順番・硬貨の数の読み直し
 @MainActor
 final class TrunkWelcomeTests: XCTestCase {
 
@@ -20,17 +20,14 @@ final class TrunkWelcomeTests: XCTestCase {
     private lazy var session: URLSession = {
         ScriptedProtocol.reset()
         addTeardownBlock { ScriptedProtocol.reset() }
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        return URLSession(configuration: config)
+        return ScriptedProtocol.session()
     }()
 
     private func gate() -> TrunkWelcome { TrunkWelcome(defaults: defaults, center: center) }
 
     private struct Boom: Error {}
 
-    /// 呼んだ回数を数える口
-    /// 並べて走らせる仕事からも数えるので、数はロックの箱に置く（2026-11-25 Swift 6）
+    /// 呼んだ回数を数える口。並べて走らせる仕事からも数えるので、数はロックの箱に置く（2026-11-25 Swift 6）
     private final class Counter: Sendable {
         private let box = Locked(0)
         var calls: Int {
@@ -232,7 +229,7 @@ final class TrunkWelcomeTests: XCTestCase {
         XCTAssertEqual(fourth.storedGrant("u9"), TrunkWelcome.Grant(added: 4, coins: 99), "上限に当たった枚数を控えていない")
     }
 
-    /// 出そうとした全画面が出なかった（同じ瞬間に別のシートが出始めた）: 控えは残り、出す待ちへ戻る（2026-10-18 の見直し）
+    /// 出そうとした全画面が出なかった（同じ瞬間に別のシートが出始めた）: 控えは残り、出す待ちへ戻る
     func testPresentationThatNeverAppearedIsRequeued() async {
         let welcome = gate()
         _ = await welcome.claim(userId: "u1", available: true) { TrunkWelcomeResult(granted: true, added: 10, coins: 10) }
@@ -280,8 +277,7 @@ final class TrunkWelcomeTests: XCTestCase {
     }
 
     func testServicePostsToWelcomeAndThrowsOnMissingRoute() async throws {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let service = TrunkService(api: api)
         ScriptedProtocol.script = [.init(match: "/user/trunk/welcome", status: 200,
                                          body: #"{"granted":true,"added":10,"coins":11}"#, once: true)]
@@ -300,11 +296,10 @@ final class TrunkWelcomeTests: XCTestCase {
         XCTAssertFalse(welcome.isDone("u1"), "404 で印を残した")
     }
 
-    /// 口の有無はマイページの札と同じ1回の読み込みを使う: 確かめた人（口が無かった人も）は、
-    /// はじめての硬貨の側からもう1本読まない（`TrunkAvailability.checkedThisLaunch`・2026-10-18）
+    /// 口の有無はマイページの札と同じ1回の読み込みを使う: 確かめた人（口が無かった人も）は、はじめての硬貨の側からもう
+    /// 1本読まない（`TrunkAvailability.checkedThisLaunch`）
     func testAvailabilityCheckIsNotRepeatedForTheWelcome() async {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let availability = TrunkAvailability(defaults: defaults, entry: TrunkEntryStore())
         XCTAssertFalse(availability.checkedThisLaunch.contains("u1"))
         ScriptedProtocol.script = []  // 口が無い（404）
@@ -332,8 +327,7 @@ final class TrunkWelcomeTests: XCTestCase {
     }
 
     func testOpenTrunkReloadsCoinsWhenWelcomeIsGranted() async throws {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let model = TrunkViewModel(preview: nil, center: center)
         model.bind(TrunkService(api: api))
         ScriptedProtocol.script = [.init(match: "/user/trunk", status: 200,
@@ -354,8 +348,7 @@ final class TrunkWelcomeTests: XCTestCase {
 
     /// 読み直しが失敗したら、知らせの数だけ映す（押していない人に失敗の一行を出さない）
     func testReloadFailureAppliesNotifiedCoinsQuietly() async {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let model = TrunkViewModel(preview: nil, center: center)
         model.bind(TrunkService(api: api), userId: "u1")
         ScriptedProtocol.script = [.init(match: "/user/trunk", status: 200,
@@ -367,10 +360,9 @@ final class TrunkWelcomeTests: XCTestCase {
         XCTAssertNil(model.actionError, "押していないのに失敗の一行を出した")
     }
 
-    /// 別の人の知らせは受けない。人が分からない知らせの数は、読み直しが失敗しても映さない（2026-10-18 の見直し）
+    /// 別の人の知らせは受けない。人が分からない知らせの数は、読み直しが失敗しても映さない
     func testCoinsNoticeForAnotherUserIsIgnored() async {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let model = TrunkViewModel(preview: nil, center: center)
         model.bind(TrunkService(api: api), userId: "B")
         ScriptedProtocol.script = [.init(match: "/user/trunk", status: 200,
@@ -394,8 +386,7 @@ final class TrunkWelcomeTests: XCTestCase {
 
     /// まだ読んでいない画面・見本は読まない（開いたときに読む）
     func testUnloadedOrPreviewModelDoesNotFetch() async {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let unloaded = TrunkViewModel(preview: nil, center: center)
         unloaded.bind(TrunkService(api: api))
         await unloaded.noteCoinsChanged(coins: 5)
@@ -406,7 +397,6 @@ final class TrunkWelcomeTests: XCTestCase {
         await preview.noteCoinsChanged(coins: 50)
         XCTAssertTrue(ScriptedProtocol.calls.isEmpty, "見本・読んでいない画面でサーバーを読んだ")
     }
-
 
 }
 
@@ -503,7 +493,7 @@ final class TrunkWelcomeRulesTests: XCTestCase {
                       "出たことを1回だけ知らせていない")
         XCTAssertTrue(view.contains("TrunkCoinMark("), "カプセルの機械の硬貨の描き方を使っていない")
         XCTAssertTrue(view.contains("JPFont.mono("), "数が等幅の数字でない")
-        // 2026-10-18（#304）: アイコン・カバーのお礼（板 53）と同じ画面を使うので、目印は言葉の束（`TrunkCoinNoticeCopy.id`）から作る。
+        // アイコン・カバーのお礼（板 53）と同じ画面を使うので、目印は言葉の束（`TrunkCoinNoticeCopy.id`）から作る。
         // はじめての硬貨の束の頭は `trunk.welcome` のまま（`ProfileCoverPickTests.testRewardTexts` が見る）
         for part in ["turn", "later", "close"] {
             XCTAssertTrue(view.contains(".accessibilityIdentifier(\"\\(copy.id).\(part)\")"), "trunk.welcome.\(part)")

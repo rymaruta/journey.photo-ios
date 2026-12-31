@@ -4,30 +4,20 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// ホームの新着を `GET /feed` のページで読む（2026-10-03）。札 #595（2026-11-13）からホームは1本の並びで、
-/// 新着はいつも読み、選ばれた写真→いいね順（全件 `photos.json`）の間に混ぜる（`HomeFeed.arrange`・`HomeFeedTests`）。
+/// ホームの新着を `GET /feed` のページで読む。札 #595からホームは1本の並びで、新着はいつも読み、選ばれた写真→いいね順
+/// （全件 `photos.json`）の間に混ぜる（`HomeFeed.arrange`・`HomeFeedTests`）。
 ///
-/// 契約: 続きの有無は **`nextCursor` だけ**で決める（`items` が少なくても・空でも、
-/// 札があれば続きがある）。`/feed` が使えない回（道が無い 404・500・圏外）は
-/// `photos.json` の並びに戻り、ホームを空にしない。
+/// 契約: 続きの有無は **`nextCursor` だけ**で決める（`items` が少なくても・空でも、札があれば続きがある）。`/feed` が
+/// 使えない回（道が無い 404・500・圏外）は`photos.json` の並びに戻り、ホームを空にしない。
 @MainActor
 final class HomeFeedPagingTests: XCTestCase {
 
     private var session: URLSession!
 
     private func prepare() {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
+        session = StubProtocol.session()
         StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     /// 全件（`photos.json`）の中身。ページの写真（p…）と見分けるため s… にする
@@ -185,8 +175,8 @@ final class HomeFeedPagingTests: XCTestCase {
         XCTAssertEqual(feedCursors, [nil, "c1"], "前の答えの札をそのまま渡していない")
     }
 
-    /// 🔴 札 #595: 1本の並びの 2.（選ばれた写真→いいね順）は全件から作る。**新着のページの並びとは別の材料**で、
-    /// 作るのに通信しない（読み込みのやり直しが無い）
+    /// 🔴 1本の並びの 2.（選ばれた写真→いいね順）は全件から作る。**新着のページの並びとは別の材料**で、作るのに
+    /// 通信しない（読み込みのやり直しが無い）
     func testRecommendedSourceComesFromTheSnapshotWithoutReloading() async {
         prepare()
         StubProtocol.respond(path: "/feed", status: 200, body: page(["p1", "p2"], next: nil))
@@ -199,9 +189,8 @@ final class HomeFeedPagingTests: XCTestCase {
         XCTAssertEqual(StubProtocol.allRequests.count, requests, "いいね順の材料を作るのに通信した")
     }
 
-    /// 🔴 2026-10-09: **ページの境目をまたぐ複数枚の投稿を、前半だけの束で出さない。**
-    /// 続きが届くまで末尾の束を出さず、届いたらそろった束で出す
-    /// （以前は前半だけの束が出て、続きが届くと表紙と枚数が変わり、先に開くと一部しか送れなかった）
+    /// 🔴 **ページの境目をまたぐ複数枚の投稿を、前半だけの束で出さない。**続きが届くまで末尾の束を出さず、
+    /// 届いたらそろった束で出す
     func testPostStraddlingThePageBoundaryWaitsForTheNextPage() async {
         prepare()
         func grouped(_ id: String) -> String {
@@ -486,7 +475,7 @@ final class HomeFeedPagingTests: XCTestCase {
 
     // MARK: - レビュー（2026-10-03）
 
-    /// 🔴 札 #595: **1ページ目が全件より先に着いても、1ページ目だけを出さない。** 1本の並びは全件（いいね順）が要るので、
+    /// 🔴 **1ページ目が全件より先に着いても、1ページ目だけを出さない。** 1本の並びは全件（いいね順）が要るので、
     /// 新着だけを先に出すと、全件が着いた瞬間に上が入れ替わる。全件の答えが出たら、読めたページと一緒に出す
     func testFirstPageAloneIsNotShownBeforeTheSnapshot() async {
         prepare()
@@ -735,9 +724,9 @@ final class HomeFeedPagingTests: XCTestCase {
         StubProtocol.respond(path: "/app/data/photos.json", status: 200, body: snapshotBody)
     }
 
-    /// 🔴 札 #595 の確かめ役: **強制でない読み直し**（限定公開の期限切れ・口の入れ替え・ブロックの後・詳細から戻った）は、
-    /// 時間が経っていても `/feed` の1ページ目を読み直さない。読み直すと4つめごとに混ぜる新着が入れ替わり、見ている並びがずれる。
-    /// 新しくするのは引き下げだけ（前は「新着」を選んでいる間、60秒過ぎたら読み直していた）
+    /// 🔴 札 #595 の確かめ役: **強制でない読み直し**（限定公開の期限切れ・口の入れ替え・ブロックの後・詳細から戻った）
+    /// は、時間が経っていても `/feed` の1ページ目を読み直さない。読み直すと4つめごとに混ぜる新着が入れ替わり、見ている
+    /// 並びがずれる。新しくするのは引き下げだけ
     func testPlainReloadNeverRereadsTheFirstPage() async {
         let model = await loadedHome()
         publishNewPhoto()
@@ -762,8 +751,9 @@ final class HomeFeedPagingTests: XCTestCase {
         XCTAssertEqual(shown(model), ["p0", "p1"], "引き下げた後も新着が古いまま")
     }
 
-    /// 🔴 札 #595: ページで出していても、引き下げたら全件も取り直す。全件は1本の並びのいいね順・フォロー中の人の新しい写真の元
-    /// （前は「新着」の間だけ全件の取り直しを省いていた・#448。1本の並びではいつもページを持つので、省くと全件が古いまま残る）
+    /// 🔴 ページで出していても、引き下げたら全件も取り直す。全件は1本の並びのいいね順・フォロー中の人の新しい写真の元
+    /// （前は「新着」の間だけ全件の取り直しを省いていた・#448。1本の並びではいつもページを持つので、省くと全件が
+    /// 古いまま残る）
     func testRefreshAlsoRereadsTheSnapshot() async {
         let model = await loadedHome()
         XCTAssertEqual(Set(model.recommendedPhotos.map(\.id)), ["s1", "s2"])

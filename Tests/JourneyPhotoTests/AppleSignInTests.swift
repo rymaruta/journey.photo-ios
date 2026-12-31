@@ -5,21 +5,17 @@ import Amplify
 import FoundationNetworking
 #endif
 
-/// 「Apple でサインイン」（札 #601・2026-11-23）。
+/// 「Apple でサインイン」。
 ///
 /// - サーバーの口が無い・使えないときはボタンを出さない（今の本番でも壊れない）
-/// - Apple には nonce の SHA-256、サーバーには元の値を渡す（2026-11-23 確かめ役の指摘）
+/// - Apple には nonce の SHA-256、サーバーには元の値を渡す
 /// - サーバーが返した Cognito のユーザー名に、サーバーが出した使い捨ての券を答えてログインする
 /// - 退会の Apple の取り消しはサーバーが行う（アプリは取り消しの口を呼ばない）
 @MainActor
 final class AppleSignInTests: XCTestCase {
 
     private func api(token: String? = "t") -> APIClient {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        return APIClient(baseURL: URL(string: "https://api.example.test")!,
-                         tokenProvider: StubTokenProvider(token: token),
-                         session: URLSession(configuration: config))
+        return APIClient.stub(StubProtocol.session(), token: token)
     }
 
     override func setUp() async throws {
@@ -342,8 +338,8 @@ final class AppleSignInTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requests, ["DELETE /user/account"])
     }
 
-    /// ログインの画面と知らせの文は話し言葉で短く（2026-11-23 owner「結ばれました、は日常会話で使わない」「長すぎる」）。
-    /// 「結ぶ」「連携」と中黒を、ログインまわりの `L("…")` の日本語に入れない
+    /// ログインの画面と知らせの文は話し言葉で短く（owner「結ばれました、は日常会話で使わない」「長すぎる」）。「結ぶ」
+    /// 「連携」と中黒を、ログインまわりの `L("…")` の日本語に入れない
     func testSignInWordingIsPlain() async throws {
         let dirs = ["Features/Auth", "Core/Auth", "Services"].map { AppSources.root.appendingPathComponent($0) }
         var bad: [String] = []
@@ -366,9 +362,9 @@ final class AppleSignInTests: XCTestCase {
         }
     }
 
-    /// 登録とログインを切り替えたら、Apple のボタンを作り直す（札 #730・Mac run 1808 で「Appleで登録」のまま残った）。
-    /// `SignInWithAppleButton` は作ったときの字のまま替わらないので、`appleButton` に登録かどうかで変わる `.id` を付ける。
-    /// 画面は Linux で描けないので書いてあるもので見る。実際の字は UI テスト `testCapturesSignInLayout` で見る
+    /// 登録とログインを切り替えたら、Apple のボタンを作り直す（Mac run 1808 で「Appleで登録」のまま残った）。
+    /// `SignInWithAppleButton` は作ったときの字のまま替わらないので、`appleButton` に登録かどうかで変わる `.id` を
+    /// 付ける。画面は Linux で描けないので書いてあるもので見る。実際の字は UI テスト `testCapturesSignInLayout` で見る
     func testAppleButtonIsRebuiltWhenSideSwitches() async throws {
         let source = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         let start = try XCTUnwrap(source.range(of: "private var appleButton: some View {"), "appleButton が無い")

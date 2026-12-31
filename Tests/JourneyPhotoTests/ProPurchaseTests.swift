@@ -5,7 +5,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// Pro の購入（第2段階・2026-10-09）: 商品名・購入者の印・取引を終えるか・設定の行の文字。
+/// Pro の購入（第2段階）: 商品名・購入者の印・取引を終えるか・設定の行の文字。
 final class ProPurchaseTests: XCTestCase {
 
     // MARK: - 購入者の印（サーバーと同じ UUIDv5）
@@ -137,9 +137,8 @@ final class ProPurchaseTests: XCTestCase {
         XCTAssertEqual(PurchaseDelivery.Result(.rejected, message: "別のアカウント").message, "別のアカウント")
     }
 
-    /// 🔴 **前にログインしていた人の取引を、次の人の名前で送って終えない**（2026-10-09）。
-    /// A が買う → サーバーに届かず残る → 同じ端末で B がログイン → 送り直しが 403 → 終えて、
-    /// A の購入が二度と自動で届かなかった
+    /// 🔴 **前にログインしていた人の取引を、次の人の名前で送って終えない**。A が買う → サーバーに届かず残る → 同じ
+    /// 端末で B がログイン → 送り直しが 403 → 終えて、A の購入が二度と自動で届かなかった
     func testOtherPersonsTransactionIsNotSent() {
         let a = "7b1c2d3e-0000-4000-8000-000000000001", b = "user-123"
         XCTAssertTrue(PurchaseDelivery.belongsToSomeoneElse(appAccountToken: AppAccountToken.make(userId: a), userId: b))
@@ -156,9 +155,8 @@ final class ProPurchaseTests: XCTestCase {
         }
     }
 
-    /// 🔴 **読み込みの最中に来た `loadProducts(force: true)`（購入の口）は、走っている読み込みを待つ**。
-    /// すぐ戻っていた頃は、設定の節が商品を読んでいる最中に購入を押すと、読み終わる前に
-    /// 「App Store に接続できませんでした」が出ていた
+    /// 🔴 **読み込みの最中に来た `loadProducts(force: true)`（購入の口）は、走っている読み込みを待つ**。すぐ戻っていた
+    /// 頃は、設定の節が商品を読んでいる最中に購入を押すと、読み終わる前に「App Store に接続できませんでした」が出ていた
     @MainActor
     func testLoadProductsWaitsForLoadInFlight() async {
         final class Box { var calls = 0; var release: CheckedContinuation<Void, Never>?; var secondDone = false }
@@ -195,12 +193,9 @@ final class ProPurchaseTests: XCTestCase {
     /// 🔴 サーバーの 403（この購読は別のアカウントのもの＝退会して作り直したアカウントなど）は
     /// 「別のアカウント」として返し、終える（待っても通らない）
     func testServer403IsOtherAccount() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         StubProtocol.reset()
         defer { StubProtocol.reset() }
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "ID"), session: URLSession(configuration: config))
+        let api = APIClient.stub(StubProtocol.session(), token: "ID")
         func submit(_ status: Int, _ body: String) async -> PurchaseDelivery.Result {
             StubProtocol.respond(status: status, body: body)
             return await PurchaseService(api: api).submit(signedTransaction: "a.b.c")
@@ -297,12 +292,9 @@ final class ProPurchaseTests: XCTestCase {
 
     /// 200 の本文からバッジを読む。**読めない本文でも購入は成功のまま**（メダルが無いだけ）
     func testSubmitReadsBadgesButNeverFailsOnTheBody() async {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         StubProtocol.reset()
         defer { StubProtocol.reset() }
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "ID"), session: URLSession(configuration: config))
+        let api = APIClient.stub(StubProtocol.session(), token: "ID")
         StubProtocol.respond(status: 200, body: #"{"userId":"u1","pro":true,"badges":{"supporter":{"tier":1,"at":"2026-12-23T09:00:00Z"}}}"#)
         let ok = await PurchaseService(api: api).submit(signedTransaction: "a.b.c")
         XCTAssertEqual(ok.outcome, .accepted)
@@ -416,13 +408,13 @@ final class ProPurchaseTests: XCTestCase {
         // 🔴 App Store の値段が読めたらそれを出す（日本以外の App Store で「¥500」と出さない）
         XCTAssertEqual(ProStatusText.settingsDetail(isPro: false, state: nil, monthlyPrice: "$4.99"),
                        "月 $4.99 から。サポーターバッジ付き")
-        // 2026-12-10: サポーター証の注記は値段を言わない（要点と「くわしく」。細かい点は使い方の頁へ）
+        // サポーター証の注記は値段を言わない（要点と「くわしく」。細かい点は使い方の頁へ）
         XCTAssertFalse(SupporterText.noteSummary.contains("¥"))
         XCTAssertTrue(SupporterText.noteSummary.contains("番号は申し込んだ順"))
 
     }
 
-    /// 2026-12-10: 番号は右の値に（「No. 0001 手に取って回せます」は空白だけで区切られ1つの語に見えた）
+    /// 番号は右の値に（「No. 0001 手に取って回せます」は空白だけで区切られ1つの語に見えた）
     func testSupporterRowDetail() {
         XCTAssertEqual(ProStatusText.supporterValue(number: 1), "No. 0001")
     }
@@ -442,7 +434,7 @@ final class ProPurchaseTests: XCTestCase {
         let free = try profile(#"{"userId":"u2","pro":false}"#)
         XCTAssertEqual(ProStatusText.nameSideValue(free), "なし")
         XCTAssertNil(ProStatusText.nameSideDetail(free))
-        // 外しているときは「外しています」（絞り羽根と言わない・2026-10-10）
+        // 外しているときは「外しています」（絞り羽根と言わない）
         let off = try profile(#"{"userId":"u3","pro":true,"proMarkStyle":"none"}"#)
         XCTAssertEqual(ProStatusText.nameSideDetail(off), "Pro マークは外しています")
         // 公式の印を外していれば言う。付けている・資格の無い人には言わない
@@ -472,8 +464,8 @@ final class ProPurchaseTests: XCTestCase {
         XCTAssertFalse(PreviewSession.opensPaywall)
     }
 
-    /// 🔴 **退会しても App Store の定期購入は止まらない**（2026-10-11）。Pro の人・Pro か分からない人
-    /// （プロフィールが読めていない）には知らせを出し、Pro でないと読めた人にだけ出さない
+    /// 🔴 **退会しても App Store の定期購入は止まらない**。Pro の人・Pro か分からない人（プロフィールが読めていない）
+    /// には知らせを出し、Pro でないと読めた人にだけ出さない
     func testDeleteAccountSubscriptionNoticeShownUnlessKnownNotPro() {
         XCTAssertTrue(ProStatusText.showsDeleteAccountSubscriptionNotice(isPro: true, appStore: nil))
         XCTAssertTrue(ProStatusText.showsDeleteAccountSubscriptionNotice(isPro: nil, appStore: nil),
@@ -611,8 +603,8 @@ final class ProBadgeTests: XCTestCase {
                        ["proSpring2027", "proSummer2027", "proAutumn2027", "proWinter2026"])
     }
 
-    /// 板の「PRO 限定」の並び: サポーター → 季節の章。持っているものは外す
-    /// （構図は作例が無料になったので 2026-10-18 に外した。暁・圏外は配れるまで並べない・2026-11-26）
+    /// 板の「PRO 限定」の並び: サポーター → 季節の章。持っているものは外す（構図は作例が無料になったので 2026-10-18 に
+    /// 外した。暁・圏外は配れるまで並べない）
     func testLockedItems() {
         let none = ProChapters.lockedItems(owned: BadgeSet(), now: day(2026, 10))
         XCTAssertEqual(none.map(\.name), ["サポーター", "春 2027", "夏 2027", "秋 2026", "冬 2026"])
@@ -677,8 +669,8 @@ final class ProBadgeTests: XCTestCase {
     }
 }
 
-/// メダルの名前は「〜 のメダル」「メダル: 〜」「〜のメダルを手に入れました」に続けても二重にならない（2026-12-21）。
-/// 季節の名前を「秋のメダル 2026」にしたら、読み上げが「秋のメダル 2026 のメダル」になった。名前に「章」「メダル」を入れない
+/// メダルの名前は「〜 のメダル」「メダル: 〜」「〜のメダルを手に入れました」に続けても二重にならない。季節の名前を
+/// 「秋のメダル 2026」にしたら、読み上げが「秋のメダル 2026 のメダル」になった。名前に「章」「メダル」を入れない
 final class BadgeNameJoinTests: XCTestCase {
 
     func testNamesNeverSayMedalTwice() {
@@ -697,7 +689,7 @@ final class BadgeNameJoinTests: XCTestCase {
         // そちらは Web の `lib/data/__tests__/badges.test.ts` が「秋（2026）のメダルを手に入れました」を見ている
     }
 
-    /// 季節のメダルは名前が「秋 2026」だけで日付に見えるので、Web の `badgeDescription` と同じ1行を添える（2026-12-21）
+    /// 季節のメダルは名前が「秋 2026」だけで日付に見えるので、Web の `badgeDescription` と同じ1行を添える
     func testSeasonMedalsCarryANote() {
         XCTAssertEqual(BadgeCatalog.seasonNote("proAutumn2026"), "2026年の秋（9〜11月）を Pro で過ごした")
         XCTAssertEqual(BadgeCatalog.seasonNote("proWinter2026"), "2026年の冬（12〜2月）を Pro で過ごした")

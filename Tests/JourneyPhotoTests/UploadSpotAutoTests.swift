@@ -4,11 +4,10 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 投稿画面の「撮影スポット「◯◯」に結ぶ」（2026-10-31・journey.photo-ios#425・Web の `spotUploadAuto.ts`）。
+/// 投稿画面の「撮影スポット「◯◯」に結ぶ」（Web の `spotUploadAuto.ts`）。
 ///
-/// 🔴 自動の候補は `spotId` に書かない（Web の静的な生成が結ぶ）。書くのは本人が切った写真の
-/// `spotAuto: "off"` だけ。**本人が触っていない写真には何も書かない**。撮影スポットの画面から来た
-/// 明示の `spotId` は今までどおり
+/// 🔴 自動の候補は `spotId` に書かない（Web の静的な生成が結ぶ）。書くのは本人が切った写真の`spotAuto: "off"` だけ。
+/// **本人が触っていない写真には何も書かない**。撮影スポットの画面から来た明示の `spotId` は今までどおり
 @MainActor
 final class UploadSpotAutoTests: XCTestCase {
 
@@ -18,13 +17,7 @@ final class UploadSpotAutoTests: XCTestCase {
     }
 
     private func model(withIndex: Bool = true) -> UploadViewModel {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        let session = URLSession(configuration: config)
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
-        let m = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let m = UploadViewModel(stub: ScriptedProtocol.session())
         m.locationPreference = UploadLocationPreference(defaults: UserDefaults(suiteName: UUID().uuidString)!)
         if withIndex { m.useAutoSpotIndex(Self.index) }
         return m
@@ -65,12 +58,6 @@ final class UploadSpotAutoTests: XCTestCase {
             .init(match: "/put", status: 200, body: ""),
             .init(match: "/upload/save", status: 200, body: #"{"success":true,"photo":{"id":"p1","src":"https://x/p1.jpg"}}"#),
         ]
-    }
-
-    private func saveBodies() -> [[String: Any]] {
-        ScriptedProtocol.calls.filter { $0.path == "/upload/save" }.compactMap { call in
-            call.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-        }
     }
 
     // MARK: - 切り替えの出し方
@@ -142,8 +129,8 @@ final class UploadSpotAutoTests: XCTestCase {
         let m = model()
         m.items = [item(1, location: "蔵王キツネ村, 白石市")]
         await m.submit()
-        let body = saveBodies().first
-        XCTAssertEqual(saveBodies().count, 1, "前提: 保存まで届いた")
+        let body = ScriptedProtocol.saveBodies().first
+        XCTAssertEqual(ScriptedProtocol.saveBodies().count, 1, "前提: 保存まで届いた")
         XCTAssertNil(body?["spotId"], "自動の候補を spotId に書いた")
         XCTAssertNil(body?["spotAuto"])
     }
@@ -157,7 +144,7 @@ final class UploadSpotAutoTests: XCTestCase {
         m.setAutoSpot(false, for: m.items[0].id, spotId: "sp_fox")
         XCTAssertEqual(m.autoSpotRow(for: m.items[0])?.on, false)
         await m.submit()
-        let bodies = saveBodies()
+        let bodies = ScriptedProtocol.saveBodies()
         XCTAssertEqual(bodies.count, 2)
         XCTAssertEqual(bodies[0]["spotAuto"] as? String, "off")
         XCTAssertNil(bodies[1]["spotAuto"], "本人が見ていない（触っていない）写真に外した印を書いた")
@@ -172,7 +159,7 @@ final class UploadSpotAutoTests: XCTestCase {
         m.setAutoSpot(false, for: m.items[0].id, spotId: "sp_fox")
         m.setAutoSpot(true, for: m.items[0].id, spotId: "sp_fox")
         await m.submit()
-        XCTAssertNil(saveBodies().first?["spotAuto"])
+        XCTAssertNil(ScriptedProtocol.saveBodies().first?["spotAuto"])
     }
 
     /// 撮影スポットの画面から来た明示の `spotId` は今までどおり（外した印は書かない）
@@ -182,8 +169,8 @@ final class UploadSpotAutoTests: XCTestCase {
         m.spot = UploadSpotTarget(spotId: "sp_takaya", name: "高屋神社", coords: nil)
         m.items = [item(1, location: "高屋神社, 観音寺市")]
         await m.submit()
-        XCTAssertEqual(saveBodies().first?["spotId"] as? String, "sp_takaya")
-        XCTAssertNil(saveBodies().first?["spotAuto"])
+        XCTAssertEqual(ScriptedProtocol.saveBodies().first?["spotId"] as? String, "sp_takaya")
+        XCTAssertNil(ScriptedProtocol.saveBodies().first?["spotAuto"])
     }
 
     /// 帯の「外す」は明示の操作: 帯が受け持っていた写真で、候補が同じ撮影スポットなら外した印。
@@ -197,7 +184,7 @@ final class UploadSpotAutoTests: XCTestCase {
         XCTAssertEqual(m.autoSpotRow(for: m.items[0])?.on, false, "外した帯の観光スポットを入りで出した")
         XCTAssertEqual(m.autoSpotRow(for: m.items[1])?.on, true, "帯の付いていなかった写真まで切った")
         await m.submit()
-        let bodies = saveBodies()
+        let bodies = ScriptedProtocol.saveBodies()
         XCTAssertEqual(bodies.count, 2)
         XCTAssertEqual(bodies[0]["spotAuto"] as? String, "off")
         XCTAssertNil(bodies[0]["spotId"])
@@ -214,7 +201,7 @@ final class UploadSpotAutoTests: XCTestCase {
         XCTAssertEqual(m.autoSpotRow(for: m.items[0]), .init(spotId: "sp_takaya", name: "高屋神社 本宮", on: true),
                        "見ていない観光スポットを切りで出した")
         await m.submit()
-        XCTAssertNil(saveBodies().first?["spotAuto"], "本人が見ていない観光スポットに外した印を書いた")
+        XCTAssertNil(ScriptedProtocol.saveBodies().first?["spotAuto"], "本人が見ていない観光スポットに外した印を書いた")
     }
 
     /// 送るときに求め直した候補が画面と違えば、何も書かない。画面の時点では撮影スポットの索引が無く、
@@ -235,7 +222,7 @@ final class UploadSpotAutoTests: XCTestCase {
         XCTAssertEqual(m.autoSpotRow(for: m.items[0])?.spotId, "sp_fox", "前提: 画面では蔵王キツネ村が候補")
         m.setAutoSpot(false, for: m.items[0].id, spotId: "sp_fox")
         await m.submit()
-        let body = saveBodies().first
+        let body = ScriptedProtocol.saveBodies().first
         XCTAssertNotNil(body?["coords"], "前提: 送るときは写真の座標を送る")
         XCTAssertNil(body?["spotAuto"], "送るときの候補が画面と違うのに外した印を書いた")
     }
@@ -296,7 +283,7 @@ final class UploadSpotAutoTests: XCTestCase {
         let restored = await next.restoreDraft(from: .send(left[0].id))
         XCTAssertTrue(restored)
         await next.submit()
-        XCTAssertEqual(saveBodies().first?["spotAuto"] as? String, "off", "続きから送ったら外した印が消えた")
+        XCTAssertEqual(ScriptedProtocol.saveBodies().first?["spotAuto"] as? String, "off", "続きから送ったら外した印が消えた")
     }
 
     /// 切り・外した印の決まり（値）

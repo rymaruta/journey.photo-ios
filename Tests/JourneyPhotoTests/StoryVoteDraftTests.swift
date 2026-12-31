@@ -67,9 +67,8 @@ final class StoryVoteDraftTests: XCTestCase {
         XCTAssertEqual(up.y, 0.6, accuracy: 1e-9)
     }
 
-    /// 🔴 **大きくした札は、下端が 0.75 を超えないところまでしか下げられない**——
-    /// y の上限が大きさに関係なく 0.7 だと、札を大きくして下端に置くと下の欄に重なった。
-    /// 描く・動かす・送るの3か所で同じ位置
+    /// 🔴 **大きくした札は、下端が 0.75 を超えないところまでしか下げられない**——y の上限が大きさに関係なく 0.7 だと、
+    /// 札を大きくして下端に置くと下の欄に重なった。描く・動かす・送るの3か所で同じ位置
     func testBigVoteStaysAboveTheCaptionBlock() {
         var big = StoryVoteDraft.new().scaled(by: 100)
         XCTAssertEqual(big.size, 0.16, accuracy: 1e-9)
@@ -153,26 +152,10 @@ final class StoryVoteDraftTests: XCTestCase {
 }
 
 /// `POST /stories` の本文に `texts` が乗る
-final class StoryPostTextsRequestTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
+final class StoryPostTextsRequestTests: StubbedTestCase {
 
     private func service() -> StoryService {
-        StoryService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                    tokenProvider: StubTokenProvider(token: "t"), session: session))
+        StoryService(api: .stub(session))
     }
 
     private let media = StoryService.UploadedMedia(

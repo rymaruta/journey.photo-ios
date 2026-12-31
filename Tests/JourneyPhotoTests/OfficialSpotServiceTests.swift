@@ -6,28 +6,15 @@ import FoundationNetworking
 
 /// 撮影スポットの索引（`app/data/spots.json`）の読み込み。
 ///
-/// **写真の一覧（`PublicGalleryService`）と同じ4段**——控え → 通信 →
-/// 圏外なら前回のぶん → 読めなければ前回のぶん。違いは1つ、
-/// **取れなくても写真の機能を止めない**こと（呼ぶ側が `try?` で受ける）。
-final class OfficialSpotServiceTests: XCTestCase {
+/// **写真の一覧（`PublicGalleryService`）と同じ4段**——控え → 通信 →圏外なら前回のぶん → 読めなければ前回のぶん。違いは
+/// 1つ、**取れなくても写真の機能を止めない**こと（呼ぶ側が `try?` で受ける）。
+final class OfficialSpotServiceTests: StubbedTestCase {
 
-    private var session: URLSession!
     private let url = URL(string: "https://site.example.test/app/data/spots.json")!
 
     override func setUp() {
         super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     override func tearDown() {
@@ -75,8 +62,8 @@ final class OfficialSpotServiceTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requestCount, 1)
     }
 
-    /// 索引も、並んだ呼び出しは1本にまとめる（2026-12-13・起動直後のホームで3〜4本が同時に約 1.1MB を取っていた）。
-    /// 待っていた1つが取り消されても、ほかの呼び出しの答えは止めない。`force` はまとめずに取り直す
+    /// 索引も、並んだ呼び出しは1本にまとめる（起動直後のホームで3〜4本が同時に約 1.1MB を取っていた）。待っていた1つが
+    /// 取り消されても、ほかの呼び出しの答えは止めない。`force` はまとめずに取り直す
     func testIndexLoadIsSharedBetweenConcurrentCallers() async throws {
         StubProtocol.respond(status: 200, body: Self.threeSpots)
         let gate = Gate()
@@ -204,9 +191,8 @@ final class OfficialSpotServiceTests: XCTestCase {
         }
     }
 
-    /// **200 の HTML を控えない。** キャプティブポータル（ホテルの Wi-Fi）は
-    /// 画像にも JSON にも 200 でログイン画面を返す。控えると圏外でそれが出る。
-    /// `content-type` が `text/html` の回は**読もうとする前に**退ける
+    /// **200 の HTML を控えない。** キャプティブポータル（ホテルの Wi-Fi）は画像にも JSON にも 200 でログイン画面を
+    /// 返す。控えると圏外でそれが出る。`content-type` が `text/html` の回は**読もうとする前に**退ける
     func testDoesNotSnapshotHtmlEvenWhenItIsJsonShaped() async throws {
         let name = UUID().uuidString
         StubProtocol.respond(status: 200, body: Self.threeSpots)

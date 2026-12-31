@@ -7,7 +7,7 @@ import PhotosUI
 import FoundationNetworking
 #endif
 
-/// **何枚か選んだら「1つの投稿」が既定。撮影地・題・説明は1組だけ書く**（2026-11-18 owner 採用・案 B3）。
+/// **何枚か選んだら「1つの投稿」が既定。撮影地・題・説明は1組だけ書く**（案 B3）。
 ///
 /// 送るときに先頭の写真の値を全部の写真に写す。サーバーは1枚ずつの行のまま（保存は写真の数だけ・同じ束の印）。
 /// 「写真ごとに書く ›」で写真ごとに書ける。「それぞれ別の投稿」の切り替えは残す
@@ -20,13 +20,7 @@ final class UploadSharedFieldsTests: XCTestCase {
     }
 
     private func model() -> UploadViewModel {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        let session = URLSession(configuration: config)
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
-        let m = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let m = UploadViewModel(stub: ScriptedProtocol.session())
         m.locationPreference = UploadLocationPreference(defaults: UserDefaults(suiteName: UUID().uuidString)!)
         return m
     }
@@ -46,12 +40,6 @@ final class UploadSharedFieldsTests: XCTestCase {
             .init(match: "/put", status: 200, body: ""),
             .init(match: "/upload/save", status: 200, body: #"{"success":true,"photo":{"id":"p1","src":"https://x/p1.jpg"}}"#),
         ]
-    }
-
-    private func saveBodies() -> [[String: Any]] {
-        ScriptedProtocol.calls.filter { $0.path == "/upload/save" }.compactMap { call in
-            call.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-        }
     }
 
     // MARK: - 既定
@@ -82,7 +70,7 @@ final class UploadSharedFieldsTests: XCTestCase {
         m.items[0].location = "高屋神社"
         m.items[0].pickedCoords = Photo.Coords(lat: 34.15, lng: 133.68)
         await m.submit()
-        let bodies = saveBodies()
+        let bodies = ScriptedProtocol.saveBodies()
         XCTAssertEqual(bodies.count, 3, "サーバーは1枚ずつの行のまま（保存は写真の数だけ）")
         XCTAssertEqual(bodies.compactMap { $0["title"] as? String }, Array(repeating: "高屋神社の雲海", count: 3),
                        "2枚目より後に題が写っていない")
@@ -113,8 +101,8 @@ final class UploadSharedFieldsTests: XCTestCase {
         XCTAssertNil(third.coordsToSend(spots: []), "空にした撮影地を写したのに座標を送る")
     }
 
-    /// 🔴 **元もこの写真も自動の地名のままなら、この写真の地名を残す**（2026-12-21・#1011）。
-    /// 前は何か所も回った写真が全部1枚目の町の名前になり、「写真の位置から入れました」の扱いのまま送られていた
+    /// 🔴 **元もこの写真も自動の地名のままなら、この写真の地名を残す**。前は何か所も回った写真が全部1枚目の町の
+    /// 名前になり、「写真の位置から入れました」の扱いのまま送られていた
     func testEachPhotosOwnAutomaticPlaceIsKept() async {
         var first = photo(1, coords: Photo.Coords(lat: 34.1, lng: 133.6))
         first.fillAutomatically("観音寺市")
@@ -140,7 +128,7 @@ final class UploadSharedFieldsTests: XCTestCase {
         XCTAssertNil(fourth.coordsToSend(spots: []), "空にした撮影地を写したのに座標を送る")
     }
 
-    /// 🔴 1枚目に撮影地が入っていない（位置の無い写真）なら、2枚目から後の自動で入った撮影地を消さない（2026-12-25）
+    /// 🔴 1枚目に撮影地が入っていない（位置の無い写真）なら、2枚目から後の自動で入った撮影地を消さない
     func testLeadWithoutAPlaceDoesNotWipeTheOthers() async {
         scriptUpload()
         let m = model()
@@ -152,7 +140,7 @@ final class UploadSharedFieldsTests: XCTestCase {
         XCTAssertTrue(m.sharesFields, "前提: 1組で書いている")
         XCTAssertTrue(UploadSharedFields.othersKeepOwnPlace(m.items), "ほかの写真が自分の撮影地で送られることを言わない")
         await m.submit()
-        let bodies = saveBodies()
+        let bodies = ScriptedProtocol.saveBodies()
         XCTAssertEqual(bodies.map { $0["location"] as? String ?? "" }, ["", "京都市"], "2枚目の撮影地が消えた")
         XCTAssertEqual((bodies.last?["coords"] as? [String: Any])?["lat"] as? Double, coords.lat)
         XCTAssertEqual(bodies.compactMap { $0["title"] as? String }, ["冬の旅", "冬の旅"], "題は今までどおり写す")
@@ -165,7 +153,7 @@ final class UploadSharedFieldsTests: XCTestCase {
         XCTAssertFalse(UploadSharedFields.othersKeepOwnPlace([cleared, second]))
     }
 
-    /// 撮影地の引き直しを止めるのは、撮影地を写す写真だけ（2026-12-25）
+    /// 撮影地の引き直しを止めるのは、撮影地を写す写真だけ
     func testPlaceLookupIsStoppedOnlyWhenThePlaceIsCopied() async {
         ScriptedProtocol.reset()
         let m = model()
@@ -205,7 +193,7 @@ final class UploadSharedFieldsTests: XCTestCase {
         m.items = [a, b, c]
         m.items[0].title = "冬の旅"
         await m.submit()
-        let bodies = saveBodies()
+        let bodies = ScriptedProtocol.saveBodies()
         XCTAssertEqual(bodies.compactMap { $0["location"] as? String }, ["観音寺市", "京都市", "大阪市"])
         XCTAssertEqual(bodies.compactMap { $0["title"] as? String }, Array(repeating: "冬の旅", count: 3))
     }
@@ -218,7 +206,7 @@ final class UploadSharedFieldsTests: XCTestCase {
         m.items = [photo(1), photo(2)]
         m.items[0].title = "一枚目"
         await m.submit()
-        let bodies = saveBodies()
+        let bodies = ScriptedProtocol.saveBodies()
         XCTAssertEqual(bodies.compactMap { $0["title"] as? String }, ["一枚目"], "別々の投稿で題を写した")
         XCTAssertTrue(bodies.allSatisfy { $0["groupId"] == nil }, "別々の投稿に束の印が付いた")
     }
@@ -237,7 +225,7 @@ final class UploadSharedFieldsTests: XCTestCase {
         XCTAssertEqual(m.items[1].title, "雲海", "開いた先の2枚目が空のまま（1組で書いた値が消えて見える）")
         m.items[1].title = "鳥居"
         await m.submit()
-        XCTAssertEqual(saveBodies().compactMap { $0["title"] as? String }, ["雲海", "鳥居"], "写真ごとに直した値が上書きされた")
+        XCTAssertEqual(ScriptedProtocol.saveBodies().compactMap { $0["title"] as? String }, ["雲海", "鳥居"], "写真ごとに直した値が上書きされた")
     }
 
     /// 🔴 2枚目より後に本人が書いた値があれば、1組に畳まない（畳むと隠れて、送るときに先頭の値で上書きされる）
@@ -255,7 +243,7 @@ final class UploadSharedFieldsTests: XCTestCase {
         m.writesPerPhoto = false
         XCTAssertFalse(m.sharesFields, "書いた値があるのに1組にした")
         await m.submit()
-        XCTAssertEqual(saveBodies().compactMap { $0["title"] as? String }, ["一枚目", "二枚目"])
+        XCTAssertEqual(ScriptedProtocol.saveBodies().compactMap { $0["title"] as? String }, ["一枚目", "二枚目"])
         // 自動で入れた撮影地は本人が書いた値に数えない
         var auto = photo(3)
         auto.fillAutomatically("白石市")
@@ -347,8 +335,8 @@ final class UploadSharedFieldsTests: XCTestCase {
         XCTAssertEqual(target.pickedCoords, Photo.Coords(lat: 33.0, lng: 131.0))
     }
 
-    /// 「写真の近くの場所」のチップで選んだ場所は、2枚目からも写真ごとの座標で送る（ピンが付く・2026-12-22）。
-    /// 名前を書き換えたら効かない
+    /// 「写真の近くの場所」のチップで選んだ場所は、2枚目からも写真ごとの座標で送る（ピンが付く）。名前を書き換えたら
+    /// 効かない
     func testNearbyPlaceGivesEveryPhotoItsOwnCoords() async {
         let mine = Photo.Coords(lat: 34.10, lng: 133.60)
         let place = NearbyPlace(name: "父母ヶ浜", coords: Photo.Coords(lat: 34.11, lng: 133.61), kind: .sight)

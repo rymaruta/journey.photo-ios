@@ -4,9 +4,8 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 🔴 前の旅の写真を、次の投稿に混ぜない（`TripImportHandoff`）。
-/// 読み込みの途中で旅の流れを閉じたあとに写真が届き、次の「写真を投稿」や
-/// 今日のテーマの投稿に並んでいた（しかも非公開で始まる）
+/// 🔴 前の旅の写真を、次の投稿に混ぜない（`TripImportHandoff`）。読み込みの途中で旅の流れを閉じたあとに写真が届き、次の
+/// 「写真を投稿」や今日のテーマの投稿に並んでいた（しかも非公開で始まる）
 final class TripImportHandoffTests: XCTestCase {
 
     /// 整えた写真（`LibraryTripPickView` が原本を縮めたもの）。見分けは本体で
@@ -40,10 +39,7 @@ final class TripImportHandoffTests: XCTestCase {
     @MainActor
     func testUploadScreenTakesPreparedPhotosAsIs() async {
         // 座標のある写真は地名を引きに行く。外へは出さない（台本の無い口は 404）
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: URLSession(configuration: config))
+        let api = APIClient.stub(ScriptedProtocol.session())
         let model = UploadViewModel(uploads: UploadService(api: api), albums: AlbumService(api: api),
                                     photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
         model.prepareData = { _ in

@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// まとめて出した投稿を、まとめて直す・まとめて消す（2026-12-21・`EditPhotoChanges.jobs`・`PostBatch`）
+/// まとめて出した投稿を、まとめて直す・まとめて消す（`EditPhotoChanges.jobs`・`PostBatch`）
 final class EditPostTests: XCTestCase {
 
     private func photo(_ id: String, _ extra: String = "") throws -> Photo {
@@ -246,15 +246,13 @@ final class EditPostTests: XCTestCase {
     /// 詳細の「N 枚とも削除」: 順に消し、消している間に押しても重ねて送らない
     @MainActor
     func testDetailDeletesEveryPhotoOnce() async {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         StubProtocol.reset()
         StubProtocol.respondInOrder([(200, "{}"), (404, #"{"error":"写真が見つかりません"}"#), (500, "{}")])
         // 1枚目だけ止める（守りが外れて2本目が通信しに来ても、止めずに通して落とす）
         let gate = Gate(holds: 1)
         let gates = PathGates(["DELETE /photos/b": gate])
         let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: URLSession(configuration: config),
+                            tokenProvider: StubTokenProvider(token: "t"), session: StubProtocol.session(),
                             beforeRequest: { @Sendable (request: URLRequest) async in await gates.wait(for: request) })
         let photos = PhotoService(api: api)
         let model = PhotoDetailViewModel(photoId: "a", social: SocialService(api: api))

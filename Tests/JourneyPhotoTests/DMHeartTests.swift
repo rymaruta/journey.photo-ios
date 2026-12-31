@@ -5,31 +5,14 @@ import FoundationNetworking
 #endif
 
 /// DM の1通にハート（2026-12-19 板「最高の案」の案7）。サーバーは journey.photo-web `api-user/src/dm.ts` の `reactMessage`
-final class DMHeartTests: XCTestCase {
+final class DMHeartTests: StubbedTestCase {
 
     private static let me = "11111111-1111-4111-8111-111111111111"
     private static let peer = "22222222-2222-4222-8222-222222222222"
     private static let conv = "\(me)_\(peer)"
 
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
-
     private func service() -> DMService {
-        DMService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                 tokenProvider: StubTokenProvider(token: "t"), session: session,
-                                 retryPause: { _ in }))
+        DMService(api: APIClient.stub(session, retryPause: { _ in }))
     }
 
     private func message(_ id: String, mine: Bool, heart: Bool = false) -> DMMessage {

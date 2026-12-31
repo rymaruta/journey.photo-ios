@@ -31,11 +31,8 @@ final class ContentRejectedTests: XCTestCase {
     }
 
     private func api() -> APIClient {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let session = URLSession(configuration: config)
-        return APIClient(baseURL: URL(string: "https://api.example.test")!,
-                  tokenProvider: StubTokenProvider(token: "t"), session: session, retryPause: { _ in })
+        let session = StubProtocol.session()
+        return APIClient.stub(session, retryPause: { _ in })
     }
 
     // MARK: - 見分ける（API のエラーの型）
@@ -108,13 +105,6 @@ final class ContentRejectedTests: XCTestCase {
                                                       contentType: "image/jpeg", coords: nil, overlays: [])
         }
         return job
-    }
-
-    private func settle(_ center: StoryUploadCenter) async {
-        for _ in 0..<200 {
-            if case .sending = center.phase { await Task.yield(); continue }
-            return
-        }
     }
 
     /// 断られたら止め、**「もう一度送る」でも送らない**（同じ文では何度送っても断られる）

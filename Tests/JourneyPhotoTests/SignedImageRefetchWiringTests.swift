@@ -4,9 +4,8 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 2026-10-18（札 #294）: 期限切れで割れた署名つき画像の**取り直しは、限定公開の控えだけ**。
-/// ページ・位置・全件（`photos.json`）はそのまま、読み出し口の回（人の切り替えの印）も進めない。
-/// 関係ない画面（その写真を出していない画面）は読み直さない。
+/// 期限切れで割れた署名つき画像の**取り直しは、限定公開の控えだけ**。ページ・位置・全件（`photos.json`）はそのまま、
+/// 読み出し口の回（人の切り替えの印）も進めない。関係ない画面（その写真を出していない画面）は読み直さない。
 @MainActor
 final class SignedImageRefetchWiringTests: XCTestCase {
 
@@ -18,15 +17,13 @@ final class SignedImageRefetchWiringTests: XCTestCase {
     }
 
     private func gallery() -> PublicGalleryService {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         StubProtocol.reset()
         StubProtocol.respond(status: 200, body: """
         [{"id":"pub","src":"https://x/p.jpg","createdAt":"2026-01-02T00:00:00Z","userId":"u1"}]
         """)
         return PublicGalleryService(
             url: URL(string: "https://site.example.test/app/data/photos.json")!,
-            session: URLSession(configuration: config),
+            session: StubProtocol.session(),
             snapshot: PhotoSnapshotStore(fileName: UUID().uuidString)
         )
     }
@@ -75,7 +72,6 @@ final class SignedImageRefetchWiringTests: XCTestCase {
             XCTFail("一覧が出ていない")
         }
     }
-
 
     /// 🔴 取り直しが失敗しても（圏外など）、絞った写真を一覧から消さない（前の控えのまま出す）
     func testFailedRefetchKeepsTheRestrictedPhotos() async throws {

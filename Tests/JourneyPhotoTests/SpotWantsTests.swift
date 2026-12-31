@@ -18,10 +18,7 @@ final class SpotWantsTests: XCTestCase {
     """.utf8)
 
     private func freshDefaults() -> UserDefaults {
-        let name = "SpotWantsTests-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: name)!
-        d.removePersistentDomain(forName: name)
-        return d
+        UserDefaults(suiteName: UUID().uuidString)!
     }
 
     func testFileHidesUnderTen() throws {

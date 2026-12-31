@@ -5,7 +5,7 @@ import Combine
 import FoundationNetworking
 #endif
 
-/// 「行きたい場所」をサーバー（`/user/spots`）に繋いだ（2026-09-27）。
+/// 「行きたい場所」をサーバー（`/user/spots`）に繋いだ。
 ///
 /// 仕掛けは写真の保存と同じ（`LocalEdits` の印・持ち主の照合・押したら先に控えを変えて
 /// 失敗したら戻す）。ここで見るのは、その仕掛けが「行きたい」でも効いているかと、
@@ -17,9 +17,7 @@ final class WishlistSyncTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
+        session = StubProtocol.session()
         StubProtocol.reset()
     }
 
@@ -29,9 +27,7 @@ final class WishlistSyncTests: XCTestCase {
     }
 
     private func service() -> SavedSpotService {
-        SavedSpotService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                        tokenProvider: StubTokenProvider(token: "t"),
-                                        session: session))
+        SavedSpotService(api: .stub(session))
     }
 
     private func defaults() -> UserDefaults {
@@ -95,9 +91,8 @@ final class WishlistSyncTests: XCTestCase {
         XCTAssertTrue(other.absoluteString.hasSuffix("%3Fx=1%23y%25z"), "\(other.absoluteString)")
     }
 
-    /// 🔴 **日本語の鍵は、`/` を守るために先に符号化しても二重にならない。** 鍵の符号化
-    /// （`pathSegment`）のあと `APIClient` がもう一度 `%` を符号化すると `%25E4…` になり、
-    /// サーバーは別の鍵を外しにいく——200 が返るのに外れない
+    /// 🔴 **日本語の鍵は、`/` を守るために先に符号化しても二重にならない。** 鍵の符号化（`pathSegment`）のあと
+    /// `APIClient` がもう一度 `%` を符号化すると `%25E4…` になり、サーバーは別の鍵を外しにいく——200 が返るのに外れない
     func testUnsaveDoesNotDoubleEncodeJapaneseKeys() async throws {
         StubProtocol.respond(status: 200, body: #"{"saved":false,"slugs":[]}"#)
         try await service().unsave("京都/祇園")

@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 意見箱（札 #546・2026-11-11）。送る本文の形・口の選び方・圏外の下書き（残す・送り直す・捨てる）を見る。
+/// 意見箱。送る本文の形・口の選び方・圏外の下書き（残す・送り直す・捨てる）を見る。
 final class FeedbackTests: XCTestCase {
 
     private var root: URL!
@@ -173,7 +173,7 @@ final class FeedbackTests: XCTestCase {
         return defaults
     }
 
-    /// 送り直しても届かない理由で断られても、**書いた本文は端末に残る**（前は消していた）。シートに戻せる
+    /// 送り直しても届かない理由で断られても、**書いた本文は端末に残る**。シートに戻せる
     func testRejectedDraftIsKeptWithReason() async throws {
         let outbox = FeedbackOutbox(root: root)
         let d = FeedbackDraft(text: "地図が見づらい\n\n[終了の記録] x", screen: "settings", wantsReply: true,
@@ -330,22 +330,7 @@ final class FeedbackTests: XCTestCase {
 }
 
 /// `FeedbackService.send` の断りの見分け（本物の `APIClient` を模型の通信で動かす）
-final class FeedbackServiceSendTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
+final class FeedbackServiceSendTests: StubbedTestCase {
 
     private func service(put: (@Sendable (URLRequest, Data) async throws -> URLResponse)? = nil) -> FeedbackService {
         let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
@@ -412,8 +397,8 @@ final class FeedbackAccountDeletionTests: XCTestCase {
     }
 }
 
-/// 意見箱の入口の置き場（2026-11-14 判断・札 #546）。写真の詳細に「使ってみてどう？」を出さない
-/// （コメントの塊のすぐ下に出て、コメントの入力・返信と紛れた）。設定の「意見を送る」は残す。
+/// 意見箱の入口の置き場。写真の詳細に「使ってみてどう？」を出さない（コメントの塊のすぐ下に出て、コメントの入力・返信と
+/// 紛れた）。設定の「意見を送る」は残す。
 final class FeedbackPlacementTests: XCTestCase {
 
     func testPhotoDetailHasNoFeedbackPrompt() throws {

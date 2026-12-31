@@ -11,26 +11,10 @@ import FoundationNetworking
 /// - 無編集で「完了」なら何も送らない／差し替えの最中は二重に送らない（一言出し、調整内容を残す）
 /// - 409（ストーリーから残した写真）はサーバーの文言をそのまま出す。失敗しても調整内容を残す
 /// - 読み込み: 画像でない応答・上限超えは断る。403 は写真を取り直して1回だけ読み直す。読み込み中も閉じられる
-final class PhotoRecolorTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        session = URLSession(configuration: config)
-        ScriptedProtocol.reset()
-    }
-
-    override func tearDown() {
-        ScriptedProtocol.reset()
-        super.tearDown()
-    }
+final class PhotoRecolorTests: ScriptedTestCase {
 
     private func api() -> APIClient {
-        APIClient(baseURL: URL(string: "https://api.example.test")!,
-                  tokenProvider: StubTokenProvider(token: "t"), session: session)
+        APIClient.stub(session)
     }
 
     private func uploads() -> UploadService {

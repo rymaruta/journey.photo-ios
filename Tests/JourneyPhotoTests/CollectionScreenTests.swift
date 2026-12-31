@@ -6,14 +6,7 @@ final class CollectionScreenTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     override func tearDown() {
@@ -60,8 +53,7 @@ final class CollectionScreenTests: XCTestCase {
         XCTAssertEqual(GallerySort.taken.apply(photos).map(\.id), ["other", "edited"])
     }
 
-    /// ホーム・検索のメニューは Web の `FilterBar` と同じ3つのまま。
-    /// 集約の一覧のチップは板 12 の3つ
+    /// ホーム・検索のメニューは Web の `FilterBar` と同じ3つのまま。集約の一覧のチップは板 12 の3つ
     func testChoicesPerScreen() {
         XCTAssertEqual(GallerySort.feedChoices, [.new, .old, .popular])
         XCTAssertEqual(GallerySort.collectionChoices, [.popular, .new, .taken])
@@ -119,7 +111,7 @@ final class CollectionScreenTests: XCTestCase {
         XCTAssertFalse(text.contains("http"))
     }
 
-    /// 🔴 **下書き・限定写真だけの撮影地に `/location/<スラッグ>` を付けない**（Web に建たない・2026-10-07）。
+    /// 🔴 **下書き・限定写真だけの撮影地に `/location/<スラッグ>` を付けない**（Web に建たない）。
     /// `SpotScreen.locationPageURL` と同じ決まり。公開の写真が1枚あれば付ける
     func testLocationPageOnlyWithPublicPhotos() throws {
         let draft = try photo(["id": "d", "location": "パリ", "published": false])
@@ -133,8 +125,8 @@ final class CollectionScreenTests: XCTestCase {
         XCTAssertFalse(text.contains("http"), "開けないリンクを配っている: \(text)")
     }
 
-    /// 🔴 **下書き・限定写真の詳細から撮影地を押すと、その写真自身が並ぶ**（空の一覧にしない・2026-10-07）。
-    /// 公開の写真は足さない（公開の一覧から来る）・もう並んでいれば重ねない・撮影地が当たらなければ足さない
+    /// 🔴 **下書き・限定写真の詳細から撮影地を押すと、その写真自身が並ぶ**（空の一覧にしない）。公開の写真は足さない
+    /// （公開の一覧から来る）・もう並んでいれば重ねない・撮影地が当たらなければ足さない
     func testOpenedPrivatePhotoJoinsItsLocationList() throws {
         let draft = try photo(["id": "d", "location": "パリ", "published": false])
         let limited = try photo(["id": "r", "location": "パリ", "audience": "followers"])

@@ -4,24 +4,9 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// 読むたびにサーバーの中身で置き換える（2026-10-17: 投稿から24時間以内に削除・非公開にした写真のラベルは、
-/// 手持ちからも貼ったラベルからも消える）。端末に消えたラベルが残らない
-final class TrunkReloadTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        session = URLSession(configuration: config)
-        ScriptedProtocol.reset()
-    }
-
-    override func tearDown() {
-        ScriptedProtocol.reset()
-        super.tearDown()
-    }
+/// 読むたびにサーバーの中身で置き換える（投稿から24時間以内に削除・非公開にした写真のラベルは、手持ちからも貼った
+/// ラベルからも消える）。端末に消えたラベルが残らない
+final class TrunkReloadTests: ScriptedTestCase {
 
     private func label(_ id: String) -> String {
         #"{"id":"\#(id)","kind":"place","place":{"name":"京都"},"seed":1,"at":"2026-10-17T00:00:00Z"}"#
@@ -29,8 +14,7 @@ final class TrunkReloadTests: XCTestCase {
 
     @MainActor
     func testReloadDropsLabelsTheServerRevoked() async {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let model = TrunkViewModel(preview: nil)
         model.bind(TrunkService(api: api))
         ScriptedProtocol.script = [.init(match: "/user/trunk", status: 200,

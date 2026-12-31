@@ -16,14 +16,6 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
 
     // MARK: - 道具
 
-    /// `start` から次の `end` の手前まで
-    private func slice(_ text: String, from start: String, to end: String) -> String {
-        guard let head = text.range(of: start) else { return "" }
-        let rest = text[head.upperBound...]
-        guard let tail = rest.range(of: end) else { return String(rest) }
-        return String(rest[..<tail.lowerBound])
-    }
-
     private func spot(_ slug: String, name: String, lat: Double, lng: Double) throws -> OfficialSpot {
         let json = "{\"spotId\":\"sp_\(slug)\",\"slug\":\"\(slug)\",\"name\":\"\(name)\",\"stage\":\"published\","
             + "\"coords\":{\"lat\":\(lat),\"lng\":\(lng)}}"
@@ -31,10 +23,7 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
     }
 
     private func freshDefaults() -> UserDefaults {
-        let name = "UXQuickWinsTalkPostTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defaults.removePersistentDomain(forName: name)
-        return defaults
+        UserDefaults(suiteName: UUID().uuidString)!
     }
 
     // MARK: - A3 マイページの吹き出しとベル（2026-11-18 owner 判断で外した）
@@ -55,7 +44,7 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
     /// マイページは親から値を受け取らない（未読・ベルの処理を渡さない）。比べる値が無いので `.equatable()` も付けない
     func testRootPassesNothingToMyPage() async throws {
         let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
-        let call = slice(root, from: "NavigationStack {\n                MyPageView", to: ".perfMark(\"tab.mypage.appear\")")
+        let call = sectionAfter(root, from: "NavigationStack {\n                MyPageView", to: ".perfMark(\"tab.mypage.appear\")")
         XCTAssertEqual(call.trimmingCharacters(in: .whitespacesAndNewlines), "()",
                        "RootView がマイページに値を渡している・.equatable() で包んでいる")
         let file = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
@@ -89,7 +78,7 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
                        "一覧で承認して開いた直後に、古い request のまま帯が出る")
         XCTAssertTrue(DMAcceptArrival.showsRequestBand(state: .request, acceptedHere: false, openedAfterAccept: false))
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
-        let band = slice(view, from: "private var isIncomingRequest: Bool {", to: "\n    }\n")
+        let band = sectionAfter(view, from: "private var isIncomingRequest: Bool {", to: "\n    }\n")
         XCTAssertTrue(band.contains("openedAfterAccept: openedAfterAccept"), "会話の画面が「一覧から承認して開いた」を帯に渡していない")
         XCTAssertTrue(band.contains("acceptedHere: acceptedHere"))
     }
@@ -104,7 +93,7 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
     /// 一覧の「承認」は会話を積む（知らせの「メッセージを見る」で開かせない）
     func testListAcceptOpensTheConversation() async throws {
         let list = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMRequestsView.swift")
-        let accept = slice(list, from: "private func accept(_ request: DMThread) async {", to: "private func decline(")
+        let accept = sectionAfter(list, from: "private func accept(_ request: DMThread) async {", to: "private func decline(")
         XCTAssertTrue(accept.contains("open(request.id, accepted: true)"), "承認しても会話を開かない")
         XCTAssertFalse(list.contains("メッセージを見る"), "承認の知らせから会話を開く2手目が残っている")
         XCTAssertTrue(list.contains("opened = .opening(.conversation(id, accepted: accepted), over: opened)"))
@@ -115,19 +104,19 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         XCTAssertFalse(view.contains("返信すると承認されます"), "帯と欄の上で同じ説明が2回出る")
         XCTAssertTrue(view.contains("返信すると承認したことになり"), "帯の説明が消えた")
-        let arrive = slice(view, from: "private func arriveAccepted() {", to: "private func declineRequest()")
+        let arrive = sectionAfter(view, from: "private func arriveAccepted() {", to: "private func declineRequest()")
         XCTAssertTrue(arrive.contains("acceptedHere = true"))
         XCTAssertTrue(arrive.contains("acceptedNotice = UUID()"))
         XCTAssertTrue(arrive.contains("fieldFocused = true"), "承認しても欄にキーボードが出ない")
-        let accept = slice(view, from: "private func accept() async {", to: "private func arriveAccepted()")
+        let accept = sectionAfter(view, from: "private func accept() async {", to: "private func arriveAccepted()")
         XCTAssertTrue(accept.contains("arriveAccepted()"), "帯の承認のあと欄に当てない")
         XCTAssertTrue(view.contains("DMAcceptArrival.focusesOnOpen(openedAfterAccept: openedAfterAccept"))
         XCTAssertTrue(view.contains("DMActionToast(text: DMText.acceptedNotice)"))
         XCTAssertEqual(DMText.acceptedNotice, L("承認しました。受信箱に移りました", "Accepted. Moved to your inbox."))
     }
 
-    /// 見本の通信（UI テストの DM）で取り消した通は、会話を読み直しても戻ってこない（2026-11-16・86m5b が4回中2回落ちた件。
-    /// run 1430 の記録で、取り消した `preview-dm-0-2` が読み直しで戻っていた: `readded=1 count=10`）
+    /// 見本の通信（UI テストの DM）で取り消した通は、会話を読み直しても戻ってこない（86m5b が4回中2回落ちた件。run 1430
+    /// の記録で、取り消した `preview-dm-0-2` が読み直しで戻っていた: `readded=1 count=10`）
     func testPreviewDMUnsentMessageDoesNotComeBack() async throws {
         let store = PreviewBackend.Store()
         let id = DMRules.conversationId("me", PreviewBackend.dmPeers[0].id)
@@ -160,7 +149,7 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
                                             attaches: true, clearedByUser: false), .fromPhoto)
         XCTAssertEqual(UploadPlaceStatus.fromPhoto.line, L("写真の位置から入れました", "Filled in from the photo's location"))
         XCTAssertTrue(UploadPlaceStatus.fromPhoto.offersChange)
-        // 2026-12-14: 写真の位置から入れた回も、近くの場所のチップを出す（入るのは市区町村の名前だけ）。最近の撮影地は混ぜない
+        // 写真の位置から入れた回も、近くの場所のチップを出す（入るのは市区町村の名前だけ）。最近の撮影地は混ぜない
         XCTAssertTrue(UploadPlaceStatus.fromPhoto.showsChips)
         XCTAssertFalse(UploadPlaceStatus.fromPhoto.showsRecentChips)
         XCTAssertFalse(UploadPlaceStatus.none.showsChips)
@@ -222,11 +211,7 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
     /// 投稿できた写真の撮影地を覚える（先頭の写真がいちばん新しい）。持ち主が分からなければ覚えない
     func testModelRemembersPostedPlaces() async throws {
         // 通信はしない。背景の転送（`BackgroundTransfer.shared`）に触れないよう、使い捨ての通信を渡す（`UploadPhotoBindingTests`）
-        let session = URLSession(configuration: .ephemeral)
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
-        let model = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                    photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let model = UploadViewModel(stub: URLSession(configuration: .ephemeral))
         model.recentPlaces = RecentSearchesStore.places(defaults: freshDefaults())
         model.rememberPlaces(["鍋ヶ滝", "白石城", ""], userId: "u1")
         XCTAssertEqual(model.recentPlaces.words(userId: "u1"), ["鍋ヶ滝", "白石城"])
@@ -240,7 +225,7 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
     /// 「地図に位置を載せる」は欄の下の1行（3行の札をやめた）。切り替えと識別子は残す
     func testLocationSwitchIsOneLineUnderTheField() async throws {
         let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
-        let toggle = slice(upload, from: "private var locationToggle: some View {", to: "private func placeStatus(")
+        let toggle = sectionAfter(upload, from: "private var locationToggle: some View {", to: "private func placeStatus(")
         XCTAssertFalse(toggle.contains("JPCard"), "3行の札に戻っている")
         XCTAssertTrue(toggle.contains("Text(UploadDetails.uploadLocationLineTitle)"))
         XCTAssertFalse(toggle.contains("Text(UploadDetails.uploadLocationToggleNote"), "2行の説明を画面に出している")
@@ -248,7 +233,7 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
         XCTAssertTrue(toggle.contains("accessibilityIdentifier(\"upload.attachLocation\")"))
         XCTAssertTrue(UploadDetails.uploadLocationLineTitle.contains(L("約1km", "1 km")), "何が送られるかが1行から消えた")
         // 置き場: 1枚目の撮影地の欄の下。写真がまだ無いときは欄の代わりの所
-        let detail = slice(upload, from: "private var detailSection: some View {", to: "private var suggestLayoutKey")
+        let detail = sectionAfter(upload, from: "private var detailSection: some View {", to: "private var suggestLayoutKey")
         let field = try XCTUnwrap(detail.range(of: "PlaceSearchField(")?.lowerBound)
         let status = try XCTUnwrap(detail.range(of: "placeStatus(item)")?.lowerBound)
         let line = try XCTUnwrap(detail.range(of: "if item.id == model.items.first?.id { locationToggle }")?.lowerBound)
@@ -265,11 +250,11 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
         XCTAssertTrue(field.contains("case .spot(let spot): pick(spot: spot)"))
         XCTAssertTrue(field.contains("case .recent(let name): pick(name: name)"))
         XCTAssertTrue(field.contains("case .nearby(let place): pick(nearby: place)"))
-        let pickName = slice(field, from: "private func pick(name: String) {", to: "\n    }\n")
+        let pickName = sectionAfter(field, from: "private func pick(name: String) {", to: "\n    }\n")
         XCTAssertTrue(pickName.contains("coords = nil"), "最近の撮影地に前の座標を付ける")
         XCTAssertTrue(pickName.contains("pickedLabel = name"))
         let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
-        let chip = slice(upload, from: "private func placeChip(", to: "\n    }\n")
+        let chip = sectionAfter(upload, from: "private func placeChip(", to: "\n    }\n")
         XCTAssertTrue(chip.contains("placeChipPicks[itemId] = chip"))
         XCTAssertFalse(chip.contains(".location ="), "チップが欄を通らずに字を書き換える")
         XCTAssertEqual(UploadPlaceChipLayout.height, 36)

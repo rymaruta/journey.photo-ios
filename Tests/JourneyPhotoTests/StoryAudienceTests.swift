@@ -4,8 +4,8 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 🔴 **親しい友達を選んだストーリーが、フォロワー全員に出ない**（札 #1108）。
-/// 範囲を運ぶ所を1つずつ通す: 送る要求、続けて送る並び、送り直し、起動し直し、作る画面へ戻す道、下書き、複製
+/// 🔴 **親しい友達を選んだストーリーが、フォロワー全員に出ない**。範囲を運ぶ所を1つずつ通す: 送る要求、続けて送る並び、
+/// 送り直し、起動し直し、作る画面へ戻す道、下書き、複製
 @MainActor
 final class StoryAudienceTests: XCTestCase {
 
@@ -16,9 +16,7 @@ final class StoryAudienceTests: XCTestCase {
     private var suite = ""
 
     override func setUp() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
+        session = StubProtocol.session()
         StubProtocol.reset()
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("audience-\(UUID().uuidString)")
         suite = "audience-\(UUID().uuidString)"
@@ -34,8 +32,7 @@ final class StoryAudienceTests: XCTestCase {
     // MARK: - 送る要求
 
     private func service() -> StoryService {
-        StoryService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                    tokenProvider: StubTokenProvider(token: "t"), session: session))
+        StoryService(api: .stub(session))
     }
 
     private let media = StoryService.UploadedMedia(

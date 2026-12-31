@@ -4,12 +4,12 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 札 #499（owner 2026-11-08・TestFlight 1.1.72「場所などを入力した後、自由に場所を動かせない」）。
+/// 札 #499（TestFlight 1.1.72「場所などを入力した後、自由に場所を動かせない」）。
 ///
 /// 原因: 場所ツールで決めた撮影地は固定の札（`photoChip`）で、動かす操作を持たなかった
 /// （曲の札・文字の札は `StoryCanvas` の操作で動く）。直し: 撮影地を `.place` の札にして写真に焼き込み、
 /// 送るとき `locationOnPhoto` を立てる。`location`・`coords` は今までどおり送る（スポットへのひも付け）。
-final class StoryPlaceStickerTests: XCTestCase {
+final class StoryPlaceStickerTests: StubbedTestCase {
 
     // MARK: - 札
 
@@ -78,24 +78,8 @@ final class StoryPlaceStickerTests: XCTestCase {
 
     // MARK: - 送る・読む
 
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
-
     private func service() -> StoryService {
-        StoryService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                    tokenProvider: StubTokenProvider(token: "t"), session: session))
+        StoryService(api: .stub(session))
     }
 
     private let media = StoryService.UploadedMedia(

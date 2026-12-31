@@ -166,10 +166,7 @@ final class StoryKeepPostTests: XCTestCase {
     // MARK: - 消える前の知らせ（予約の入れ替え）
 
     private func defaults() -> UserDefaults {
-        let name = "StoryKeepPostTests.\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: name)!
-        d.removePersistentDomain(forName: name)
-        return d
+        UserDefaults(suiteName: UUID().uuidString)!
     }
 
     /// 許可があれば1件入れ、残したら（`keptAs` が立った一覧）消す。許可が無ければ入れない

@@ -4,8 +4,8 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// 1.1.83 の案「トランクと旅の画面のデザイン」（2026-11-12 判断）: 主ボタン1つで最後まで・押せばすぐ決まり、
-/// 「取り消す」「ひとつ戻す」で戻す。v2 の値にそろえる
+/// 1.1.83 の案「トランクと旅の画面のデザイン」: 主ボタン1つで最後まで・押せばすぐ決まり、「取り消す」「ひとつ戻す」で
+/// 戻す。v2 の値にそろえる
 final class TrunkEasy183Tests: XCTestCase {
 
     private var root: URL {
@@ -56,7 +56,7 @@ final class TrunkEasy183Tests: XCTestCase {
         XCTAssertEqual(ToastCenter.undoDuration, 6)
     }
 
-    /// 🔴 取り消しに失敗したら、失敗の知らせで一言（黙って消さない・2026-11-12 確かめ役の指摘）
+    /// 🔴 取り消しに失敗したら、失敗の知らせで一言（黙って消さない）
     @MainActor
     func testToastUndoFailureIsTold() async throws {
         let toasts = ToastCenter()
@@ -180,8 +180,8 @@ final class TrunkEasy183Tests: XCTestCase {
 
     // MARK: 部品箱・付け替え（押すとすぐ保存・ひとつ戻す）
 
-    /// 2026-11-23（札 #711）: 持っている部品を押すとその場で付く（シートも付け替えの画面も通らない）。
-    /// 持っていない部品は手に入れ方のシート。「付け替える」の画面と入口はなくした
+    /// 持っている部品を押すとその場で付く（シートも付け替えの画面も通らない）。持っていない部品は手に入れ方のシート。
+    /// 「付け替える」の画面と入口はなくした
     func testPartsBoxAndEquipWiring() throws {
         XCTAssertEqual(TrunkPartsBoxText.undoTitle, "元に戻す")
         XCTAssertEqual(TrunkPartsBoxText.undoSeconds, 3)
@@ -254,8 +254,8 @@ final class TravelScreens183Tests: XCTestCase {
         AppSources.repoRoot
     }
 
-    /// 県の札の写真（その県で撮った自分の写真）と、まれに使う2つの「…」への畳み。
-    /// 2026-11-29 判断（札 #763）: 写真の候補のチップはなくした（写真の県は押さなくても塗る・`VisitedMapModelTests`）
+    /// 県の札の写真（その県で撮った自分の写真）と、まれに使う2つの「…」への畳み。2026-11-29 判断: 写真の候補の
+    /// チップはなくした（写真の県は押さなくても塗る・`VisitedMapModelTests`）
     @MainActor
     func testNearbyHelpers() throws {
         XCTAssertEqual(NearbyPhotos.widerRadius(than: 5), 10)
@@ -274,28 +274,12 @@ final class TravelScreens183Tests: XCTestCase {
 
 }
 
-/// カプセルの機械の失敗の言い分け（本物の口を台本で返す・2026-11-12 確かめ役の指摘）
-final class TrunkGachaFailure183Tests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        session = URLSession(configuration: config)
-        ScriptedProtocol.reset()
-    }
-
-    override func tearDown() {
-        ScriptedProtocol.reset()
-        super.tearDown()
-    }
+/// カプセルの機械の失敗の言い分け（本物の口を台本で返す）
+final class TrunkGachaFailure183Tests: ScriptedTestCase {
 
     @MainActor
     private func loadedModel(coins: Int) async -> TrunkViewModel {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let model = TrunkViewModel(preview: nil)
         model.bind(TrunkService(api: api))
         ScriptedProtocol.script = [.init(match: "/user/trunk", status: 200,
@@ -315,8 +299,8 @@ final class TrunkGachaFailure183Tests: XCTestCase {
         XCTAssertEqual(model.actionError, TrunkGachaText.failed)
     }
 
-    /// 409 allOwned（札 #763）: 読み直して全部そろっていれば一言は出さない（機械が止まった形に替わる）。
-    /// 読み直しても全部そろって見えない・読み直しが落ちたときは、断りの一言を出す
+    /// 409 allOwned: 読み直して全部そろっていれば一言は出さない（機械が止まった形に替わる）。読み直しても全部そろって
+    /// 見えない・読み直しが落ちたときは、断りの一言を出す
     @MainActor
     func testAllOwnedReloadsAndSpeaksWhenStillIncomplete() async {
         let all = TrunkPartCatalog.all.map { "\"\($0.id)\"" }.joined(separator: ",")

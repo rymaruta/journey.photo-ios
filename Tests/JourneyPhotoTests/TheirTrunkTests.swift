@@ -4,28 +4,12 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// 人のトランク（2026-10-18・板 TheirTrunk・TheirInside・ProfileTrunk・TrunkPrivacy）:
-/// 読み方・404 の扱い・地名の無いラベルの描き方・見せる設定と乗車券の送り方・写真の引き方
-final class TheirTrunkTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
+/// 人のトランク（板 TheirTrunk・TheirInside・ProfileTrunk・TrunkPrivacy）:読み方・404 の扱い・地名の無いラベルの描き
+/// 方・見せる設定と乗車券の送り方・写真の引き方
+final class TheirTrunkTests: StubbedTestCase {
 
     private func service() -> TrunkService {
-        TrunkService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                    tokenProvider: StubTokenProvider(token: "t"), session: session))
+        TrunkService(api: .stub(session))
     }
 
     private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
@@ -303,7 +287,7 @@ final class TheirTrunkTests: XCTestCase {
         let contents = TrunkInsideContents(theirs: trunk, name: "丸田")
         XCTAssertTrue(contents.isTheirs)
         XCTAssertEqual(contents.ticketCount, 1, "乗車券はこの人の1枚だけ")
-        // 2026-11-14: 人の物に「わたしの乗車券」と出さない（札は「乗車券」・読み上げは「〇〇さんの乗車券」）
+        // 人の物に「わたしの乗車券」と出さない（札は「乗車券」・読み上げは「〇〇さんの乗車券」）
         XCTAssertEqual(contents.ticketTab, L("乗車券", "Ticket"))
         XCTAssertEqual(contents.ticketTabWidth, 92)
         XCTAssertEqual(contents.ticketLabel, L("丸田さんの乗車券", "丸田\u{2019}s ticket"))
@@ -455,7 +439,7 @@ final class TheirTrunkTests: XCTestCase {
         // 前の版の設定（項目が無い）も読める・オフのまま
         let old = try JSONDecoder().decode(PassSettings.self, from: Data(#"{"enabled":true,"mode":"traveling","cardPhotoId":"p-1","note":"","showsFrom":true}"#.utf8))
         XCTAssertNil(TrunkTicket.wanted(old))
-        // 2026-12-10: 乗車券は切り替えをオンにしたときだけ入ることは、見本のすぐ上の入切の題と説明が言う（見本の一言からは外した）
+        // 乗車券は切り替えをオンにしたときだけ入ることは、見本のすぐ上の入切の題と説明が言う（見本の一言からは外した）
         XCTAssertEqual(TrunkPrivacyText.ticketDetail(PassSettings()), "すれちがいで交換する1枚です")
         XCTAssertFalse(TrunkPrivacyText.seenNote.contains("乗車券"))
         // 選んだ写真を消した・非公開にした人にも、入っていない訳を言う
@@ -632,7 +616,7 @@ final class TheirTrunkTests: XCTestCase {
         XCTAssertFalse(sync.isSending)
     }
 
-    /// 🔴 送っている途中にオフにしたら、もう関係の無い断りの訳を返さない（前はオフにした後に「公開している写真を…」と出た）
+    /// 🔴 送っている途中にオフにしたら、もう関係の無い断りの訳を返さない
     @MainActor
     func testRefusalAfterTurningOffIsNotReported() async {
         let gate = Gate(holds: 1)

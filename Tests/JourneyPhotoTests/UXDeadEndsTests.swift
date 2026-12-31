@@ -11,15 +11,6 @@ final class UXDeadEndsTests: XCTestCase {
 
     // MARK: - 道具
 
-    private func slice(_ text: String, from start: String, to end: String) -> String {
-        guard let head = text.range(of: start) else { return "" }
-        let rest = text[head.lowerBound...]
-        guard let tail = rest.range(of: end, range: rest.index(after: rest.startIndex)..<rest.endIndex) else {
-            return String(rest)
-        }
-        return String(rest[..<tail.lowerBound])
-    }
-
     private func spot(_ id: String, lat: Double?, lng: Double?, slug: String? = nil,
                       stage: String = "published") throws -> OfficialSpot {
         var fields = ["\"spotId\":\"\(id)\"", "\"slug\":\"\(slug ?? id)\"", "\"name\":\"[\(id)]\"", "\"stage\":\"\(stage)\""]
@@ -47,13 +38,13 @@ final class UXDeadEndsTests: XCTestCase {
     /// 画面がこの見分けを通り、既存のログイン画面を出す。送る所でも黙って抜けない
     func testStoryComposerWiresSignInAndNeverSilentlyDrops() async throws {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
-        let body = slice(view, from: "    var body: some View {", to: "    private var composer: some View {")
+        let body = section(view, from: "    var body: some View {", to: "    private var composer: some View {")
         XCTAssertTrue(body.contains("switch Self.stage(userId: auth.userId, isResolving: auth.isResolving)"))
         XCTAssertTrue(body.contains("SignInView(reason: Self.signInReason, signUpReason: SignInPrompt.storySignUp)"), "未ログインでログイン画面を出していない")
         XCTAssertTrue(body.contains("case .compose:\n            composer"))
         XCTAssertFalse(view.contains("let ownerId = auth.userId else { return }"),
                        "送る所で未ログインのまま黙って抜ける道が残っている")
-        let post = slice(view, from: "private func post(waitedSpots:", to: "guard waitedSpots != nil")
+        let post = section(view, from: "private func post(waitedSpots:", to: "guard waitedSpots != nil")
         XCTAssertTrue(post.contains("guard let ownerId = auth.userId else {\n            message = Self.signInReason"))
     }
 
@@ -120,7 +111,7 @@ final class UXDeadEndsTests: XCTestCase {
         // 鍵は自動の結びも見る（結ばれた写真には出さない・表を読む前も出さない・#425）
         XCTAssertTrue(detail.contains("photoLinks == nil ? nil : PhotoTrip.nearbySpotKey(photo: shown, linkedSpotId: linkedSpotId)"))
         XCTAssertTrue(detail.contains("PhotoTrip.nearbySpot(to: shown.coords, in: rows)"))
-        let row = slice(detail, from: "private var nearbySpotRow: some View {", to: "private var inspiredRow")
+        let row = section(detail, from: "private var nearbySpotRow: some View {", to: "private var inspiredRow")
         XCTAssertTrue(row.contains("OfficialSpotView(spot: spot"))
         // 当たり 44 と字の形は、撮影地と観光スポットの行と同じ部品が持つ
         XCTAssertTrue(row.contains("placeLinkLabel("))
@@ -230,7 +221,7 @@ final class UXDeadEndsTests: XCTestCase {
     /// （1つ抜けると、その画面の上に別の投稿の画面が重なる）
     func testPostRequestGateCoversEveryPostScreen() async throws {
         let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
-        let gate = slice(root, from: "private var postScreensShown: [Bool] {", to: "]\n    }")
+        let gate = section(root, from: "private var postScreensShown: [Bool] {", to: "]\n    }")
         let flags = ["showTripImport", "showPhotoUpload", "showStoryComposer", "showPostChoice", "showPostCamera"]
         for flag in flags {
             XCTAssertTrue(root.contains("@State private var \(flag) = false"), "\(flag) が RootView に無い")
@@ -384,10 +375,10 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertTrue(view.contains(".sheet(item: $repliesStory) { target in\n            StoryRepliesLoader(storyId: target.storyId)"))
         XCTAssertTrue(view.contains("open(destination, fromPush: true)"), "通知を押して開いた回がシートを通らない")
         // 返信のシートが出たまま別の行き先へ行くときは閉じる（シートの下で積まれて見えない）
-        let open = slice(view, from: "private func open(_ target:", to: "private var emptyState")
+        let open = section(view, from: "private func open(_ target:", to: "private var emptyState")
         XCTAssertTrue(open.contains("repliesStory = nil\n            opened = Self.box(for: target"))
         // 積む道には返信の一覧を置かない（自分の NavigationStack を持つので入れ子になる）
-        let destination = slice(view, from: "extension NotificationsViewModel.Route: BoxedPage", to: "StoryRepliesSheet(")
+        let destination = section(view, from: "extension NotificationsViewModel.Route: BoxedPage", to: "StoryRepliesSheet(")
         XCTAssertTrue(destination.contains("UserProfileView(userId: userId)"), "行き先を読み取れていない")
         XCTAssertFalse(destination.contains("StoryRepliesLoader"))
         let loader = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryRepliesSheet.swift")
@@ -437,7 +428,7 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertTrue(NotificationsView.opensPushTarget(badge, blocked: ["a"]), "送り手の無い通知まで止めた")
         // 押した通知の行き先を受け取るのはお知らせ画面だけで、そこで止める
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift")
-        let task = slice(view, from: ".task(id: router.openActivityRequests)", to: ".sheet(item: $repliesStory)")
+        let task = section(view, from: ".task(id: router.openActivityRequests)", to: ".sheet(item: $repliesStory)")
         XCTAssertTrue(task.contains("Self.opensPushTarget(target, blocked: hidden.blockedUserIds),\n                  let destination = model.route(for: target)"))
     }
 

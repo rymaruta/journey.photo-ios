@@ -4,8 +4,8 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// グループの写真（共同アルバム・2026-12-11・札 #875 の 6）の決まり。
-/// サーバーの形は journey.photo-web 枝 `claude/group-album` の `api-user/src/groups.ts`（`readAlbum`・`openAlbum`）から写した
+/// グループの写真（共同アルバム・札 #875 の 6）の決まり。サーバーの形は journey.photo-web 枝 `claude/group-album` の
+/// `api-user/src/groups.ts`（`readAlbum`・`openAlbum`）から写した
 final class GroupAlbumTests: XCTestCase {
 
     private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
@@ -70,7 +70,7 @@ final class GroupAlbumTests: XCTestCase {
     func testTabsAreChatThenPhotos() {
         XCTAssertEqual(GroupScreenTab.allCases, [.chat, .photos])
         XCTAssertEqual(GroupScreenTab.photos.tabIdentifier, "group.tab.photos")
-        // 写真を見ている間は会話を読まない（読むと、届いた通が帯も印も無いまま既読になる・2026-12-25）
+        // 写真を見ている間は会話を読まない（読むと、届いた通が帯も印も無いまま既読になる）
         XCTAssertTrue(GroupScreenTab.chat.readsChat)
         XCTAssertFalse(GroupScreenTab.photos.readsChat, "写真を見ている間に会話を既読にする")
     }
@@ -98,8 +98,8 @@ final class GroupAlbumTests: XCTestCase {
     }
 
     func testReloadKeepsTheLaterPagesAndTheirCursor() {
-        // 前は 2 頁読んでいた（a b | c d・まだ続きあり）。読み直すと新しい1枚が増え、最初の頁から b が押し出された。
-        // 🔴 b が抜けない（つなぎ目は最初の頁の最後の写真の id で探す）。続きの位置は前のまま
+        // 読み直すと新しい1枚が増え、最初の頁から b が押し出された。🔴 b が抜けない（つなぎ目は最初の頁の最後の写真の
+        // id で探す）。続きの位置は前のまま
         let merged = AlbumPaging.merged(first: .init(photos: [photo("new"), photo("a")], next: "a"),
                                         previous: .init(photos: [photo("a"), photo("b"), photo("c"), photo("d")], next: "d"))
         XCTAssertEqual(merged.photos.map(\.id), ["new", "a", "b", "c", "d"])
@@ -128,13 +128,10 @@ final class GroupAlbumTests: XCTestCase {
     func testPresetAlbumIsChosenIsNotADraftAndSurvivesLoadingAlbums() async {
         ScriptedProtocol.reset()
         ScriptedProtocol.script = [.init(match: "/albums", status: 200, body: #"{"albums":[{"id":"mine","title":"夏"}]}"#)]
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = ScriptedProtocol.session()
         let api = APIClient(baseURL: URL(string: "https://group-album.example.test")!,
                             tokenProvider: StubTokenProvider(token: "t"), session: session)
-        let model = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                    photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let model = UploadViewModel(stub: session, api: api)
         let group = Album(id: "g-album", title: "金沢の3人", createdAt: nil, memberCount: nil, inviteToken: nil, inviteExpiresAt: nil)
         model.preset(album: group)
         XCTAssertEqual(model.selectedAlbumId, "g-album")
@@ -162,10 +159,8 @@ final class GroupAlbumTests: XCTestCase {
     private static let albumHost = "group-album-model.example.test"
 
     private func groups(tokens: TokenProviding = StubTokenProvider(token: "t")) -> GroupService {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
         return GroupService(api: APIClient(baseURL: URL(string: "https://\(Self.albumHost)")!,
-                                           tokenProvider: tokens, session: URLSession(configuration: config)))
+                                           tokenProvider: tokens, session: ScriptedProtocol.session()))
     }
 
     private func page(_ ids: [String], next: String?) -> String {

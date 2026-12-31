@@ -7,7 +7,7 @@ import UIKit
 import FoundationNetworking
 #endif
 
-/// 見直しの画面から、投稿の画面を通らずに送る道（`TripPoster`・`TripPostCenter`・2026-12-28）
+/// 見直しの画面から、投稿の画面を通らずに送る道（`TripPoster`・`TripPostCenter`）
 @MainActor
 final class TripPosterTests: XCTestCase {
 
@@ -19,9 +19,7 @@ final class TripPosterTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        session = URLSession(configuration: config)
+        session = ScriptedProtocol.session()
         ScriptedProtocol.reset()
         BackgroundWindow.beginTask = { _, _ in UIBackgroundTaskIdentifier(rawValue: 1) }
         BackgroundWindow.endTask = { _ in }
@@ -52,8 +50,7 @@ final class TripPosterTests: XCTestCase {
     }
 
     private func model(readable: Set<String> = ["k0", "k1"], discovery: APIClient? = nil) -> UploadViewModel {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!, tokenProvider: StubTokenProvider(token: "t"),
-                            session: session)
+        let api = APIClient.stub(session)
         let model = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
                                     photos: PhotoService(api: api), discovery: DiscoveryService(api: discovery ?? api))
         model.locationPreference = UploadLocationPreference(defaults: defaults)
@@ -571,7 +568,7 @@ final class TripPosterTests: XCTestCase {
         XCTAssertEqual(taken.tripPlan?.word, plan.word)
     }
 
-    /// 残りの1枚だけを送った回も、前に載せた分と合わせて一冊ができていれば「見る」を付ける（2026-12-30）。はじめての1枚なら付けない
+    /// 残りの1枚だけを送った回も、前に載せた分と合わせて一冊ができていれば「見る」を付ける。はじめての1枚なら付けない
     func testLastPhotoOfATripStillOffersTheBook() async throws {
         for earlier in [true, false] {
             script()

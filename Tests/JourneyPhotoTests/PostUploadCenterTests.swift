@@ -5,7 +5,7 @@ import UIKit
 import FoundationNetworking
 #endif
 
-/// **「投稿する」で画面を閉じ、裏で送る**（2026-11-18 owner 採用・案 B2「投稿を送る」・`PostUploadCenter`）。
+/// **「投稿する」で画面を閉じ、裏で送る**（案 B2「投稿を送る」・`PostUploadCenter`）。
 ///
 /// 🔴 守ること:
 /// - 画面（`UploadView`）を閉じても、係が画面のモデルを持って送り終える（裏の猶予 `BackgroundWindow` も取る）
@@ -22,9 +22,7 @@ final class PostUploadCenterTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        session = URLSession(configuration: config)
+        session = ScriptedProtocol.session()
         ScriptedProtocol.reset()
         begun = []
         BackgroundWindow.beginTask = { [unowned self] name, _ in
@@ -45,14 +43,12 @@ final class PostUploadCenterTests: XCTestCase {
     }
 
     private func api() -> APIClient {
-        APIClient(baseURL: URL(string: "https://api.example.test")!,
-                  tokenProvider: StubTokenProvider(token: "t"), session: session)
+        APIClient.stub(session)
     }
 
     /// 投稿の画面が作るのと同じモデル（下書きと送信の控えの置き場つき・持ち主 "a"）
     private func model(titles: [String] = ["雲海"]) -> UploadViewModel {
-        let model = UploadViewModel(uploads: UploadService(api: api(), session: session), albums: AlbumService(api: api()),
-                                    photos: PhotoService(api: api()), discovery: DiscoveryService(api: api()))
+        let model = UploadViewModel(stub: session, api: api())
         model.locationPreference = UploadLocationPreference(defaults: UserDefaults(suiteName: UUID().uuidString)!)
         model.drafts = UploadDraftStore(defaults: draftDefaults, directory: draftDirectory)
         model.autoDrafts = UploadDraftStore(defaults: draftDefaults, directory: draftDirectory, slot: .auto)
@@ -176,8 +172,8 @@ final class PostUploadCenterTests: XCTestCase {
         XCTAssertNil(released, "送り終えたのにモデルを持ち続けている")
     }
 
-    /// 🔴 言い方を決めている間に「投稿しました」の1枚が出たら、知らせは出さない（1枚の後ろから知らせが出る順にしない・
-    /// 2026-11-23 確かめ役の指摘）。出ていなければ、ふつうに知らせる
+    /// 🔴 言い方を決めている間に「投稿しました」の1枚が出たら、知らせは出さない（1枚の後ろから知らせが出る
+    /// 順にしない）。出ていなければ、ふつうに知らせる
     func testNoticeIsDroppedWhenTheSummaryOpenedWhileDeciding() async {
         for opensSummary in [true, false] {
             scriptSuccess()
@@ -487,13 +483,13 @@ final class PostUploadCenterTests: XCTestCase {
         XCTAssertTrue(row.contains("let ring = UploadRing.of(story: uploads.phase, post: posts.phase)"))
         XCTAssertTrue(row.contains("if let job = posts.failedJob { posts.requestEditing(job.id) }"),
                       "輪の「投稿の画面で直す」がアプリの根の口を通らない")
-        // 🔴 「直す」はアプリの根（`RootView`）で受けて開く——どのタブにいても開く（2026-11-18 確かめ役の指摘:
-        // ホームの輪だけが受けていて、ほかのタブで知らせの「直す」を押しても開かなかった）
+        // 🔴 「直す」はアプリの根（`RootView`）で受けて開く——どのタブにいても開く（確かめ役の指摘:ホームの輪だけが
+        // 受けていて、ほかのタブで知らせの「直す」を押しても開かなかった）
         XCTAssertFalse(row.contains("posts.editRequest"), "「直す」をホームの輪だけで受けている（ほかのタブで開かない）")
         let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains(".onChange(of: postUploads.editRequest) { _, id in"), "「直す」をアプリの根で受けていない")
         XCTAssertTrue(root.contains("if let model = postUploads.takeForEditing(id) { editingPost = EditingPost(model: model) }"))
-        // 🔴 ほかの画面が出ている間は係から外さずに待つ（札 #692: 外してからシートを出せず、投稿が消えた）
+        // 🔴 ほかの画面が出ている間は係から外さずに待つ（外してからシートを出せず、投稿が消えた）
         let request = try XCTUnwrap(root.range(of: ".onChange(of: postUploads.editRequest)"))
         let body = String(root[request.lowerBound...].prefix(1400))
         let wait = try XCTUnwrap(body.range(of: "while !Task.isCancelled && (ModalProbe.isPresenting() || ModalProbe.isTransitioning())"),

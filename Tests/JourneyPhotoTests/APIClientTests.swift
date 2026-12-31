@@ -8,29 +8,10 @@ import FoundationNetworking
 ///
 /// 通信は `URLProtocol` で差し替える。ここで見たいのは HTTP の組み立てと
 /// エラーの振り分けで、ネットワークそのものではない。
-final class APIClientTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
+final class APIClientTests: StubbedTestCase {
 
     private func client(token: String?) -> APIClient {
-        APIClient(
-            baseURL: URL(string: "https://api.example.test")!,
-            tokenProvider: StubTokenProvider(token: token),
-            session: session
-        )
+        APIClient.stub(session, token: token)
     }
 
     private struct Payload: Decodable, Equatable { let ok: Bool }
@@ -42,9 +23,8 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(StubProtocol.lastRequest?.value(forHTTPHeaderField: "Authorization"), "Bearer ID-TOKEN")
     }
 
-    /// 🔴 **退会だけは待ち時間を延ばす。** サーバーは写真の多い人で最長およそ23秒
-    /// 掛かり、一律の20秒で切ると「失敗」と出たのにデータは消えていた。
-    /// ほかの口は今までどおり延ばさない
+    /// 🔴 **退会だけは待ち時間を延ばす。** サーバーは写真の多い人で最長およそ23秒掛かり、一律の20秒で切ると「失敗」と
+    /// 出たのにデータは消えていた。ほかの口は今までどおり延ばさない
     func testAccountDeletionWaitsLongerThanOtherCalls() async throws {
         StubProtocol.respond(status: 200, body: #"{"ok":true}"#)
         let api = client(token: "ID-TOKEN")
@@ -77,8 +57,7 @@ final class APIClientTests: XCTestCase {
         XCTAssertNil(StubProtocol.lastRequest?.value(forHTTPHeaderField: "Authorization"))
     }
 
-    /// **エラー本文の日本語をそのまま画面に出せること。**
-    /// api-user の `jsonError` は `{ "error": "..." }` を返す。
+    /// **エラー本文の日本語をそのまま画面に出せること。** api-user の `jsonError` は `{ "error": "..." }` を返す。
     func testServerErrorCarriesJapaneseMessage() async {
         StubProtocol.respond(status: 400, body: #"{"error":"理由を選んでください"}"#)
         do {
@@ -112,8 +91,7 @@ final class APIClientTests: XCTestCase {
         XCTAssertTrue(url.query?.contains("q=") == true, "クエリが付いていない: \(url)")
     }
 
-    /// 本文のある呼び出しは JSON で送る。**nil の項目は載せない**
-    /// （api-user は「未指定＝触らない」と読む）。
+    /// 本文のある呼び出しは JSON で送る。**nil の項目は載せない**（api-user は「未指定＝触らない」と読む）。
     func testEncodesBodyAndOmitsNil() async throws {
         StubProtocol.respond(status: 200, body: #"{"ok":true}"#)
         var patch = ProfilePatch()
@@ -145,8 +123,7 @@ final class StubProtocol: URLProtocol {
     nonisolated(unsafe) private static var body = Data()
     nonisolated(unsafe) private static var error: Error?
     nonisolated(unsafe) private static var _lastRequest: URLRequest?
-    /// `URLProtocol` は `httpBody` を落とすことがあるので、
-    /// `httpBodyStream` から読み直して覚えておく
+    /// `URLProtocol` は `httpBody` を落とすことがあるので、`httpBodyStream` から読み直して覚えておく
     nonisolated(unsafe) private static var _lastBody: Data?
     /// 本文を届いた順に全部。**同じ口を何度も叩く流れ**（1件ずつ送る同期）で、どれを送ったかを見る
     nonisolated(unsafe) private static var _bodies: [Data] = []
@@ -157,27 +134,25 @@ final class StubProtocol: URLProtocol {
     /// 順番に返す応答。**使い切ったら最後のものを返し続ける**
     /// （「断られてから引き直す」のような2手の流れを書くのに要る）
     nonisolated(unsafe) private static var queue: [(Int, Data)] = []
-    /// 道ごとの応答。**1つの試験で2つの口を叩き分ける**のに要る
-    /// （公開プロフィールと公開一覧は別の入れ物から来る）。
+    /// 道ごとの応答。**1つの試験で2つの口を叩き分ける**のに要る（公開プロフィールと公開一覧は別の入れ物から来る）。
     /// 空のときは今までどおり `status`/`body`/`queue` だけで返す
     nonisolated(unsafe) private static var routes: [(path: String, status: Int, body: Data, delay: TimeInterval)] = []
-    /// 応答に付ける種別（`Content-Type`）。**既定は付けない**——本物の
-    /// 応答を写しているのは「キャプティブポータルが 200 で HTML を返す」
-    /// 経路だけで、そこを試すときにだけ指定する
+    /// 応答に付ける種別（`Content-Type`）。**既定は付けない**——本物の応答を写しているのは「キャプティブポータルが 200
+    /// で HTML を返す」経路だけで、そこを試すときにだけ指定する
     nonisolated(unsafe) private static var contentType: String?
-    /// 応答に足す見出し（`ETag` など）。**既定は無し**。条件付きの取得
-    /// （`ConditionalGetTests`）を試すときにだけ入れる
+    /// 応答に足す見出し（`ETag` など）。**既定は無し**。条件付きの取得（`ConditionalGetTests`）を試すときにだけ入れる
     nonisolated(unsafe) private static var _responseHeaders: [String: String] = [:]
     /// 届いた要求を全部（見出しを見るため）
     nonisolated(unsafe) private static var _allRequests: [URLRequest] = []
 
-    /// 🔴 **決め打ちの中身は錠で守る**（2026-12-11・Mac run 2370 で `PhotoMapViewModelTests` が `reset` のあたりで止まった）。
+    /// 🔴 **決め打ちの中身は錠で守る**（Mac run 2370 で `PhotoMapViewModelTests` が `reset` のあたりで止まった）。
     /// 要求は URLSession の糸で `startLoading` に来る。前の試験の裏の通信（地図の索引・結びの表など）が残っていると、
-    /// 次の試験の `reset`／`respond`（試験の糸）と同時に配列を書き換え、壊れた中身で応答を返さない・落ちることがあった。
-    /// 試験が読む値（`requests` など）も錠を通して読む・書くのは `setHeaders`／`clearRequests` から
+    /// 次の試験の `reset`／`respond`（試験の糸）と同時に配列を書き換え、壊れた中身で応答を
+    /// 返さない・落ちることがあった。試験が読む値（`requests` など）も錠を通して読む・書くのは
+    /// `setHeaders`／`clearRequests` から
     private static let lock = NSLock()
 
-    /// 試験が読む値は錠を通して写しを返す（裏の通信が書いている最中に読まない・2026-12-11 見直しの指摘）
+    /// 試験が読む値は錠を通して写しを返す（裏の通信が書いている最中に読まない）
     private static func locked<T>(_ read: () -> T) -> T {
         lock.lock(); defer { lock.unlock() }
         return read()
@@ -230,8 +205,7 @@ final class StubProtocol: URLProtocol {
         self.body = Data(body.utf8)
         self.error = nil
         self.contentType = contentType
-        // **順番返しの残りを捨てる。** 残すとこの指定が黙って無視され、
-        // 「落ちるはずの経路」を通らないまま緑になる
+        // **順番返しの残りを捨てる。** 残すとこの指定が黙って無視され、「落ちるはずの経路」を通らないまま緑になる
         self.queue = []
     }
 
@@ -242,11 +216,10 @@ final class StubProtocol: URLProtocol {
         routes.append((path, status, Data(body.utf8), 0))
     }
 
-    /// 🔴 **使わない。** 応答を遅らせると別のスレッドから `client` を叩くことになり、
-    /// Linux の Foundation でまれに（約1%）落ちる。遅い口は要求の手前に `Gate` を
-    /// 掛けて作る（`TestGate.swift`）。**残しているのは、並行して進んでいる枝の
-    /// 試験がまだ使っているため**（消すと、それらが main を取り込んだ時点で
-    /// ビルドが止まる）。移し終えたら消す
+    /// 🔴 **使わない。** 応答を遅らせると別のスレッドから `client` を叩くことになり、Linux の Foundation でまれに
+    /// （約1%）落ちる。遅い口は要求の手前に `Gate` を掛けて作る（`TestGate.swift`）。**残しているのは、並行して
+    /// 進んでいる枝の試験がまだ使っているため**（消すと、それらが main を取り込んだ時点でビルドが止まる）。移し終えたら
+    /// 消す
     @available(*, deprecated, message: "応答の遅延は Linux で落ちる。要求の手前に Gate を掛ける（TestGate.swift）")
     static func respond(path: String, status: Int, body: String, delay: TimeInterval) {
         lock.lock(); defer { lock.unlock() }
@@ -314,8 +287,8 @@ final class StubProtocol: URLProtocol {
         let response = HTTPURLResponse(
             url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers
         )!
-        // 遅らせる回は別の糸から呼ぶので @Sendable（中身は決めた値の写し・2026-11-25 Swift 6）
-        // URLProtocol は Sendable にできない（SDK が断っている）ので、この要求の係を `nonisolated(unsafe)` で渡す（2026-11-25 判断・試験だけ）
+        // 遅らせる回は別の糸から呼ぶので @Sendable（中身は決めた値の写し・2026-11-25 Swift 6）URLProtocol は Sendable
+        // にできない（SDK が断っている）ので、この要求の係を `nonisolated(unsafe)` で渡す（試験だけ）
         let reply = body
         nonisolated(unsafe) let me = self
         let deliver: @Sendable () -> Void = {
@@ -361,12 +334,10 @@ final class AuthExpiryTests: XCTestCase {
 
     /// **403 は「期限切れ」ではない（2026-09-21 に改めた）。**
     ///
-    /// 以前は 401 とまとめて「ログインし直してください」と出していたが、
-    /// 403 は**ログインできているのに権限が無い**状態で、ログインし直しても
-    /// 直らない（登録直後に権限を配る処理が落ちたとき）。Web は同じ
-    /// 取り違えで、ログイン画面と元の画面を**無限に往復**させていた
-    /// （`lib/hooks/useMemberGate.ts` の経緯）。言い分けは
-    /// `AuthStatusMessageTests` が見張る。
+    /// 以前は 401 とまとめて「ログインし直してください」と出していたが、403 は**ログインできているのに権限が無い**
+    /// 状態で、ログインし直しても直らない（登録直後に権限を配る処理が落ちたとき）。Web は同じ取り違えで、ログイン画面と
+    /// 元の画面を**無限に往復**させていた（`lib/hooks/useMemberGate.ts` の経緯）。言い分けは`AuthStatusMessageTests` が
+    /// 見張る。
     func testForbiddenIsNotExpiry() {
         XCTAssertFalse(APIError.server(status: 403, message: "").isAuthExpired)
         XCTAssertTrue(APIError.server(status: 403, message: "").isForbidden)
@@ -382,10 +353,9 @@ final class AuthExpiryTests: XCTestCase {
 
 /// 401 と 403 の言い分け。
 ///
-/// **403 は「ログインし直して」ではない。** ログインできているのに権限が
-/// 無い状態で、ログインし直しても直らない（登録直後に権限を配る処理が
-/// 落ちたときに起きる）。Web は同じ取り違えで、ログイン画面と元の画面を
-/// **無限に往復**させていた（`lib/hooks/useMemberGate.ts` の経緯）。
+/// **403 は「ログインし直して」ではない。** ログインできているのに権限が無い状態で、ログインし直しても直らない
+/// （登録直後に権限を配る処理が落ちたときに起きる）。Web は同じ取り違えで、ログイン画面と元の画面を**無限に
+/// 往復**させていた（`lib/hooks/useMemberGate.ts` の経緯）。
 final class AuthStatusMessageTests: XCTestCase {
 
     func testExpiredSessionFor401() {
@@ -411,19 +381,16 @@ final class AuthStatusMessageTests: XCTestCase {
 final class RequestCancellationTests: XCTestCase {
 
     private func session() -> URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         StubProtocol.reset()
         StubProtocol.respond(status: 200, body: #"{"ok":true}"#)
-        return URLSession(configuration: config)
+        return StubProtocol.session()
     }
 
     private struct Payload: Decodable { let ok: Bool }
 
     /// API: 要求を出さず、取り消しとして返す（`APIClient` は取り消しを失敗の文にしない）
     func testCancelledCallDoesNotReachTheNetwork() async {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session())
+        let api = APIClient.stub(session())
         // メインアクターの上で作るので、下の cancel() より先には走らない
         // （Task.detached や別の actor で作ると、この順は保証されない）
         let task = Task { try await api.authorized(.get, "/user/profile", as: Payload.self) }

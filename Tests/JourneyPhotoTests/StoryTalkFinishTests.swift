@@ -4,7 +4,7 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// ストーリーと会話の仕上げ（2026-12-27）。画面に何を出すかの決まりを、値と動きで確かめる
+/// ストーリーと会話の仕上げ。画面に何を出すかの決まりを、値と動きで確かめる
 @MainActor
 final class StoryTalkFinishTests: XCTestCase {
 
@@ -55,10 +55,8 @@ final class StoryTalkFinishTests: XCTestCase {
 
     private func api(_ status: Int) -> APIClient {
         StubProtocol.respond(status: status, body: status == 200 ? #"{"trips":[],"groups":[],"invites":[]}"# : #"{"error":"x"}"#)
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         return APIClient(baseURL: URL(string: "https://api.example.test")!, tokenProvider: StubTokenProvider(token: "t"),
-                         session: URLSession(configuration: config), retryPause: { _ in })
+                         session: StubProtocol.session(), retryPause: { _ in })
     }
 
     /// 1回も読めていない失敗だけを言う。口が無いサーバー（404）は失敗ではない。人が替わったら初めから

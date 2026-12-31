@@ -4,27 +4,11 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// 旅のトランクの細かい直し（2026-10-17・見直しの続き）を振る舞いで見張る
-final class TrunkFollowUpTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        session = URLSession(configuration: config)
-        ScriptedProtocol.reset()
-    }
-
-    override func tearDown() {
-        ScriptedProtocol.reset()
-        super.tearDown()
-    }
+/// 旅のトランクの細かい直し（見直しの続き）を振る舞いで見張る
+final class TrunkFollowUpTests: ScriptedTestCase {
 
     private func api() -> APIClient {
-        APIClient(baseURL: URL(string: "https://api.example.test")!, tokenProvider: StubTokenProvider(token: "t"),
-                  session: session)
+        APIClient.stub(session)
     }
 
     private func freshDefaults() -> UserDefaults {

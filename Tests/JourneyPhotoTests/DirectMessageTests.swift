@@ -4,36 +4,19 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// メッセージ（DM・第1段・札 #505・2026-11-10）の試験。
+/// メッセージ（DM・第1段）の試験。
 ///
 /// サーバー（`api-user/src/dm.ts`・本番 journey.photo-web main 2b9a4384）の応答の形・断り（`code`）・規則を、
 /// 画面を持たない層（`DMService`・`DMRules`・`DMThreadLog`・`DMInbox`・`DMReplyGate`）で確かめる。
 /// 画面の配線は元のファイルを読んで見張る（Linux では SwiftUI を描けない）
-final class DirectMessageTests: XCTestCase {
+final class DirectMessageTests: StubbedTestCase {
 
     private static let me = "11111111-1111-4111-8111-111111111111"
     private static let peer = "22222222-2222-4222-8222-222222222222"
     private static let conv = "\(me)_\(peer)"
 
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
-
     private func service() -> DMService {
-        DMService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                 tokenProvider: StubTokenProvider(token: "t"), session: session,
-                                 retryPause: { _ in }))
+        DMService(api: APIClient.stub(session, retryPause: { _ in }))
     }
 
     private func decode<T: Decodable>(_ json: String, as type: T.Type) throws -> T {
@@ -445,8 +428,7 @@ final class DirectMessageTests: XCTestCase {
 
     /// 返信の応答を読む口: 欄を返す・読めない応答でも返信は成功（今までの作り）
     func testStoryServiceReplyReturnsOutcome() async throws {
-        let stories = StoryService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                                 tokenProvider: StubTokenProvider(token: "t"), session: session))
+        let stories = StoryService(api: .stub(session))
         StubProtocol.respond(status: 200, body: #"{"success":true,"dm":null,"dmSkipped":"requestUrl"}"#)
         let outcome = try await stories.reply(id: "story-1", text: "https://example.com")
         XCTAssertEqual(outcome.skipped, "requestUrl")
@@ -458,9 +440,7 @@ final class DirectMessageTests: XCTestCase {
     /// 返信と反応の送り直しは同じ鍵（`id`）。打ち直した文、別のストーリー、返信と反応の別、送れたあとの同じ文は新しい鍵。
     /// 人が替わったら、前の人の鍵は使わない
     func testStoryReplyResendKeepsTheId() async throws {
-        let stories = StoryService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                                 tokenProvider: StubTokenProvider(token: "t"), session: session,
-                                                 retryPause: { _ in }))
+        let stories = StoryService(api: APIClient.stub(session, retryPause: { _ in }))
         let store = Locked(TypingDrafts())
         TypingDrafts.userChanged(to: "u1", in: store)
         func send(_ field: String, _ value: String, to story: String = "s1", lands: Bool = false) async throws -> String {
@@ -591,11 +571,9 @@ final class DirectMessageMainActorTests: XCTestCase {
 
     /// 受信箱の口。**要求を出す手前で止められる**（`Gate`・応答を遅らせない・`TestGate.swift` の注記）
     private func service(gate: Gate? = nil) -> DMService {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         return DMService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
                                         tokenProvider: StubTokenProvider(token: "t"),
-                                        session: URLSession(configuration: config),
+                                        session: StubProtocol.session(),
                                         retryPause: { _ in },
                                         beforeRequest: gate.map { gate in { @Sendable (_: URLRequest) async in await gate.wait() } }))
     }
@@ -604,9 +582,9 @@ final class DirectMessageMainActorTests: XCTestCase {
         #"{"items":[{"id":"\#(id)","peerId":"p-\#(id)","name":"\#(id)","t":"2026-11-09T00:00:00.000Z","excerpt":"x","unread":\#(unread),"state":"inbox"}],"unread":\#(unread),"requestCount":0}"#
     }
 
-    /// **最初の読み込みの途中に手元で変えても、読めた一覧を捨てない**（2026-11-10 レビュー指摘3）。
-    /// プッシュから会話が先に積まれると、受信箱を読み終える前に会話が既読の印を置く。
-    /// 世代を進めて答えを捨てると、空の一覧を「読めた」にしてしまう
+    /// **最初の読み込みの途中に手元で変えても、読めた一覧を捨てない**（レビュー指摘3）。プッシュから会話が先に
+    /// 積まれると、受信箱を読み終える前に会話が既読の印を置く。世代を進めて答えを捨てると、空の一覧を「読めた」
+    /// にしてしまう
     func testApplyDuringFirstLoadKeepsTheAnswer() async {
         StubProtocol.reset()
         defer { StubProtocol.reset() }
@@ -642,8 +620,8 @@ final class DirectMessageMainActorTests: XCTestCase {
         XCTAssertEqual(store.inbox.items.map(\.id), ["new"], "古い答えが新しい答えを上書きした")
     }
 
-    /// 読めたあとの読み直しの途中に既読を置いても、読めた答えを捨てない（札 #694: 1対1の会話は開くたびに既読を置くので、
-    /// 通知から開いた会話の行が受信箱を閉じるまで出なかった）。置いた既読は読めた答えに重ねる
+    /// 読めたあとの読み直しの途中に既読を置いても、読めた答えを捨てない（1対1の会話は開くたびに既読を置くので、通知から
+    /// 開いた会話の行が受信箱を閉じるまで出なかった）。置いた既読は読めた答えに重ねる
     func testApplyDuringLaterRefreshKeepsTheAnswer() async {
         StubProtocol.reset()
         defer { StubProtocol.reset() }
@@ -661,7 +639,7 @@ final class DirectMessageMainActorTests: XCTestCase {
         XCTAssertEqual(store.inbox.items.first?.unread, 0, "読み直しの途中に置いた既読の印が消えた")
     }
 
-    /// 読み直しが失敗したら、途中に置いた既読の控えを捨てる（次の答えに古い既読を重ねて、その後に届いた未読を消さない・札 #694）
+    /// 読み直しが失敗したら、途中に置いた既読の控えを捨てる（次の答えに古い既読を重ねて、その後に届いた未読を消さない）
     func testFailedRefreshDropsPendingChanges() async {
         StubProtocol.reset()
         defer { StubProtocol.reset() }
@@ -680,18 +658,16 @@ final class DirectMessageMainActorTests: XCTestCase {
         XCTAssertEqual(store.inbox.items.first?.unread, 3, "失敗した回の既読を次の答えに重ね、新しい未読を消した")
     }
 
-    /// グループの一覧の読み直しの途中に手元で変えても、読めた答えを捨てずに重ねる（札 #694 の確かめ役）
+    /// グループの一覧の読み直しの途中に手元で変えても、読めた答えを捨てずに重ねる
     func testApplyGroupsDuringRefreshKeepsTheAnswer() async {
         StubProtocol.reset()
         defer { StubProtocol.reset() }
         let answer = #"{"groups":[{"groupId":"g1","name":null,"displayName":"けん、みお","faces":[],"memberCount":3,"createdAt":"2026-11-20T00:00:00.000Z","state":"member","unread":2,"updatedAt":"2026-11-20T00:00:00.000Z"},{"groupId":"g2","name":null,"displayName":"新しいグループ","faces":[],"memberCount":3,"createdAt":"2026-11-20T00:00:00.000Z","state":"member","unread":0,"updatedAt":"2026-11-20T00:00:00.000Z"}],"invites":[]}"#
         StubProtocol.respond(status: 200, body: answer)
         let gate = Gate(holds: 1)
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         let groups = GroupService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
                                                  tokenProvider: StubTokenProvider(token: "t"),
-                                                 session: URLSession(configuration: config), retryPause: { _ in },
+                                                 session: StubProtocol.session(), retryPause: { _ in },
                                                  beforeRequest: { _ in await gate.wait() }))
         let store = DMInboxStore()
         let task = Task { await store.refreshGroups(service: groups, owner: "u1") }
@@ -704,18 +680,16 @@ final class DirectMessageMainActorTests: XCTestCase {
         XCTAssertEqual(store.groups.groups.first { $0.id == "g1" }?.unread, 0, "途中に置いた既読が答えに重なっていない")
     }
 
-    /// グループの一覧の読み直しが2本重なっても、古い答えが新しい答えを上書きしない（札 #694）
+    /// グループの一覧の読み直しが2本重なっても、古い答えが新しい答えを上書きしない
     func testOlderGroupRefreshDoesNotOverwriteNewer() async {
         StubProtocol.reset()
         defer { StubProtocol.reset() }
         let newer = #"{"groups":[{"groupId":"g1","name":null,"displayName":"けん、みお","faces":[],"memberCount":3,"createdAt":"2026-11-20T00:00:00.000Z","state":"member","unread":0,"updatedAt":"2026-11-20T00:00:00.000Z"}],"invites":[]}"#
         StubProtocol.respondInOrder([(200, newer), (200, #"{"groups":[],"invites":[]}"#)])
         let gate = Gate(holds: 1)
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         let groups = GroupService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
                                                  tokenProvider: StubTokenProvider(token: "t"),
-                                                 session: URLSession(configuration: config), retryPause: { _ in },
+                                                 session: StubProtocol.session(), retryPause: { _ in },
                                                  beforeRequest: { _ in await gate.wait() }))
         let store = DMInboxStore()
         let first = Task { await store.refreshGroups(service: groups, owner: "u1") }
@@ -785,18 +759,16 @@ final class DirectMessageMainActorTests: XCTestCase {
         XCTAssertFalse(store.hasUnread(hiding: []))
     }
 
-    /// 旅行プランの会話の未読も、受信箱を開く前から吹き出しの点に出す（2026-12-25）
+    /// 旅行プランの会話の未読も、受信箱を開く前から吹き出しの点に出す
     func testUnreadTripChatShowsTheDot() async {
         StubProtocol.reset()
         defer { StubProtocol.reset() }
         func body(unread: Int) -> String {
             #"{"trips":[{"planId":"p1","title":"金沢","members":[{"id":"u1","name":"わたし"},{"id":"u2","name":"あお"}],"unread":\#(unread)},{"planId":"solo","title":"ひとり","members":[{"id":"u1","name":"わたし"}],"unread":3}]}"#
         }
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         let trips = TripShareService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
                                                     tokenProvider: StubTokenProvider(token: "t"),
-                                                    session: URLSession(configuration: config), retryPause: { _ in }))
+                                                    session: StubProtocol.session(), retryPause: { _ in }))
         let store = DMInboxStore()
         store.setForTesting(.empty, owner: "u1")
         StubProtocol.respond(status: 200, body: body(unread: 2))

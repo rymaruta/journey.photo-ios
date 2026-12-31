@@ -4,9 +4,9 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 起動の要求の山を均す仕組み（2026-11-07・本番 Lambda の同時実行上限 10 でスロットルになる件）。
-/// 同時数の絞り（`RequestLimiter`）・503/429 の1回だけの再試行（`APIClient`）・起動同期の遅らせ（`LaunchDeferral`）・
-/// 診断ログの整形（`DiagnosticsSummary`）。
+/// 起動の要求の山を均す仕組み（本番 Lambda の同時実行上限 10 でスロットルになる件）。同時数の絞り
+/// （`RequestLimiter`）・503/429 の1回だけの再試行（`APIClient`）・起動同期の遅らせ（`LaunchDeferral`）・診断ログの整形
+/// （`DiagnosticsSummary`）。
 
 // MARK: - 同時数の絞り
 
@@ -77,9 +77,7 @@ final class RequestLimiterTests: XCTestCase {
 
 // MARK: - 503・429 の再試行
 
-final class APIClientThrottleRetryTests: XCTestCase {
-
-    private var session: URLSession!
+final class APIClientThrottleRetryTests: StubbedTestCase {
 
     /// 待った秒数を覚えるだけ（実際には待たない）
     private final class Pauses: @unchecked Sendable {
@@ -87,19 +85,6 @@ final class APIClientThrottleRetryTests: XCTestCase {
         private var _values: [TimeInterval] = []
         var values: [TimeInterval] { lock.lock(); defer { lock.unlock() }; return _values }
         func add(_ v: TimeInterval) { lock.lock(); _values.append(v); lock.unlock() }
-    }
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
     }
 
     private func client(pauses: Pauses, limit: Int = RequestLimiter.defaultLimit) -> APIClient {
@@ -220,9 +205,8 @@ final class APIClientThrottleRetryTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requestCount, 1)
     }
 
-    /// 🔴 `APIClient` が同時に飛ばすのは `maxConcurrentRequests` 本まで。枠を取った後で止まる要求が
-    /// 2本あれば、3本目以降は通信（`afterAcquire`）に着かない。`transfer` の `limiter.acquire()` を消すと
-    /// 4本全部が着いて落ちる
+    /// 🔴 `APIClient` が同時に飛ばすのは `maxConcurrentRequests` 本まで。枠を取った後で止まる要求が2本あれば、
+    /// 3本目以降は通信（`afterAcquire`）に着かない。`transfer` の `limiter.acquire()` を消すと4本全部が着いて落ちる
     func testApiClientNeverRunsMoreThanTheLimitAtOnce() async throws {
         StubProtocol.respond(status: 200, body: #"{"ok":true}"#)
         let hold = Gate()
@@ -330,7 +314,7 @@ final class APIClientThrottleRetryTests: XCTestCase {
 
     /// 本番の配線は書く枠も共通のものを渡す
     func testProductionWiringUsesTheSharedWriteLimiter() throws {
-        // 本番の APIClient は `APIClient.app(...)` の1か所で作る（2026-12-18・管理 API の口も同じ作り）
+        // 本番の APIClient は `APIClient.app(...)` の1か所で作る（管理 API の口も同じ作り）
         let expected = [("Sources/JourneyPhoto/Core/Networking/PreviewBackend.swift", "writeLimiter: RequestLimiter.sharedWrites"),
                         ("Sources/JourneyPhoto/App/AppEnvironment.swift", "APIClient.app(")]
         for (path, needle) in expected {

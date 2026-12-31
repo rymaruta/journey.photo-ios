@@ -4,23 +4,8 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// 自分の手で貼る画面の保存（2026-10-17 の見直し）: 予定はラベルごと・書き込みの最中でも落とさない
-final class TrunkCommitTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        session = URLSession(configuration: config)
-        ScriptedProtocol.reset()
-    }
-
-    override func tearDown() {
-        ScriptedProtocol.reset()
-        super.tearDown()
-    }
+/// 自分の手で貼る画面の保存: 予定はラベルごと・書き込みの最中でも落とさない
+final class TrunkCommitTests: ScriptedTestCase {
 
     func testPendingPlacesAreKeptPerLabel() {
         var p = TrunkPendingPlaces()
@@ -46,8 +31,7 @@ final class TrunkCommitTests: XCTestCase {
     /// 🔴 書き込みの最中に置き直しても、黙って捨てずに、終わるのを待って送る
     @MainActor
     func testPlaceWaitsForTheOtherWrite() async {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let model = TrunkViewModel(preview: nil)
         model.bind(TrunkService(api: api))
         let body = #"{"pocket":[],"stuck":[\#(label("s-1")),\#(label("s-2"))]}"#
@@ -64,8 +48,7 @@ final class TrunkCommitTests: XCTestCase {
     /// 断られたら refused（画面は置き場を戻す）
     @MainActor
     func testPlaceRefused() async {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let model = TrunkViewModel(preview: nil)
         model.bind(TrunkService(api: api))
         ScriptedProtocol.script = [
@@ -93,8 +76,7 @@ final class TrunkCommitTests: XCTestCase {
     /// 圏外（断りではない失敗）は failed（画面は置き場を残して、閉じずに一言）
     @MainActor
     func testPlaceFailedIsNotRefused() async {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let model = TrunkViewModel(preview: nil)
         model.bind(TrunkService(api: api))
         ScriptedProtocol.script = [

@@ -4,8 +4,8 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// プロフィールの QR（札 #545 の第1段・2026-11-12）。中身は公開プロフィールの URL、読み取りは journey-photo.com の
-/// 人の URL だけを人の頁で開く。入口はマイページの名前の横（owner の決定）
+/// プロフィールの QR。中身は公開プロフィールの URL、読み取りは journey-photo.com の人の URL だけを人の頁で開く。入口は
+/// マイページの名前の横（owner の決定）
 final class ProfileQRTests: XCTestCase {
 
     private let base = URL(string: "https://journey-photo.com")!
@@ -119,7 +119,7 @@ final class ProfileQRTests: XCTestCase {
         XCTAssertEqual(ProfileQRScanResult.resolved(nil, myUserId: uid), .other)
     }
 
-    /// アプリが使うのは更新できる合図（2026-11-12 owner 承認・札 #545）
+    /// アプリが使うのは更新できる合図
     func testAppUsesTheRenewableSource() throws {
         let text = try AppSources.text("Sources/JourneyPhoto/Core/Text/ProfileQR.swift")
         XCTAssertTrue(text.contains("static func current(api: APIClient) -> any ProfileQRSource { ServerProfileQRSource(api: api) }"))
@@ -160,11 +160,9 @@ final class ProfileQRTests: XCTestCase {
     }
 
     private func stubbedSource() -> ServerProfileQRSource {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
                             tokenProvider: StubTokenProvider(token: "ID-TOKEN"),
-                            session: URLSession(configuration: config))
+                            session: StubProtocol.session())
         return ServerProfileQRSource(api: api, base: base)
     }
 
@@ -271,13 +269,13 @@ final class ProfileQRTests: XCTestCase {
         XCTAssertTrue(view.contains("segment(.scan, title: ProfileQRText.scanTab"))
         XCTAssertTrue(view.contains("opened = .opening(.person(userId), over: opened)"))
         XCTAssertTrue(view.contains("switch ProfileQRScanResult.of(code, myUserId: myUserId)"))
-        // 中身は ProfileQRSource の1か所だけが作る（更新できる合図・2026-11-12 owner 承認）
+        // 中身は ProfileQRSource の1か所だけが作る（更新できる合図）
         XCTAssertTrue(view.contains("try await source.code(for: profile.userId)"))
         XCTAssertFalse(view.contains("ProfileQR.url("), "画面が中身を直に作っている")
         XCTAssertFalse(view.contains("ProfileQR.passURL("), "画面が中身を直に作っている")
         XCTAssertTrue(view.contains("given ?? ProfileQRSources.current(api: environment.api)"))
         XCTAssertTrue(view.contains("output.metadataObjectTypes = [.qr]"))
-        // 読み取りを離れた（取り消された）あとにカメラを点けない・点いたら止める（2026-11-12 確かめ役）
+        // 読み取りを離れた（取り消された）あとにカメラを点けない・点いたら止める
         let start = try XCTUnwrap(view.components(separatedBy: "func start() async {").dropFirst().first)
             .components(separatedBy: "func stop()").first ?? ""
         let beforeRun = try XCTUnwrap(start.range(of: "guard !Task.isCancelled else { return }"), "点ける前に取り消しを見ていない")

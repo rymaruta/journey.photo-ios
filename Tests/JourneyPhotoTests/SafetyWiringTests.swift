@@ -147,19 +147,6 @@ final class SafetyWiringTests: XCTestCase {
         return String(text[s.lowerBound..<e.lowerBound])
     }
 
-    /// `parts` がこの順に `text` に現れる
-    private func assertInOrder(_ parts: [String], in text: String, _ what: String,
-                               file: StaticString = #filePath, line: UInt = #line) {
-        var cursor = text.startIndex
-        for part in parts {
-            guard let found = text.range(of: part, range: cursor..<text.endIndex) else {
-                XCTFail("\(what): 「\(part)」が無いか、順が違う", file: file, line: line)
-                return
-            }
-            cursor = found.upperBound
-        }
-    }
-
     private func visitedSources() throws -> [(path: String, text: String)] {
         try AppSources.swiftFiles()
             .filter { $0.path.hasPrefix("Features/Profile/Visited") && !$0.path.dropFirst("Features/Profile/".count).contains("/") }

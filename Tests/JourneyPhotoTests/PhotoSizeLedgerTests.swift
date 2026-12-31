@@ -4,7 +4,7 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// 投稿した直後の写真も、切らずに並べる（寸法の覚え・2026-12-28）
+/// 投稿した直後の写真も、切らずに並べる（寸法の覚え）
 @MainActor
 final class PhotoSizeLedgerTests: XCTestCase {
 
@@ -48,15 +48,13 @@ final class PhotoSizeLedgerTests: XCTestCase {
 
     /// 🔴 サーバーの行（寸法なし）で読み直しても寸法が残る。人が替わったら捨てる
     func testServerRowsKeepTheSize() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
         ScriptedProtocol.script = [
             .init(match: "photos.json", status: 200,
                   body: #"[{"id":"n1","src":"https://x/n1.jpg","published":true,"createdAt":"2026-12-28T00:00:00Z","userId":"a"}]"#),
         ]
         let sizes = PhotoSizeLedger()
         let service = PublicGalleryService(url: URL(string: "https://site.example.test/app/data/photos.json")!,
-                                           session: URLSession(configuration: config),
+                                           session: ScriptedProtocol.session(),
                                            snapshot: PhotoSnapshotStore(fileName: UUID().uuidString),
                                            posted: PostedPhotos.Ledger(), sizes: sizes)
         sizes.note(photoId: "n1", src: "https://x/n1.jpg", size: JPEGSize(width: 900, height: 1200))

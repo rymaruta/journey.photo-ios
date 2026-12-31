@@ -129,22 +129,7 @@ final class DailyQuizTests: XCTestCase {
 }
 
 /// 今日の一問の読み込み（`DailyQuizService`）
-final class DailyQuizServiceTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
+final class DailyQuizServiceTests: StubbedTestCase {
 
     private func service() -> DailyQuizService {
         DailyQuizService(session: session) { URL(string: "https://site.example.test/app/data/quiz/\($0).json")! }
@@ -183,7 +168,7 @@ final class DailyQuizServiceTests: XCTestCase {
         guard case .ready = try await s.fetch(date: "2026-10-01") else { return XCTFail("「無い」を覚えている") }
     }
 
-    /// 取り消された処理は、取り消しのまま返り（「通信できません」にしない・#381）、要求も出さない
+    /// 取り消された処理は、取り消しのまま返り（「通信できません」にしない）、要求も出さない
     func testCancellationIsPreservedAndSendsNoRequest() async {
         let s = service()
         let task = Task {

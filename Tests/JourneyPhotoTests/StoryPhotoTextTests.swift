@@ -4,24 +4,9 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 「文字を書く」と「ひとことを書く」を1つにまとめた（2026-12-22 owner「同じ機能だとおもうまとめて」）。
-/// ひとことにだけ在った働きを、まとめた側に残す: 投稿として残したときの題と読み上げ（`photoText`）、全部の写真に入れる
-final class StoryPhotoTextTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
+/// 「文字を書く」と「ひとことを書く」を1つにまとめた（owner「同じ機能だとおもうまとめて」）。ひとことにだけ在った
+/// 働きを、まとめた側に残す: 投稿として残したときの題と読み上げ（`photoText`）、全部の写真に入れる
+final class StoryPhotoTextTests: StubbedTestCase {
 
     // MARK: - 文に繋ぐ
 
@@ -74,8 +59,7 @@ final class StoryPhotoTextTests: XCTestCase {
     // MARK: - 送る・読む
 
     private func service() -> StoryService {
-        StoryService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                    tokenProvider: StubTokenProvider(token: "t"), session: session))
+        StoryService(api: .stub(session))
     }
 
     private let media = StoryService.UploadedMedia(

@@ -6,27 +6,11 @@ import FoundationNetworking
 
 /// 🔴 **保存の応答が失われたあと、公開範囲を変えてやり直すと 409 が続いた。**
 ///
-/// やり直しは前回の鍵で保存する（`UploadService.stage` の注記）。前回の保存が実は通っていて、
-/// 今回は公開範囲が違うと、サーバーは画像の置き場（`uploads/` と `private/`）が食い違うので
-/// 「この写真は保存済みです。公開範囲は、写真の編集から変えられます」の 409 で断る
-/// （`api-user/src/upload.ts` の `ConditionalCheckFailedException` の枝）。写真は待ち行列に残り、
-/// 押し直しても同じ鍵・同じ 409 で、いつまでも抜けられなかった
-final class UploadRetryVisibilityTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        session = URLSession(configuration: config)
-        ScriptedProtocol.reset()
-    }
-
-    override func tearDown() {
-        ScriptedProtocol.reset()
-        super.tearDown()
-    }
+/// やり直しは前回の鍵で保存する（`UploadService.stage` の注記）。前回の保存が実は通っていて、今回は公開範囲が違うと、
+/// サーバーは画像の置き場（`uploads/` と `private/`）が食い違うので「この写真は保存済みです。公開範囲は、写真の編集から
+/// 変えられます」の 409 で断る（`api-user/src/upload.ts` の `ConditionalCheckFailedException` の枝）。写真は待ち行列に
+/// 残り、押し直しても同じ鍵・同じ 409 で、いつまでも抜けられなかった
+final class UploadRetryVisibilityTests: ScriptedTestCase {
 
     private let presignBody = """
     {"presignedUrl":"https://s3.example.test/put?sig=1",
@@ -40,10 +24,7 @@ final class UploadRetryVisibilityTests: XCTestCase {
 
     @MainActor
     private func makeModel() -> UploadViewModel {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
-        return UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                               photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        UploadViewModel(stub: session)
     }
 
     private func photo() -> PendingPhoto {
@@ -174,8 +155,7 @@ final class UploadRetryVisibilityTests: XCTestCase {
         let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
                             tokenProvider: StubTokenProvider(token: "t"), session: session,
                             beforeRequest: { await gates.wait(for: $0) })
-        let model = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                    photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let model = UploadViewModel(stub: session, api: api)
         ScriptedProtocol.script = [
             .init(match: "/upload/presigned-url", status: 200, body: presignBody),
             .init(match: "/put", status: 200, body: ""),

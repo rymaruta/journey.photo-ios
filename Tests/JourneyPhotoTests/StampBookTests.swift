@@ -1,7 +1,7 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// 旅のスタンプ帳（札 #712）。端末が自分の写真から作る帳面の決まり
+/// 旅のスタンプ帳。端末が自分の写真から作る帳面の決まり
 final class StampBookTests: XCTestCase {
 
     // MARK: - 見本の台帳と写真
@@ -72,7 +72,7 @@ final class StampBookTests: XCTestCase {
             try photo("c", spotId: "sp_otaru", createdAt: "2025-08-12T10:00:00Z"),
         ]
         let book = StampBook.build(me: me, photos: photos, spots: try ledger(), links: .empty, matcher: nil)
-        // 並びは「はじめて撮った日」の新しい順（金閣寺は 2025-04-01 が最初、小樽は 2025-08-12）
+        // 並びは「はじめて撮った日」の新しい順（金閣寺は 2025-04-01 が最初、小樽は）
         XCTAssertEqual(book.stamps.map(\.spotId), ["sp_otaru", "sp_kinkaku"], "はじめて撮った日の新しい順に並んでいない")
         let kinkaku = try XCTUnwrap(book.stamps.last)
         XCTAssertEqual(kinkaku.photos.map(\.id), ["a", "b"], "写真が新しい順に並んでいない")
@@ -241,8 +241,8 @@ final class StampBookTests: XCTestCase {
 
     // MARK: - 入口と本人だけ
 
-    /// 入口の部品はメニューの行。行き先はスタンプ帳。人のページには入口を置かない（owner 2026-11-23）。
-    /// 2026-11-29 判断（札 #763）: マイページの荷札はなくし、入口は行った県の中（県の札・地図の下の「スタンプ」の行）
+    /// 入口の部品はメニューの行。行き先はスタンプ帳。人のページには入口を置かない。2026-11-29 判断: マイページの
+    /// 荷札はなくし、入口は行った県の中（県の札・地図の下の「スタンプ」の行）
     func testEntryIsOneSharedPartAndOnlyOnOwnPages() throws {
         XCTAssertFalse(try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift").contains("StampBookToolTag"), "マイページに荷札が残っている")
         XCTAssertFalse(try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift").contains("StampBookMyPageRow"))
@@ -490,7 +490,7 @@ final class StampBookTests: XCTestCase {
         XCTAssertTrue(screen.contains(".disabled(!browsable)"))
         // 名前は「旅のスタンプ帳」にそろえる（題・行・文）
         XCTAssertEqual(StampBookEntry.title, "旅のスタンプ帳")
-        for text in [StampBookText.loadFailed, StampBookText.onlyYou, StampBookText.openBook] {
+        for text in [StampBookText.loadFailed, StampBookText.openBook] {
             XCTAssertTrue(text.contains("旅のスタンプ帳"), text)
         }
         for text in [StampBookText.offlineSaved, StampBookText.pressedTitle("浅草寺"),

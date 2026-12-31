@@ -10,15 +10,6 @@ final class UXAuditFixesATests: XCTestCase {
 
     // MARK: - 道具
 
-    private func slice(_ text: String, from start: String, to end: String) -> String {
-        guard let head = text.range(of: start) else { return "" }
-        let rest = text[head.lowerBound...]
-        guard let tail = rest.range(of: end, range: rest.index(after: rest.startIndex)..<rest.endIndex) else {
-            return String(rest)
-        }
-        return String(rest[..<tail.lowerBound])
-    }
-
     private func photo(_ id: String, user: String = "u1", location: String? = nil,
                        createdAt: String = "2026-10-01T00:00:00Z", extra: String = "") throws -> Photo {
         var json = "{\"id\":\"\(id)\",\"src\":\"/uploads/\(id).jpg\",\"userId\":\"\(user)\",\"createdAt\":\"\(createdAt)\""
@@ -38,7 +29,7 @@ final class UXAuditFixesATests: XCTestCase {
         // 2026-11-12: 見出しの「探す」を外した（下のタブと同じ所・案 第10章）ので3つ
         XCTAssertEqual(header.components(separatedBy: ".appHeaderHitArea()").count - 1, 3,
                        "メッセージ・お知らせ・メニューのどれかの当たりが 44 になっていない")
-        let hit = slice(header, from: "func appHeaderHitArea()", to: "\n}\n")
+        let hit = section(header, from: "func appHeaderHitArea()", to: "\n}\n")
         XCTAssertTrue(hit.contains(".frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)"))
         XCTAssertTrue(hit.contains(".contentShape(Rectangle())"))
         XCTAssertGreaterThanOrEqual(WebTheme.minTapTarget, 44)
@@ -64,7 +55,7 @@ final class UXAuditFixesATests: XCTestCase {
         let search = AppSources.droppingCommentLines(try AppSources.searchViewSources())
         XCTAssertTrue(search.contains("@FocusState var fieldFocused: Bool"))
         XCTAssertTrue(search.contains(".focused($fieldFocused)"))
-        let hook = slice(search, from: ".onChange(of: tabRouter.searchRequests)", to: "}\n")
+        let hook = section(search, from: ".onChange(of: tabRouter.searchRequests)", to: "}\n")
         XCTAssertTrue(hook.contains("if isOnScreen { fieldFocused = true"),
                       "ほかの札から来た回までキーボードを出す／探すの札で押しても何も起きない")
     }
@@ -94,7 +85,7 @@ final class UXAuditFixesATests: XCTestCase {
         XCTAssertGreaterThan(StoryComposerView.captionHintScrim, 0.2, "帯が薄すぎる")
         XCTAssertLessThanOrEqual(StoryComposerView.captionHintScrim, 0.5, "帯が濃すぎて写真を隠す")
         let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
-        let block = slice(composer, from: "private var captionBlock: some View", to: "if !place.location.isEmpty")
+        let block = section(composer, from: "private var captionBlock: some View", to: "if !place.location.isEmpty")
         XCTAssertTrue(block.contains("prompt: Text(L(\"文字を書く\""), "案内の字を自分で組んでいない（既定の灰のまま）")
         XCTAssertTrue(block.contains("Color.white.opacity(Self.captionHintOpacity)"), "写真の上の案内が白でない")
         XCTAssertTrue(block.contains("if caption.isEmpty"))
@@ -106,10 +97,10 @@ final class UXAuditFixesATests: XCTestCase {
 
     func testUploadPlaceFieldHasTheSameBoxAsTitle() async throws {
         let parts = try AppSources.code("Sources/JourneyPhoto/Core/Design/FormParts.swift")
-        let field = slice(parts, from: "struct JPField<Content: View>: View {", to: "extension View {")
+        let field = section(parts, from: "struct JPField<Content: View>: View {", to: "extension View {")
         XCTAssertTrue(field.contains(".jpFieldBox(multiline: multiline"), "タイトル・説明の枠が共通の部品を通らない")
         let place = try AppSources.code("Sources/JourneyPhoto/Features/Upload/PlaceSearchField.swift")
-        let body = slice(place, from: "private var placeField: some View", to: "/// **打つたびに投げない。**")
+        let body = section(place, from: "private var placeField: some View", to: "/// **打つたびに投げない。**")
         XCTAssertTrue(body.contains("if boxed"))
         XCTAssertTrue(body.contains(".jpFieldBox()"), "撮影地の欄に枠が無い")
         let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
@@ -151,12 +142,12 @@ final class UXAuditFixesATests: XCTestCase {
     /// 0件の文と地図への出口は、絞り込みの段より前に置く（キーボードの裏に隠れない）
     func testZeroHitBlockIsPlacedBeforeTheChips() async throws {
         let search = AppSources.droppingCommentLines(try AppSources.searchViewSources())
-        let body = slice(search, from: "let zeroHit = zeroHitOnTop", to: "results\n")
+        let body = section(search, from: "let zeroHit = zeroHitOnTop", to: "results\n")
         let empty = try XCTUnwrap(body.range(of: "emptyPhotoResults"))
         let chips = try XCTUnwrap(body.range(of: "categoryChips"))
         XCTAssertLessThan(empty.lowerBound, chips.lowerBound)
         XCTAssertTrue(body.contains("Self.showsTimeChips(zeroHit: zeroHit"))
-        let results = slice(search, from: "private var photoResults: some View", to: "private var photoResultsBody")
+        let results = section(search, from: "private var photoResults: some View", to: "private var photoResultsBody")
         XCTAssertTrue(results.contains("if !zeroHitOnTop"), "0件の文を二度出す")
         XCTAssertTrue(search.contains("accessibilityIdentifier(\"search.emptyMap\")"))
     }
@@ -214,7 +205,7 @@ final class UXAuditFixesATests: XCTestCase {
 
     func testEmptySpotCardDoesNotSayZero() async throws {
         let spot = try AppSources.code("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
-        let card = slice(spot, from: "private var emptyPhotosCard: some View {", to: "postButton")
+        let card = section(spot, from: "private var emptyPhotosCard: some View {", to: "postButton")
         XCTAssertFalse(card.contains("\\(linked.count)"), "0枚の札の見出しが「（0）」と言う")
         XCTAssertTrue(spot.contains("Label(Self.postLabel(hasLinked: !photosStage.invitesFirst(shown: linked.count)), systemImage: \"camera\")"))
     }
@@ -233,12 +224,12 @@ final class UXAuditFixesATests: XCTestCase {
     func testLightForecastEmptyHasAFindSpotsButton() async throws {
         XCTAssertEqual(LightForecastText.findSpotsAction, L("観光スポットを探す", "Find photo spots"))
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Pro/LightForecastView.swift")
-        let empty = slice(view, from: "private func emptyView(", to: "private func failureView(")
+        let empty = section(view, from: "private func emptyView(", to: "private func failureView(")
         XCTAssertTrue(empty.contains("actionTitle: LightForecastText.findSpotsAction"))
         XCTAssertTrue(empty.contains("TabRouter.shared.openMap()"))
         // お知らせのシートから来ても地図が見えるように、地図へ移るときはシートを下ろす
         let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
-        let hook = slice(root, from: ".onChange(of: tabRouter.mapRequests) { _, _ in\n            showMenu = false", to: "}")
+        let hook = section(root, from: ".onChange(of: tabRouter.mapRequests) { _, _ in\n            showMenu = false", to: "}")
         XCTAssertTrue(hook.contains("showNotifications = false"))
     }
 
@@ -280,7 +271,7 @@ final class UXAuditFixesATests: XCTestCase {
         XCTAssertFalse(ids.contains("draft"), "公開していない写真を出した")
         XCTAssertFalse(ids.contains("followers"), "フォロワー限定の写真を出した")
         let picker = try AppSources.code("Sources/JourneyPhoto/Features/Upload/InspiredPickerView.swift")
-        let candidates = slice(picker, from: "private func candidates(_ shelf: InspiredBy.Shelf) -> [Photo] {", to: "@ViewBuilder")
+        let candidates = section(picker, from: "private func candidates(_ shelf: InspiredBy.Shelf) -> [Photo] {", to: "@ViewBuilder")
         XCTAssertTrue(candidates.contains("let feed = pools.feed.map { hidden.visible($0) }"),
                       "ブロック・通報した人の写真を落とさずに棚へ渡している")
         XCTAssertTrue(candidates.contains("InspiredBy.everyoneCandidates(feed: feed,"),
@@ -292,7 +283,7 @@ final class UXAuditFixesATests: XCTestCase {
         XCTAssertFalse(TheirTrunkText.sheetSubtitle(place: "京都", owner: "丸田", count: 0).contains("0"))
         XCTAssertEqual(TheirTrunkText.mapAction(place: "京都"), L("京都を地図で見る", "See 京都 on the map"))
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TheirTrunkView.swift")
-        let empty = slice(view, from: "} else if matched.isEmpty {", to: "} else {")
+        let empty = section(view, from: "} else if matched.isEmpty {", to: "} else {")
         XCTAssertTrue(empty.contains("TabRouter.shared.openMap(query: place)"), "0枚のラベルが行き止まり")
         XCTAssertTrue(empty.contains(".jpPillButton(.main(onPhoto: false)"))
     }
@@ -307,10 +298,10 @@ final class UXAuditFixesATests: XCTestCase {
                        "根が出ているのに作り直す（地図の状態が消える）")
         XCTAssertFalse(TabRouter.resetsMapStack(hasQuery: true, mapSelected: false, rootOnScreen: false))
         let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
-        let hook = slice(root, from: "if TabRouter.resetsMapStack(hasQuery: tabRouter.hasPendingMapFilter,", to: "select(.map, at:")
+        let hook = section(root, from: "if TabRouter.resetsMapStack(hasQuery: tabRouter.hasPendingMapFilter,", to: "select(.map, at:")
         XCTAssertTrue(hook.contains("mapSelected: selection == .map"), "地図の札へ移す前の札で見ていない")
         XCTAssertTrue(hook.contains("mapStackId += 1"))
-        let stack = slice(root, from: "PhotoMapView(unread: unread,", to: ".tabItem")
+        let stack = section(root, from: "PhotoMapView(unread: unread,", to: ".tabItem")
         XCTAssertTrue(stack.contains(".id(mapStackId)"), "地図の札の積み重ねを作り直す口が無い")
     }
 
@@ -320,7 +311,7 @@ final class UXAuditFixesATests: XCTestCase {
         let counts = ProfileLine.counts(followers: .loaded(2), following: .loaded(1), photos: .loaded(38))
         XCTAssertEqual(counts.map(\.label), ["投稿", "フォロワー", "フォロー中"])
         let mine = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        let stats = slice(mine, from: "private var stats: some View", to: "mypage.stats")
+        let stats = section(mine, from: "private var stats: some View", to: "mypage.stats")
         let order = ["L(\"投稿\"", "L(\"フォロワー\"", "L(\"フォロー中\""].compactMap { stats.range(of: $0)?.lowerBound }
         XCTAssertEqual(order.count, 3)
         XCTAssertEqual(order, order.sorted(), "マイページの並びが変わった")

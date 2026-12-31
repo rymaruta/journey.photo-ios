@@ -4,8 +4,8 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 裏で送っている投稿が、次に開いた投稿の画面の書きかけ（アプリが落ちたときの控え）を消さない（札 #687）。
-/// 「投稿する」で画面を閉じて裏で送る（案 B2・`PostUploadCenter`）ので、送っている間に次の画面が同じ書きかけの枠を持つ
+/// 裏で送っている投稿が、次に開いた投稿の画面の書きかけ（アプリが落ちたときの控え）を消さない。「投稿する」で画面を
+/// 閉じて裏で送る（案 B2・`PostUploadCenter`）ので、送っている間に次の画面が同じ書きかけの枠を持つ
 @MainActor
 final class UploadAutoDraftHandoffTests: XCTestCase {
 
@@ -24,13 +24,7 @@ final class UploadAutoDraftHandoffTests: XCTestCase {
     }
 
     private func model() -> UploadViewModel {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        let session = URLSession(configuration: config)
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
-        let m = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let m = UploadViewModel(stub: ScriptedProtocol.session())
         m.locationPreference = UploadLocationPreference(defaults: UserDefaults(suiteName: UUID().uuidString)!)
         m.drafts = store(.entry(UUID().uuidString))
         m.autoDrafts = store(.auto)

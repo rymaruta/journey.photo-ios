@@ -5,12 +5,12 @@ import SwiftUI
 import FoundationNetworking
 #endif
 
-/// 投稿の欄が書く写真1枚への窓（`UploadViewModel.photoBinding`・2026-11-15・札 #616）。
+/// 投稿の欄が書く写真1枚への窓（`UploadViewModel.photoBinding`）。
 ///
-/// 🔴 題を打ったまま（キーボードが出たまま）「投稿する」を押すと、上がった写真が `items` から外れたあとに
-/// 欄が字を確定させ、`ForEach($model.items)` の番号で引く窓が外れた番号を読んでアプリが落ちた
-/// （Mac run 1364・1365 の落ちた記録: `PlatformTextFieldCoordinator.textChanged` → `Binding<A>.subscript.getter`
-/// → `Array._checkSubscript`）。窓を id で引き、外れた写真は読めても落ちない・書いても何も起きないことを見る
+/// 🔴 題を打ったまま（キーボードが出たまま）「投稿する」を押すと、上がった写真が `items` から外れたあとに欄が字を
+/// 確定させ、`ForEach($model.items)` の番号で引く窓が外れた番号を読んでアプリが落ちた（1365 の落ちた記録:
+/// `PlatformTextFieldCoordinator.textChanged` → `Binding<A>.subscript.getter`→ `Array._checkSubscript`）。窓を id で
+/// 引き、外れた写真は読めても落ちない・書いても何も起きないことを見る
 @MainActor
 final class UploadPhotoBindingTests: XCTestCase {
 
@@ -24,11 +24,7 @@ final class UploadPhotoBindingTests: XCTestCase {
 
     private func model() -> UploadViewModel {
         // 通信はしない（窓だけを見る）。背景の転送（`BackgroundTransfer.shared`）に触れないよう、使い捨ての通信を渡す
-        let session = URLSession(configuration: .ephemeral)
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
-        return UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                               photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        UploadViewModel(stub: URLSession(configuration: .ephemeral))
     }
 
     /// 投稿して並びから外れた写真の窓を、欄が字の確定で読む・書く（落ちた道そのもの）

@@ -6,35 +6,22 @@ import FoundationNetworking
 
 /// 写真そのものの差し替え（`PUT /photos/{id}`）。
 ///
-/// **送る形を縛る。** サーバーは `body.replace` しか見ない
-/// （`api-user/src/photoUpdate.ts` の `hasReplace`）。包み忘れると、
-/// 包まれていない項目だけが「中身の更新」として通り——**200 が返って
-/// 「差し替えました」と出るのに、画像は古いまま撮影日と座標だけ書き換わる**。
-/// 口（ルート）を見る検査では素通りするので、ここで body を見る。
+/// **送る形を縛る。** サーバーは `body.replace` しか見ない（`api-user/src/photoUpdate.ts` の `hasReplace`）。包み
+/// 忘れると、包まれていない項目だけが「中身の更新」として通り——**200 が返って「差し替えました」と出るのに、画像は
+/// 古いまま撮影日と座標だけ書き換わる**。口（ルート）を見る検査では素通りするので、ここで body を見る。
 @MainActor
 final class PhotoReplaceTests: XCTestCase {
 
     private var session: URLSession!
 
     private func prepare() {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
+        session = StubProtocol.session()
         StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     private func api() -> APIClient {
-        APIClient(baseURL: URL(string: "https://api.example.test")!,
-                  tokenProvider: StubTokenProvider(token: "t"),
-                  session: session)
+        APIClient.stub(session)
     }
 
     private func prepared() -> ImagePreparer.Prepared {
@@ -102,14 +89,10 @@ final class PhotoReplaceTests: XCTestCase {
 final class MyPhotoLookupTests: XCTestCase {
 
     private func service(_ body: String) -> (PhotoService, URLSession) {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = StubProtocol.session()
         StubProtocol.reset()
         StubProtocol.respond(status: 200, body: body)
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"),
-                            session: session)
+        let api = APIClient.stub(session)
         return (PhotoService(api: api), session)
     }
 
@@ -123,8 +106,7 @@ final class MyPhotoLookupTests: XCTestCase {
         XCTAssertEqual(found?.displayTitle, "あたらしい題")
     }
 
-    /// **無くても投げない。** 消した直後に引き直す回があるので、
-    /// 「見つからない」は異常ではない。
+    /// **無くても投げない。** 消した直後に引き直す回があるので、「見つからない」は異常ではない。
     func testMissingPhotoIsNotAnError() async throws {
         let (photos, _) = service("[]")
         let found = try await photos.myPhoto(id: "b")
@@ -134,9 +116,8 @@ final class MyPhotoLookupTests: XCTestCase {
 
 /// 写真を直すときに送る本文。
 ///
-/// **キーがある＝指定した、値が空＝消す**（`api-user/src/photoUpdate.ts` の
-/// `applyMeta`）。載せる／載せないを取り違えると、直したつもりのない項目が
-/// 消える。
+/// **キーがある＝指定した、値が空＝消す**（`api-user/src/photoUpdate.ts` の`applyMeta`）。載せる／載せないを取り
+/// 違えると、直したつもりのない項目が消える。
 final class PhotoPatchBodyTests: XCTestCase {
 
     private func keys(_ patch: PhotoPatch) throws -> Set<String> {
@@ -146,8 +127,7 @@ final class PhotoPatchBodyTests: XCTestCase {
         return Set(object.keys)
     }
 
-    /// **選んでいない回は座標を載せない。** 載せると、地名を手で直した
-    /// だけの回に既存の座標を上書きしてしまう。
+    /// **選んでいない回は座標を載せない。** 載せると、地名を手で直しただけの回に既存の座標を上書きしてしまう。
     func testCoordsAreOmittedWhenNotPicked() throws {
         var patch = PhotoPatch()
         patch.location = "パリ"

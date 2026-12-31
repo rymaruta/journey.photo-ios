@@ -4,16 +4,14 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 管理画面の「意見箱」と「通報」（2026-12-18）。サーバーの `GET /user/admin/feedback` と `/reports`
-/// （photo-gallery の `api-user/src/adminInbox.ts`）の形の読み取り、続きの読み込み（重複なし）、権限が無いとき中身を出さないこと、
+/// 管理画面の「意見箱」と「通報」。サーバーの `GET /user/admin/feedback` と `/reports`（photo-gallery の
+/// `api-user/src/adminInbox.ts`）の形の読み取り、続きの読み込み（重複なし）、権限が無いとき中身を出さないこと、
 /// 失敗のとき 0 件を出さないこと、本文が実行やリンクにならないことを確かめる。名前と文は架空
 @MainActor
 final class AdminInboxTests: XCTestCase {
 
     private var session: URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        return URLSession(configuration: config)
+        return StubProtocol.session()
     }
 
     override func setUp() {
@@ -27,8 +25,7 @@ final class AdminInboxTests: XCTestCase {
     }
 
     private func service(token: String? = "ID-TOKEN") -> AdminInboxService {
-        AdminInboxService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                         tokenProvider: StubTokenProvider(token: token), session: session))
+        AdminInboxService(api: .stub(session, token: token))
     }
 
     /// サーバーが返す形。1件目は全部の項目、2件目は欠けが多い、3件目は目印が無い（読めない）

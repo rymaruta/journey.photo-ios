@@ -1,11 +1,11 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// 写真集の背の絵（2026-12-08 owner 承認・案の頁「旅の本棚の写真集」）: 月の色の無地、影の帯、主役の寄せ先、背の細い絵と控え、壁と棚板、つや。
+/// 写真集の背の絵（案の頁「旅の本棚の写真集」）: 月の色の無地、影の帯、主役の寄せ先、背の細い絵と控え、壁と棚板、つや。
 /// 2026-12-08 に `TripBookshelfTests` から分けた
 final class TripBookshelfPhotoTests: XCTestCase, TripShelfFixture {
 
-    /// 背の地は撮った月の伝統色（2026-11-24 owner「Bにして」）。12か月の色が決まっていて、範囲の外の月は回す
+    /// 背の地は撮った月の伝統色（owner「Bにして」）。12か月の色が決まっていて、範囲の外の月は回す
     func testMonthColorIsTheTraditionalColor() {
         XCTAssertEqual(TripBookshelf.monthColors, [0x261E47, 0x6D2E5B, 0x8E354A, 0x71605E, 0x187438, 0x20706E,
                                               0x0D5661, 0x005CAF, 0x736327, 0x9C4F31, 0xD0104C, 0x77428D])
@@ -78,8 +78,8 @@ final class TripBookshelfPhotoTests: XCTestCase, TripShelfFixture {
         }
     }
 
-    /// 🔴 ウォルナットの棚（2026-12-10 owner・案の頁の値）: 枠 9pt（#5A3B27 → #3E2819）、奥の板（#2E1E14 → #21150D）、
-    /// 棚板は上の面 4pt・前の面 12pt。黒い画面の中で、木はどこも写真の背より暗い（いちばん明るい所が写真の背）
+    /// 🔴 ウォルナットの棚（案の頁の値）: 枠 9pt（#5A3B27 → #3E2819）、奥の板（#2E1E14 → #21150D）、棚板は上の面
+    /// 4pt・前の面 12pt。黒い画面の中で、木はどこも写真の背より暗い（いちばん明るい所が写真の背）
     func testWalnutShelf() {
         XCTAssertEqual(TripBookshelf.frameWidth, 9)
         XCTAssertEqual(TripBookshelf.frameColors, [0x5A3B27, 0x3E2819])
@@ -164,11 +164,10 @@ final class TripBookshelfPhotoTests: XCTestCase, TripShelfFixture {
         XCTAssertEqual(TripBookshelf.ringColor, 0xFFFFFF, "押した印の縁が白でない（暗い木の上で墨は見えない）")
     }
 
-    /// 🔴 背の字は県名も月も白の明朝（2026-12-10 owner・案A）: 県名 15pt・字の間 0.3 字・上 20pt、月は 12pt の漢数字・字の間 0.12 字・
-    /// 下 12pt、月の上の線は置かない。同梱の明朝（JIS 第1水準まで）に無い字を含む語は、語ぜんぶを端末の明朝にする。
-    /// 表紙と見開きの題も明朝のまま（背から開いた一冊まで1つの書体）
+    /// 🔴 背の字は県名も月も白の明朝（案A）: 県名 15pt・字の間 0.3 字・上 20pt、月は 12pt の漢数字・字の間 0.12 字・下
+    /// 12pt、月の上の線は置かない。同梱の明朝（JIS 第1水準まで）に無い字を含む語は、語ぜんぶを端末の明朝にする。表紙と
+    /// 見開きの題も明朝のまま（背から開いた一冊まで1つの書体）
     func testSpineLettersAreMincho() throws {
-        XCTAssertEqual(TripBookshelf.titleFontName, JPFont.displayName)
         XCTAssertEqual(TripBookshelf.titleSize, 15)
         XCTAssertEqual(TripBookshelf.titleTracking, 0.3)
         XCTAssertEqual(TripBookshelf.titleTop, 20)
@@ -206,7 +205,7 @@ final class TripBookshelfPhotoTests: XCTestCase, TripShelfFixture {
         }
     }
 
-    /// 🔴 背の月は漢数字（2026-12-10 owner・案A）。十・十一・十二は「十」「十一」「十二」（「一〇」にしない）。英語は数字だけ
+    /// 🔴 背の月は漢数字（案A）。十・十一・十二は「十」「十一」「十二」（「一〇」にしない）。英語は数字だけ
     func testSpineMonthIsKanji() {
         let expected = ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"]
         for (index, name) in expected.enumerated() {

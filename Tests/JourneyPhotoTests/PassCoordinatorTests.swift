@@ -133,7 +133,7 @@ final class PassCoordinatorTests: XCTestCase {
 
     // MARK: - オンにした・居住地が分かった
 
-    /// 🔴 旅先でオンにした人は、その場で始まる（前は、アプリを閉じて開き直すまで始まらなかった）
+    /// 🔴 旅先でオンにした人は、その場で始まる
     func testTurningOnAwayFromHomeStartsRightAway() async {
         store.noteHome("東京都")
         places.fix = Self.kyoto
@@ -261,14 +261,7 @@ final class PassCoordinatorTests: XCTestCase {
         }
         shared.use(userId: me)
         shared.update { $0.enabled = true; $0.cardPhotoId = "mine" }
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
         defer { AppConfig.testOverrides = nil }
         // 一覧に印を渡すだけで、通信はしない
         let environment = AppEnvironment(tokenProvider: StubTokenProvider(token: "t"),

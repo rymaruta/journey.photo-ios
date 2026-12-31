@@ -4,15 +4,14 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 撮影スポットの索引を何度も解析しない（2026-10-31・札 #429 アプリ 3）。
+/// 撮影スポットの索引を何度も解析しない（札 #429 アプリ 3）。
 ///
 /// - 解析した結果を中身の指紋つきでメモリに持ち、サーバーが「変わっていない（304）」と答えた回・圏外の回は
 ///   それを使う（端末の控えを読み直して解析し直さない）
-/// - 1回の解析で JSON を1度だけ読む（前は版を読む復号と全体を読む復号の2回）
+/// - 1回の解析で JSON を1度だけ読む
 /// - 🔴 **壊れた索引は控えない**（`fetchFeedIndex` の `.broken`）。解析した結果も持たない
-final class SpotIndexParseOnceTests: XCTestCase {
+final class SpotIndexParseOnceTests: StubbedTestCase {
 
-    private var session: URLSession!
     private let url = URL(string: "https://site.example.test/app/data/spots.json")!
     private var prefixes: [String] = []
     private var legacyNames: [String] = []
@@ -20,18 +19,7 @@ final class SpotIndexParseOnceTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     override func tearDown() {
@@ -76,7 +64,7 @@ final class SpotIndexParseOnceTests: XCTestCase {
 
     // MARK: - 304 で解析し直さない
 
-    /// 🔴 200 で1回解析したら、304 の取り直しでは解析しない（前は 304 のたびに端末の控えを解析し直していた）
+    /// 🔴 200 で1回解析したら、304 の取り直しでは解析しない
     func testNotModifiedReusesTheParsedIndex() async throws {
         let spots = service(prefix: UUID().uuidString)
         serve(etag: #""v1""#)
@@ -198,7 +186,7 @@ final class SpotIndexParseOnceTests: XCTestCase {
 
     // MARK: - 1回の解析で JSON を1度だけ読む
 
-    /// 🔴 索引の解析は `JSONDecoder` を1回だけ呼ぶ（前は版を読む復号と全体を読む復号の2回）
+    /// 🔴 索引の解析は `JSONDecoder` を1回だけ呼ぶ
     func testDecodeFeedIndexParsesTheJSONOnce() throws {
         let text = try AppSources.text("Sources/JourneyPhoto/Services/OfficialSpotService.swift")
         let start = try XCTUnwrap(text.range(of: "static func decodeFeedIndex(_ data: Data) -> FeedIndexDecoding {"))

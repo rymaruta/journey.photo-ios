@@ -10,14 +10,6 @@ final class PostScreensDesign183Tests: XCTestCase {
 
     // MARK: - 道具
 
-    /// `start` から次の `end` の手前まで
-    private func slice(_ text: String, from start: String, to end: String) -> String {
-        guard let head = text.range(of: start) else { return "" }
-        let rest = text[head.upperBound...]
-        guard let tail = rest.range(of: end) else { return String(rest) }
-        return String(rest[..<tail.lowerBound])
-    }
-
     private func assertInOrder(_ parts: [String], in text: String, _ what: String,
                                file: StaticString = #filePath, line: UInt = #line) {
         var cursor = text.startIndex
@@ -36,7 +28,7 @@ final class PostScreensDesign183Tests: XCTestCase {
     /// （カメラ → 構図 → 写真）。構図のマスは投稿の入口の中で、カメラのある端末だけ。地は一段浮かせた面（surface-3）
     func testCreateFlowPutsCameraAndCompositionFirst() async throws {
         let grid = try AppSources.code("Sources/JourneyPhoto/Features/Common/LibraryGrid.swift")
-        let body = slice(grid, from: "LazyVGrid(columns: columns", to: "if loaded && items.isEmpty")
+        let body = sectionAfter(grid, from: "LazyVGrid(columns: columns", to: "if loaded && items.isEmpty")
         assertInOrder(["cameraCell", "if let onComposition { compositionCell(onComposition) }", "ForEach(items)"],
                       in: body, "一覧の先頭（カメラ → 構図 → 写真）")
         XCTAssertTrue(grid.contains("RaisedTile.fill"), "カメラのマスの地が一段浮かせた面でない")
@@ -53,7 +45,7 @@ final class PostScreensDesign183Tests: XCTestCase {
         XCTAssertEqual(CreateFlowRules.entries(inCreateFlow: false, drafts: 1), [.drafts(1)],
                        "テーマ・観光スポットから開いた投稿の画面に「旅の写真から」が出る")
         let parts = try AppSources.code("Sources/JourneyPhoto/Features/Common/LibraryPickParts.swift")
-        let chip = slice(parts, from: "case .drafts(let count):", to: "private func chipLabel(")
+        let chip = sectionAfter(parts, from: "case .drafts(let count):", to: "private func chipLabel(")
         XCTAssertTrue(chip.contains(".accessibilityIdentifier(\"post.choice.drafts\")"))
         XCTAssertTrue(parts.contains("CountBadge(count: count)"), "件数が真鍮のバッジでない")
         let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
@@ -61,7 +53,7 @@ final class PostScreensDesign183Tests: XCTestCase {
         let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("case .drafts:\n            showPostDrafts = true"), "空の画面の「下書き」で一覧を開いていない")
         // 1件を選ぶと、一覧を閉じてからマイページと同じ道で開く
-        let drafts = slice(root, from: ".sheet(isPresented: $showPostDrafts", to: "// 「カメラで撮る」")
+        let drafts = sectionAfter(root, from: ".sheet(isPresented: $showPostDrafts", to: "// 「カメラで撮る」")
         assertInOrder(["onOpen: { entry in", "showPostDrafts = false", "tabRouter.openDraft(entry)"], in: drafts,
                       "下書きの一覧から開く")
         // 一覧が出ている間は、ほかの投稿の画面を重ねない（`openDraftWhenFree` も閉じきるまで待つ）
@@ -77,12 +69,12 @@ final class PostScreensDesign183Tests: XCTestCase {
         XCTAssertFalse(upload.contains("写真を押すと、色や明るさを編集できます"), "帯の下の一言が残っている")
         XCTAssertFalse(upload.contains("L(\"写真を編集\", \"Edit photo\")"), "写真の詳細の「写真を編集」と同じ名前のまま")
         // 帯の札の字と印は caption の段に追従（固定 12・10 をやめた）
-        let thumb = slice(upload, from: "private func thumb(", to: "private func openLibrary()")
+        let thumb = sectionAfter(upload, from: "private func thumb(", to: "private func openLibrary()")
         XCTAssertFalse(thumb.contains(".font(.system(size: 12, weight: .semibold))"))
         XCTAssertFalse(thumb.contains(".font(.system(size: 10, weight: .bold))"))
         XCTAssertTrue(thumb.contains(".font(JPFont.caption.weight(.semibold))"))
         // 元の写真の小さな写真: 段に無い白 20% の縁をやめ、角 6
-        let inspired = slice(upload, from: "private func inspiredThumb(", to: "private var songRow")
+        let inspired = sectionAfter(upload, from: "private func inspiredThumb(", to: "private var songRow")
         XCTAssertFalse(inspired.contains("Color.white.opacity(0.2)"))
         XCTAssertTrue(inspired.contains("RoundedRectangle(cornerRadius: JPRadius.xs)"))
         // 付ける前の印は構図（camera.viewfinder）と分ける
@@ -95,7 +87,7 @@ final class PostScreensDesign183Tests: XCTestCase {
     /// 詳しい設定は閉じたままでも値を行の右に1行で（入らなければ題の下へ回し、切って隠さない）
     func testDetailsShowValueOnOneLine() async throws {
         let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
-        let toggle = slice(upload, from: "private var detailsToggle: some View {", to: "private var rowsCard")
+        let toggle = sectionAfter(upload, from: "private var detailsToggle: some View {", to: "private var rowsCard")
         assertInOrder(["ViewThatFits(in: .horizontal) {", "HStack(spacing: 12) {", "Text(detailsSummary)", ".lineLimit(1)",
                        "VStack(alignment: .leading, spacing: 3) {", "Text(detailsSummary)"], in: toggle, "詳しい設定の行")
     }
@@ -105,10 +97,10 @@ final class PostScreensDesign183Tests: XCTestCase {
         XCTAssertEqual(UploadStripLayout.emptyTileWidth, 120)
         XCTAssertEqual(UploadStripLayout.emptyTileHeight, 150)
         let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
-        let block = slice(upload, from: "private var photosBlock: some View {", to: "private func emptyPicker(")
+        let block = sectionAfter(upload, from: "private var photosBlock: some View {", to: "private func emptyPicker(")
         assertInOrder(["if model.items.isEmpty && !model.isLoadingPicked {", "emptyPickers", "draftsEntryRow",
                        "} else {", "strip"], in: block, "写真が無いときの形")
-        let pickers = slice(upload, from: "private var emptyPickers: some View {", to: "private func emptyPicker(")
+        let pickers = sectionAfter(upload, from: "private var emptyPickers: some View {", to: "private func emptyPicker(")
         XCTAssertTrue(pickers.contains("action: openLibrary"))
         XCTAssertTrue(pickers.contains("if CameraPicker.isAvailable {"), "カメラの無い端末にも「撮る」を出している")
         XCTAssertTrue(pickers.contains(".disabled(model.isWorking || model.isRestoringDraft)"))
@@ -128,24 +120,24 @@ final class PostScreensDesign183Tests: XCTestCase {
         XCTAssertTrue(UploadSummary.offlineNote.contains("圏外"))
         XCTAssertTrue(UploadSummary.offlineNote.contains("書いた内容は残っています"))
         let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
-        let block = slice(upload, from: "private var progressAndErrors: some View {", to: "\n}\n")
+        let block = sectionAfter(upload, from: "private var progressAndErrors: some View {", to: "\n}\n")
         assertInOrder(["connectivity.isOffline && !model.items.isEmpty && !model.isWorking",
                        "alertLine(UploadSummary.offlineNote)", "offlineCanSaveDraft",
                        "saveDraftAndClose(update: closeChoice == .update)",
                        "alertLine(error)",
                        "model.resendFrom", "!connectivity.isOffline", "sendInBackground()"], in: block, "知らせの並び")
         XCTAssertFalse(block.contains("toasts.show"), "失敗・圏外をトーストにしている")
-        let line = slice(upload, from: "private func alertLine(", to: "private func saveDraftAndClose(")
+        let line = sectionAfter(upload, from: "private func alertLine(", to: "private func saveDraftAndClose(")
         XCTAssertTrue(line.contains(".font(JPFont.footnote)"))
         XCTAssertTrue(line.contains(".foregroundStyle(WebTheme.danger)"))
         XCTAssertTrue(line.contains("exclamationmark.circle"))
         // 圏外の「下書きに保存」は閉じる確認と同じ決まり（いっぱいなら出さない）
-        let save = slice(upload, from: "private var offlineCanSaveDraft: Bool {", to: "private func alertLine(")
+        let save = sectionAfter(upload, from: "private var offlineCanSaveDraft: Bool {", to: "private func alertLine(")
         XCTAssertTrue(save.contains("case .full: return false"))
         XCTAssertTrue(save.contains("closeDialog.canSave"))
         // 送れなかった番号は送り始めるときに下ろし、失敗の回にだけ立てる
         let model = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
-        let submit = slice(model, from: "func submit() async {", to: "private func makeDraft(")
+        let submit = sectionAfter(model, from: "func submit() async {", to: "private func makeDraft(")
         assertInOrder(["resendFrom = nil", "failedIds.append(item.id)",
                        "resendFrom = UploadSummary.resendAfterSubmit(queue: queue, failed: failedIds, cancelled: cancelled)"], in: submit,
                       "送れなかった番号")
@@ -158,7 +150,7 @@ final class PostScreensDesign183Tests: XCTestCase {
         XCTAssertEqual(StoryLibraryRules.compositionTitle, "構図を重ねて撮る")
         XCTAssertEqual(StoryLibraryRules.compositionShortTitle, "構図")
         let grid = try AppSources.code("Sources/JourneyPhoto/Features/Common/LibraryGrid.swift")
-        let cell = slice(grid, from: "private func compositionCell(", to: "private func tile<")
+        let cell = sectionAfter(grid, from: "private func compositionCell(", to: "private func tile<")
         XCTAssertTrue(cell.contains("Text(StoryLibraryRules.compositionShortTitle)"))
         XCTAssertTrue(cell.contains(".accessibilityLabel(StoryLibraryRules.compositionTitle)"), "読み上げが短い名前のまま")
         XCTAssertTrue(cell.contains(".accessibilityIdentifier(\"post.choice.composition\")"), "前の入口の道しるべを引き継いでいない")
@@ -182,7 +174,7 @@ final class PostScreensDesign183Tests: XCTestCase {
         XCTAssertFalse(UploadSummary.keepsResend(old: ["b", "c"], new: ["b"]), "外しても残っている")
         XCTAssertFalse(UploadSummary.keepsResend(old: ["b"], new: ["b", "d"]), "足しても残っている")
         let model = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
-        let items = slice(model, from: "@Published var items: [PendingPhoto] = [] {", to: "let editSources")
+        let items = sectionAfter(model, from: "@Published var items: [PendingPhoto] = [] {", to: "let editSources")
         assertInOrder(["if resendFrom != nil,", "UploadSummary.keepsResend(old: oldValue.map(\\.id), new: items.map(\\.id))",
                        "resendFrom = nil"], in: items, "並びが変わったら下ろす")
         XCTAssertTrue(model.contains("resendFrom = UploadSummary.resendAfterSubmit(queue: queue, failed: failedIds, cancelled: cancelled)"))
@@ -205,16 +197,16 @@ final class PostScreensDesign183Tests: XCTestCase {
         XCTAssertTrue(DraftsText.facts(count: 1, megabytes: 1).contains { $0.text.contains("日で消えます") },
                       "説明のシートに期限が無い")
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Drafts/DraftsView.swift")
-        let list = slice(view, from: "LazyVStack(alignment: .leading, spacing: 0) {", to: ".padding(.bottom, JPSpace.screenEnd)")
+        let list = sectionAfter(view, from: "LazyVStack(alignment: .leading, spacing: 0) {", to: ".padding(.bottom, JPSpace.screenEnd)")
         // 帯 → 絞り込みと切り替えの1段 → 格子 → 容量の注記
         assertInOrder(["bands", "viewRow", "grid", "rows", "if !selecting { storageRow }"], in: list, "下書きの一覧の並び")
         XCTAssertFalse(list.contains("chips"), "絞り込みが別の段に残っている")
-        let row = slice(view, from: "private var viewRow: some View {", to: "private func layoutButton(")
+        let row = sectionAfter(view, from: "private var viewRow: some View {", to: "private func layoutButton(")
         assertInOrder(["chips", "layoutButton(.grid"], in: row, "絞り込みと切り替えの1段")
         XCTAssertFalse(view.contains("gridHint"), "「長押しで…」の一言が残っている")
         XCTAssertFalse(view.contains("GridItem(.flexible(), spacing: 2)"), "格子の隙間 2 が残っている")
         // 容量は札でなく注記（地なし・12 の text-3）。押すと説明のシート
-        let storage = slice(view, from: "private var storageRow: some View {", to: "private var viewRow")
+        let storage = sectionAfter(view, from: "private var storageRow: some View {", to: "private var viewRow")
         XCTAssertFalse(storage.contains("WebTheme.card"))
         XCTAssertTrue(storage.contains("showAbout = true"))
     }
@@ -235,7 +227,7 @@ final class PostScreensDesign183Tests: XCTestCase {
         XCTAssertFalse(list.contains("ProgressView()"), "探している間が回る印のまま")
         XCTAssertTrue(list.contains(".background(WebTheme.accentSoft"), "一部だけ許可が案内の帯でない")
         // 見つからない: 次の一手（全部許可なら選び足しは出さない）
-        let notFound = slice(list, from: "private var notFound: some View {", to: "private var list: some View {")
+        let notFound = sectionAfter(list, from: "private var notFound: some View {", to: "private var list: some View {")
         assertInOrder(["if model.status == .limited {", "addMore()", "if let onPostSingly {"], in: notFound, "見つからないときの一手")
         let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("onPostSingly: { postSinglyAfterTripImport = true }"))
@@ -246,7 +238,7 @@ final class PostScreensDesign183Tests: XCTestCase {
         XCTAssertTrue(pick.contains("GridItem(.flexible(), spacing: WebTheme.gridSpacing), count: 4"))
         // 断られたときは危険の色の一言
         let flow = try AppSources.code("Sources/JourneyPhoto/Features/Trips/LibraryTripFlowView.swift")
-        let refused = slice(flow, from: "if refused {", to: ".padding(.horizontal, 20)")
+        let refused = sectionAfter(flow, from: "if refused {", to: ".padding(.horizontal, 20)")
         XCTAssertTrue(refused.contains(".foregroundStyle(WebTheme.danger)"))
     }
 
@@ -258,17 +250,17 @@ final class PostScreensDesign183Tests: XCTestCase {
         XCTAssertFalse(InspiredBy.loadFailed(feedLoaded: false, candidates: 3), "自分の写真から出せる棚まで失敗にしている")
         XCTAssertFalse(InspiredBy.loadFailed(feedLoaded: true, candidates: 0), "まだ無いを失敗にしている")
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Upload/InspiredPickerView.swift")
-        let content = slice(view, from: "private func content(_ shelf: InspiredBy.Shelf) -> some View {", to: "private var skeleton")
+        let content = sectionAfter(view, from: "private func content(_ shelf: InspiredBy.Shelf) -> some View {", to: "private var skeleton")
         assertInOrder(["if loading || pools == nil {", "skeleton", "InspiredBy.loadFailed(", "failedState",
                        "candidates(shelf).isEmpty"], in: content, "棚の状態")
         XCTAssertFalse(view.contains("ProgressView()"), "読み込み中が回る印のまま")
         XCTAssertFalse(view.contains("cornerRadius: 6"), "格子に角が残っている")
         XCTAssertTrue(view.contains("Rectangle().strokeBorder(Color.white, lineWidth: JPStroke.emphasis)"))
         // 閉じるは左上のシートの「閉じる」（2026-11-13 owner 承認・#187。前は右上の真鍮の字）
-        let close = slice(view, from: "ToolbarItem(placement: .cancellationAction) {", to: "inspiredPicker.close")
+        let close = sectionAfter(view, from: "ToolbarItem(placement: .cancellationAction) {", to: "inspiredPicker.close")
         XCTAssertTrue(close.contains("SheetCloseButton()"))
         // 下の段で外せる
-        let bar = slice(view, from: "private var selectedBar: some View {", to: "private func tile(")
+        let bar = sectionAfter(view, from: "private var selectedBar: some View {", to: "private func tile(")
         assertInOrder(["onRemove()", "dismiss()"], in: bar, "下の段の外す")
         let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(upload.contains("onRemove: { model.inspired = nil }"))

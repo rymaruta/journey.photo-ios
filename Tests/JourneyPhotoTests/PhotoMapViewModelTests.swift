@@ -4,8 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 撮影地マップの頭。**地図とリストが同じ結果を描くこと**と、
-/// 打っている間に通信しないことを縛る。
+/// 撮影地マップの頭。**地図とリストが同じ結果を描くこと**と、打っている間に通信しないことを縛る。
 @MainActor
 final class PhotoMapViewModelTests: XCTestCase {
 
@@ -25,28 +24,18 @@ final class PhotoMapViewModelTests: XCTestCase {
      {"spotId":"sp_c3","slug":"abashiri-ryuhyo","name":"網走の流氷","coords":{"lat":44.02,"lng":144.28},"stage":"review"}]
     """
 
-    /// 通信は `URLProtocol` で差し替える。**写真と索引は別の口**なので道で
-    /// 叩き分ける。`spots` が nil なら索引の口は 404（本番の今の姿）。
-    /// `indexGate` を渡すと、索引の要求をその手前で止める（索引が遅い回）
+    /// 通信は `URLProtocol` で差し替える。**写真と索引は別の口**なので道で叩き分ける。`spots` が nil なら索引の口は 404
+    /// （本番の今の姿）。`indexGate` を渡すと、索引の要求をその手前で止める（索引が遅い回）
     ///
     /// - Parameters:
     ///   - indexPath: 索引の口の道（既定は本番と同じ `spots.json`）。**2つの回に別の答えを返す試験は、道を分けて先に全部決める**
-    ///   - resets: 決め打ちを消してから足すか。2つ目の環境を作るときは false（1つ目の分を残す）。
-    ///     🔴 試験の途中で `StubProtocol.reset` を呼ばない——裏の通信と取り合う（2026-12-11・Mac run 2370 の停止）
+    ///   - resets: 決め打ちを消してから足すか。2つ目の環境を作るときは false（1つ目の分を残す）。🔴 試験の途中で
+    ///     `StubProtocol.reset` を呼ばない——裏の通信と取り合う（Mac run 2370 の停止）
     private func environment(spots: String? = nil, aliases: String? = nil, indexGate: Gate? = nil,
                              indexPath: String = "/app/data/spots.json", resets: Bool = true) -> AppEnvironment {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = StubProtocol.session()
         if resets { StubProtocol.reset() }
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
         StubProtocol.respond(path: "/app/data/photos.json", status: 200, body: photosJSON)
         if let spots {
             StubProtocol.respond(path: indexPath, status: 200, body: spots)
@@ -145,7 +134,6 @@ final class PhotoMapViewModelTests: XCTestCase {
         XCTAssertEqual(model.pins.count, 2)
         XCTAssertEqual(model.pins.flatMap(\.photos).count, model.shown.count)
     }
-
 
     /// 座標の無い写真だけが持つ種類（動物）はチップに出ない。並びは `all` の順
     func testCategoriesOnlyThoseWithCoordinates() async {
@@ -265,8 +253,7 @@ extension PhotoMapViewModelTests {
         XCTAssertEqual(model.shown.count, 4)
     }
 
-    /// **同じ枠で2回届いても入れ替えない。** 入れ替えるたびに描き直し →
-    /// カメラの知らせ → … と回るのが run 37 の固まり方
+    /// **同じ枠で2回届いても入れ替えない。** 入れ替えるたびに描き直し →カメラの知らせ → … と回るのが run 37 の固まり方
     func testSameFrameDoesNotRepublishOfficialPins() async {
         let model = await loaded(spots: spotsJSON)
         model.update(visible: narrow())
@@ -374,8 +361,8 @@ extension PhotoMapViewModelTests {
         XCTAssertFalse(model.showsCard(official: nil, onScreen: false))
     }
 
-    /// 🔴 **2026-12-11（札 #875 の案4・owner 決定）: 種類で絞っても観光スポットのピンは残す。**
-    /// 種類は写真の分類なので、絞るのは写真のピンだけ。前は種類を選ぶとスポットのピンが全部消え、それを言う帯が1段増えていた
+    /// 🔴 **種類で絞っても観光スポットのピンは残す。**種類は写真の分類なので、絞るのは写真のピンだけ。前は種類を選ぶと
+    /// スポットのピンが全部消え、それを言う帯が1段増えていた
     func testCategoryKeepsOfficialPins() async {
         let model = await loaded(spots: spotsJSON)
         model.update(visible: narrow())
@@ -462,7 +449,6 @@ extension PhotoMapViewModelTests {
     }
 
     /// 🔴 欄に種類の名前を打っている間は、そのチップが選んだ形で見える。押したら外す（欄の語も下ろす）。
-    /// 前はチップの選択だけと比べていて、押しても外れなかった（確かめ役の指摘）
     func testTappingTheTypedCategoryChipClearsIt() async {
         let model = await loaded(spots: spotsJSON)
         model.query = "風景"
@@ -574,8 +560,8 @@ extension PhotoMapViewModelTests {
                        .location, "押した現在地の答えを隠す")
     }
 
-    /// 「写真がまだ無い所」（頁29 案5・2026-12-16）: 写真のピンを隠し、写真の結びが無い観光スポットだけを残す。
-    /// 種類とは同時に効かせない。引いていて何も出ない回は「寄せると出る」と言う
+    /// 「写真がまだ無い所」（頁29 案5）: 写真のピンを隠し、写真の結びが無い観光スポットだけを残す。種類とは同時に
+    /// 効かせない。引いていて何も出ない回は「寄せると出る」と言う
     func testWithoutPhotosKeepsOnlySpotsWithNoPhotos() async {
         let model = await loaded(spots: spotsJSON)
         model.update(visible: narrow())
@@ -618,8 +604,8 @@ extension PhotoMapViewModelTests {
         XCTAssertEqual(model.listSpots.count, 3)
     }
 
-    /// 「近くの城を地図で見る」（2026-12-22）: 写真のピンを隠し、そのバッジが数える観光スポットだけにする。
-    /// 前の語と種類は外す。× で外すと写真のピンが戻る。種類を選んでも外れる
+    /// 「近くの城を地図で見る」: 写真のピンを隠し、そのバッジが数える観光スポットだけにする。前の語と種類は外す。× で
+    /// 外すと写真のピンが戻る。種類を選んでも外れる
     func testPlaceFilterShowsOnlyThatBadgesSpots() async {
         let castles = spotsJSON.replacingOccurrences(of: "\"slug\":\"kotohira\"", with: "\"category\":\"城\",\"slug\":\"kotohira\"")
         XCTAssertNotEqual(castles, spotsJSON, "見本に分類を足せていない")
@@ -759,8 +745,7 @@ extension PhotoMapViewModelTests {
         await loading.value
     }
 
-    /// 🔴 **名前で絞ってスポットだけ当たった回に「見つかりませんでした」と言わない。**
-    /// 帯は写真もスポットも無いときだけ
+    /// 🔴 **名前で絞ってスポットだけ当たった回に「見つかりませんでした」と言わない。**帯は写真もスポットも無いときだけ
     func testNoResultsOnlyWhenNeitherPhotosNorSpotsMatch() async {
         let model = await loaded(spots: spotsJSON)
         XCTAssertFalse(model.hasNothingToShow)
@@ -830,9 +815,8 @@ extension PhotoMapViewModelTests {
         XCTAssertEqual(model.frame?.latitude ?? 0, 34.14, accuracy: 0.01, "届いたスポットに寄らない")
     }
 
-    /// 🔴 **写真は索引を待たない。** 索引が届かない間も写真が届いた時点で
-    /// `loaded` になり、索引はあとから届いてピンだけ入れ替わる。
-    /// 直列に待つと、写真のピンと最初の寄せが最大20秒（通信の上限）遅れる
+    /// 🔴 **写真は索引を待たない。** 索引が届かない間も写真が届いた時点で`loaded` になり、索引はあとから届いてピンだけ
+    /// 入れ替わる。直列に待つと、写真のピンと最初の寄せが最大20秒（通信の上限）遅れる
     func testPhotosDoNotWaitForTheIndex() async throws {
         let model = PhotoMapViewModel()
         let gate = Gate()
@@ -855,14 +839,12 @@ extension PhotoMapViewModelTests {
         XCTAssertEqual(model.officialPins.map(\.slug), ["takaya-jinja", "kotohira"])
     }
 
-    /// 🔴 **「もう一度試す」を続けて押しても、古い回の答えで新しい回を上書きしない**
-    /// （2026-10-02 のレビュー: 前の回の索引を取り消さずに作り直していた）
+    /// 🔴 **「もう一度試す」を続けて押しても、古い回の答えで新しい回を上書きしない**（のレビュー: 前の回の索引を取り
+    /// 消さずに作り直していた）
     func testOlderLoadDoesNotOverwriteNewerOne() async throws {
         let model = PhotoMapViewModel()
         let gate = Gate()
-        // 🔴 **決め打ちは先に全部決める**（2026-12-11・Mac run 2370 で止まった）。前は2回目のあとに `StubProtocol.reset` で
-        // 答えを差し替えていたが、1回目の裏の通信（結びの表は索引と並行に取る）が飛んでいる最中に中身を書き換えていた。
-        // 1回目は別の道（`spots-old.json`）で1件を返す
+        // 🔴 **決め打ちは先に全部決める**（Mac run 2370 で止まった）。1回目は別の道（`spots-old.json`）で1件を返す
         let first = environment(spots: """
         [{"spotId":"sp_c3","slug":"abashiri-ryuhyo","name":"網走の流氷","coords":{"lat":44.02,"lng":144.28},"stage":"review"}]
         """, indexGate: gate, indexPath: "/app/data/spots-old.json")
@@ -901,8 +883,7 @@ extension PhotoMapViewModelTests {
 
 extension PhotoMapViewModelTests {
 
-    /// **絞り込みで消えたピンの札は出さない。**
-    /// 札は値の写しなので、消えても無関係な地図の上に浮いたまま残っていた
+    /// **絞り込みで消えたピンの札は出さない。**札は値の写しなので、消えても無関係な地図の上に浮いたまま残っていた
     func testDropsTheCardWhenItsPinIsFilteredOut() async throws {
         let model = await loaded()
         let tokyo = try XCTUnwrap(model.pins.first { $0.photos.contains { $0.id == "c" } })
@@ -926,9 +907,8 @@ extension PhotoMapViewModelTests {
 
     /// **地図を動かしても結果は入れ替わらない。**
     ///
-    /// 見えている範囲で絞るのは「このエリアを検索」を押したときだけ。
-    /// ここが動くと、地図を動かすたびに絞り直し → 描き直し →
-    /// またカメラの知らせ、と回り続ける（実機で固まった形）。
+    /// 見えている範囲で絞るのは「このエリアを検索」を押したときだけ。ここが動くと、地図を動かすたびに絞り直し → 描き
+    /// 直し →またカメラの知らせ、と回り続ける（実機で固まった形）。
     func testMovingTheMapDoesNotChangeTheResult() async {
         let model = await loaded()
         let before = model.shown.map(\.id)
@@ -940,8 +920,7 @@ extension PhotoMapViewModelTests {
         XCTAssertNil(model.areaFrame)
     }
 
-    /// 「このエリアを検索」は**押せるようになったら、それきり**
-    /// （動かすたびに知らせを出さないための形）
+    /// 「このエリアを検索」は**押せるようになったら、それきり**（動かすたびに知らせを出さないための形）
     func testCanSearchAreaFlipsOnce() async {
         let model = await loaded()
         XCTAssertFalse(model.canSearchArea)

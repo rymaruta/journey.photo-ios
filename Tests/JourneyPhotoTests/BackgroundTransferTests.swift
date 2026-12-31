@@ -20,9 +20,7 @@ final class BackgroundTransferTests: XCTestCase {
         super.setUp()
         directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("bg-transfer-\(UUID().uuidString)", isDirectory: true)
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        session = URLSession(configuration: config)
+        session = ScriptedProtocol.session()
         ScriptedProtocol.reset()
     }
 
@@ -105,8 +103,7 @@ final class BackgroundTransferTests: XCTestCase {
 
     // MARK: - 帳面（誰が待っているか）
 
-    /// 待つ人が居れば渡す。**控えには書かない**——渡した先が save するので、片付けると
-    /// 投稿した写真の本体を消しかねない
+    /// 待つ人が居れば渡す。**控えには書かない**——渡した先が save するので、片付けると投稿した写真の本体を消しかねない
     func testFinishedTransferGoesToItsWaiterAndIsNotOrphaned() async {
         let orphans = OrphanKeys(fileURL: nil)
         let book = TransferBook(orphans: orphans)
@@ -236,8 +233,7 @@ final class BackgroundTransferTests: XCTestCase {
     /// 片付けの答えの読み方。**409（保存済みが使っている）は済んだ扱い**——消してはいけない鍵なので
     /// 控えから外す。確かめられなかった（503・401・圏外）は済んでいない
     func testDiscardOrphanTellsSettledFromRetryLater() async {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let uploads = UploadService(api: api, session: session)
         let cases: [(Int, Bool)] = [(200, true), (409, true), (403, true), (400, true),
                                     (503, false), (401, false), (429, false)]
@@ -247,8 +243,7 @@ final class BackgroundTransferTests: XCTestCase {
             let result = await uploads.discardOrphan(key: "uploads/u1/a.jpg")
             XCTAssertEqual(result, settled, "\(status) の読み方が違う")
         }
-        let offline = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                tokenProvider: StubTokenProvider(token: nil), session: session)
+        let offline = APIClient.stub(session, token: nil)
         let signedOut = await UploadService(api: offline, session: session).discardOrphan(key: "uploads/u1/a.jpg")
         XCTAssertFalse(signedOut, "ログインしていない回を済んだ扱いにした")
     }

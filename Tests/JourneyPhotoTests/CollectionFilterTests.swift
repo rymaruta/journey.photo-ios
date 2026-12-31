@@ -14,9 +14,8 @@ final class CollectionFilterTests: XCTestCase {
         return try JSONDecoder.api.decode(Photo.self, from: Data("{\(fields.joined(separator: ","))}".utf8))
     }
 
-    /// **撮影地はゆるく一致させる。** Web 側の `photosInCollection` が
-    /// 「パリ」「パリ, フランス」「オペラ・ガルニエ（パリ）」を寄せている。
-    /// 完全一致にすると、同じ語で数えた結果が Web と食い違う。
+    /// **撮影地はゆるく一致させる。** Web 側の `photosInCollection` が「パリ」「パリ, フランス」「オペラ・ガルニエ
+    /// （パリ）」を寄せている。完全一致にすると、同じ語で数えた結果が Web と食い違う。
     func testLocationMatchesLoosely() throws {
         let photos = [
             try photo(id: "a", location: "パリ"),
@@ -27,8 +26,7 @@ final class CollectionFilterTests: XCTestCase {
         XCTAssertEqual(hits.map(\.id), ["a", "b"])
     }
 
-    /// タグは大文字小文字を無視した完全一致（部分一致にすると
-    /// "sauna" が "sau" で引っかかる）。
+    /// タグは大文字小文字を無視した完全一致（部分一致にすると"sauna" が "sau" で引っかかる）。
     func testTagMatchesExactlyIgnoringCase() throws {
         let photos = [
             try photo(id: "a", tags: ["Sauna"]),
@@ -62,8 +60,7 @@ final class CollectionFilterTests: XCTestCase {
         XCTAssertEqual(PhotoQuery.photos(photos, in: .category("風景")).map(\.id), ["a"])
     }
 
-    /// 検索は題・撮影地・タグ・カテゴリを横断し、大文字小文字と全角半角を
-    /// 区別しない。
+    /// 検索は題・撮影地・タグ・カテゴリを横断し、大文字小文字と全角半角を区別しない。
     func testSearchMatchesAcrossFields() throws {
         let photos = [
             try photo(id: "a", location: "Helsinki"),
@@ -78,14 +75,7 @@ final class PhotoLinkTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     override func tearDown() {
@@ -125,8 +115,7 @@ final class PhotoLinkTests: XCTestCase {
 
 /// ピン留め（持ち主が選んだ並び）。
 ///
-/// `pinnedPhotoIds` は復号していたのにどこでも見ておらず、**Web で留めた
-/// 写真がアプリでは普通の位置に沈んでいた**。
+/// `pinnedPhotoIds` は復号していたのにどこでも見ておらず、**Web で留めた写真がアプリでは普通の位置に沈んでいた**。
 final class PinnedOrderTests: XCTestCase {
 
     private func photo(_ id: String) -> Photo {
@@ -216,8 +205,7 @@ final class PlaceFillTests: XCTestCase {
 
 /// 機種名の整えと、機材での絞り込み。
 ///
-/// Web（`lib/utils/cameraName.ts`）と同じに揃える。保存済みの値には
-/// **メーカー名が二重に残っている行がある**（実データに
+/// Web（`lib/utils/cameraName.ts`）と同じに揃える。保存済みの値には**メーカー名が二重に残っている行がある**（実データに
 /// `"Hasselblad Hasselblad X2D II 100C"`）。
 final class CameraNameTests: XCTestCase {
 
@@ -236,10 +224,8 @@ final class CameraNameTests: XCTestCase {
         XCTAssertEqual(CameraName.deduped("Sony Sony Sony A7"), "Sony Sony A7")
     }
 
-    /// **語の切れ目まで見る。** `startsWith(first)` だけで判定すると、
-    /// 先頭の語が**次の語の一部**でしかない並びまで削ってしまう
-    /// （`Sony SonyA7` → `SonyA7`＝メーカー名が消える）。
-    /// 変異試験で実際に生き残った穴。
+    /// **語の切れ目まで見る。** `startsWith(first)` だけで判定すると、先頭の語が**次の語の一部**でしかない並びまで
+    /// 削ってしまう（`Sony SonyA7` → `SonyA7`＝メーカー名が消える）。変異試験で実際に生き残った穴。
     func testOnlyDropsWhenTheRepeatEndsAtAWordBoundary() {
         XCTAssertEqual(CameraName.deduped("Sony SonyA7"), "Sony SonyA7")
     }
@@ -299,8 +285,7 @@ final class GallerySortTests: XCTestCase {
         XCTAssertEqual(GallerySort.old.apply(photos).map(\.id), ["b", "a"])
     }
 
-    /// **日付を持たない写真は、古い順でも末尾。** 先頭に来ると
-    /// 「いちばん古い写真」として日付不明のものが並ぶ
+    /// **日付を持たない写真は、古い順でも末尾。** 先頭に来ると「いちばん古い写真」として日付不明のものが並ぶ
     func testUndatedStaysLastEvenWhenOldestFirst() throws {
         let photos = [try photo("none", at: nil), try photo("b", at: "2026-01-01")]
         XCTAssertEqual(GallerySort.old.apply(photos).map(\.id), ["b", "none"])
@@ -351,11 +336,9 @@ final class GallerySortTests: XCTestCase {
 
 /// カテゴリの日英が割れていた件。
 ///
-/// 実データ（30枚）には `architecture` 3枚と `建築` 2枚、
-/// `landscape` 12枚と `風景` 4枚、`nature` 3枚と `自然` 2枚が**両方**ある。
-/// Web は `slugify(_, "category")` で畳んでいるのに、アプリは生の値で
-/// 比べていたので、**同じ「建築」のチップが2つ並び、押すと結果も割れた**
-/// （実機の絵で見つけた）。
+/// 実データ（30枚）には `architecture` 3枚と `建築` 2枚、`landscape` 12枚と `風景` 4枚、`nature` 3枚と `自然` 2枚が
+/// **両方**ある。Web は `slugify(_, "category")` で畳んでいるのに、アプリは生の値で比べていたので、**同じ「建築」の
+/// チップが2つ並び、押すと結果も割れた**（実機の絵で見つけた）。
 final class CategorySynonymTests: XCTestCase {
 
     private func photo(_ id: String, category: String) throws -> Photo {
@@ -394,8 +377,7 @@ final class TagFilterTests: XCTestCase {
         return try JSONDecoder.api.decode(Photo.self, from: Data(json.utf8))
     }
 
-    /// **全部を持つ写真だけ**（Web の `wanted.every`）。
-    /// 片方だけ持つ写真が混ざると、2つ選んだ意味が無くなる
+    /// **全部を持つ写真だけ**（Web の `wanted.every`）。片方だけ持つ写真が混ざると、2つ選んだ意味が無くなる
     func testAllSelectedTagsMustMatch() throws {
         let photos = [
             try photo("both", tags: ["sauna", "finland"]),

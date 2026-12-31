@@ -4,16 +4,14 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 管理画面の写真（2026-12-18）。サーバーの `GET /admin/photos`・`PUT /photos/{id}`・`DELETE /photos/{id}`
-/// （`api/src/photos.ts`・`api/src/photosMutate.ts`）の形を、型の読み取り・絞り込み・権限が無いときの扱い・
-/// 削除の確認の流れで確かめる。名前は見本の架空のもの
+/// 管理画面の写真。サーバーの `GET /admin/photos`・`PUT /photos/{id}`・`DELETE /photos/{id}`
+/// （`api/src/photos.ts`・`api/src/photosMutate.ts`）の形を、型の読み取り・絞り込み・権限が無いときの扱い・削除の確認の
+/// 流れで確かめる。名前は見本の架空のもの
 @MainActor
 final class AdminPhotosTests: XCTestCase {
 
     private var session: URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        return URLSession(configuration: config)
+        return StubProtocol.session()
     }
 
     override func setUp() {
@@ -277,9 +275,8 @@ final class AdminPhotosTests: XCTestCase {
         XCTAssertNil(model.pendingDelete)
         XCTAssertTrue(fake.calls.isEmpty)
         XCTAssertNotNil(model.row("p1"))
-        // 確定: 1回だけ送り、一覧から外れる。
-        // **確認の窓は「削除」を押すと閉じて、先に `cancelDelete` が呼ばれる**（`isPresented` の set）。
-        // それでも押した時点の ID で消えること
+        // 確定: 1回だけ送り、一覧から外れる。**確認の窓は「削除」を押すと閉じて、先に `cancelDelete` が呼ばれる**
+        // （`isPresented` の set）。それでも押した時点の ID で消えること
         model.requestDelete("p1")
         model.cancelDelete()
         let done = await model.confirmDelete("p1")
@@ -357,7 +354,6 @@ final class AdminPhotosTests: XCTestCase {
         XCTAssertEqual(fake.calls, ["featured p2 true"], "押し直しで二重に送っている")
     }
 
-
     // MARK: - 押した直後の更新・続きの読み込み
 
     func testChangeShowsAtOnceAndIsRolledBackWhenItFails() async throws {
@@ -419,7 +415,6 @@ final class AdminPhotosTests: XCTestCase {
         XCTAssertFalse(label.contains("p3"))
     }
 
-
     func testStaticPageNoticeFollowsTheWebWording() async throws {
         let fake = FakeAdminService(listResult: .success(try await book()))
         fake.staticPage = .pending
@@ -467,7 +462,6 @@ final class AdminPhotosTests: XCTestCase {
         await action
         XCTAssertEqual(model.row("p2")?.published, false)
     }
-
 
     // MARK: - 確認待ち（この端末が覚える位置）
 
@@ -657,7 +651,6 @@ final class AdminPhotosTests: XCTestCase {
         model.noteImage("p2", loaded: true)
         XCTAssertEqual(model.count(.broken), 0)
     }
-
 
     // MARK: - 失敗の知らせ・待ち・閉じたとき
 

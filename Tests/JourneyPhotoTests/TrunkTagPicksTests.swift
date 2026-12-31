@@ -4,29 +4,12 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// 手荷物タグを自分で選ぶ（2026-11-08 owner 承認・札 #501・デザイナーのモック案A）:
-/// 選びの線の上の形・タグの並べ方（おまかせと選んだ枠・外した枠・はがした枠）・選ぶ一覧・送り方・
-/// サーバーが対応していない間の扱い・人のトランクへの反映
-final class TrunkTagPicksTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
+/// 手荷物タグを自分で選ぶ（デザイナーのモック案A）:選びの線の上の形・タグの並べ方（おまかせと選んだ枠・外した
+/// 枠・はがした枠）・選ぶ一覧・送り方・サーバーが対応していない間の扱い・人のトランクへの反映
+final class TrunkTagPicksTests: StubbedTestCase {
 
     private func service() -> TrunkService {
-        TrunkService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                    tokenProvider: StubTokenProvider(token: "t"), session: session))
+        TrunkService(api: .stub(session))
     }
 
     private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
@@ -237,13 +220,13 @@ final class TrunkTagPicksTests: XCTestCase {
         let locked = TrunkLooks.tagSlotResults(stuck: stuck, posts: 68, picks: [])[2]
         XCTAssertEqual(locked.source, .locked)
         XCTAssertEqual(TrunkTagText.slotNote(2, locked, posts: 68), L("あと12件の投稿で、3枚目が吊るせます", "12 more posts to hang tag 3"))
-        // 「捨てる」を画面に出さない（owner の好み・2026-10-09）
+        // 「捨てる」を画面に出さない（owner の好み）
         let all = [TrunkTagText.title, TrunkTagText.candidateNote(
                        TrunkTagText.Candidate(label: stuck[0], availability: .usedInSlot(0)), selected: false), TrunkTagText.intro, TrunkTagText.footer, TrunkTagText.sheetNote, TrunkTagText.backToAuto,
                    TrunkTagText.removeTag, TrunkTagText.closeWithoutSaving, TrunkTagText.saveFailedTitle, TrunkTagText.saveFailedMessage,
                    TrunkTagText.offlineMessage, TrunkTagText.pickResetNotice, TrunkTagText.emptyMessage, TrunkTagText.sameNameNote]
         for text in all { XCTAssertFalse(text.contains("捨て"), text) }
-        // 「撮りどき」を画面に出さない（owner の好み・2026-10-22）
+        // 「撮りどき」を画面に出さない（owner の好み）
         for text in all { XCTAssertFalse(text.contains("撮りどき"), text) }
     }
 
@@ -377,8 +360,8 @@ final class TrunkTagPicksTests: XCTestCase {
                    "trunk.tags.auto", "trunk.tags.remove", "trunk.tags.stick", "trunk.tags.loading"] {
             XCTAssertTrue(view.contains("\"\(id)\""), id)
         }
-        // 押せるものは 44pt 以上: 下の高さのシートは縮んで描かれるので、当たりを 46 にする開き方（札 #768）。
-        // ボタンは板の高さのまま（自前の高さを渡さない）で、足元はつぶされない
+        // 押せるものは 44pt 以上: 下の高さのシートは縮んで描かれるので、当たりを 46 にする開き方。ボタンは板の
+        // 高さのまま（自前の高さを渡さない）で、足元はつぶされない
         XCTAssertTrue(view.contains(".jpSheetDetents([.medium, .large])"), "シートの当たりを縮みに合わせていない")
         XCTAssertFalse(view.contains("height: 44"), "シートのボタンに 44 ちょうどの固定が残っている")
         XCTAssertFalse(view.contains("height: 50"))

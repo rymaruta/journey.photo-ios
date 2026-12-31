@@ -15,17 +15,8 @@ final class TripPlansModelTests: XCTestCase {
     /// 写真の一覧と索引も差し替えておく——既定のままだと本物のサイトを見にいく
     private func environment(tokens: TokenProviding = StubTokenProvider(token: "t"),
                              gates: PathGates? = nil) -> AppEnvironment {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let session = URLSession(configuration: config)
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        let session = StubProtocol.session()
+        AppConfig.testOverrides = TestConfig.staging
         let gallery = PublicGalleryService(
             url: URL(string: "https://site.example.test/app/data/photos.json")!,
             session: session,
@@ -295,14 +286,12 @@ final class TripPlansModelTests: XCTestCase {
             (200, #"{"plans":[{"planId":"new","title":"夏","days":[]},{"planId":"p1","title":"冬","days":[]}]}"#),
             (200, #"{"plans":[{"planId":"p1","title":"冬","days":[]}]}"#),
         ])
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         let slow = AppEnvironment(tokenProvider: StubTokenProvider(token: "t"),
                                   gallery: env.gallery, spots: env.spots,
                                   trips: TripPlanService(api: APIClient(
                                       baseURL: URL(string: "https://api.example.test")!,
                                       tokenProvider: DelayedTokenProvider(),
-                                      session: URLSession(configuration: config))))
+                                      session: StubProtocol.session())))
         let loading = Task { await model.load(environment: slow) }
         try? await Task.sleep(nanoseconds: 50_000_000)
         let created = await model.create(title: "夏", environment: env)
@@ -322,14 +311,12 @@ final class TripPlansModelTests: XCTestCase {
             (500, ""),
             (200, #"{"plans":[{"planId":"p1","title":"冬","days":[]}]}"#),
         ])
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         let slow = AppEnvironment(tokenProvider: StubTokenProvider(token: "t"),
                                   gallery: env.gallery, spots: env.spots,
                                   trips: TripPlanService(api: APIClient(
                                       baseURL: URL(string: "https://api.example.test")!,
                                       tokenProvider: DelayedTokenProvider(),
-                                      session: URLSession(configuration: config))))
+                                      session: StubProtocol.session())))
         let first = Task { await model.load(environment: slow) }
         try? await Task.sleep(nanoseconds: 50_000_000)
         await model.load(environment: env)
@@ -347,14 +334,12 @@ final class TripPlansModelTests: XCTestCase {
             (200, #"{"plans":[{"planId":"p1","title":"冬","days":[]}]}"#),
             (500, ""),
         ])
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         let slow = AppEnvironment(tokenProvider: StubTokenProvider(token: "t"),
                                   gallery: env.gallery, spots: env.spots,
                                   trips: TripPlanService(api: APIClient(
                                       baseURL: URL(string: "https://api.example.test")!,
                                       tokenProvider: DelayedTokenProvider(),
-                                      session: URLSession(configuration: config))))
+                                      session: StubProtocol.session())))
         let first = Task { await model.load(environment: slow) }
         try? await Task.sleep(nanoseconds: 50_000_000)
         await model.load(environment: env)

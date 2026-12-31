@@ -5,24 +5,9 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// みんなの「行きたい」の読み込み（`SpotWantsService.file`）。その日のあいだ覚える・日をまたいだら読み直す・
-/// 読めなかった（404 など）回は覚えない（2026-11-11 確かめ役の指摘 11）。海外は数だけ（順位なし）
-final class SpotWantsServiceTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
+/// みんなの「行きたい」の読み込み（`SpotWantsService.file`）。その日のあいだ覚える・日をまたいだら読み
+/// 直す・読めなかった（404 など）回は覚えない（確かめ役の指摘 11）。海外は数だけ（順位なし）
+final class SpotWantsServiceTests: StubbedTestCase {
 
     private final class Day: @unchecked Sendable { var value = "2026-11-11" }
 
@@ -31,8 +16,7 @@ final class SpotWantsServiceTests: XCTestCase {
     """
 
     private func service(_ day: Day) -> SpotWantsService {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         return SpotWantsService(api: api, session: session,
                                 url: { URL(string: "https://site.example.test/app/data/spot-wants.json")! },
                                 today: { day.value })

@@ -154,8 +154,7 @@ final class LiveLikesTests: XCTestCase {
         XCTAssertEqual(LiveLikes.displayCount(base: 0, pendingDelta: -1), 0)
     }
 
-    /// ダブルタップが届かなかったら**押す前の値**に戻す。
-    /// 元からいいね済みの写真を「外した」扱いにしない
+    /// ダブルタップが届かなかったら**押す前の値**に戻す。元からいいね済みの写真を「外した」扱いにしない
     func testFailedDoubleTapRestoresPreviousState() {
         XCTAssertTrue(LiveLikes.likedAfterFailedDoubleTap(wasLiked: true))
         XCTAssertFalse(LiveLikes.likedAfterFailedDoubleTap(wasLiked: false))
@@ -163,24 +162,10 @@ final class LiveLikesTests: XCTestCase {
 }
 
 /// 公開一覧が、いいねの数だけいまの数に差し替わるか（本物の読み込みを通す）。
-final class PublicGalleryLiveLikesTests: XCTestCase {
+final class PublicGalleryLiveLikesTests: StubbedTestCase {
 
-    private var session: URLSession!
     private let staticURL = URL(string: "https://site.example.test/app/data/photos.json")!
     private let liveURL = URL(string: "https://admin.example.test/photos")!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
 
     private func service(live: URL?, gate: Gate? = nil, snapshot: String = UUID().uuidString,
                          retryAfterFailure: TimeInterval = 10) -> PublicGalleryService {
@@ -254,9 +239,8 @@ final class PublicGalleryLiveLikesTests: XCTestCase {
         XCTAssertFalse(after.contains { $0.id == "r" }, "前の人の答えが控えに残っている")
     }
 
-    /// 🔴 **取得の途中で引き下げ更新したら、自分でも取りに行く。**
-    /// 途中の要求の結果で済ませていた版は、その要求が失敗していれば
-    /// 利用者が引いたのに、いまの数なしで返っていた
+    /// 🔴 **取得の途中で引き下げ更新したら、自分でも取りに行く。**途中の要求の結果で済ませていた版は、その要求が
+    /// 失敗していれば利用者が引いたのに、いまの数なしで返っていた
     func testForceDuringInFlightFetchesAgain() async throws {
         StubProtocol.respond(path: "/app/data/photos.json", status: 200, body: staticBody)
         StubProtocol.respond(path: "/photos", status: 500, body: "{}")
@@ -266,11 +250,10 @@ final class PublicGalleryLiveLikesTests: XCTestCase {
         let first = Task { try await gallery.fetchPhotos() }
         await gate.untilWaiting()
         let forced = Task { try await gallery.fetchPhotos(force: true) }
-        // 引き下げ更新が静的 JSON を取りに行き、途中の要求を待つ所まで進めてから放す。
-        // ⚠️ **待つ所まで進んだことは見えない**（見る口が無い）。静的 JSON の要求は
-        // 同じ呼び出しの `async let` の子より後に actor を離れるので、ふつうは
-        // 子が先に待ちに入っているが、保証は下の 50ms だけ。遅れた回は直す前の
-        // 形でも4回になり**偽の合格**になりうる（逆向き＝偽の失敗にはならない）
+        // 引き下げ更新が静的 JSON を取りに行き、途中の要求を待つ所まで進めてから放す。⚠️ **待つ所まで進んだことは
+        // 見えない**（見る口が無い）。静的 JSON の要求は同じ呼び出しの `async let` の子より後に actor を離れるので、
+        // ふつうは子が先に待ちに入っているが、保証は下の 50ms だけ。遅れた回は直す前の形でも4回になり**偽の
+        // 合格**になりうる（逆向き＝偽の失敗にはならない）
         let deadline = Date().addingTimeInterval(2)
         while StubProtocol.requestCount < 2 {
             guard Date() < deadline else { return XCTFail("引き下げ更新が静的 JSON を取りに行かない") }
@@ -451,9 +434,8 @@ final class PublicGalleryLiveLikesTests: XCTestCase {
         XCTAssertEqual(photos.map(\.id), ["ok", "blank"], "絞った行が生の一覧から出ている")
     }
 
-    /// 🔴 生を4秒で諦めた（失敗した）回は、**控えの寿命を縮めて取り直す**。60秒の控えのままだと、
-    /// その間は止まった静的の一覧で新しい写真が出ない。
-    /// 🔴 **取り直しは裏で走り、手元に一覧があれば待たずに返す**（失敗が続く間、10秒ごとに
+    /// 🔴 生を4秒で諦めた（失敗した）回は、**控えの寿命を縮めて取り直す**。60秒の控えのままだと、その間は止まった静的の
+    /// 一覧で新しい写真が出ない。🔴 **取り直しは裏で走り、手元に一覧があれば待たずに返す**（失敗が続く間、10秒ごとに
     /// 画面を最大4秒待たせない）。届いた答えは次の読み込みで効く。成功した後は60秒叩かない
     func testRetriesSoonAfterLiveFailure() async throws {
         StubProtocol.respond(path: "/app/data/photos.json", status: 200, body: staticBody)
@@ -578,9 +560,9 @@ final class PublicGalleryLiveLikesTests: XCTestCase {
         XCTAssertEqual(staticOnly.map(\.id), ["a", "b"])
     }
 
-    /// 🔴 **引き下げ更新が走っている最中に、古い取得が圏外で端末の控えを返しても、圏外のときと同じく
-    /// 生の控えを重ねる**（2026-10-30）。「端末の控えから出たか」を actor に1つの印で持っていた頃は、
-    /// 古い取得がその印を立てずに戻り、生の控えが重ならなかった（前に見えていた新しい写真が消える）
+    /// 🔴 **引き下げ更新が走っている最中に、古い取得が圏外で端末の控えを返しても、圏外のときと同じく生の控えを
+    /// 重ねる**。「端末の控えから出たか」を actor に1つの印で持っていた頃は、古い取得がその印を立てずに戻り、生の控えが
+    /// 重ならなかった（前に見えていた新しい写真が消える）
     func testOlderOfflineFetchUsesStoredLiveWhileNewerFetchRuns() async throws {
         let name = UUID().uuidString
         StubProtocol.respond(path: "/app/data/photos.json", status: 200, body: staticBody)
@@ -622,8 +604,8 @@ final class PublicGalleryLiveLikesTests: XCTestCase {
         XCTAssertEqual(fresh.map(\.id), ["z"])
     }
 
-    /// 🔴 **古い取得が網から控えを書いた直後に引き下げ更新が落ちても、その控えは網の中身として扱う**
-    /// （2026-10-30）。生の控え（いつのものか分からない）を重ねない（`testFreshStaticBeatsStoredLiveAnswer` と同じ約束）
+    /// 🔴 **古い取得が網から控えを書いた直後に引き下げ更新が落ちても、その控えは網の中身として扱う**。生の控え
+    /// （いつのものか分からない）を重ねない（`testFreshStaticBeatsStoredLiveAnswer` と同じ約束）
     func testFallbackAfterNetworkWriteDoesNotUseStoredLive() async throws {
         let name = UUID().uuidString
         StubProtocol.respond(path: "/app/data/photos.json", status: 200, body: staticBody)

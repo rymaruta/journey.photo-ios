@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// App Store の評価をお願いする頃合い（`ReviewPrompt`・`ReviewPromptStore`・2026-10-07）。
+/// App Store の評価をお願いする頃合い（`ReviewPrompt`・`ReviewPromptStore`）。
 ///
 /// 2026-09-28 から公開しているが評価が0件。**うれしい瞬間のあとに、控えめに**お願いする。
 /// OS の札そのものは模型では出せないので、ここでは「いつ頼むか」の決まりを見る
@@ -92,11 +92,7 @@ final class ReviewPromptTests: XCTestCase {
         let shared = ReviewPromptStore.shared
         let wishlist = WishlistStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
         wishlist.use(userId: nil)   // 未ログイン＝端末だけ（`.local`）
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let service = SavedSpotService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                                      tokenProvider: StubTokenProvider(token: "t"),
-                                                      session: URLSession(configuration: config)))
+        let service = SavedSpotService(api: .stub(StubProtocol.session()))
         let before = shared.happyMoments
         let added = await WishlistSync.set("山中湖", wanted: true, store: wishlist, service: service)
         XCTAssertEqual(added, .local(wanted: true))
@@ -108,7 +104,7 @@ final class ReviewPromptTests: XCTestCase {
     /// 投稿が全部上がった回・評価のお願いを `RootView` が受けていること（画面は模型で動かせないので書いてあることを見る）
     func testUploadAndRootViewAreWired() async throws {
         let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
-        // 2026-10-11: 同じ `if didPostAll {` の中で、通知の説明の合図（`PushPrimerStore`）の後に数える
+        // 同じ `if didPostAll {` の中で、通知の説明の合図（`PushPrimerStore`）の後に数える
         let posted = upload.range(of: "if didPostAll {").map { String(upload[$0.upperBound...].prefix(600)) } ?? ""
         XCTAssertTrue(posted.contains("ReviewPromptStore.shared.noteHappyMoment()"),
                       "投稿が全部上がった回を数えていない")

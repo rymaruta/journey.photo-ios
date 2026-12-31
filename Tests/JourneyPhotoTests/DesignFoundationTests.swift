@@ -21,19 +21,6 @@ final class DesignFoundationTests: XCTestCase {
         return String(rest[..<(ends.min() ?? rest.endIndex)])
     }
 
-    /// `parts` がこの順に `text` に現れる（並びの入れ替え・呼び出しの削除で落ちる）
-    private func assertInOrder(_ parts: [String], in text: String, _ what: String,
-                               file: StaticString = #filePath, line: UInt = #line) {
-        var cursor = text.startIndex
-        for part in parts {
-            guard let found = text.range(of: part, range: cursor..<text.endIndex) else {
-                XCTFail("\(what): 「\(part)」が無いか、順が違う", file: file, line: line)
-                return
-            }
-            cursor = found.upperBound
-        }
-    }
-
     // MARK: - 物差し
 
     /// 余白はすべて 4 の倍数（板 04「4 と 8 の律動」）。画面の端 16・節の間 32

@@ -4,34 +4,17 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 404 の読み方（バグ探し 2026-09-27 #12・#13）。
+/// 404 の読み方（バグ探し 2026-09-27 #12）。
 ///
 /// サーバーの 404 は「失敗」とは限らない:
 /// - いいねの解除（DELETE）の 404 は、印を消したあとに「数を出せない」と言っているだけ（`likes.ts`）
 /// - いいね・保存（POST）の 404 は、見えなくなった写真に**前から付いている**回がある
 ///   （本文の `liked: true` / `saved: true`。`APIError` は本文を持ち歩かないので印を聞き直す）
 /// - 写真・コメントの削除の 404 は「もう無い」＝消せたのと同じ
-final class NotFoundContractTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
+final class NotFoundContractTests: StubbedTestCase {
 
     private func api() -> APIClient {
-        APIClient(baseURL: URL(string: "https://api.example.test")!,
-                  tokenProvider: StubTokenProvider(token: "t"),
-                  session: session)
+        APIClient.stub(session)
     }
 
     private let gone = #"{"error":"写真が見つかりません"}"#

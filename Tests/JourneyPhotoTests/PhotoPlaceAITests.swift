@@ -5,7 +5,7 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// 端末の中で分からなかった写真を AI に見せる（2026-12-26 owner 承認）。固定したいのは:
+/// 端末の中で分からなかった写真を AI に見せる。固定したいのは:
 ///  1. 許す前、オフにした後、別の人、「地図に位置を載せる」がオフの時は、1枚も送らない
 ///  2. 1枚につき1回。上限に届いたらその日（その月）は頼まない。圏外と失敗は続けて試さない
 ///  3. 画面: 頼めなかった写真を「無かった」と決めない。遅れた答えで、打っている欄を動かさない（名前の突き合わせは `PhotoPlaceNamesTests`）
@@ -664,10 +664,7 @@ final class PhotoPlaceAITests: XCTestCase {
 
     /// 送る直前の確かめ: 写真の持ち主がいまの人で、撮影地が空で、まだ画面にある
     func testOnlyTheOwnersBlankPhotoMayBeShown() {
-        let session = URLSession(configuration: .ephemeral)
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!, tokenProvider: StubTokenProvider(token: "t"), session: session)
-        let model = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                    photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let model = UploadViewModel(stub: URLSession(configuration: .ephemeral))
         model.locationPreference = UploadLocationPreference(defaults: defaults)
         let item = pending()
         model.items = [item]
@@ -716,10 +713,7 @@ final class PhotoPlaceAITests: XCTestCase {
     // MARK: - 送る口
 
     private func service() -> PhotoPlaceService {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!, tokenProvider: StubTokenProvider(token: "t"),
-                            session: URLSession(configuration: config))
+        let api = APIClient.stub(StubProtocol.session())
         return PhotoPlaceService(api: api, defaults: defaults)
     }
 

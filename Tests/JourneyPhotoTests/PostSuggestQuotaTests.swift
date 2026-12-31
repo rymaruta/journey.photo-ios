@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 投稿の候補（#622）の回数の上限（札 #658）: 1日20回かつ月300回、端末の中だけで数える、日本時間で区切る
+/// 投稿の候補の回数の上限: 1日20回かつ月300回、端末の中だけで数える、日本時間で区切る
 @MainActor
 final class PostSuggestQuotaTests: XCTestCase {
 
@@ -42,11 +42,7 @@ final class PostSuggestQuotaTests: XCTestCase {
     }
 
     private func model() -> UploadViewModel {
-        let session = URLSession(configuration: .ephemeral)
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
-        return UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                               photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        UploadViewModel(stub: URLSession(configuration: .ephemeral))
     }
 
     private func pending(_ place: String) -> PendingPhoto {

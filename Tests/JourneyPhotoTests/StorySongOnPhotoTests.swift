@@ -4,31 +4,14 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 曲名が2か所に出ない（2026-09-30・owner「曲選択したときに表示されるのが2か所あってやだ」）。
+/// 曲名が2か所に出ない（owner「曲選択したときに表示されるのが2か所あってやだ」）。
 ///
-/// 作る画面は曲の札を写真に置いて焼き込むので、見る画面の左下の ♪ の行と2度出ていた。
-/// 札を焼き込んだ1本は `songOnPhoto` を立てて送り、見る画面はその行を出さない。
-/// **曲は鳴らす**（`songLine` は鳴らす判定にも使うので触らない）
-final class StorySongOnPhotoTests: XCTestCase {
-
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
+/// 作る画面は曲の札を写真に置いて焼き込むので、見る画面の左下の ♪ の行と2度出ていた。札を焼き込んだ1本は `songOnPhoto`
+/// を立てて送り、見る画面はその行を出さない。**曲は鳴らす**（`songLine` は鳴らす判定にも使うので触らない）
+final class StorySongOnPhotoTests: StubbedTestCase {
 
     private func service() -> StoryService {
-        StoryService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
-                                    tokenProvider: StubTokenProvider(token: "t"), session: session))
+        StoryService(api: .stub(session))
     }
 
     private let media = StoryService.UploadedMedia(

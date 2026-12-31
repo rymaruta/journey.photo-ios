@@ -6,7 +6,7 @@ import FoundationNetworking
 
 /// 旅のトランクの最初の画面（2026-12-12 案1「集める棚と飾る棚」・owner が選んだ。デザインの板の頁19）。
 /// 2つの棚の6つのカード（置き場は状態で変えない）・真鍮の数・6つの状態・「回して見る」・圏外で前に読んだトランクを出す
-final class TrunkHomeTests: XCTestCase {
+final class TrunkHomeTests: StubbedTestCase {
 
     // MARK: 2つの棚
 
@@ -72,7 +72,7 @@ final class TrunkHomeTests: XCTestCase {
         }
     }
 
-    /// 数の行の言葉は数に合わせる（2026-12-12: 「10つの国と地域」「1 labels」を出さない）
+    /// 数の行の言葉は数に合わせる（「10つの国と地域」「1 labels」を出さない）
     func testSummaryCaptionsFollowTheCount() {
         XCTAssertEqual(TrunkHome.countriesCaption(1), L("か所の国と地域", "country or region"))
         XCTAssertEqual(TrunkHome.countriesCaption(9), L("か所の国と地域", "countries & regions"))
@@ -132,25 +132,9 @@ final class TrunkHomeTests: XCTestCase {
 
     // MARK: 圏外: 前に読んだトランクを出す（無ければ今までどおり）
 
-    private var session: URLSession!
-
-    override func setUp() {
-        super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
-    }
-
     @MainActor
     private func offlineModel() -> TrunkViewModel {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let model = TrunkViewModel(preview: nil)
         model.bind(TrunkService(api: api))
         StubProtocol.fail(with: URLError(.notConnectedToInternet))
@@ -211,8 +195,8 @@ final class TrunkHomeTests: XCTestCase {
 
     // MARK: 「回して見る」の当たり
 
-    /// 当たりが 44 ちょうどだと、置く位置の端数で 43.99999999999994 と測られて 44 を割った（Mac run 1765）。
-    /// 端数で割れないよう 44 より 1 以上大きくし、画面はこの値で組む
+    /// 当たりが 44 ちょうどだと、置く位置の端数で 43.99999999999994 と測られて 44 を割った。端数で割れないよう 44 より
+    /// 1 以上大きくし、画面はこの値で組む
     func testSpinChipTapHeightClearsMinimumWithMargin() throws {
         XCTAssertGreaterThanOrEqual(TrunkHome.spinChipTapHeight, 44 + 1, "「回して見る」の当たりが 44 ちょうど（端数で 44 を割る）")
         XCTAssertEqual(TrunkHome.spinChipFace, 32, "見た目の面は 32 のまま")

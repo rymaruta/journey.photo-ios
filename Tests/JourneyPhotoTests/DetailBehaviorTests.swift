@@ -7,7 +7,7 @@ import Combine
 import FoundationNetworking
 #endif
 
-/// 動きの細かい直し（2026-11-30・owner「細かいとこのデザインなどよろしく、こだわりたい」）。
+/// 動きの細かい直し（owner「細かいとこのデザインなどよろしく、こだわりたい」）。
 ///
 /// 1. 打ちかけの文を、戻っても消さない（`TypingDrafts`・メッセージ・グループ・写真のコメント・ストーリーの返信）
 /// 2. 受信箱の行から会話を消す（`DMInboxStore.remove`・既読は送らない）
@@ -23,19 +23,10 @@ final class DetailBehaviorTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
+        session = StubProtocol.session()
         StubProtocol.reset()
         TypingDrafts.session.value = TypingDrafts()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     override func tearDown() async throws {
@@ -46,8 +37,7 @@ final class DetailBehaviorTests: XCTestCase {
     }
 
     private func api() -> APIClient {
-        APIClient(baseURL: URL(string: "https://api.example.test")!,
-                  tokenProvider: StubTokenProvider(token: "t"), session: session, retryPause: { _ in })
+        APIClient.stub(session, retryPause: { _ in })
     }
 
     private func environment(beforeStaticRequest: (@Sendable () async -> Void)? = nil) -> AppEnvironment {
@@ -90,7 +80,7 @@ final class DetailBehaviorTests: XCTestCase {
     }
 
     /// メッセージとグループ: 送るを押して欄を空にしただけでは忘れない。送れたら忘れ、断られて欄に戻したら覚え直す
-    /// （2026-11-30 確かめ役: 前は押した時点で忘れ、送っている間に会話から戻ると送れなかった文が消えた）
+    /// （確かめ役: 前は押した時点で忘れ、送っている間に会話から戻ると送れなかった文が消えた）
     func testMessageDraftIsForgottenOnlyAfterSending() {
         for place in [TypingDrafts.Place.dm("c1"), .group("g1")] {
             let store = Locked(TypingDrafts())
@@ -165,8 +155,8 @@ final class DetailBehaviorTests: XCTestCase {
                        "送れなかったコメントが消えた")
     }
 
-    /// 1文字打つたびに写真詳細の画面全体を描き直さない（2026-12-13・見た目はそのまま軽くする）。
-    /// 欄の文は `CommentDraft` に持ち、模型の変化の知らせは出さない。送れなかった知らせを消すときだけ出す
+    /// 1文字打つたびに写真詳細の画面全体を描き直さない（見た目はそのまま軽くする）。欄の文は `CommentDraft` に持ち、
+    /// 模型の変化の知らせは出さない。送れなかった知らせを消すときだけ出す
     func testTypingACommentDoesNotRedrawTheWholeScreen() async {
         let model = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api()))
         // 変化の知らせを数えるのは本物の Combine だけ（Linux の模型は `sink` を持たない・UIKit は模型にもあるので os で分ける）
@@ -251,8 +241,8 @@ final class DetailBehaviorTests: XCTestCase {
         XCTAssertTrue(DMOfflineStrip.showsFailure(offline: false))
     }
 
-    /// 探すの人・写真の「読み込めませんでした」の帯も、圏外なら出さない（上の圏外の帯と重ねない・2026-11-30 確かめ役）。
-    /// 画面は Linux で描けないので、帯ごとに同じ決まり（`DMOfflineStrip.showsFailure`）の中に置いているかを見る
+    /// 探すの人・写真の「読み込めませんでした」の帯も、圏外なら出さない（上の圏外の帯と重ねない）。画面は Linux で
+    /// 描けないので、帯ごとに同じ決まり（`DMOfflineStrip.showsFailure`）の中に置いているかを見る
     func testSearchFailureBannersHideWhileOffline() throws {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView+Results.swift")
         let lines = view.components(separatedBy: "\n")

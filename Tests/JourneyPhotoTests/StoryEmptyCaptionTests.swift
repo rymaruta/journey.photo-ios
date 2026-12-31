@@ -111,18 +111,9 @@ final class StoryEmptyCaptionTests: XCTestCase {
 
     // MARK: - 画面（作る画面の組み方）
 
-    private func slice(_ text: String, from start: String, to end: String) -> String {
-        guard let head = text.range(of: start) else { return "" }
-        let rest = text[head.lowerBound...]
-        guard let tail = rest.range(of: end, range: rest.index(after: rest.startIndex)..<rest.endIndex) else {
-            return String(rest)
-        }
-        return String(rest[..<tail.lowerBound])
-    }
-
     func testComposerHidesTheEmptyCaptionAndOffersEntrances() throws {
         let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
-        let field = slice(composer, from: "private var captionBlock: some View", to: "if !place.location.isEmpty")
+        let field = section(composer, from: "private var captionBlock: some View", to: "if !place.location.isEmpty")
         XCTAssertTrue(field.contains(".frame(height: captionShown ? nil : 0)"), "空の欄が高さを取る")
         XCTAssertTrue(field.contains(".opacity(captionShown ? 1 : 0)"), "空の欄を隠していない")
         XCTAssertTrue(field.contains(".allowsHitTesting(captionShown)"), "見えない欄が写真を押す指を取る")
@@ -132,16 +123,16 @@ final class StoryEmptyCaptionTests: XCTestCase {
         XCTAssertTrue(composer.contains("onTapPhoto: { tapPhoto() }"), "写真を押しても書き始めない")
         XCTAssertTrue(composer.contains("case .startText: startNewText()"))
         // 右の「文字」は選ばせずにすぐ書く（2026-12-22）
-        let rail = slice(composer, from: "private var textRailButton: some View", to: "private var addRows: [StoryComposeRail.AddRow]")
+        let rail = section(composer, from: "private var textRailButton: some View", to: "private var addRows: [StoryComposeRail.AddRow]")
         XCTAssertTrue(rail.contains("Button { startNewText() }"))
         XCTAssertFalse(rail.contains("confirmationDialog"), "「文字」を押してからまた選ばせている")
         // 案内は写真の上なので白・真鍮は使わない
-        let hint = slice(composer, from: "private var textHint: some View", to: "private func offerTextHint()")
+        let hint = section(composer, from: "private var textHint: some View", to: "private func offerTextHint()")
         XCTAssertTrue(hint.contains(".foregroundStyle(.white)"))
         XCTAssertFalse(hint.contains("WebTheme.accent"), "写真の上に真鍮を置いた")
         XCTAssertTrue(hint.contains(".frame(minHeight: WebTheme.minTapTarget)"))
         // 欄が出ていないときは曲の札が欄を避けない
-        let band = slice(composer, from: "private var songStickerBand: ClosedRange<Double>?", to: "/// 付けた曲とジャケット")
+        let band = section(composer, from: "private var songStickerBand: ClosedRange<Double>?", to: "/// 付けた曲とジャケット")
         XCTAssertTrue(band.contains("guard captionAreaShown else { return nil }"))
         // 札 #499: 撮影地を動かせる札で見せている写真(placeOnPhoto)では固定の札が出ないので避けない。固定の札が出ているときは今までどおり避ける
         XCTAssertTrue(composer.contains("captionShown || (!place.location.isEmpty && !placeOnPhoto) || place.chip != nil"),
@@ -154,7 +145,7 @@ final class StoryEmptyCaptionTests: XCTestCase {
     /// 動かすのは打ち始めた・打っている間だけ
     func testStickersMoveOnlyWhileWriting() throws {
         let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
-        let clear = slice(composer, from: "private func clearSongStickersOfCaption()", to: "private var captionBlock")
+        let clear = section(composer, from: "private func clearSongStickersOfCaption()", to: "private var captionBlock")
         XCTAssertTrue(clear.contains("guard captionFocused, let song else { return }"),
                       "打っていないのに曲の札を置き直す")
         XCTAssertFalse(composer.contains(".onChange(of: captionAreaShown)"), "欄が出た（下書きを開いた）だけで札を動かす")
@@ -183,7 +174,7 @@ final class StoryEmptyCaptionTests: XCTestCase {
         XCTAssertTrue(composer.contains("onWriteText: { startNewText() },"))
         XCTAssertTrue(composer.contains(".accessibilityIdentifier(captionShown ? \"story.caption\" : \"story.caption.hidden\")"))
         // 2026-12-21 案6: 「…」から右の「編集」へ移った
-        let menu = slice(composer, from: "private func adjustMenuRow(", to: "private var captionLayer: some View")
+        let menu = section(composer, from: "private func adjustMenuRow(", to: "private var captionLayer: some View")
         XCTAssertTrue(menu.contains("case .resetFraming:"), "合わせ方を戻す口が無くなった")
         XCTAssertTrue(menu.contains("framing.wrappedValue = .identity"), "合わせ方を戻す口が無くなった")
     }
@@ -191,7 +182,7 @@ final class StoryEmptyCaptionTests: XCTestCase {
     /// 画面写真（曲の札 62・ストーリー作成）に入口の案内を写さない
     func testScreenshotsSkipTheCaptionHint() throws {
         let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
-        let song = slice(shots, from: "func testCapturesStorySongStickerStyles()", to: "app.launch()")
+        let song = section(shots, from: "func testCapturesStorySongStickerStyles()", to: "app.launch()")
         XCTAssertTrue(song.contains("\"-story.captionHintShown\", \"YES\""), "曲の札の絵に案内が写る")
         XCTAssertEqual(StoryTextEditing.textHintShownKey, "story.captionHintShown")
     }

@@ -4,24 +4,15 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 旅行プランを作る流れの保存（`TripCreateModel.save`・2026-11-12）。DM から作る流れは日付の段で保存するので、
-/// **保存の最中にもう一度押しても二重に作らない**・選んだ場所が無ければ送らない、を縛る
+/// 旅行プランを作る流れの保存（`TripCreateModel.save`）。DM から作る流れは日付の段で保存するので、**保存の最中にもう
+/// 一度押しても二重に作らない**・選んだ場所が無ければ送らない、を縛る
 @MainActor
 final class TripCreateSaveTests: XCTestCase {
 
     /// 通信は `URLProtocol` で差し替える（`TripPlansModelTests` と同じ組み立て）
     private func environment(tokens: TokenProviding = StubTokenProvider(token: "t")) -> AppEnvironment {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let session = URLSession(configuration: config)
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        let session = StubProtocol.session()
+        AppConfig.testOverrides = TestConfig.staging
         let gallery = PublicGalleryService(
             url: URL(string: "https://site.example.test/app/data/photos.json")!,
             session: session,

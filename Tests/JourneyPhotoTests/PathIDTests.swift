@@ -56,13 +56,9 @@ final class PathIDServiceTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         StubProtocol.reset()
         StubProtocol.respond(status: 200, body: #"{"ok":true}"#)
-        api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                        tokenProvider: StubTokenProvider(token: "t"),
-                        session: URLSession(configuration: config))
+        api = APIClient.stub(StubProtocol.session())
     }
 
     override func tearDown() {

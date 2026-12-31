@@ -5,8 +5,8 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// アイコンとカバーを設定したくなる仕組み（#304・2026-10-18）。
-/// 候補の選び方・差し出しの決まりと覚え・お礼の呼び方と知らせ・出す順・切り抜きの計算・お礼の口
+/// アイコンとカバーを設定したくなる仕組み。候補の選び方・差し出しの決まりと覚え・お礼の呼び方と知らせ・出す順・切り
+/// 抜きの計算・お礼の口
 @MainActor
 final class ProfileCoverPickTests: XCTestCase {
 
@@ -21,9 +21,7 @@ final class ProfileCoverPickTests: XCTestCase {
     private lazy var session: URLSession = {
         ScriptedProtocol.reset()
         addTeardownBlock { ScriptedProtocol.reset() }
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        return URLSession(configuration: config)
+        return ScriptedProtocol.session()
     }()
 
     private struct Boom: Error {}
@@ -130,7 +128,7 @@ final class ProfileCoverPickTests: XCTestCase {
         XCTAssertFalse(preview.isDeciding, "絵を撮る入り方で投稿を数えた")
     }
 
-    /// 人が替わったら、前の人の差し出し・合図・決めている途中を下ろす（2026-10-18 見直し）
+    /// 人が替わったら、前の人の差し出し・合図・決めている途中を下ろす
     func testUserSwitchDropsOffersAndDeciding() async {
         let store = offers()
         store.notePosted(userId: "u1", photoIds: ["p1"])
@@ -236,7 +234,7 @@ final class ProfileCoverPickTests: XCTestCase {
         XCTAssertFalse(reward().shouldClaimExisting(userId: "u1", available: true), "次の起動でも呼ぶ")
     }
 
-    /// まだ設定していない種類がある（rewarded false）間は、次の起動でも確かめ直す（2026-10-18 見直し）
+    /// まだ設定していない種類がある（rewarded false）間は、次の起動でも確かめ直す
     func testExistingClaimKeepsCheckingUntilBothAreRewarded() async {
         let r = reward()
         _ = await r.claimExisting(userId: "u1", available: true) { kind in
@@ -422,8 +420,7 @@ final class ProfileCoverPickTests: XCTestCase {
     // MARK: お礼の口
 
     func testServicePostsKindToReward() async throws {
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let api = APIClient.stub(session)
         let service = TrunkService(api: api)
         ScriptedProtocol.script = [.init(match: "/user/trunk/reward", status: 200,
                                          body: #"{"granted":true,"added":3,"coins":8}"#, once: true)]

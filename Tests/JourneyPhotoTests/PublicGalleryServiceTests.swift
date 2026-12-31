@@ -5,29 +5,16 @@ import FoundationNetworking
 #endif
 
 /// 公開一覧の読み込み。**壊れ方が画面に出る場所**なので、実際に走らせて見る。
-final class PublicGalleryServiceTests: XCTestCase {
+final class PublicGalleryServiceTests: StubbedTestCase {
 
-    private var session: URLSession!
     private let url = URL(string: "https://site.example.test/app/data/photos.json")!
 
     override func setUp() {
         super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     override func tearDown() {
-        StubProtocol.reset()
         AppConfig.testOverrides = nil
         super.tearDown()
     }
@@ -56,8 +43,7 @@ final class PublicGalleryServiceTests: XCTestCase {
         XCTAssertEqual(photos.map(\.id), ["a"])
     }
 
-    /// **ブロックした相手と、通報した写真を落とす。**
-    /// 公開一覧は静的な JSON なので、サーバー側では絞れない。
+    /// **ブロックした相手と、通報した写真を落とす。**公開一覧は静的な JSON なので、サーバー側では絞れない。
     func testHidesBlockedUsersAndReportedPhotos() async throws {
         StubProtocol.respond(status: 200, body: twoPhotos)
         let gallery = service()
@@ -111,8 +97,7 @@ final class PublicGalleryServiceTests: XCTestCase {
 
     // MARK: - 限定公開の読み出し口の入れ替え（ログアウト・別の人のログイン）
 
-    /// 入れ替えるたびに回数を流す。**今の回数から始める**（開き直した画面が
-    /// 離れていた間の入れ替えを取りこぼさない）
+    /// 入れ替えるたびに回数を流す。**今の回数から始める**（開き直した画面が離れていた間の入れ替えを取りこぼさない）
     func testRestrictedChangesStartFromCurrentAndFollowSwaps() async {
         let gallery = service()
         await gallery.setRestrictedLoader { [] }
@@ -148,20 +133,17 @@ final class PublicGalleryServiceTests: XCTestCase {
 
 /// 公開一覧の控え。
 ///
-/// **この口は画面を開くたびに全員が叩く**——一覧・検索・地図・お気に入り・
-/// タグ・お知らせ、そして写真を1枚開くたびに「この近くで撮られた写真」と
-/// 撮影スポットの行まで（`PhotoDetailView`）。
-/// サイト側は `no-store` で配るので、控えが無いと毎回まるごと落ちてくる。
+/// **この口は画面を開くたびに全員が叩く**——一覧・検索・地図・お気に入り・タグ・お知らせ、そして写真を1枚開くたびに
+/// 「この近くで撮られた写真」と撮影スポットの行まで（`PhotoDetailView`）。サイト側は `no-store` で配るので、控えが
+/// 無いと毎回まるごと落ちてくる。
 final class GalleryCacheTests: XCTestCase {
 
     private func service() -> PublicGalleryService {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         StubProtocol.reset()
         StubProtocol.respond(status: 200, body: #"[{"id":"a","src":"https://x/a.jpg"}]"#)
         return PublicGalleryService(
             url: URL(string: "https://site.example.test/app/data/photos.json")!,
-            session: URLSession(configuration: config),
+            session: StubProtocol.session(),
             snapshot: PhotoSnapshotStore(fileName: UUID().uuidString)
         )
     }
@@ -195,9 +177,8 @@ final class GalleryCacheTests: XCTestCase {
 
 /// **同時の取得は1本にまとめる**（`fetchStaticList`・docs/QUALITY_2026-10-03.md の P2）。
 /// 呼び手の1つが取り消されても、ほかの呼び手の取得は止まらない（取り消しは待ちだけを外す）
-final class PublicGalleryCoalescingTests: XCTestCase {
+final class PublicGalleryCoalescingTests: StubbedTestCase {
 
-    private var session: URLSession!
     private let url = URL(string: "https://site.example.test/app/data/photos.json")!
     private let twoPhotos = """
     [{"id":"a","src":"https://x/a.jpg","userId":"u1"},
@@ -206,16 +187,7 @@ final class PublicGalleryCoalescingTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        StubProtocol.reset()
         StubProtocol.respond(status: 200, body: twoPhotos)
-    }
-
-    override func tearDown() {
-        StubProtocol.reset()
-        super.tearDown()
     }
 
     /// 一覧の要求の手前で `gate` に止まるサービス（端末の控えは毎回新しい名前で空）

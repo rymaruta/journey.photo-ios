@@ -1,7 +1,7 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// ホームの1枚の読み上げの文字（撮影地と撮った人は写真に重ねず、読み上げで届ける・2026-12-28）
+/// ホームの1枚の読み上げの文字（撮影地と撮った人は写真に重ねず、読み上げで届ける）
 final class HomeTileTextTests: XCTestCase {
 
     func testPlaceTakesFirstSegment() {
@@ -47,14 +47,7 @@ final class HomeTileShareLinkTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     override func tearDown() {

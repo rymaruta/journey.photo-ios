@@ -186,10 +186,7 @@ final class TripReminderTests: XCTestCase {
     }
 
     private func freshDefaults() -> UserDefaults {
-        let name = "TripReminderTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defaults.removePersistentDomain(forName: name)
-        return defaults
+        UserDefaults(suiteName: UUID().uuidString)!
     }
 
     private func gardens() throws -> [OfficialSpot] { try gardens(#"{"season":"spring","text":"春"}"#) }

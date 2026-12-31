@@ -4,30 +4,20 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// コメントで @ を打って人を呼ぶ（2026-12-14・札 #901）。読み取りの形、欄の動き、候補、本文の分け方、送る中身
+/// コメントで @ を打って人を呼ぶ。読み取りの形、欄の動き、候補、本文の分け方、送る中身
 @MainActor
 final class CommentMentionTests: XCTestCase {
 
     private var session: URLSession!
 
     private func prepare() {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
+        session = StubProtocol.session()
         StubProtocol.reset()
-        AppConfig.testOverrides = [
-            "JPEnvironmentName": "staging",
-            "JPSiteBaseURL": "https://site.example.test",
-            "JPUserApiBaseURL": "https://api.example.test",
-            "JPCognitoUserPoolId": "pool",
-            "JPCognitoClientId": "client",
-            "JPCognitoRegion": "ap-northeast-1",
-        ]
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     private func api() -> APIClient {
-        APIClient(baseURL: URL(string: "https://api.example.test")!,
-                  tokenProvider: StubTokenProvider(token: "t"), session: session)
+        APIClient.stub(session)
     }
 
     private func decode(_ json: String) throws -> PhotoComment {

@@ -4,8 +4,8 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// グループの DM（2026-11-20・札 #582・案「グループチャットを簡単に」の推奨 C）の決まり。
-/// サーバーの形は journey.photo-web 7cc29632c の `api-user/src/groups.ts` から写した
+/// グループの DM（案「グループチャットを簡単に」の推奨 C）の決まり。サーバーの形は journey.photo-web 7cc29632c の
+/// `api-user/src/groups.ts` から写した
 final class GroupDMTests: XCTestCase {
 
     private static let me = "me-0000"
@@ -124,7 +124,7 @@ final class GroupDMTests: XCTestCase {
         XCTAssertEqual(GroupText.groupSize(3, language: "ja"), "3人のグループ")
         // 招待の画面は会話を読まない（参加するまで話は1通も見えない）
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Messages/GroupInviteView.swift")
-        let inviteBody = slice(view, from: "private var inviteBody: some View {", to: "private func join() async {")
+        let inviteBody = sectionAfter(view, from: "private var inviteBody: some View {", to: "private func join() async {")
         XCTAssertFalse(inviteBody.contains("groups.messages"), "招待の画面で会話を読んでいる")
         XCTAssertFalse(inviteBody.contains("DMPhotoCard"), "招待の画面で写真を出している")
     }
@@ -135,10 +135,7 @@ final class GroupDMTests: XCTestCase {
     func testNoGroupEntranceWhenTheServerHasNoGroupsRoute() async throws {
         StubProtocol.reset()
         defer { StubProtocol.reset() }
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!, tokenProvider: StubTokenProvider(token: "t"),
-                            session: URLSession(configuration: config))
+        let api = APIClient.stub(StubProtocol.session())
         let service = GroupService(api: api)
         let store = DMInboxStore()
         // API Gateway の「道が無い」（本番にまだ口が無い）
@@ -186,7 +183,7 @@ final class GroupDMTests: XCTestCase {
         XCTAssertEqual(GroupRules.starterDraft(current: String(repeating: "あ", count: 499), adding: "どこ行く？").count, 500)
         // 押したときは欄に入れて焦点を当てるだけ（送らない・AI を呼ばない）
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Messages/GroupConversationView.swift")
-        let chip = slice(view, from: "PillChip(title: phrase, selected: false) {", to: ".accessibilityIdentifier(\"group.starter\")")
+        let chip = sectionAfter(view, from: "PillChip(title: phrase, selected: false) {", to: ".accessibilityIdentifier(\"group.starter\")")
         XCTAssertTrue(chip.contains("draft.text = GroupRules.starterDraft(current: draft.text, adding: phrase)"))
         XCTAssertFalse(chip.contains("send("), "候補を押しただけで送っている")
         XCTAssertFalse(chip.contains("deliver("))
@@ -226,13 +223,11 @@ final class GroupDMTests: XCTestCase {
     func testNoOpMarkReadDoesNotDropTheInboxReload() async throws {
         StubProtocol.reset()
         defer { StubProtocol.reset() }
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
         // 一覧の読み直しを「飛んでいる途中」で止める（遅さは要求の手前で作る・`TestGate.swift`）
         let gate = Gate()
         let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
                             tokenProvider: GatedTokenProvider(token: "t", gate: gate),
-                            session: URLSession(configuration: config))
+                            session: StubProtocol.session())
         let store = DMInboxStore()
         store.setForTesting(.empty, owner: Self.me, groups: .empty)
         StubProtocol.respond(status: 200,
@@ -246,7 +241,7 @@ final class GroupDMTests: XCTestCase {
         XCTAssertEqual(store.groups.groups.map(\.id), ["gnew"], "作ったグループが受信箱に出ない")
     }
 
-    /// 2026-11-21（バグ調べ）: 作った直後の会話は、作ったときの答えの名前を最初から見出しに出す（前は読み終えるまで「グループ」）
+    /// 2026-11-21（バグ調べ）: 作った直後の会話は、作ったときの答えの名前を最初から見出しに出す
     @MainActor func testCreatedGroupOpensWithItsName() async throws {
         let info = GroupInfo(groupId: "gnew", name: nil, displayName: "けん、みお", faces: [GroupFace(id: "ken", name: "けん")], memberCount: 3)
         let ready = GroupReady(change: GroupChange(detail: .member(GroupMembership(group: info, isOwner: true, muted: false,
@@ -465,10 +460,7 @@ final class GroupDMTests: XCTestCase {
         XCTAssertNoThrow(try decode(GroupInbox.self, #"{"groups":[]}"#))
         StubProtocol.reset()
         defer { StubProtocol.reset() }
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!, tokenProvider: StubTokenProvider(token: "t"),
-                            session: URLSession(configuration: config))
+        let api = APIClient.stub(StubProtocol.session())
         let store = DMInboxStore()
         StubProtocol.respond(status: 200, body: "{}")
         await store.refreshGroups(service: GroupService(api: api), owner: Self.me)
@@ -486,9 +478,9 @@ final class GroupDMTests: XCTestCase {
                                                                          event: GroupEvent(type: type))]), type)
         }
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Messages/GroupConversationView.swift")
-        let poll = slice(view, from: "private func poll() async {", to: "// MARK: - 送る")
+        let poll = sectionAfter(view, from: "private func poll() async {", to: "// MARK: - 送る")
         XCTAssertTrue(poll.contains("await load(quiet: true, withDetail: false)"), "15 秒ごとに詳しい中身も読んでいる")
-        let load = slice(view, from: "private func load(quiet: Bool = false, withDetail: Bool = true) async {", to: "private func poll()")
+        let load = sectionAfter(view, from: "private func load(quiet: Bool = false, withDetail: Bool = true) async {", to: "private func poll()")
         XCTAssertTrue(load.contains("withDetail || GroupRows.changesMembers(old: log.messages, new: fresh)"))
     }
 
@@ -497,7 +489,7 @@ final class GroupDMTests: XCTestCase {
     func testReviewWiring() throws {
         XCTAssertEqual(GroupLook.senderAvatar + GroupLook.senderHitSlack * 2, WebTheme.minTapTarget)
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Messages/GroupConversationView.swift")
-        let face = slice(view, from: "Button { opened = .opening(.person(message.from), over: opened) } label: {", to: ".accessibilityLabel(")
+        let face = sectionAfter(view, from: "Button { opened = .opening(.person(message.from), over: opened) } label: {", to: ".accessibilityLabel(")
         XCTAssertTrue(face.contains(".frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)"), "顔の当たりが 28 のまま")
         XCTAssertTrue(face.contains(".padding(-GroupLook.senderHitSlack)"), "当たりを広げた分で並びがずれる")
         XCTAssertTrue(view.contains("menu: { theirMenu(message, name: name, text: nil) }"), "相手の写真の札から通報できない")
@@ -506,7 +498,7 @@ final class GroupDMTests: XCTestCase {
         let detail = try AppSources.text("Sources/JourneyPhoto/Features/Messages/GroupDetailView.swift")
         XCTAssertTrue(detail.contains("private var current: GroupMembership? { gone ? nil : (membership ?? seed) }"),
                       "外されても操作を出している")
-        let load = slice(detail, from: "private func load() async {", to: "private func apply(")
+        let load = sectionAfter(detail, from: "private func load() async {", to: "private func apply(")
         XCTAssertTrue(load.contains("gone = true"))
         XCTAssertEqual(GroupText.name("zzz", in: [:], me: nil, language: "ja"), "メンバー")
     }
@@ -745,11 +737,4 @@ final class GroupDMTests: XCTestCase {
     }
 
     // MARK: - 下ごしらえ
-
-    private func slice(_ text: String, from start: String, to end: String) -> String {
-        guard let a = text.range(of: start) else { return "" }
-        let rest = text[a.upperBound...]
-        guard let b = rest.range(of: end) else { return String(rest) }
-        return String(rest[..<b.lowerBound])
-    }
 }

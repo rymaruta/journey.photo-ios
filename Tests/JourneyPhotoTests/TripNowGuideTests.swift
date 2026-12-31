@@ -4,7 +4,7 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 「旅のいま」で「着いた」を押すと、いま居る所の案内になる（2026-12-22・最高の案）: どの札を出すか、札に何を出すか、読み方
+/// 「旅のいま」で「着いた」を押すと、いま居る所の案内になる（最高の案）: どの札を出すか、札に何を出すか、読み方
 final class TripNowGuideTests: XCTestCase {
 
     private let garden = TripNow.Stop(key: "spot:sp_1", name: "兼六園", coords: Photo.Coords(lat: 36.5621, lng: 136.6627))
@@ -282,9 +282,7 @@ final class TripNowGuideTests: XCTestCase {
     /// 本文が読めなかったあと「もう一度」で読み直せる。結んだ写真も一緒に出る
     @MainActor
     func testRetryReadsTheBodyAgain() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = StubProtocol.session()
         StubProtocol.reset()
         defer { StubProtocol.reset() }
         let base = "https://site.example.test/app/data/"

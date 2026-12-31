@@ -5,7 +5,7 @@ import FoundationNetworking
 #endif
 @testable import JourneyPhoto
 
-/// 行った県の数が「—」のまま残らないこと（2026-12-28 owner の報告）。マイページの札は読み終えた自分の写真から県を出し、
+/// 行った県の数が「—」のまま残らないこと（owner の報告）。マイページの札は読み終えた自分の写真から県を出し、
 /// スタンプ帳の読み込みは、取り消された回を待たずに読み直す
 @MainActor
 final class VisitedPhotoPrefecturesReadTests: XCTestCase {
@@ -21,12 +21,8 @@ final class VisitedPhotoPrefecturesReadTests: XCTestCase {
         try await super.setUp()
         StubProtocol.reset()
         StampBookModel.forget()
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [StubProtocol.self]
-        session = URLSession(configuration: config)
-        AppConfig.testOverrides = ["JPEnvironmentName": "staging", "JPSiteBaseURL": "https://site.example.test",
-                                   "JPUserApiBaseURL": "https://api.example.test", "JPCognitoUserPoolId": "pool",
-                                   "JPCognitoClientId": "client", "JPCognitoRegion": "ap-northeast-1"]
+        session = StubProtocol.session()
+        AppConfig.testOverrides = TestConfig.staging
     }
 
     override func tearDown() async throws {

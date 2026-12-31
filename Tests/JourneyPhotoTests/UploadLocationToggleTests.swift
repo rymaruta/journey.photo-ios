@@ -4,9 +4,8 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 投稿の「撮影地の位置を付ける」（2026-10-18 判断・`UploadLocationPreference`）。
+/// 投稿の「撮影地の位置を付ける」（`UploadLocationPreference`）。
 ///
-/// 以前は切り替えが無く、写真に位置情報があって自動で入った撮影地のまま投稿すると、聞かずに座標を送っていた。
 /// オフで写真の座標を送らない・地名を問い合わせない、オンは今までどおり、選んだ値は人ごとに覚える
 @MainActor
 final class UploadLocationToggleTests: XCTestCase {
@@ -24,28 +23,19 @@ final class UploadLocationToggleTests: XCTestCase {
     }
 
     private func model(defaults: UserDefaults? = nil) -> UploadViewModel {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        let session = URLSession(configuration: config)
-        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
-                            tokenProvider: StubTokenProvider(token: "t"), session: session)
-        let m = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let m = UploadViewModel(stub: ScriptedProtocol.session())
         m.locationPreference = UploadLocationPreference(defaults: defaults ?? self.defaults())
         return m
     }
 
     /// 地名の問い合わせを「飛んでいる途中」で止められるモデル（`Gate`・`PathGates`）
     private func gatedModel(gate: Gate) -> UploadViewModel {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ScriptedProtocol.self]
-        let session = URLSession(configuration: config)
+        let session = ScriptedProtocol.session()
         let gates = PathGates(["/geocode/reverse": gate])
         let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
                             tokenProvider: StubTokenProvider(token: "t"), session: session,
                             beforeRequest: { request in await gates.wait(for: request) })
-        let m = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        let m = UploadViewModel(stub: session, api: api)
         m.locationPreference = UploadLocationPreference(defaults: defaults())
         return m
     }
@@ -76,15 +66,9 @@ final class UploadLocationToggleTests: XCTestCase {
         ]
     }
 
-    private func saveBodies() -> [[String: Any]] {
-        ScriptedProtocol.calls.filter { $0.path == "/upload/save" }.compactMap { call in
-            call.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-        }
-    }
-
     // MARK: - 送る中身
 
-    /// 🔴 **オフなら、自動で入った撮影地のままでも写真の座標を送らない**（以前は聞かずに送っていた）
+    /// 🔴 **オフなら、自動で入った撮影地のままでも写真の座標を送らない**
     func testOffSendsNoCoordinatesInTheSaveBody() async {
         scriptUpload()
         let m = model()
@@ -92,7 +76,7 @@ final class UploadLocationToggleTests: XCTestCase {
         m.setAttachesLocation(false)
         m.items = [autoFilled()]
         await m.submit()
-        let bodies = saveBodies()
+        let bodies = ScriptedProtocol.saveBodies()
         XCTAssertEqual(bodies.count, 1, "前提: 保存まで届いた")
         XCTAssertNil(bodies.first?["coords"], "オフなのに写真の座標を送った")
     }
@@ -105,7 +89,7 @@ final class UploadLocationToggleTests: XCTestCase {
         XCTAssertTrue(m.attachesLocation, "前提: 既定はオン（Web と同じ）")
         m.items = [autoFilled()]
         await m.submit()
-        let coords = saveBodies().first?["coords"] as? [String: Double]
+        let coords = ScriptedProtocol.saveBodies().first?["coords"] as? [String: Double]
         XCTAssertEqual(coords?["lat"], 34.28)
         XCTAssertEqual(coords?["lng"], 133.8)
     }
@@ -223,7 +207,7 @@ final class UploadLocationToggleTests: XCTestCase {
         XCTAssertNil(next.items.first?.pickedSpot, "前提: 下書きはスポットを残さない")
         XCTAssertEqual(next.items.first?.pickedCoords, photoCoords, "前提: 写真の座標が選んだ座標として戻る")
         await next.submit()
-        let bodies = saveBodies()
+        let bodies = ScriptedProtocol.saveBodies()
         XCTAssertEqual(bodies.count, 1, "前提: 保存まで届いた")
         XCTAssertNil(bodies.first?["coords"], "オフなのに、下書きから戻した写真の座標を送った")
     }
@@ -317,8 +301,8 @@ final class UploadLocationToggleTests: XCTestCase {
                        "持ち主の無い操作が前の人の値を変えた")
     }
 
-    /// 🔴 **写真を並べたあとで持ち主が nil・別の人に替わっても、地名を問い合わせない**（2026-10-18 の見直し）。
-    /// 以前はログアウトで既定のオンに戻り、オフにしていた人の写真の座標で `/geocode/reverse` を呼んでいた
+    /// 🔴 **写真を並べたあとで持ち主が nil・別の人に替わっても、地名を問い合わせない**。以前はログアウトで既定のオンに
+    /// 戻り、オフにしていた人の写真の座標で `/geocode/reverse` を呼んでいた
     func testOwnerChangeAfterPhotosDoesNotAskForPlaceNames() async {
         ScriptedProtocol.reset()
         ScriptedProtocol.script = [.init(match: "/geocode/reverse", status: 200, body: #"{"place":"高松市"}"#)]
@@ -441,7 +425,7 @@ final class UploadLocationToggleTests: XCTestCase {
     /// 名前に「約1kmに丸めて保存」を入れる。英語もある
     func testWording() async {
         XCTAssertTrue(UploadDetails.locationToggleTitle.contains(L("約1km", "1 km")))
-        // 投稿の画面（2026-11-12）: 名前は短く、「約1km」はすぐ下の一言（オン）で言う
+        // 投稿の画面: 名前は短く、「約1km」はすぐ下の一言（オン）で言う
         XCTAssertTrue(UploadDetails.uploadLocationToggleNote(attaches: true).contains(L("約1km", "1 km")))
         XCTAssertNotEqual(UploadDetails.uploadLocationToggleNote(attaches: true),
                           UploadDetails.uploadLocationToggleNote(attaches: false))

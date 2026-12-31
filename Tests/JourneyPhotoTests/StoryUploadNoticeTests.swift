@@ -16,13 +16,6 @@ final class StoryUploadNoticeTests: XCTestCase {
                               song: nil, durationSec: 5, archive: false)
     }
 
-    private func settle(_ center: StoryUploadCenter) async {
-        for _ in 0..<200 {
-            if case .sending = center.phase { await Task.yield(); continue }
-            return
-        }
-    }
-
     private func started(_ jobs: [StoryUploadCenter.Job],
                          send: @escaping (StoryUploadCenter.Job) async throws -> Void) -> (StoryUploadCenter, Box) {
         let center = StoryUploadCenter()
