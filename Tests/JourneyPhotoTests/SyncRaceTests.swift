@@ -11,7 +11,6 @@ final class SyncRaceTests: XCTestCase {
 
     /// 打ちかけのコメントはアプリ全体で1つの控え（`TypingDrafts.session`）。前の試験の書きかけを持ち越さない
     override func setUp() async throws {
-        try await super.setUp()
         TypingDrafts.session.value = TypingDrafts()
     }
 
@@ -23,7 +22,6 @@ final class SyncRaceTests: XCTestCase {
     override func tearDown() async throws {
         StubProtocol.reset()
         AppConfig.testOverrides = nil
-        try await super.tearDown()
     }
 
     // MARK: - 起動・ログイン直後の同期（M-5）

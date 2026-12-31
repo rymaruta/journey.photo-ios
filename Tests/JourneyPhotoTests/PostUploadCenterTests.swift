@@ -21,7 +21,6 @@ final class PostUploadCenterTests: XCTestCase {
     private var begun: [String] = []
 
     override func setUp() async throws {
-        try await super.setUp()
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [ScriptedProtocol.self]
         session = URLSession(configuration: config)
@@ -41,7 +40,6 @@ final class PostUploadCenterTests: XCTestCase {
         }
         BackgroundWindow.endTask = { UIApplication.shared.endBackgroundTask($0) }
         try? FileManager.default.removeItem(at: draftDirectory)
-        try await super.tearDown()
     }
 
     private func api() -> APIClient {

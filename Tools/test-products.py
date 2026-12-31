@@ -4,7 +4,7 @@
     python3 Tools/test-products.py pack <Build/Products> <包み.tar>   # 包む（xctestrun が指す品だけ）
     python3 Tools/test-products.py pack derived <包み.tar>            # 置き場は DerivedData の JourneyPhoto-*/Build/Products
     python3 Tools/test-products.py unpack <包み.tar> <置き場>          # ほどいて、xctestrun の置き場を出す
-    python3 Tools/test-products.py reuse <repo> <sha>                # 同じ sha のビルドだけの回の品があれば、その run の id
+    python3 Tools/test-products.py reuse <repo> <sha> [<台>]         # 同じ sha・同じ台で組んだ品があれば、その回の run の id
     python3 Tools/test-products.py intact <包み.tar>                  # 包みが終わりまで読めるか（読めなければ 1）
     python3 Tools/test-products.py fetch <repo> <run id> <名前> <置き場>  # 成果物を REST から落としてほどく（壊れていれば取り直す）
     python3 Tools/test-products.py fetch <repo> <run id> <名前> <置き場> <job の名前> <分>
@@ -26,6 +26,9 @@ xctestrun 自体は `__TESTROOT__` を自分の置き場として読むので、
 **ビルドだけの回の品を使い回す**（2026-12-02 判断・札 #811）: テストの回の前に、同じ sha の「ビルドだけの回」（`screens=build`）を
 必ず通す決まり（CLAUDE.md）なので、同じものを2回組んでいた（テストの回の控えから戻す約 4 分＋組む 7〜11 分・run 2104・2120）。
 ビルドだけの回が組んだ品を成果物 `test-products`（1日で消える）に置き、テストの回は `reuse` で見つけたらそれを落として流す。
+2026-12-31（owner「Macの順番待ち解消したい」）: 終わったテストの回の「テスト用ビルドを準備」が置いた品も使う（組み方は同じ `mac-test-build`）。
+テストが落ちた回・台が来ずに取り消された回でも、組む job が success なら品は良い。台の種類と Xcode の版は、組んだ台が置く印
+（成果物 `built-<台>-<版>`）で見る。まだ終わっていない回の品は使わない。組み直したいときは、ビルドだけの回を流す（新しい方を選ぶ）。
 見つからなければ（ビルドだけの回がまだ・落ちた・`size` の回・1日を過ぎた・GitHub に問い合わせられない）今までどおり組む
 
 **置かれるのを待って落とす**（2026-12-07・札 #848）: PR の検証は、組む台がそのまま単体テストも流す（品を落とす 2.3〜5.3 分が要らない）。
@@ -45,8 +48,10 @@ ROOT_MARK = "__TESTROOT__/"
 # 品の道を書く鍵だけを見る。環境変数（`DYLD_FRAMEWORK_PATH: __TESTROOT__/Debug-iphonesimulator:…`）は
 # 置き場の全体を指すので拾わない（拾うとパッケージの中間物まで丸ごと運ぶ）
 PRODUCT_KEYS = {"TestHostPath", "TestBundlePath", "UITargetAppPath", "DependentProductPaths"}
-# 回の名前（`ios-testflight.yml` の run-name。`Tools/wait-mac-run.sh` も同じ名前で見分ける）
-BUILD_ONLY_TITLE = "ビルドだけ"
+# 品を組んで置く job の名前（`ios-testflight.yml` の build-only・test-build）。これが success の回の品だけを使い回す
+BUILDER_JOBS = {"ビルドだけ（コンパイルの確認）", "テスト用ビルドを準備"}
+# 台の種類 → その台で使う Xcode の版の鍵（`Tools/toolchain.env`・`Tools/select-xcode.sh` と同じ）
+RUNNER_XCODE_KEYS = {"xcode-27": "JP_XCODE", "macos-26": "JP_XCODE_MACOS_26"}
 
 
 def referenced(value, out, key=None):
@@ -146,20 +151,29 @@ def github(path, failed="組んだ品を使い回さずに組みます"):
 REUSE_HOURS = 20
 
 
-def reuse(repo, sha, api=github, now=None):
-    """同じ sha の「ビルドだけ」の回で、成功して成果物 `test-products` が消えていない、REUSE_HOURS より新しいものの
-    run の id（新しい順で最初）。無ければ空"""
+def pinned_xcode(runner):
+    """その台で使う Xcode の版（`Tools/toolchain.env`）。台か版が分からなければ空"""
+    key = RUNNER_XCODE_KEYS.get(runner)
+    text = (pathlib.Path(__file__).resolve().parent / "toolchain.env").read_text(encoding="utf-8")
+    found = re.search(rf"^{key}=(\S+)$", text, re.M) if key else None
+    return found.group(1) if found else ""
+
+
+def reuse(repo, sha, runner="xcode-27", api=github, now=None):
+    """同じ sha の終わった回で、品を組む job（BUILDER_JOBS）が success で、台の種類と Xcode の版の印（`built-<台>-<版>`）が合い、
+    成果物 `test-products` が消えていない、REUSE_HOURS より新しいものの run の id（新しい順で最初）。無ければ空。
+    回の結果（success・failure・cancelled）は見ない（テストが落ちた回・台が来なかった回でも、組んだ品は同じ）"""
     import datetime
     now = now or datetime.datetime.now(datetime.timezone.utc)
-    if not re.fullmatch(r"[0-9a-f]{40}", sha or "") or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo or ""):
+    version = pinned_xcode(runner)
+    if not re.fullmatch(r"[0-9a-f]{40}", sha or "") or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo or "") or not version:
         return ""
     # 🔴 **絞り込み（`head_sha=`・`branch=`）を使わず、新しい回の一覧を読んでここで絞る**（`Tools/wait-mac-run.sh` と同じ形）。
     # 2026-12-02 の run 2129 で、`?head_sha=<sha>`（`&status=success` つき・無し）も `?branch=<枝>` も、在る回を 0 件と返し、
     # 使い回せずに組んだ。ビルドだけの回はテストの回の直前に流すので、新しい 100 回の中にある
     runs = api(f"repos/{repo}/actions/workflows/ios-testflight.yml/runs?per_page=100")
     for run in (runs or {}).get("workflow_runs", []):
-        if (run.get("display_title") != BUILD_ONLY_TITLE or run.get("head_sha") != sha
-                or run.get("status") != "completed" or run.get("conclusion") != "success"):
+        if run.get("head_sha") != sha or run.get("status") != "completed":
             continue
         try:
             created = datetime.datetime.fromisoformat((run.get("created_at") or "").replace("Z", "+00:00"))
@@ -167,9 +181,12 @@ def reuse(repo, sha, api=github, now=None):
             continue
         if now - created > datetime.timedelta(hours=REUSE_HOURS):
             continue
-        artifacts = api(f"repos/{repo}/actions/runs/{run['id']}/artifacts?name=test-products")
-        if any(a.get("name") == "test-products" and not a.get("expired")
-               for a in (artifacts or {}).get("artifacts", [])):
+        artifacts = api(f"repos/{repo}/actions/runs/{run['id']}/artifacts?per_page=100")
+        names = {a.get("name") for a in (artifacts or {}).get("artifacts", []) if not a.get("expired")}
+        if not {"test-products", f"built-{runner}-{version}"} <= names:
+            continue
+        jobs = api(f"repos/{repo}/actions/runs/{run['id']}/jobs?per_page=100")
+        if any(j.get("name") in BUILDER_JOBS and j.get("conclusion") == "success" for j in (jobs or {}).get("jobs", [])):
             return str(run["id"])
     return ""
 
@@ -294,8 +311,8 @@ def fetch(repo, run_id, name, dest, tries=3, wait_job="", wait_minutes=0):
             archive.unlink(missing_ok=True)
     print(f"::error::成果物 {name} を壊れずに落とせませんでした", file=sys.stderr)
     if name == "test-products" and run_id != os.environ.get("GITHUB_RUN_ID"):
-        # 同じ sha のビルドだけの回の品を使い回した回（札 #811）。この台では組み直さない（控えから戻す・組むの段を持たない）
-        print(f"::error::使い回したビルドだけの回（run id {run_id}）の品が落とせません。"
+        # 同じ sha の別の回の品を使い回した回（札 #811）。この台では組み直さない（控えから戻す・組むの段を持たない）
+        print(f"::error::使い回した回（run id {run_id}）の品が落とせません。"
               "同じ sha でビルドだけの回（screens=build）を流し直してから、テストの回を流し直してください", file=sys.stderr)
     return 1
 
@@ -311,8 +328,8 @@ def main():
         return fetch(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
     if len(sys.argv) == 8 and sys.argv[1] == "fetch" and re.fullmatch(r"[0-9]+", sys.argv[7]):
         return fetch(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], wait_job=sys.argv[6], wait_minutes=int(sys.argv[7]))
-    if len(sys.argv) == 4 and sys.argv[1] == "reuse":
-        print(reuse(sys.argv[2], sys.argv[3]))
+    if len(sys.argv) in (4, 5) and sys.argv[1] == "reuse":
+        print(reuse(*sys.argv[2:]))
         return 0
     print(__doc__, file=sys.stderr)
     return 2
