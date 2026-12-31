@@ -24,7 +24,7 @@ final class PhotoScreensV2Tests: XCTestCase {
     func testBelowPhotoUsesOpaqueGrays() throws {
         XCTAssertEqual(PhotoDetailView.authorAvatarSize, 40)
         XCTAssertEqual(PhotoDetailView.commentAvatarSize, 32)
-        XCTAssertEqual(PhotoDetailView.nearbyColumns, 4)
+        XCTAssertEqual(EditorialLayout.Density.compact.perRow, 4)
     }
 
     // MARK: - 通報

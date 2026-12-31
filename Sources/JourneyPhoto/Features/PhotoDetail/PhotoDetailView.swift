@@ -327,9 +327,6 @@ struct PhotoDetailView: View {
     /// 返信の顔（案の模型 2-B: 24）
     nonisolated static let replyAvatarSize: CGFloat = 24
     nonisolated static let commentLineSpacing: CGFloat = 8
-    /// 近くの写真の格子（v2 の板: 4列・すき間 2）
-    nonisolated static let nearbyColumns = 4
-    nonisolated static let nearbyGap: CGFloat = 2
     /// いいね・コメントの間、保存・共有の間（v2 の板の gap 14 を、押せる 44 の余白 6 ずつの外で 4 の倍数に）
     nonisolated static let actionSpacing: CGFloat = 8
     /// 写真の下の段の上の余白。2026-12-11（札 #875）: 段の頭がいいねの段（当たり 44 の中に印）になったので、

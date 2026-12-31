@@ -127,10 +127,8 @@ struct InspiredPickerView: View {
             .padding(.horizontal, JPSpace.m)
             .frame(maxWidth: .infinity)
         } else {
-            LazyVGrid(columns: columns, spacing: WebTheme.gridSpacing) {
-                ForEach(candidates(shelf)) { photo in
-                    tile(photo)
-                }
+            PhotoEvenGrid(photos: candidates(shelf), gap: WebTheme.gridSpacing) { photo, large in
+                tile(photo, large: large)
             }
         }
     }
@@ -197,16 +195,13 @@ struct InspiredPickerView: View {
         }
     }
 
-    private func tile(_ photo: Photo) -> some View {
+    private func tile(_ photo: Photo, large: Bool) -> some View {
         let selected = photo.id == selectedId
         return Button {
             onPick(InspiredBy.Pick(photo: photo))
             dismiss()
         } label: {
-            Color.clear
-                .aspectRatio(1, contentMode: .fit)
-                .overlay { RemoteImage(url: photo.pinImageURL) }
-                .clipped()
+            PhotoTile(photo: photo, style: .flush, large: large)
                 // 選んでいる1枚: 写真の上なので白（板: 写真の上は白だけ）。印の形（白い丸に墨のチェック＋白 2pt の縁）で言う
                 .overlay {
                     if selected {
@@ -227,7 +222,6 @@ struct InspiredPickerView: View {
                             .accessibilityHidden(true)
                     }
                 }
-                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(pickLabel(photo))
