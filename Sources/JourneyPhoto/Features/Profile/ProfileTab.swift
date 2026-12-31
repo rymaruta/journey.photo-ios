@@ -35,7 +35,7 @@ enum ProfileTab: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .posts: return "square.grid.2x2"  // 板 05c: 2×2 の格子
-        // 2026-12-31: ハートと見比べて星に。ハートは「保存」の札とメニューの「いいねした写真」の印なので、自分がいいねした写真に見える
+        // 2026-12-31: ハートにしない。ハートはメニューの「いいねした写真」の印なので、自分がいいねした写真に見える
         case .popular: return "star"
         case .trips: return "book.closed"
         // 2026-11-13（#187・案 B）: ハートから旗へ。ハートはいいねの印で意味が重なる。写真の詳細の「行きたい」も旗

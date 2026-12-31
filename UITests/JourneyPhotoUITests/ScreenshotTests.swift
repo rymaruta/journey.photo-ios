@@ -11336,11 +11336,11 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **とても大きい字で、留まった札の行を横に払う**（#187 案 B「絵と字」の確かめ役の指摘・2026-11-13）。
-    /// 札の行は2行に折っても4列に入らないと、横に送る並び（`ProfileTabColumnRow` の `ScrollView(.horizontal)`）に替わる。
+    /// 札の行は2行に折っても等しい列に入らないと、横に送る並び（`ProfileTabColumnRow` の `ScrollView(.horizontal)`）に替わる。
     /// 留まった札の払い（`ProfileTabOverlaySwipe` の `simultaneousGesture`）と、横に送る並びの指がぶつかるかは
     /// コードから読んだだけでは分からない——**推定で直さず、数を取る**（CLAUDE.md「推定で直さない」）。
     /// 字の大きさ（AX1・AX3・AX5）ごとに、留まったときと払った後の「選んでいる札・札の位置・横に送る並びか・中身の位置」を
-    /// `[tabsAX]` の行でログ（と注記）に出す。合否: 選んでいる札がちょうど1つ・左へ払えば「旅の記録」、右へ払えば「投稿」に
+    /// `[tabsAX]` の行でログ（と注記）に出す。合否: 選んでいる札がちょうど1つ・左へ払えば「投稿」の右隣、右へ払えば「投稿」に
     /// 替わる（2026-11-14 Mac run 1233 の記録で原因を確かめてから足した・`ProfileTabSwipe.yieldsToHorizontalScrollers`）・
     /// 中身が選んでいる札のもので、横にずれて止まっていない。
     /// 名指し: `screens=testPinsMyPageTabs`（既存の `testPinsMyPageTabs` と一緒に選ばれる）
@@ -11441,6 +11441,15 @@ final class ScreenshotTests: JPUITestCase {
                 XCTAssertTrue(photo.exists, "\(tag) \(step): 投稿を選んでいるのに格子が見えない")
                 if photo.exists {
                     XCTAssertEqual(photo.frame.minX, photoX, accuracy: 2, "\(tag) \(step): 投稿の中身が横にずれて止まった")
+                }
+            case "popular":
+                XCTAssertFalse(onScreen(photo) && photo.isHittable, "\(tag) \(step): 人気を選んでいるのに投稿の格子が押せる")
+                let popularPhoto = app.buttons["profile.popular.photo"].firstMatch
+                XCTAssertTrue(popularPhoto.exists, "\(tag) \(step): 人気を選んでいるのに格子が見えない")
+                if popularPhoto.exists {
+                    // 1枚目はいつも左端の列（投稿の格子は下書きの札が先頭に並ぶことがあるので、位置を比べない）
+                    XCTAssertTrue((-2...width * 0.2).contains(popularPhoto.frame.minX),
+                                  "\(tag) \(step): 人気の中身が横にずれて止まった（\(frame(popularPhoto))）")
                 }
             case "trips":
                 // 選んでいない札は読み上げから外す（`ProfileTabPager`）——投稿の格子が押せれば中身が替わっていない
