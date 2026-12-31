@@ -14,12 +14,7 @@ extension View {
                 Menu {
                     Button(FriendWish.muteTitle, action: mute)
                 } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(WebTheme.text2)
-                        .padding(.trailing, JPSpace.s)
-                        .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget, alignment: .trailing)
-                        .contentShape(Rectangle())
+                    TopCardMenuMark()
                 }
                 // 中の言葉「札」を読み上げない。中身の名前で言う
                 .accessibilityLabel(L("行きたい場所の知らせのメニュー", "Wish list update menu"))

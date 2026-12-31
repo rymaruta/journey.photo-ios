@@ -2399,38 +2399,27 @@ struct TripPlanDetailView: View {
                        showsInvite: showsInvite)
     }
 
-    /// 会話の画面（題・仲間の段・切り替えは日程と同じ所に置き、下に会話と入力欄）
+    /// 会話の画面
     private func chatScreen(_ plan: TripPlan) -> some View {
-        VStack(alignment: .leading, spacing: JPSpace.s) {
-            Text(plan.displayTitle)
-                .font(JPFont.screenTitle)
-                .foregroundStyle(WebTheme.foreground)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.horizontal, JPSpace.gutter)
-            shareStrip(plan).padding(.horizontal, JPSpace.gutter)
+        tabScreen(plan) {
             TripChatPane(planId: planId, plan: plan, members: members,
                          resolveName: { TripPlanText.displayName(for: $0, lookup: lookup, places: places, loading: !indexTried) })
         }
-        .padding(.top, JPSpace.xs)
         .onAppear { chatUnread = false }
     }
 
-    /// お金のメモの画面（案4）。題・仲間の段・切り替えは日程と同じ所に置き、下にメモ
+    /// お金のメモの画面
     private func moneyScreen(_ plan: TripPlan) -> some View {
-        VStack(alignment: .leading, spacing: JPSpace.s) {
-            Text(plan.displayTitle)
-                .font(JPFont.screenTitle)
-                .foregroundStyle(WebTheme.foreground)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.horizontal, JPSpace.gutter)
-            shareStrip(plan).padding(.horizontal, JPSpace.gutter)
-            TripMoneyPane(planId: planId, me: auth.userId)
-        }
-        .padding(.top, JPSpace.xs)
+        tabScreen(plan) { TripMoneyPane(planId: planId, me: auth.userId) }
     }
 
-    /// みんなの一冊の画面（頁23の案4）。題・仲間の段・切り替えは日程と同じ所に置き、下に一冊
+    /// みんなの一冊の画面
     private func bookScreen(_ plan: TripPlan) -> some View {
+        tabScreen(plan) { TripBookTogetherPane(planId: planId, me: auth.userId) }
+    }
+
+    /// 日程のほかの3つの画面。題・仲間の段・切り替えは日程と同じ所に置く
+    private func tabScreen<Pane: View>(_ plan: TripPlan, @ViewBuilder _ pane: () -> Pane) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
             Text(plan.displayTitle)
                 .font(JPFont.screenTitle)
@@ -2438,7 +2427,7 @@ struct TripPlanDetailView: View {
                 .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, JPSpace.gutter)
             shareStrip(plan).padding(.horizontal, JPSpace.gutter)
-            TripBookTogetherPane(planId: planId, me: auth.userId)
+            pane()
         }
         .padding(.top, JPSpace.xs)
     }

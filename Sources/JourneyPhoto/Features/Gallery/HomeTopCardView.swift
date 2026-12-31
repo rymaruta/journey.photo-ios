@@ -985,13 +985,7 @@ extension View {
                 Menu {
                     TripCardMenuItems(items: items, choose: choose)
                 } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(WebTheme.text2)
-                        // 字の右端を下の「›」の右端（札の右の余白 12）にそろえ、当たりは札の右上の 44 角
-                        .padding(.trailing, JPSpace.s)
-                        .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget, alignment: .trailing)
-                        .contentShape(Rectangle())
+                    TopCardMenuMark()
                 }
                 .accessibilityLabel(label)
                 .accessibilityIdentifier("home.tripMenu")
@@ -1028,5 +1022,17 @@ enum HomePlanTarget: Hashable, Identifiable {
         case .plan(let planId): return "plan:\(planId)"
         case .list: return "list"
         }
+    }
+}
+
+/// 札の右上の「⋯」の印。字の右端を下の「›」の右端（札の右の余白 12）にそろえ、当たりは札の右上の 44 角
+struct TopCardMenuMark: View {
+    var body: some View {
+        Image(systemName: "ellipsis")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(WebTheme.text2)
+            .padding(.trailing, JPSpace.s)
+            .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget, alignment: .trailing)
+            .contentShape(Rectangle())
     }
 }

@@ -112,12 +112,7 @@ extension View {
                 Menu {
                     Button(FirstPhotoInvite.muteTitle, action: mute)
                 } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(WebTheme.text2)
-                        .padding(.trailing, JPSpace.s)
-                        .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget, alignment: .trailing)
-                        .contentShape(Rectangle())
+                    TopCardMenuMark()
                 }
                 // 中の言葉「札」を読み上げない。中身の名前で言う
                 .accessibilityLabel(L("最初の1枚の案内のメニュー", "First photo suggestion menu"))
