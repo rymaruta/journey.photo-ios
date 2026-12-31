@@ -57,7 +57,11 @@ final class SavedScreenUITests: JPUITestCase {
         XCTAssertTrue(waitForPredicate(places, "selected == true"), "払っても「行きたい場所」に替わらない")
         let row = flag("伏見稲荷大社", app)
         XCTAssertTrue(row.waitForExistence(timeout: 15), "行きたい場所の行が出ない")
-        XCTAssertTrue(app.buttons["mypage.wishlistTrip"].firstMatch.isHittable, "「旅行プランに入れる」を押せない")
+        // 行が出たのと同じ瞬間に聞かず、押せる形で止まるのを待つ（下の旗と同じ）。待っても押せなければ、上に何が出ているかを残す
+        let trip = app.buttons["mypage.wishlistTrip"].firstMatch
+        let pressable = waitUntilStill(trip, hittable: true)
+        if !pressable { noteWhatIsOnTop(app, tapped: trip) }
+        XCTAssertTrue(pressable, "「旅行プランに入れる」を押せない")
         XCTAssertTrue(app.buttons["mypage.wishlistMap"].firstMatch.isHittable, "「地図で見る」を押せない")
         XCTAssertTrue(app.staticTexts["2か所"].firstMatch.exists, "場所の数が違う")
         shoot(app, "14u-保存（行きたい場所）")

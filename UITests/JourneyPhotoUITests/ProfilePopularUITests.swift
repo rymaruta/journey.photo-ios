@@ -15,6 +15,9 @@ final class ProfilePopularUITests: JPUITestCase {
         app.launchArguments += ["-legal.consent.version", "0", "-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
         app.launchArguments += ["-JPStoreDemo", "YES", "-JPPreviewDisplayName", "わたしの旅"]
         app.launchArguments += ["-foundingGift.done.\(Self.userId)", "YES", "-JPPreviewMyPhotos", "20"]
+        // いいねが 10 以上の写真があると、起動の少しあとに「この1枚をカバーにしますか？」（`CoverOfferView`）がマイページの上に出て、
+        // 札が隠れる。その案内は `testCapturesCoverOffer` で見るので、ここでは「もう聞かない」を選んだ人にする
+        app.launchArguments += ["-coverOffer.never.\(Self.userId)", "YES"]
         app.launchArguments += extra
         app.launch()
         let agree = app.buttons["legal.agree"].firstMatch
