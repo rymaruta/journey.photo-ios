@@ -1137,12 +1137,9 @@ struct HomeClosedSheets: Equatable {
     let posts: Int
     /// メニューのシートを閉じた回数
     let menus: Int
+}
 
-    init(posts: Int, menus: Int) {
-        self.posts = posts
-        self.menus = menus
-    }
-
+extension HomeClosedSheets {
     @MainActor init(_ router: TabRouter) {
         self.init(posts: router.postSheetsClosed, menus: router.menuSheetsClosed)
     }

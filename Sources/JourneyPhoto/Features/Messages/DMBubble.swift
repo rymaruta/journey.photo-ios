@@ -319,12 +319,9 @@ enum DMBottomScroll {
 struct DMScrollPoint: Equatable, Sendable {
     let top: CGFloat
     let gap: CGFloat
+}
 
-    init(top: CGFloat, gap: CGFloat) {
-        self.top = top
-        self.gap = gap
-    }
-
+extension DMScrollPoint {
     /// 会話の中身の側に付けた `onGeometryChange` から読む
     init(_ content: GeometryProxy) {
         let frame = content.frame(in: .scrollView)

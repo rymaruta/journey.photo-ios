@@ -30,15 +30,6 @@ struct DMNewMessageView: View {
     /// フォロー中0人の「写真を見に行く」を押した（受信箱が、このシートを閉じてからホームへ移る）
     var onBrowse: (() -> Void)?
 
-    init(mode: GroupPick.Mode = .single, groupId: String? = nil, onPick: @escaping (DMPeerSeed) -> Void,
-         onGroup: ((GroupReady) -> Void)? = nil, onBrowse: (() -> Void)? = nil) {
-        self.mode = mode
-        self.groupId = groupId
-        self.onPick = onPick
-        self.onGroup = onGroup
-        self.onBrowse = onBrowse
-    }
-
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var hidden: ModerationStore

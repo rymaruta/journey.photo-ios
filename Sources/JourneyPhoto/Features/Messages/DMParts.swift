@@ -259,12 +259,6 @@ struct DMPeopleFacesRow: View {
     var dimmed: Set<String> = []
     let onPick: (FollowUser) -> Void
 
-    init(people: [FollowUser], dimmed: Set<String> = [], onPick: @escaping (FollowUser) -> Void) {
-        self.people = people
-        self.dimmed = dimmed
-        self.onPick = onPick
-    }
-
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: JPSpace.xs) {

@@ -24,15 +24,6 @@ struct MyPageDraftsTile: View {
     @State private var confirmDelete: [String]?
     @State private var missingTarget: DraftLibrary.Entry?
 
-    init(count: Int, entries: [DraftLibrary.Entry], onShowList: @escaping () -> Void,
-         onOpen: @escaping (DraftLibrary.Entry) -> Void, onDelete: @escaping ([String]) -> Void) {
-        self.count = count
-        self.entries = entries
-        self.onShowList = onShowList
-        self.onOpen = onOpen
-        self.onDelete = onDelete
-    }
-
     private var menu: DraftsTileMenu { DraftsTileMenu(entries: entries) }
     private var now: Date { DraftLibrary.shared.now() }
 
@@ -173,10 +164,6 @@ private struct LatestDraftActions: ViewModifier {
 struct DraftRevisionWatcher: View {
     @ObservedObject private var library = DraftLibrary.shared
     let onChange: () -> Void
-
-    init(onChange: @escaping () -> Void) {
-        self.onChange = onChange
-    }
 
     var body: some View {
         Color.clear

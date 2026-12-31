@@ -16,7 +16,7 @@ struct PillChip: View {
     /// 押すと外れる札（探すの「こう読みました」）。選んだ見た目のまま、チェックの代わりに右に × を置く（押す前に「外れる」と分かる形）
     var removable = false
     /// **今いる所の印**（段へ飛ぶチップ）。押して選び取る札ではないのでチェックは付けず、字の下の線で見せる（色だけで伝えない。幅が変わらないので、流しても列が動かない）
-    var marksPlace: Bool
+    var marksPlace = false
     let action: () -> Void
 
     /// チェックの印を付けるか（外せる札は ×、「今いる所」の札は付けない）
@@ -31,17 +31,6 @@ struct PillChip: View {
     nonisolated static let height: CGFloat = 34
     /// 札の上下に足す押せるだけの余白（34＋5＋5＝44）
     nonisolated static let tapSlack: CGFloat = (WebTheme.minTapTarget - height) / 2
-
-    init(title: String, count: Int? = nil, countText: String? = nil, selected: Bool,
-         removable: Bool = false, marksPlace: Bool = false, action: @escaping () -> Void) {
-        self.title = title
-        self.count = count
-        self.countText = countText
-        self.selected = selected
-        self.removable = removable
-        self.marksPlace = marksPlace
-        self.action = action
-    }
 
     var body: some View {
         Button(action: action) {
