@@ -56,6 +56,11 @@ struct Photo: Identifiable, Decodable, Equatable {
     /// アプリだけが1つのカードに束ねる
     let groupId: String?
 
+    /// 並び順（`PhotoArrange`・2026-12-30）。`profileAt` はプロフィールで投稿した時刻の代わりに使う時刻、
+    /// `postOrder` は同じ `groupId` の中の順。並べていない写真には無い
+    var profileAt: String?
+    var postOrder: Int?
+
     /// 公開範囲（`followers` / `closeFriends`）。**付いていない＝全体に公開**。
     ///
     /// 付いている行は静的サイトの一覧に載らないので、ここに値が入るのは

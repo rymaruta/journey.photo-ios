@@ -12,8 +12,9 @@ enum PhotoPinning {
     /// **持ち主が選んだ並び**（Web の「先頭にピン留め」・最大3枚）。
     /// `pinnedPhotoIds` は復号していたのにどこでも見ておらず、
     /// **Web で留めた写真がアプリでは普通の位置に沈んでいた**。
-    /// 留めた順に前へ、残りは今までどおりの並びのまま。
+    /// 留めた順に前へ、残りは持ち主が並べた順（`PhotoArrange.arranged`。並べていなければ今までどおり）。
     static func pinnedFirst(_ photos: [Photo], pinned: [String]) -> [Photo] {
+        let photos = PhotoArrange.arranged(photos)
         guard !pinned.isEmpty else { return photos }
         let byId = Dictionary(photos.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // **消された写真の ID が残っていても落ちない**（引けたものだけ前へ）。

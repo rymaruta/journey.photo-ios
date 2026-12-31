@@ -103,6 +103,8 @@ struct MyPageView: View {
     @State private var showNameSide = false
     /// プロフィールの QR（名前の横の印・札 #545・2026-11-12）
     @State private var showQR = false
+    /// 並び順を変える画面（写真の長押しのメニューから）
+    @State private var arranging: PhotoArrange?
     /// 画面写真の試験だけの Pro の案内（`PreviewSession.opensPaywall`）。出したか・出ているか
     @State private var previewPaywallShown = false
     @State private var showPreviewPaywall = false
@@ -316,6 +318,9 @@ struct MyPageView: View {
             if let profile = model.profile {
                 ProfileQRSheet(profile: profile, isPresented: $showQR)
             }
+        }
+        .sheet(item: $arranging) { target in
+            NavigationStack { PhotoArrangeView(arrange: target, onSaved: { model.applyOrder($0) }) }
         }
         // 画面写真の試験だけの Pro の案内（`PreviewSession.opensPaywall`・Debug のみ・1度だけ）
         .fullScreenCover(isPresented: $showPreviewPaywall) { PaywallView() }
@@ -1629,17 +1634,17 @@ struct MyPageView: View {
                         pinned: model.isPinned(photo.id),
                         draft: photo.published == false,
                         multiple: multiple.contains(photo.id)))
-                    // **長押しでピン留め**（Web の「先頭にピン留め」と同じ操作）。
-                    // 一覧の見た目は変えず、操作だけ足す
+                    // **長押しでピン留めと並べ替え**。一覧の見た目は変えず、操作だけ足す
                     .contextMenu {
-                        let pinned = model.isPinned(photo.id)
-                        Button {
-                            Task { await model.setPinned(photo.id, pinned: !pinned) }
-                        } label: {
-                            Label(pinned ? L("ピン留めを解除", "Unpin")
-                                         : L("先頭にピン留め", "Pin to top"),
-                                  systemImage: pinned ? "pin.slash" : "pin")
-                        }
+                        MyPagePhotoMenu(
+                            pinned: model.isPinned(photo.id),
+                            onPin: { pinned in Task { await model.setPinned(photo.id, pinned: pinned) } },
+                            onArrange: model.photos.count < 2 ? nil : {
+                                arranging = PhotoArrange(profile: model.photos, pinned: model.pinnedIds)
+                            },
+                            onArrangePost: !multiple.contains(photo.id) ? nil : {
+                                arranging = PhotoArrange(post: PhotoGroups.siblings(of: photo, in: model.photos))
+                            })
                     }
                 }
             }
@@ -1733,6 +1738,31 @@ struct MyPageView: View {
             ("officialWishlistRow", D.type { (v: V, r: OfficialWishlist.Row) in v.officialWishlistRow(r) }),
             ("tabContent", D.type { (v: V, t: ProfileTab) in v.tabContent(t) }),
         ]
+    }
+}
+
+/// 格子の写真の長押しのメニュー（格子の型を深くしないよう、1つの型に分ける）
+private struct MyPagePhotoMenu: View {
+    let pinned: Bool
+    let onPin: (Bool) -> Void
+    /// 写真が1枚だけなら nil
+    let onArrange: (() -> Void)?
+    /// 1枚だけの投稿なら nil
+    let onArrangePost: (() -> Void)?
+
+    var body: some View {
+        Button { onPin(!pinned) } label: {
+            Label(pinned ? L("ピン留めを解除", "Unpin") : L("先頭にピン留め", "Pin to top"),
+                  systemImage: pinned ? "pin.slash" : "pin")
+        }
+        if let onArrange {
+            Button(action: onArrange) { Label(PhotoArrange.arrangeTitle, systemImage: "arrow.up.arrow.down") }
+                .accessibilityIdentifier("mypage.arrange")
+        }
+        if let onArrangePost {
+            Button(action: onArrangePost) { Label(PhotoArrange.postTitle, systemImage: "square.on.square") }
+                .accessibilityIdentifier("mypage.arrangePost")
+        }
     }
 }
 
@@ -1939,6 +1969,7 @@ final class MyPageViewModel: ObservableObject {
         // 替わった後に返った答えは何も入れない（A → ログアウト → A でも別の世代）
         let gen = generation
         let pinsAtStart = pinWrites
+        let ordersAtStart = orderWrites
         isLoading = true
         let startedAt = Date()
         // 取り消された回に戻す（先に消したまま抜けると、写真0枚の欄に
@@ -1998,8 +2029,10 @@ final class MyPageViewModel: ObservableObject {
                 // 読んでいる間に留めた・外したら、読んだ答えはその前の並びかもしれないので使わない（元の並びへ戻っていた）
                 if pinsAtStart == pinWrites { self.pinnedIds = self.profile?.pinnedPhotoIds ?? [] }
                 // 投稿したばかりでまだ索引に無い写真も残す（`showPosted`・id で重複を除く）
-                let merged = PostedPhotos.merge(loaded: loadedPhotos, posted: justPosted?.photos(at: Date()) ?? [],
+                var merged = PostedPhotos.merge(loaded: loadedPhotos, posted: justPosted?.photos(at: Date()) ?? [],
                                                 owner: activeUser)
+                // 読んでいる間に並べ替えたら、いま見えている順を残す（読んだ答えは並べる前の順）
+                if ordersAtStart != orderWrites { merged = PhotoArrange.copyOrder(from: self.photos, onto: merged) }
                 self.photos = PhotoPinning.pinnedFirst(merged, pinned: self.pinnedIds)
                 hasLoadedPhotos = true
                 serverRead = ServerRead(owner: activeUser, publishedIds: loadedPhotos.filter { $0.published != false }.map(\.id),
@@ -2132,6 +2165,8 @@ final class MyPageViewModel: ObservableObject {
     private var pinTail: Task<Void, Never>?
     /// ピン留めの答えを画面に書いた回数（読み直しの途中で留めたかを `load` が見る）
     private var pinWrites = 0
+    /// 並び順を画面に書いた回数（`pinWrites` と同じ）
+    private var orderWrites = 0
 
     /// ピン留めの増減。
     ///
@@ -2151,6 +2186,12 @@ final class MyPageViewModel: ObservableObject {
         }
         pinTail = job
         await job.value
+    }
+
+    /// 並べ替えて保存できた写真の順を一覧に写す。**読み直さない**（索引が遅れて前の順が返り、戻って見える）
+    func applyOrder(_ saved: [Photo]) {
+        orderWrites += 1
+        photos = PhotoPinning.pinnedFirst(PhotoArrange.sorted(PhotoArrange.copyOrder(from: saved, onto: photos)), pinned: pinnedIds)
     }
 
     /// ピン留めを1本送って、**押した人の画面にだけ**書く

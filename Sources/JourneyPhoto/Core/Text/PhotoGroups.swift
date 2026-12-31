@@ -137,10 +137,12 @@ enum PhotoGroups {
         return result
     }
 
-    /// 束の中の並び。**`createdAt` の古い順**（投稿は選んだ順に1枚ずつ保存される）。
+    /// 束の中の並び。持ち主が並べた順（`postOrder`）、無ければ **`createdAt` の古い順**（投稿は選んだ順に1枚ずつ保存される）。
     /// 同じ時刻・時刻の無い写真は元の並びのまま（時刻の無いものは後ろ）
     static func inPostOrder(_ photos: [Photo]) -> [Photo] {
         photos.enumerated().sorted { a, b in
+            let (left, right) = (a.element.postOrder ?? .max, b.element.postOrder ?? .max)
+            if left != right { return left < right }
             switch (a.element.createdAt, b.element.createdAt) {
             case let (x?, y?) where x != y: return x < y
             case (_?, nil): return true

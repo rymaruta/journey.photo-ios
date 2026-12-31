@@ -507,6 +507,29 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(model.pinnedIds, [])
     }
 
+    /// 読み直しの途中で並べ替えたら、並べる前の答えで元の順に戻さない（`PhotoArrange`）
+    func testOrderDuringReloadIsKept() async {
+        prepare()
+        let photos = #"[{"id":"p1","src":"/1","createdAt":"2026-01-02T00:00:00.000Z","userId":"a"},{"id":"p2","src":"/2","createdAt":"2026-01-01T00:00:00.000Z","userId":"a"}]"#
+        servePhotos(photos)
+        let model = MyPageViewModel(api: api())
+        await model.load(for: "a")
+        StubProtocol.reset()
+        StubProtocol.respond(path: "/user/profile", status: 200, body: #"{"userId":"a"}"#)
+        StubProtocol.respond(path: "/user/photos", status: 200, body: photos, delay: 0.5)
+        let loading = Task { await model.load() }
+        for _ in 0..<400 where !StubProtocol.requests.contains("GET /user/photos") { try? await Task.sleep(nanoseconds: 2_000_000) }
+        var arrange = PhotoArrange(profile: model.photos, pinned: [])
+        arrange.move("p2", to: 0)
+        model.applyOrder(arrange.changes)
+        await loading.value
+        XCTAssertEqual(model.photos.map(\.id), ["p2", "p1"], "読み直しが並べる前の順に戻した")
+        // 次の読み直しはサーバーの答えに従う
+        servePhotos(photos)
+        await model.load()
+        XCTAssertEqual(model.photos.map(\.id), ["p1", "p2"])
+    }
+
     /// 🔴 **ストーリーの輪: 先に始めた読み込みが後から着いても、後の読み込みの結果を戻さない。**
     /// 人が替わった直後は読み直しが2本同時に走り、前の人のブロックの集合で絞った先の回が
     /// 後から着くと、次の人がブロックした人の輪が並んだままになっていた

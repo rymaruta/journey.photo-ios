@@ -87,6 +87,17 @@ struct PhotoService {
         return TrunkDealt.read(data)
     }
 
+    /// 並び順を保存する。`PUT /user/photos/order`（1回 100 枚まで。同じものを送り直しても結果は同じ）
+    func saveOrder(_ kind: PhotoArrange.Kind, of photos: [Photo]) async throws {
+        for start in stride(from: 0, to: photos.count, by: 100) {
+            let items = photos[start..<min(start + 100, photos.count)].map {
+                PhotoOrderBody.Item(id: $0.id, profileAt: kind == .profile ? $0.profileAt : nil,
+                                    postOrder: kind == .post ? $0.postOrder : nil)
+            }
+            try await api.authorizedVoid(.put, "/user/photos/order", body: PhotoOrderBody(field: kind.rawValue, items: items))
+        }
+    }
+
     /// 自動の結びを外す（`off: true`・`"spotAuto": "off"`）・自動に戻す（`false`・`"spotAuto": null`）。
     /// `PUT /photos/{id}`（本人だけ・Web の `SpotAutoNotice.tsx` と同じ口）。2026-10-31・journey.photo-ios#425
     func setSpotAuto(photoId: String, off: Bool) async throws {
@@ -239,6 +250,27 @@ struct PhotoService {
             )
         } catch where SocialService.isNotFound(error) {
             return
+        }
+    }
+}
+
+/// `PUT /user/photos/order` の本文
+private struct PhotoOrderBody: Encodable {
+    let field: String
+    let items: [Item]
+
+    struct Item: Encodable {
+        let id: String
+        let profileAt: String?
+        let postOrder: Int?
+
+        private enum CodingKeys: CodingKey { case id, value }
+
+        /// 値を消す写真は `value: null` を**省かずに**書く（鍵が無いとサーバーが 400 で断る）
+        func encode(to encoder: any Encoder) throws {
+            var row = encoder.container(keyedBy: CodingKeys.self)
+            try row.encode(id, forKey: .id)
+            if let postOrder { try row.encode(postOrder, forKey: .value) } else { try row.encode(profileAt, forKey: .value) }
         }
     }
 }

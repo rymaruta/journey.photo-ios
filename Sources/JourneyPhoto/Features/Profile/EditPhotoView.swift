@@ -90,6 +90,8 @@ struct EditPhotoView: View {
     @State private var openSheet: EditPhotoSheet?
     /// 同じ投稿のほかの写真（2026-12-21・`PostMates`）。まとめて出した投稿だけ読む
     @State private var mates: PostMates
+    /// この画面で並べ替えた、同じ投稿の写真
+    @State private var arrangedPost: [Photo]?
     /// 「この投稿の N 枚すべてに反映」。題と説明が全部の写真で同じなら入れて始める（`startsApplyingToPost`）
     @State private var appliesToPost: Bool
     /// 途中で止まった保存。残りだけを続けられる
@@ -168,15 +170,7 @@ struct EditPhotoView: View {
                 }
             }
             .sheet(item: $openSheet) { sheet in
-                NavigationStack {
-                    switch sheet {
-                    case .category:
-                        PostCategoryPage(category: $category)
-                            .toolbar { ToolbarItem(placement: .cancellationAction) { SheetCloseButton() } }
-                    case .closeFriends:
-                        CloseFriendsView(inSheet: true)
-                    }
-                }
+                NavigationStack { sheetPage(sheet).viewTypeBoundary() }
             }
             // 途中で止まった保存（2026-12-21）。終わった分はそのまま、残りだけを続ける。
             // **直した内容をこの画面で書き換えさせない**（続きが前の分と食い違うため、選べるのは続けるか閉じるかだけ）
@@ -187,6 +181,23 @@ struct EditPhotoView: View {
             } message: { stop in
                 Text(PostBatch.editStoppedMessage(left: stop.jobs.count, reason: stop.reason))
             }
+    }
+
+    @ViewBuilder
+    private func sheetPage(_ sheet: EditPhotoSheet) -> some View {
+        switch sheet {
+        case .category:
+            PostCategoryPage(category: $category)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { SheetCloseButton() } }
+        case .closeFriends:
+            CloseFriendsView(inSheet: true)
+        case .order:
+            PhotoArrangeView(arrange: PhotoArrange(post: arrangedPost
+                                ?? PhotoGroups.siblings(of: photo, in: [photo] + Self.photos(mates)))) { saved in
+                arrangedPost = saved
+                onSaved(saved.map(\.id))
+            }
+        }
     }
 
     private var editor: some View {
@@ -494,6 +505,13 @@ struct EditPhotoView: View {
                         isOn: $appliesToPost)
                 .disabled(isBusy)
                 .accessibilityIdentifier("editPhoto.applyToPost")
+            JPCardDivider()
+            Button { openSheet = .order } label: {
+                JPRowLabel(title: PhotoArrange.postTitle, systemImage: "square.on.square")
+            }
+            .buttonStyle(JPRowButtonStyle())
+            .disabled(isBusy)
+            .accessibilityIdentifier("editPhoto.order")
         }
     }
 
@@ -1036,7 +1054,7 @@ struct EditPhotoView: View {
 
 /// 写真の編集の上に重ねるシート（`EditPhotoView.openSheet`）
 enum EditPhotoSheet: String, Identifiable {
-    case category, closeFriends
+    case category, closeFriends, order
     var id: String { rawValue }
 }
 
@@ -1055,6 +1073,7 @@ extension EditPhotoView {
         typealias D = ViewTypeDepth
         return [
             ("body", V.Body.self),
+            ("sheetPage", D.type { (v: V, s: EditPhotoSheet) in v.sheetPage(s) }),
             ("editor", D.type { (v: V) in v.editor }),
             ("form", D.type { (v: V) in v.form }),
             ("notices", D.type { (v: V) in v.notices }),
