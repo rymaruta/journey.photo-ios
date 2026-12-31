@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// **旅とオフライン保存の画面の v2 の決まり**（v2 の板 Trips・TripBook・TripPlans・TripPlanDays・
-/// TripPlanPick・OfflineTripSave・OfflineSaveStates・OfflineTrip・OfflineSpot・OfflineSaved、2026-10-14）。
+/// TripPlanPick・OfflineTripSave・OfflineSaveStates・OfflineTrip・OfflineSpot・OfflineSaved）。
 ///
 /// 値はここに数だけで持つ（Linux のテストで見張る・`TripsDesignTests`）。余白・角・線・字の段は
 /// 土台（`JPSpace`・`JPRadius`・`JPStroke`・`JPTypeScale`）を使い、ここには**旅の画面にしか無い寸法**だけを置く。
@@ -9,7 +9,7 @@ enum TripStyle {
 
     // MARK: 旅の一冊（板 TripBook）
 
-    /// 状態バーの所の陰（札 #859・案の頁: 黒 55% → 半ばで 25% → 0。バーの下端から 13pt 先で消える）。
+    /// 状態バーの所の陰（案の頁: 黒 55% → 半ばで 25% → 0。バーの下端から 13pt 先で消える）。
     /// 送っても動かない層に置き、戻るのガラスの丸と時計を、明るい写真の上でも読ませる（`TripBookChrome`）
     static let bookTopShadeStops: [(location: Double, opacity: Double)] = [(0, 0.55), (0.55, 0.25), (1, 0)]
     static let bookTopShadeBelowBar: CGFloat = 13
@@ -19,7 +19,7 @@ enum TripStyle {
     static let routeLineWidth: CGFloat = 1.5
     /// 図の番号の丸（板 r9・終点だけ r10 の真鍮の塗り）
     static let routeDot: CGFloat = 18
-    /// 線を指でなぞる図（頁の案「旅の線を、指でなぞる」・2026-12-22）: まだ通っていない線の濃さ、通った線の太さ、
+    /// 線を指でなぞる図（頁の案「旅の線を、指でなぞる」）: まだ通っていない線の濃さ、通った線の太さ、
     /// 白い玉と周りの淡い輪の直径（案の頁の 22 と 40 を、図の幅 350 に合わせて縮めた値）
     static let routeIdleOpacity = 0.45
     static let routeWalkedWidth: CGFloat = 3
@@ -32,8 +32,7 @@ enum TripStyle {
 
     /// 札の左の組み絵の枠（板 64・角 12 は `JPRadius.field`）
     static let planThumb: CGFloat = 64
-    /// 「出発まで N 日」を出すのは、出発がこの日数の内に来るときだけ（2026-10-14 判断: 板は「近い札だけ」と
-    /// 書くだけで日数を決めていない。2週間＝旅の支度を始める頃）
+    /// 「出発まで N 日」を出すのは、出発がこの日数の内に来るときだけ（2週間＝旅の支度を始める頃）
     static let departureWindowDays = 14
     /// 日付の欄の高さ（板 52）
     static let dateFieldHeight: CGFloat = 52
@@ -57,7 +56,7 @@ enum TripStyle {
     static let progressTrackOpacity = 0.10
     /// 途中で止まった進みの真鍮の濃さ（板 50%）
     static let stalledProgressOpacity = 0.5
-    // 「端末から削除」の線の赤の濃さ・確かめの「削除する」の地と線は土台の `JPOutlineTone`（2026-10-14）
+    // 「端末から削除」の線の赤の濃さ・確かめの「削除する」の地と線は土台の `JPOutlineTone`
     /// 圏外の場所の光の時刻の行（板 36）
     static let lightRowMinHeight: CGFloat = 36
     /// 保存した旅の行（板 84）と写真（板 56）
@@ -92,7 +91,7 @@ enum TripStyle {
         return parts.isEmpty ? nil : parts.joined(separator: PhotoMetaLine.separator)
     }
 
-    /// 撮影時刻だけ（「07:12」）。2枚並びの写真の下に小さく出す（設定は省く・札 #859）。無ければ nil
+    /// 撮影時刻だけ（「07:12」）。2枚並びの写真の下に小さく出す（設定は省く）。無ければ nil
     nonisolated static func pageTime(_ photo: Photo) -> String? {
         guard let stamp = PhotoMetaLine.stamp(date: photo.date, exifDateTime: photo.exif?.dateTimeOriginal),
               let range = stamp.range(of: PhotoMetaLine.separator) else { return nil }
@@ -181,8 +180,8 @@ struct TripStopNumber: View {
 }
 
 /// 線の小ボタン（板 `.bo`: 44・白 14% の線・15 の semibold）。**幅は中身に合わせる**
-/// （`fill` で札の幅いっぱい）。消すもの（端末から削除）は赤の塗りに白の字（2026-11-21 判断・札 #679・`JPOutlineTone.danger`）。
-/// 札の中の削除の確かめは `JPDeleteConfirm`。形は土台の `jpOutlineButton`（2026-10-14 判断: 線の小ボタンを1つに寄せた）
+/// （`fill` で札の幅いっぱい）。消すもの（端末から削除）は赤の塗りに白の字（`JPOutlineTone.danger`）。
+/// 札の中の削除の確かめは `JPDeleteConfirm`。形は土台の `jpOutlineButton`
 struct TripOutlineButton: View {
     let title: String
     var danger = false
@@ -222,22 +221,22 @@ struct OfflineProgressBar: View {
 }
 
 /// 日程の行の中身（板 TripPlanDays: 真鍮の番号の丸 → 撮影スポットは明朝・撮影地は SF の太字 →
-/// 季節の一文と時間帯の札（F30）→ ひとこと）。**作る流れの下書きと日程の画面で同じ部品**（2026-11-10・札 #521）
+/// 季節の一文と時間帯の札（F30）→ ひとこと）。**作る流れの下書きと日程の画面で同じ部品**
 struct TripStopLabel: View {
     let number: Int
     let name: String
     let isSpot: Bool
     /// 「冬（12月）· …」。台帳に案内の無い行・撮影地・日付の無いプランは nil
     var season: String? = nil
-    /// 時間帯の札（1つずつ・着く時刻に合う札だけ明るい・2026-11-23 判断）。案内の無い行は空
+    /// 時間帯の札（1つずつ・着く時刻に合う札だけ明るい）。案内の無い行は空
     var timeChips: [TripDraft.TimeChip] = []
     var note: String? = nil
-    /// 着く時刻の目安（分・札 #677）。`showsTime` のときだけ出す（作る流れの下書きは出さない）
+    /// 着く時刻の目安（分）。`showsTime` のときだけ出す（作る流れの下書きは出さない）
     var time: Int? = nil
     var showsTime = false
     /// 朝の場所に遅れて着く一言・待たせなかった夜の場所の日の入り（`TripTimes.cautionLine`）
     var timeCaution: String? = nil
-    /// 番号の丸の右の写真（自分の写真か観光スポットの写真・`TripPlanPhotos.thumb`・札 #710）。無ければ置かない
+    /// 番号の丸の右の写真（自分の写真か観光スポットの写真・`TripPlanPhotos.thumb`）。無ければ置かない
     var thumb: TripStopThumb? = nil
 
     @ScaledMetric(relativeTo: .body) private var timeWidth: CGFloat = TripTimeStyle.columnWidth
@@ -307,7 +306,7 @@ struct TripStopLabel: View {
         .accessibilityLabel(Self.spoken(number: number, name: name, time: showsTime ? time : nil,
                                         parts: [season] + timeChips.map { Optional($0.spoken) } + [note, showsTime ? timeCaution : nil]))
         // 行の写真は飾り（読み上げから外している）。行をまとめると中の識別子は消えるので、写真の種類は行の識別子で出す
-        // （UI テスト `testCapturesTripPlanStopPhotos` が探す・2026-11-23 確かめ役の指摘）
+        // （UI テスト `testCapturesTripPlanStopPhotos` が探す）
         .accessibilityIdentifier(Self.identifier(thumb))
     }
 
@@ -327,8 +326,7 @@ struct TripStopLabel: View {
 /// 時間帯の札（板 TripPlanDays F30 の `夜景 · 夜`）
 struct TripTimeChip: View {
     let text: String
-    /// 着く時刻に合うか（2026-11-23 判断）。合う札は白い字と強い縁に真鍮の点、ほかは控えめ（字 白 60%・地なし）。
-    /// 着く時刻が分からない行（`.plain`）は板どおり
+    /// 着く時刻に合うか。合う札は白い字と強い縁に真鍮の点、ほかは控えめ（字 白 60%・地なし）。着く時刻が分からない行（`.plain`）は板どおり
     var emphasis: TripDraft.TimeChip.Emphasis = .plain
 
     var body: some View {

@@ -30,10 +30,8 @@ struct HighlightsRow: View {
     @ObservedObject private var revision = HighlightRevision.shared
 
     var body: some View {
-        // **入れ物は必ず1つ置く。** 中身の有無で枝を分けて、それぞれに
-        // `.task` を付けていたので、読み終わった瞬間に枝が入れ替わり
-        // **同じ取得が2回**走っていた（無限にはならないが、開くたびに
-        // 往復が1つ余る）。見張りは1本ずつ、が `getStories` の戒めと同じ。
+        // **入れ物は必ず1つ置く。** 中身の有無で枝を分けてそれぞれに `.task` を付けると、読み終わった瞬間に枝が入れ替わり
+        // **同じ取得が2回**走る
         VStack(alignment: .leading, spacing: 8) {
             // **取れる前は何も出さない。** 空と「まだ読んでいない」を分ける
             // ——先に「まだありません」を出すと、読み終わった瞬間に入れ替わる
@@ -47,7 +45,7 @@ struct HighlightsRow: View {
                 suggestionCard(showsEyebrow: false)
             } else {
                 VStack(spacing: 0) {
-                    // 読み終わる前も中身を1つ置き、`.task` を必ず走らせる（StoriesRow の 1.1.5 と同じ守り・2026-10-16）
+                    // 読み終わる前も中身を1つ置き、`.task` を必ず走らせる（StoriesRow の 1.1.5 と同じ守り）
                     StoriesRow.loadingAnchor
                     suggestionCard(showsEyebrow: true)
                 }
@@ -75,9 +73,8 @@ struct HighlightsRow: View {
 
     private var header: some View {
         HStack(spacing: JPSpace.s) {
-            // 2026-11-14 判断（前回の点検の残り・板 デザインシステム 06「段の見出しは眉ラベル（真鍮、黒地の上）と
-            // 消える線＋右に『すべて見る ›』」）: すぐ上の「旅の記録」と同じ眉ラベルにそろえる。
-            // 前は 13pt semibold の text-2（板 v2 MyPage）で、隣の段と見出しの形が割れていた
+            // 2026-11-14 判断（前回の点検の残り・板 デザインシステム 06「段の見出しは眉ラベル（真鍮、黒地の上）と消える線＋右に
+            // 『すべて見る ›』」）: すぐ上の「旅の記録」と同じ眉ラベルにそろえる。
             JPEyebrowLine(L("ストーリーハイライト", "STORY HIGHLIGHTS"),
                           spoken: L("ストーリーハイライト", "Story highlights"))
             // **すべて見るは、2つ以上あるときだけ。** 1つしかない画面で
@@ -155,7 +152,7 @@ struct HighlightsRow: View {
             // （アーカイブから外した）。丸ごと隠さず、絵だけ伏せる
             Group {
                 if let url = highlight.coverURL {
-                    // 表紙は原寸（1920px）のストーリーの写真。丸の大きさまで縮めて読む（2026-12-13・ストーリーの輪と同じ）
+                    // 表紙は原寸（1920px）のストーリーの写真。丸の大きさまで縮めて読む（ストーリーの輪と同じ）
                     DownsampledRemoteImage(url: url, contentMode: .fill,
                                            assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
                                            appearAnimation: .easeOut(duration: 0.15))
@@ -211,7 +208,7 @@ struct HighlightsRow: View {
 }
 
 /// ハイライトを作った・直した・消した回数（`HighlightEditorView` が上げる）。プロフィールの列（`HighlightsRow`）が見張って読み直す。
-/// 2026-12-02（札 #794）: マイページの列は0件の間は出さず、1件目はプロフィールの編集から作るので、戻ったときに列が出るように
+/// マイページの列は0件の間は出さず、1件目はプロフィールの編集から作るので、戻ったときに列が出るように
 @MainActor
 final class HighlightRevision: ObservableObject {
     static let shared = HighlightRevision()
@@ -220,7 +217,7 @@ final class HighlightRevision: ObservableObject {
     func bump() { value += 1 }
 }
 
-/// プロフィールの編集の「ストーリーハイライト」の節（2026-12-02・札 #794・マイページ案 A）。
+/// プロフィールの編集の「ストーリーハイライト」の節（マイページ案 A）。
 /// マイページのハイライトの列は0件の間は出さないので、**1件目はここから作る**（名前の段の「編集」→ この行）。
 /// 1件以上あるときも同じ行を出す（マイページの列の「新規」と同じ行き先）
 struct HighlightCreateSection: View {
@@ -246,10 +243,7 @@ struct HighlightCreateSection: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(WebTheme.text3)
-                        .accessibilityHidden(true)
+                    RowChevron(font: .system(size: 13, weight: .semibold))
                 }
                 .frame(minHeight: JPHeight.tallRow)
                 .contentShape(Rectangle())

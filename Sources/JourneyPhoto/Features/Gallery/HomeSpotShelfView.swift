@@ -1,21 +1,11 @@
 import SwiftUI
 
-/// ホームの「いまの季節のスポット」の段（板 Main の「THIS SEASON · いまの季節のスポット」・2026-10-03）。
+/// ホームの「いまの季節のスポット」の段。どれを出すか・写真の選び方・通信の抑え方は `HomeSpotShelf` の注記。
+/// ここは描くのと、**段に出ている数件の本文だけ**を取りに行く（`OfficialSpotService.fetchBody`）。
 ///
-/// どれを出すか・写真の選び方・通信の抑え方は `HomeSpotShelf` の注記。ここは描くのと、
-/// **段に出ている数件の本文だけ**を取りに行く（`OfficialSpotService.fetchBody`）。
-///
-/// 見た目は板の札（地 白7%・角 14・余白 12・真鍮のピン・名前 15 Semibold・県 12・案内 13 の2行）に、
-/// 作例の写真を上に足したもの。写真は**切り抜かない**（縦横比のまま・余白は黒）——作例の決まり
-/// （CC BY-SA の写真を改変と受け取られる余地を作らない・docs/spot-samples-commons.md）。
-/// 出典の1行は札の中の写真の下（真鍮のリンク＝黒地の上の出典のリンク・CLAUDE.md の owner の好み）。
-/// 出典は撮影スポットへのリンクの**外**に置く（押す先が2つ重ならない）
-///
-/// **#417（2026-10-30 owner 採用）**:
-/// - ④ 置き場所は「おすすめ」の中・写真のはじめの3段の後ろ（`GalleryView.feedSection`）。フォロー中・新着では出さない
-/// - ⑤ 見出しは眉「THIS SEASON · 秋」だけ（明朝の題は置かない・板 06「小さな段に明朝の題は置かない」）。
-///   作例の注記は文を変えずに札の下へ。題の言葉（`HomeSpotShelf.heading`）は段の読み上げの名前に残す
-/// - ⑥ 「行きたい」は札の幅いっぱいの帯（64）から、行の中の小ボタン（見た目 36・当たり 44・白 7% の地）へ
+/// - 作例の写真は**切り抜かない**（CC BY-SA の写真を改変と受け取られる余地を作らない・docs/spot-samples-commons.md）
+/// - 出典の1行は、撮影スポットへのリンクの**外**に置く（押す先が2つ重ならない）
+/// - 見出しは眉だけ。題の言葉（`HomeSpotShelf.heading`）は段の読み上げの名前に残す
 struct HomeSpotShelfView: View {
 
     let shelf: HomeSpotShelf.Shelf
@@ -46,7 +36,7 @@ struct HomeSpotShelfView: View {
     private static let photoHeight: CGFloat = 150
 
     var body: some View {
-        let _ = PerfRecorder.shared.hit("home.shelf.body")   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
+        let _ = PerfRecorder.shared.hit("home.shelf.body")   // 起動直後の停止の切り分け（UI テストのときだけ）
         VStack(alignment: .leading, spacing: 8) {
             header
             ScrollView(.horizontal, showsIndicators: false) {
@@ -131,12 +121,12 @@ struct HomeSpotShelfView: View {
             if let picture {
                 credit(picture).viewTypeBoundary()
             }
-            // 2026-10-18 判断: 「行きたい」は札の**下端にそろえる**。出典の無い札（代表写真・ピンだけ）は
+            // 「行きたい」は札の**下端にそろえる**。出典の無い札（代表写真・ピンだけ）は
             // 出典の行の分だけ背が低く、そのままだとボタンが札ごとに上下にずれる。段は背をそろえている
             // （`fixedSize(vertical:)`＋札の `maxHeight: .infinity`）ので、ここで余りを空けて下へ送る
             Spacer(minLength: 0)
             // ホームで見つけた場所を、詳細へ入らずに「行きたい」へ保存できる。
-            // ⑥（#417）: 行の中の小ボタン（見た目 36・当たり 44・白 7% の地・左寄せ）。保存済みは白 94% の塗り＋墨
+            // ⑥: 行の中の小ボタン（見た目 36・当たり 44・白 7% の地・左寄せ）。保存済みは白 94% の塗り＋墨
             // （撮影スポットの画面の行動の札 `SpotDetailParts.actionLabel` と同じ色の組）
             Button {
                 Task {
@@ -172,7 +162,7 @@ struct HomeSpotShelfView: View {
                 ProgressView().controlSize(.mini)
                     .tint(wanted ? WebTheme.accentText : WebTheme.foreground)
             } else {
-                // 行きたい＝旗（2026-11-14 判断・#593。いいねのハートと紛れないよう旗にそろえる。保存済みは塗り・まだは線）
+                // 行きたい＝旗（いいねのハートと紛れないよう旗にそろえる。保存済みは塗り・まだは線）
                 Image(systemName: wanted ? "flag.fill" : "flag")
                     .font(.footnote.weight(.semibold))
                     .accessibilityHidden(true)
@@ -200,7 +190,7 @@ struct HomeSpotShelfView: View {
         ZStack {
             WebTheme.background
             if let picture {
-                // 2026-10-28 判断: **札の大きさ×画面の倍率まで縮めて**読む（`DownsampledRemoteImage`・ホームの
+                // **札の大きさ×画面の倍率まで縮めて**読む（`DownsampledRemoteImage`・ホームの
                 // 大きい枠と同じ部品）。`RemoteImage`（`AsyncImage`）は表紙の元の大きさのまま展開していた。
                 // 敷き方は `.fit` のままなので、長い辺は札の幅 240pt ぶんで足りる（縦長は高さ 150pt に収まる）
                 DownsampledRemoteImage(url: picture.url, contentMode: .fit, onSettled: { ok in
@@ -223,7 +213,7 @@ struct HomeSpotShelfView: View {
     /// 出典の1行（題 / 写真: 作者 / ライセンス / Wikimedia Commons）。当たりは1行全体で 44pt 以上
     /// （`CreditLinksMenu`・撮影スポットの画面の作例と同じ部品）。
     ///
-    /// 2026-10-03 判断: **3行まで・切るのは頭**。札は幅 240 で、題（Commons のファイル名）が長いと
+    /// **3行まで・切るのは頭**。札は幅 240 で、題（Commons のファイル名）が長いと
     /// 段の背が伸び、下の写真の一覧が押し下がる。頭で切れば作者・ライセンス・出典（表示の条件の
     /// 3つ）は必ず残り、題も末尾は見える。全文は読み上げ（`accessibilityLabel`）とリンク先で読める。
     /// **アクセシビリティ用の大きさでは上限を外す**——大きな字で3行だと作者の途中で切れうる

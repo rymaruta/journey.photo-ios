@@ -2,7 +2,7 @@ import Combine
 import CoreMotion
 import Foundation
 
-/// 端末の動きの管理者（`LevelMotion.manager`）を、いま誰が使っているか（**2026-10-17**）。
+/// 端末の動きの管理者（`LevelMotion.manager`）を、いま誰が使っているか。
 ///
 /// 管理者はアプリに1つで、知らせの受け手も1つ。撮る画面の水準器（`LevelMotion`）と乗車券の券面の光
 /// （`PassTiltMotion`）が取り合わないよう、**止めてよいのは今の持ち主だけ**にする:
@@ -26,14 +26,14 @@ enum DeviceMotionOwner {
     }
 }
 
-/// 撮る画面の端末の傾き（CoreMotion・2026-10-10）。2つの役目:
+/// 撮る画面の端末の傾き（CoreMotion）。2つの役目:
 /// - **水準器**: 水準器を選んでいる間だけ、画面の上の水平線の角度（`degrees`）を 30 回/秒で出す。
 ///   0.1° 未満の変化は代入しない（`CompositionGuide.levelNeedsUpdate`）——描き直しを減らす
 /// - **持った向き**（縦・横）: 撮る画面が出ている間ずっと、10 回/秒で 90° 単位の向き（`quarterTurns`）を見て、
 ///   変わったときだけ `onQuarterChange` で知らせる（構図の線を写真の向きに回す・`CompositionGuide.screenMarks`）
 ///
 /// 🔴 **撮る画面（`ComposeGuideView`）はこれを見張らない**（`@State` で持つだけ）。見張ると角度が変わるたびに
-/// 画面全体が描き直される（確かめ役の指摘）。角度を見るのは線だけの子の View（`CompositionLines`）。
+/// 画面全体が描き直される。角度を見るのは線だけの子の View（`CompositionLines`）。
 ///
 /// 端末の動きの読み取りは許可の問い合わせが要らない。傾きが取れない端末（シミュレータ）では角度は 0・縦持ちのまま
 /// ——**取れないことを隠さないよう、水準器では案内の札に「この端末では傾きを読めません」を出す**（`available`）。
@@ -50,7 +50,7 @@ final class LevelMotion: ObservableObject {
     /// 持った向きが変わった
     var onQuarterChange: ((Int) -> Void)?
 
-    /// 2026-10-17: 乗車券の券面の光（`PassTiltMotion`）もこの1つを使う（アプリに1つ・撮る画面と券面は同時に出ない）
+    /// 乗車券の券面の光（`PassTiltMotion`）もこの1つを使う（アプリに1つ・撮る画面と券面は同時に出ない）
     static let manager = CMMotionManager()
 
     /// 傾きを読める端末か

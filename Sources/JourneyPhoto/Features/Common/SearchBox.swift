@@ -2,7 +2,7 @@ import SwiftUI
 
 extension View {
 
-    /// **探す欄の地と縁**（v2・2026-10-14・Search の板: 左右 14・最小 44・地 surface-2（#161617）・縁 白 8%・角 12）。
+    /// **探す欄の地と縁**（v2・Search の板: 左右 14・最小 44・地 surface-2・縁 白 8%・角 12）。
     /// 探すの上の欄（`SearchView.searchField`）と、撮影スポットの一覧の欄（`SearchBox`）で同じ（札 #524 で切り出した）
     func jpSearchBoxFace() -> some View {
         self
@@ -16,7 +16,7 @@ extension View {
 
 /// 画面の中で一覧を絞る探す欄（虫眼鏡・字・消す「×」）。見た目は探すの上の欄と同じ（`jpSearchBoxFace`）。
 ///
-/// 2026-11-11 判断（札 #524）: `.searchable` は使わない。押し進めた画面では題の下に畳まれ、引き下げないと
+/// `.searchable` は使わない。押し進めた画面では題の下に畳まれ、引き下げないと
 /// 出ない（触って分からない）。探すの上の欄と同じ形を一覧の上に常に出す
 struct SearchBox: View {
 

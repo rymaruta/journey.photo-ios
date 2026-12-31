@@ -207,8 +207,7 @@ final class TripCreateModel: ObservableObject {
         undated ? (nil, nil) : (start, end ?? start)
     }
 
-    /// 保存する（題・日程・日付を1回で）。作れたらプランの ID、作れなければ nil（`error` に理由）。
-    /// 下書きの段と、DM から作る流れの日付の段（2026-11-12）が同じここを通る
+    /// 保存する（題・日程・日付を1回で）。作れたらプランの ID、作れなければ nil（`error` に理由）。下書きの段と、DM から作る流れの日付の段が同じここを通る
     func save(plans: TripPlansModel, environment: AppEnvironment) async -> String? {
         guard !picked.isEmpty, !saving else { return nil }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -232,7 +231,7 @@ final class TripCreateModel: ObservableObject {
         return made.planId
     }
 
-    /// 休みの組を押した（出発と帰着の2日をまとめて入れる・2026-11-12 資料 2a）
+    /// 休みの組を押した（出発と帰着の2日をまとめて入れる）
     func choose(_ pair: TripHolidays.Pair) {
         undated = false
         start = pair.start

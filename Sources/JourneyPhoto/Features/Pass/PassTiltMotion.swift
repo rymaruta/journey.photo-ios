@@ -2,7 +2,7 @@ import Combine
 import CoreMotion
 import Foundation
 
-/// 乗車券の券面の光を動かす端末の傾き（CoreMotion・**2026-10-17**）。
+/// 乗車券の券面の光を動かす端末の傾き（CoreMotion・）。
 ///
 /// - **表示中だけ**読む: 光が動く券面（`PassTicketFaceStyle.followsTilt`）が画面に出ている間だけ、見ている数
 ///   （`hold`）で始めて止める。アプリが前面でないとき・「視差効果を減らす」のときは持たない（`PassSpecialFace`）

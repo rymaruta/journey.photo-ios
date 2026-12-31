@@ -1,20 +1,13 @@
 import SwiftUI
 
-/// 「AI に頼む」の画面（札 #675・2026-11-21 判断・Artifact「AI に頼む 独立の案」の案1）。
+/// 「AI に頼む」の画面。上の帯の「✦ AI に頼む」（`AskEntryButton`）か、探すの結果の上の1行から、全画面で開く。
 ///
-/// owner「AIに頼むは完全に独立して、提案とか、旅行プランの作成などの多岐にわたって活躍して欲しい」「AIに頼むを押して別画面になるのはどう？」
-/// （2026-11-21）。探すの欄から切り離し、上の帯の「✦ AI に頼む」（`AskEntryButton`）か、探すの結果の上の1行から、全画面で開く。
-///
-/// - 上: 閉じる、題「✦ AI に頼む」、残りの回数（頼んで分かってから）
-/// - 中: 会話（`AskThreadView` をそのまま使う。答えの案A、断り、使い切った帯、圏外）。何も頼んでいない間は例の札と、前に頼んだこと
-/// - 下: 欄と送信のボタン（#662 の決まり: AI を呼ぶのは送信のボタンだけ。途中の字では送らない。キーボードのキーは「完了」）
-/// - 旅行プランを作る頼み（`AskQuery.intent.plan`）は旅行プランの AI へ。回数は旅行プランの AI の枠。
-///   2026-11-21 判断（版3「流れ」）: 行き先と日数が字から読めたら、確かめのシートを出さずに作り始め、答えの流れとして会話に出す。
-///   読めないときだけ、旅行プランの AI のシート（`TripAIAskSheet`）で足りない札を選んでもらう
-/// - 回数の上限、サーバーで数える仕組み、断り、見張りは `AskEngine` のまま（変えない）
-/// - 2026-11-21 判断（札 #678）: 会話は画面の外（`RootView`・アプリが動いている間）の `AskEngine` が持ち、端末の控え
-///   （`AskHistoryStore` の会話）にも残す。閉じて開き直しても、アプリを落としても、最後の会話の続きが出る（AI は呼ばない）。
-///   上の帯の「新しく頼む」で何も頼んでいない画面へ（無料は今の会話を消す・Pro は残して「前の会話」から選べる・`AskConversationRule`）
+/// - **AI を呼ぶのは送信のボタンだけ**（途中の字では送らない。キーボードのキーは「完了」）
+/// - 旅行プランを作る頼み（`AskQuery.intent.plan`）は旅行プランの AI へ（回数もその枠）。行き先と日数が字から読めたら、
+///   確かめのシートを出さずに作り始める。読めないときだけ `TripAIAskSheet` で足りない札を選んでもらう
+/// - 回数の上限、サーバーで数える仕組み、断り、見張りは `AskEngine` が持つ
+/// - 会話は画面の外（`RootView`）の `AskEngine` が持ち、端末の控え（`AskHistoryStore`）にも残す。開き直すと最後の会話の続きが出る
+///   （AI は呼ばない）。「新しく頼む」で何も頼んでいない画面へ（無料は今の会話を消す・Pro は残す・`AskConversationRule`）
 struct AskScreen: View {
     /// 会話（`RootView` が持つ。閉じても手放さない）
     @ObservedObject var engine: AskEngine
@@ -29,15 +22,13 @@ struct AskScreen: View {
     @EnvironmentObject private var hidden: ModerationStore
 
     @StateObject private var location = CurrentLocation()
-    /// 答えの「みんなの写真」に使う公開の写真と、取りに行き終えたか（`AskPhotoSource`・札 #837）
+    /// 答えの「みんなの写真」に使う公開の写真と、取りに行き終えたか（`AskPhotoSource`）
     @State private var publicPhotos: [Photo] = []
     @State private var photosLoaded = false
     @State private var officialSpots: [OfficialSpot] = [] { didSet { officialSpotsRevision &+= 1 } }
     /// 台帳を入れ替えた回数（行き先の札の鍵・件数が同じまま中身が替わっても作り直す）
     @State private var officialSpotsRevision = 0
-    /// 旅行プランの行き先の札（`AskPlanFlow.placeChoices`）。2026-12-04 判断（札 #837・Mac の回 2179 の timeline）:
-    /// **`body` で作らない。** 6,043 件の台帳を 20 の行き先で読むので 1 回 0.9〜1.3 秒かかり、描き直すたびに（索引が届いた、
-    /// 引き始めた、閉じた）メインの流れが止まっていた（`choicesStart@1014, choicesEnd@2315, hitch2404@2342`）。
+    /// 旅行プランの行き先の札（`AskPlanFlow.placeChoices`）。**`body` で作らない**（台帳の全件を読むので1回1秒ほどかかる）。
     /// 手がかりの県か台帳が変わったときだけ、メインの外で作る
     @State private var placeChoices: [TripAIPlaceChoice] = []
     /// 今の `placeChoices` を作った鍵。今の鍵と違う間は「作っている」（行き先の列に読み込み中の印を出す）
@@ -45,10 +36,8 @@ struct AskScreen: View {
     private var placeChoicesTaskKey: AskPlanFlow.ChoicesKey {
         AskPlanFlow.ChoicesKey(prefectures: AskPlanFlow.firstPrefectures(engine: engine), spotsRevision: officialSpotsRevision)
     }
-    /// 下の欄の字。**打っている間にこの画面の `body` を描き直さない**（2026-12-04 判断・owner「入力枠で文字を打つ時や変換するとき重い」）。
-    /// 前は `@State var draft: String` で、1字打つたび（変換の途中の字も）に画面全体（会話、地図、写真、例の札、前の会話の一覧）を
-    /// 描き直していた。字は箱（`TextDraft`）に入れ、見張るのは下の欄（`AskComposerField` の `@ObservedObject`）だけにする。
-    /// この画面は箱を `@State` で持つだけで見張らない（`@StateObject` にしない）。字を読むのは押したとき（送る、閉じる）だけ
+    /// 下の欄の字。**打っている間にこの画面の `body` を描き直さない**。字は箱（`TextDraft`）に入れ、見張るのは下の欄
+    /// （`AskComposerField`）だけ。この画面は `@State` で持つだけ（`@StateObject` にしない）。読むのは押したときだけ
     @State private var draft = TextDraft()
     @FocusState private var focused: Bool
     @State private var task: Task<Void, Never>?
@@ -71,7 +60,7 @@ struct AskScreen: View {
     @State private var signIn: SignInRequest?
     /// 下の欄の高さ（知らせを重ねないため・測る前は 0）
     @State private var composerHeight: CGFloat = 0
-    /// 画面を下へ引いている量（2026-11-25 判断・人間工学の案 1・`PhotoDetailPull.askScreenStarts`）。
+    /// 画面を下へ引いている量（人間工学の案 1・`PhotoDetailPull.askScreenStarts`）。
     /// 写真を大きく見る画面と同じ箱と入れ物——**引いている間にこの画面の `body` を描き直さない**（`PhotoDetailPullHolder`）
     @StateObject private var pullHolder = PhotoDetailPullHolder()
     private var pull: PhotoDetailPullDrag { pullHolder.drag }
@@ -80,7 +69,7 @@ struct AskScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        // 2026-11-25 判断（人間工学の案 1）: 下へ引くと画面が指に付いて下がり、離すと閉じる（写真を大きく見る画面と同じ）。
+        // 下へ引くと画面が指に付いて下がり、離すと閉じる（写真を大きく見る画面と同じ）。
         // 左上の × と VoiceOver の「戻る」は残す（引くだけの操作には押して済む道も残す・WCAG 2.2 の 2.5.7）
         // 地は不透明に塗って一緒に下げる（全画面の器は透明・`RootView` の `presentationBackground(.clear)`）。
         // 引いた所から下にだけ、後ろの画面が見える
@@ -136,7 +125,7 @@ struct AskScreen: View {
                     SheetCloseButton(action: close)
                         .accessibilityIdentifier("ask.close")
                 }
-                // 2026-11-21 判断（回 1675 の絵）: 会話が無いときは置かない（空の項目でもガラスの丸が残った）
+                // 会話が無いときは置かない（空の項目でもガラスの丸が残った）
                 if engine.isActive {
                     ToolbarItem(placement: .topBarTrailing) {
                         HStack(spacing: 0) {
@@ -201,9 +190,9 @@ struct AskScreen: View {
             .fullScreenCover(isPresented: $showPaywall, onDismiss: { Task { await loadPro() } }) {
                 PaywallView()
             }
-            .viewTypeBoundary()   // 型の境目（札 #1068。中の並びと、外の読み込みの修飾子を分ける）
+            .viewTypeBoundary()   // 型の境目（中の並びと、外の読み込みの修飾子を分ける）
         }
-        // 2026-11-21 判断（確かめ役の指摘）: 全画面の AI の画面の上では、アプリの下の知らせ（`RootView`）が裏に隠れる。
+        // 全画面の AI の画面の上では、アプリの下の知らせ（`RootView`）が裏に隠れる。
         // ここにも置く（`TripCreateView` と同じ）。下の欄と「AI の答えは間違うことがあります」の上に出す
         .sheetToasts(tabMoves: false, bottom: AskScreen.toastBottomPadding(composer: composerHeight))
         .task {
@@ -227,15 +216,15 @@ struct AskScreen: View {
         }
         .onAppear {
             #if DEBUG
-            // 開いた時刻の印は、開く頼みを受けた所（`RootView` の `askTap`）。ここは画面が出た時刻（札 #837・2026-12-04）
+            // 開いた時刻の印は、開く頼みを受けた所（`RootView` の `askTap`）。ここは画面が出た時刻
             if PreviewSession.pullProbe { DetailPullProbe.shared.mark("open") }
             #endif
-            // 守りの規則を裏の流れで先に組む（送るときにメインの流れで組まない・2026-12-02 判断）
+            // 守りの規則を裏の流れで先に組む（送るときにメインの流れで組まない）
             AskGuard.prepare()
             DetailPullProbe.stamp("guard")
             AskScreen.freshFixtureConversations(engine: engine, userId: auth.userId)
             DetailPullProbe.stamp("fixture")
-            // 最後の会話の続き（札 #678）。控えから消えていたら外し、何も出していなければ控えの今の会話を戻す
+            // 最後の会話の続き。控えから消えていたら外し、何も出していなければ控えの今の会話を戻す
             engine.resume(userId: auth.userId)
             DetailPullProbe.stamp("resume")
             // 探すの1行から来た字（回 1658: 渡した字が古い値で届かなかったので、道しるべ（`TabRouter`）からも受け取る）
@@ -320,7 +309,7 @@ struct AskScreen: View {
         VStack(spacing: 6) {
             AskComposerField(draft: draft, focused: $focused, pending: engine.pending != nil,
                              onSend: { text in send(text) }, onKey: { probeMark("key") })
-            // 2026-11-23 owner 判断: 下の欄は短い注意書きだけ。「サーバーに送信し、委託先の AI で処理します」は出さない
+            // 下の欄は短い注意書きだけ。「サーバーに送信し、委託先の AI で処理します」は出さない
             // （送る前の同意の画面 `AIServerConsentSheet` で知らせて許可を取っている・`AskText` の注記）。字の大きさに上限を付ける
             Text(AskText.disclaimer)
                 .font(JPFont.caption)
@@ -334,11 +323,9 @@ struct AskScreen: View {
         .padding(.top, 10)
         .padding(.bottom, 8)
         .background(WebTheme.background)
-        // 知らせ（トースト）を下の欄の実際の高さの上に出す（2026-11-22 判断・確かめ役の指摘。決め打ちの 96 は2行の注意書きで重なった）
+        // 知らせ（トースト）を下の欄の実際の高さの上に出す（決め打ちの 96 は2行の注意書きで重なった）
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
-        .overlay(alignment: .top) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.top)
     }
 
     // MARK: - 頼む
@@ -347,7 +334,7 @@ struct AskScreen: View {
     private func send(_ raw: String) {
         let text = AskQuery.clipped(raw)
         guard AskEntry.sendEnabled(text), engine.pending == nil else { return }
-        // 2026-11-21 判断（確かめ役の指摘）: 旅行プランは保存するのでログインが要る。ログインしていなければ、シートを開いて
+        // 旅行プランは保存するのでログインが要る。ログインしていなければ、シートを開いて
         // 「この内容で作る」で黙って止まる前に、今のログインの画面で案内する（字は欄に残す）
         if AskEntry.route(text) == .tripPlan,
            let request = SignInPrompt.request(AskEntry.planSignIn, signUpReason: AskEntry.planSignUp,
@@ -362,7 +349,7 @@ struct AskScreen: View {
         case .tripPlan:
             let ask = TripAIAsk.reading(text, spots: officialSpots)
             if ask.isComplete, let owner = auth.userId, planJob == nil {
-                // 2026-11-21 判断（版3「流れ」、確かめのダイアログを足さない）: 行き先と日数が読めたら、すぐ作り始めて会話に流れの骨格を出す。
+                // 行き先と日数が読めたら、すぐ作り始めて会話に流れの骨格を出す。
                 // 回数は旅行プランの AI の枠（`TripAIRunner` が取る）。画面を閉じても作り続け、できたら上の帯で知らせる
                 guard let question = engine.beginPlan(text, userId: owner) else { return }
                 let backend = TripAIJobs.Backend.live(environment: environment, auth: auth, owner: owner, index: officialSpots,
@@ -391,7 +378,7 @@ struct AskScreen: View {
         task = Task { await engine.relax(exchange, backend: backend) }
     }
 
-    // MARK: - 会話（札 #678）
+    // MARK: - 会話
 
     /// 前の会話の行（何も頼んでいない画面と、上の帯の一覧で使い回す）
     private var conversationRows: some View {
@@ -402,7 +389,7 @@ struct AskScreen: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("ask.conversation")
-                // 長押しで1つ消す（Pro の前の会話・札 #678。探すの「すべて消す」では消えない）
+                // 長押しで1つ消す（Pro の前の会話。探すの「すべて消す」では消えない）
                 .contextMenu {
                     Button(role: .destructive) { deleteConversation(conversation) } label: {
                         Label(L("削除", "Delete"), systemImage: "trash")
@@ -413,14 +400,13 @@ struct AskScreen: View {
         }
     }
 
-    /// 前の会話の行の中身（時計の印と問い）。画面の行と上の帯の一覧（シート）で同じ1つを使う。
-    /// 当たりは 44（下の高さのシートの中は 46・`webTappable`・札 #768）
+    /// 前の会話の行の中身（時計の印と問い）。画面の行と上の帯の一覧（シート）で同じ1つを使う。当たりは 44（下の高さのシートの中は 46・`webTappable`）
     private func conversationLabel(_ conversation: AskHistoryStore.Conversation) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Image(systemName: "clock")
                 .foregroundStyle(WebTheme.text3)
                 .accessibilityHidden(true)
-            // 2026-12-15 判断（札 #938）: 長い問いも見分けられるよう2行まで出す（それより長い分だけ「…」）
+            // 長い問いも見分けられるよう2行まで出す（それより長い分だけ「…」）
             Text(conversation.question)
                 .font(JPFont.body)
                 .foregroundStyle(WebTheme.text2)
@@ -485,7 +471,7 @@ struct AskScreen: View {
             }
             .listStyle(.plain)
             .webScreen()
-            // 下の高さのシートなので、「閉じる」は中身の見出しの行（バーの「閉じる」は縮んで 44pt を割る・札 #779）
+            // 下の高さのシートなので、「閉じる」は中身の見出しの行（バーの「閉じる」は縮んで 44pt を割る）
             .jpSheetHeader(AskEntry.conversationsTitle, closeIdentifier: "ask.conversations.close") {
                 clearConversationsButton
             }
@@ -645,11 +631,11 @@ struct AskScreen: View {
     }
 
     /// 観光スポットの索引と公開の写真（控えがあれば通信しない）
-    /// 段ごとに `DetailPullProbe.stamp` の印を付ける（UI テストの事実取りだけ・札 #837。ふだんは何もしない）
+    /// 段ごとに `DetailPullProbe.stamp` の印を付ける（UI テストの事実取りだけ。ふだんは何もしない）
     private func load() async {
         _ = await loadIndex()
         if !photosLoaded {
-            // 取るのは控えの公開一覧、「見せない」を掛けるのはメインの外（`AskPhotoSource`・札 #837）
+            // 取るのは控えの公開一覧、「見せない」を掛けるのはメインの外（`AskPhotoSource`）
             let gallery = environment.gallery, snapshot = hidden.snapshot
             let photos = await AskPhotoSource.load(fetch: {
                 let photos = try await gallery.fetchPhotos()
@@ -680,7 +666,7 @@ struct AskScreen: View {
             library: { needsLocation in
                 let coords = needsLocation ? await AskScreen.locate(here) : nil
                 let wished = spots.filter { wish.contains(SavedSpotKey.official($0.slug)) }
-                // 旅行プランは端末の AI の道具だけが読む（サーバーの AI には送らない）。見本の口では端末の AI に問い合わせない（札 #662）
+                // 旅行プランは端末の AI の道具だけが読む（サーバーの AI には送らない）。見本の口では端末の AI に問い合わせない
                 // 読めなかった回（圏外、通信の失敗）は nil（「まだ無い」とは分ける）
                 var trips: [TripPlan]? = []
                 if !AskFixture.isOn, authStore.userId != nil, OnDeviceAI.isAvailable {
@@ -698,7 +684,7 @@ struct AskScreen: View {
             details: { needed in await env.spots.withDetails(needed, for: needed) },
             enrich: { all, needed in await env.spots.withDetails(all, for: needed, within: AskBrief.detailSeconds) },
             userId: { authStore.userId },
-            // 2026-11-22 判断（審査 5.1.2(i)）: サーバーの AI に初めて送る直前に1回だけ同意を聞く（`AIServerConsent`）
+            // サーバーの AI に初めて送る直前に1回だけ同意を聞く（`AIServerConsent`）
             serverConsent: { await AIServerConsent.shared.request() },
             serverLikely: { AskServerNotice.shows(signedIn: true, deviceAI: false, tier: tier, profilePro: pro, admin: admin) },
             consentAccepted: { AIServerConsent.acceptedNow() }
@@ -712,7 +698,7 @@ struct AskScreen: View {
         height > 0 ? height + toastGap : toastFallbackPadding
     }
 
-    /// 下の欄の注意書きの字の大きさの上限（2026-11-22 判断）。これより大きな設定でも、この大きさで止める（下の欄が画面を取りすぎない）
+    /// 下の欄の注意書きの字の大きさの上限。これより大きな設定でも、この大きさで止める（下の欄が画面を取りすぎない）
     static let footnoteMaxType: DynamicTypeSize = .xxxLarge
 
     /// 現在地を1回取る（許可を聞いている間は待つ。断られた・取れないときは nil で、近さでは絞らない）
@@ -746,19 +732,18 @@ struct AskPlanJobWatch: View {
     }
 }
 
-/// 会話の残し方の決まり（札 #678・2026-11-21 owner「AI との会話で別スレッドにするには月額500円の有料プラン（Pro）なら使えるようにしたい」）
+/// 会話の残し方の決まり
 ///
-/// - 無料: 会話は1本。閉じて開き直すと続きが出る。「新しく頼む」は確かめてから今の会話を消す。前の会話の一覧は出さない
-/// - Pro: 「新しく頼む」で今の会話は残り、別の会話を始める。前の会話（`AskHistoryStore.limit` 件まで）から続きを選べる
-/// - Pro が切れたら、一覧は出さず今の会話だけを見せる（控えは消さない。また Pro になれば戻る）
+/// - 無料: 会話は1本。閉じて開き直すと続きが出る。「新しく頼む」は確かめてから今の会話を消す
+/// - Pro: 「新しく頼む」で今の会話は残る。前の会話（`AskHistoryStore.limit` 件まで）から続きを選べる
+/// - Pro が切れたら、一覧は出さず今の会話だけを見せる（控えは消さない）
 enum AskConversationRule {
 
     /// Pro か、無料か、まだ分からないか
     enum Plan: Equatable { case pro, free, unknown }
 
     /// サーバーが数えた回数の返事（`AskUsage.tier`）と、自分のプロフィール（`UserProfile.isPro`）。**どちらかが Pro なら Pro**
-    /// （2026-11-21 確かめ役の指摘: Pro を買って戻っても、前に読んだ無料の回数の返事が勝って無料の扱いになっていた）。
-    /// どちらも読めていなければ「分からない」
+    /// （前に読んだ無料の回数の返事が勝って無料の扱いになっていた）。どちらも読めていなければ「分からない」
     static func plan(usage: AskUsage?, profile: Bool?) -> Plan {
         if usage?.isPro == true || profile == true { return .pro }
         if usage != nil || profile == false { return .free }
@@ -778,7 +763,7 @@ enum AskConversationRule {
     static func confirmsNew(plan: Plan, hasConversation: Bool) -> Bool { plan == .free && hasConversation }
 }
 
-/// 旅行プランを作る頼みのシートと、組み上げの画面（`AskThreadView` の「旅行プランにする」と AI の画面で使い回す・札 #675）
+/// 旅行プランを作る頼みのシートと、組み上げの画面（`AskThreadView` の「旅行プランにする」と AI の画面で使い回す）
 struct AskPlanFlow: ViewModifier {
     @Binding var ask: TripAIAsk?
     let index: [OfficialSpot]
@@ -844,8 +829,8 @@ struct AskPlanFlow: ViewModifier {
         return prefs
     }
 
-    /// 行き先の選択肢。会話の県のあとに、よく行かれる行き先（2026-11-24 判断・会話が無いと札が「おまかせ」だけだった）。
-    /// 台帳を全部読むので重い（6,043 件で 0.9〜1.3 秒・Mac の回 2179）。**メインの外で作る**（呼び手がメインでも・札 #837）
+    /// 行き先の選択肢。会話の県のあとに、よく行かれる行き先（会話が無いと札が「おまかせ」だけだった）。
+    /// 台帳を全部読むので重い（6,043 件で 0.9〜1.3 秒）。**メインの外で作る**（呼び手がメインでも）
     /// - Parameter make: 作り方（試験が、メインの外で走ったかを見るために差し替える）
     nonisolated static func placeChoices(
         first: [String], spots: [OfficialSpot],
@@ -858,7 +843,7 @@ struct AskPlanFlow: ViewModifier {
     }
 }
 
-/// 「AI に頼む」の下の欄と送信のボタン、「続けて書いてください」の1行（2026-12-04 判断・`AskScreen.draft` の注記）。
+/// 「AI に頼む」の下の欄と送信のボタン、「続けて書いてください」の1行（`AskScreen.draft` の注記）。
 /// 1字打つたびに描き直されるのは、この部品だけ
 struct AskComposerField: View {
     @ObservedObject var draft: TextDraft
@@ -877,7 +862,7 @@ struct AskComposerField: View {
                     .textFieldStyle(.plain)
                     .font(JPFont.body)
                     .foregroundStyle(WebTheme.text)
-                    // 2026-11-21 判断（#662 の決まり）: キーボードのキーでは送らない（「完了」で閉じるだけ）
+                    // キーボードのキーでは送らない（「完了」で閉じるだけ）
                     .submitLabel(.done)
                     .onSubmit { focused.wrappedValue = false }
                     .disabled(pending)

@@ -1,9 +1,9 @@
 import SwiftUI
 import UIKit
 
-/// 下書きの一覧（2026-10-29・#400「下書きを複数持つ」・モック 9JzQWmYxF14BmUiZ9yWbe8）。
+/// 下書きの一覧（#400「下書きを複数持つ」・モック 9JzQWmYxF14BmUiZ9yWbe8）。
 ///
-/// - **縦長 4:5 の3列の格子が既定**（owner「インスタみたいに3かける3で」）。右上の切り替えで行の一覧にも
+/// - **縦長 4:5 の3列の格子が既定**。右上の切り替えで行の一覧にも
 ///   できる（選んだほうを人ごとに覚える `DraftViewPreference`）。格子と行は「表示の切替」なので
 ///   繋がったセグメント、「すべて／投稿／ストーリー」は「絞り込み」なので独立の丸チップ（板 03）
 /// - **マスの印はすべて白**（写真の上なので真鍮は置かない）: 左上に投稿／ストーリー（自動の書きかけは
@@ -57,7 +57,7 @@ struct DraftsView: View {
     @State private var showAbout = false
     /// 読めない写真のある下書きを開こうとした
     @State private var missingTarget: DraftLibrary.Entry?
-    /// 削除と「元に戻す」（マイページの「下書き」の枠と同じもの・#408）
+    /// 削除と「元に戻す」（マイページの「下書き」の枠と同じもの）
     @StateObject private var deleter = DraftDeleteUndo()
     /// 複製できなかったなどの一言（起きた所のすぐ上・板 06）
     @State private var notice: String?
@@ -94,7 +94,7 @@ struct DraftsView: View {
             }
             // 一覧を閉じたら、元に戻すを待っていた削除を済ませる（画像を消す）
             .onDisappear { deleter.finish() }
-            // 消す前の確かめと、読めない写真の問い（マイページの枠と同じもの・#408）
+            // 消す前の確かめと、読めない写真の問い（マイページの枠と同じもの）
             .draftDialogs(confirmDelete: $confirmDelete, missingTarget: $missingTarget,
                           onOpen: onOpen, onDelete: delete)
             .sheet(isPresented: $showAbout) {
@@ -132,7 +132,7 @@ struct DraftsView: View {
                 emptyState
             } else {
                 ScrollView {
-                    // 2026-11-12 判断（1.1.83・案「投稿まわりのデザイン」03）: 写真の前の4段（帯・絞り込み・容量・
+                    // 写真の前の4段（帯・絞り込み・容量・
                     // 案内と切り替え）を2段に詰めた。絞り込みと切り替えは1段（`viewRow`）、容量の行は格子の下の注記
                     // （`storageRow`）、「長押しで…」の一言は外した（押せば開く。長押しは慣れた人の近道）
                     list.viewTypeBoundary()
@@ -226,7 +226,7 @@ struct DraftsView: View {
     }
 
     /// 格子の下の注記「n / 20件 · 容量 · この端末にだけ保存」（押すと説明のシート）。
-    /// 2026-11-12 判断: 写真の上の札から、格子の下の地の文（12 の text-3・札の地なし）にした。押せる高さは 44
+    /// 写真の上の札から、格子の下の地の文（12 の text-3・札の地なし）にした。押せる高さは 44
     private var storageRow: some View {
         Button { showAbout = true } label: {
             HStack(spacing: 6) {
@@ -254,13 +254,13 @@ struct DraftsView: View {
         .accessibilityIdentifier("drafts.storage")
     }
 
-    /// 絞り込みのチップと、格子／行の切り替え（繋がったセグメント）を1段に（2026-11-12 判断）
+    /// 絞り込みのチップと、格子／行の切り替え（繋がったセグメント）を1段に
     private var viewRow: some View {
         HStack(spacing: JPSpace.xs) {
             chips.viewTypeBoundary()
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 0) {
-                // 2026-12-21 判断: 読み上げを中の言葉（格子、行の一覧）でなく、押すと何になるかで言う
+                // 読み上げを中の言葉（格子、行の一覧）でなく、押すと何になるかで言う
                 layoutButton(.grid, symbol: "square.grid.3x3.fill", label: L("グリッドで表示", "Show as grid"))
                 layoutButton(.rows, symbol: "list.bullet", label: L("リストで表示", "Show as list"))
             }
@@ -310,7 +310,7 @@ struct DraftsView: View {
 
     // MARK: 格子
 
-    /// 格子の横の隙間は 4・角なし（DesignSystem 02b「写真の格子」・2026-11-12 判断で 2 から）。
+    /// 格子の横の隙間は 4・角なし（DesignSystem 02b「写真の格子」）。
     /// 段の間は 12（字が写真の下にあるので、次の段の写真に寄らないように）。写真の上端は段でそろえる
     static let gridSpacing: CGFloat = WebTheme.gridSpacing
     private static var gridColumns: [GridItem] {
@@ -397,7 +397,7 @@ struct DraftsView: View {
 
     // MARK: 状態
 
-    /// 読み込み中の骨格（surface-4）。上の段（チップ2つ）と格子の形だけ（2026-11-12 判断・案 03）
+    /// 読み込み中の骨格（surface-4）。上の段（チップ2つ）と格子の形だけ（案 03）
     private var skeleton: some View {
         VStack(alignment: .leading, spacing: JPSpace.xs) {
             HStack(spacing: JPSpace.xs) {
@@ -526,11 +526,8 @@ struct DraftsView: View {
         }
     }
 
-    /// 上のバーの文字ボタン（キャンセル・すべて・閉じる・選ぶ）。
-    ///
-    /// 🔴 **字を縮めず・切らずに1行で出す**（2026-10-29・Mac の画面写真 107c で「キャンセル」が「ャンセ」と両端が
-    /// 切れていた）。ボタンに 44×44 の枠を付けると、iOS 26 のバーはそれを丸い札の大きさに使い、字が枠に
-    /// 押し込まれた。字の幅に合わせて広げ（`fixedSize`）、高さと最小の幅だけ 44 にする（英語の Cancel・Select all も同じ）
+    /// 上のバーの文字ボタン。🔴 **字を縮めず・切らずに1行で出す**。44×44 の枠を付けると、iOS 26 のバーが丸い札の大きさに使い、
+    /// 字が切れる。字の幅に合わせて広げ（`fixedSize`）、高さと最小の幅だけ 44 にする
     private func barLabel(_ text: String, weight: Font.Weight = .regular, color: Color) -> some View {
         Text(text)
             .font(.body.weight(weight))
@@ -634,8 +631,7 @@ struct DraftsView: View {
 // MARK: - 部品
 
 /// 格子の1マス（写真は縦 4:5・角なし）。
-/// 種類、自動保存、枚数、残り日数、読めない写真の印、ストーリーの題は写真の**下**（`DraftCellCaption`・2026-12-28 owner
-/// 「写真に字を重ねない」）。写真の上に出るのは、選んでいる間の選ぶ丸と白い縁だけ
+/// 種類、自動保存、枚数、残り日数、読めない写真の印、ストーリーの題は写真の**下**（`DraftCellCaption`）。写真の上に出るのは、選んでいる間の選ぶ丸と白い縁だけ
 struct DraftGridCell: View {
     let entry: DraftLibrary.Entry
     let now: Date
@@ -816,7 +812,7 @@ private struct DraftRow<Trailing: View>: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            // 読み上げの字だけを差し替える（`accessibilityElement(children: .ignore)` を付けると、ボタンだと読まれなくなる・2026-12-26）
+            // 読み上げの字だけを差し替える（`accessibilityElement(children: .ignore)` を付けると、ボタンだと読まれなくなる）
             .accessibilityLabel(DraftsText.accessibility(entry, now: now))
             .accessibilityAddTraits(selecting && selected ? .isSelected : [])
             .accessibilityIdentifier("drafts.row")
@@ -851,7 +847,7 @@ private struct DraftRow<Trailing: View>: View {
     }
 }
 
-/// 「撮影地の候補が6つあります」（真鍮・黒地の上。写真の上には置かない・2026-12-26）
+/// 「撮影地の候補が6つあります」（真鍮・黒地の上。写真の上には置かない）
 private struct DraftPlacesLine: View {
     let count: Int
 
@@ -973,7 +969,7 @@ struct DraftsAboutSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                // 閉じるは見出しの左のシートの「閉じる」（2026-11-13 owner 承認・#187。前は右端）
+                // 閉じるは見出しの左のシートの「閉じる」
                 HStack(spacing: JPSpace.s) {
                     SheetCloseButton(onContent: true)
                     Text(DraftsText.aboutTitle)

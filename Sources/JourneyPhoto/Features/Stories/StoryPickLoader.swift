@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-/// ストーリーに選んだ写真と動画を、選んだ順に1件ずつ読んで整える係（2026-12-29・1.7.5）。
+/// ストーリーに選んだ写真と動画を、選んだ順に1件ずつ読んで整える係（1.7.5）。
 ///
 /// 1件の読み込みが返らないと、読めた写真があっても最長60秒「載せる」が押せず、何枚目かも、やめる口も出なかった。
 /// 投稿（`UploadViewModel.stopLoading`）と同じく、進みを出し、残りをやめられるようにする。
@@ -36,7 +36,7 @@ final class StoryPickLoader: ObservableObject {
         var placed = 0
         var failed = 0
         var stopped = false
-        /// 動画の断り（写真と同じ一言にせず理由を言う・札 #500）と、整えられなかった写真の理由
+        /// 動画の断り（写真と同じ一言にせず理由を言う）と、整えられなかった写真の理由
         var videoMessage: String?
         var photoMessage: String?
 

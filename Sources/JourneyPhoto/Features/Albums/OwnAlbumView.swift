@@ -72,9 +72,7 @@ final class OwnAlbumModel: ObservableObject {
     }
 }
 
-/// 自分が作ったアルバムの中（2026-12-27・札 #1099）。一覧（`AlbumsView`）の行を押すと開く。
-/// 前は中を見る道が招待リンクしか無く、リンクが無い・期限が切れたアルバムは自分でも開けなかった。
-/// 写真の並びは招待の画面と同じ部品（`AlbumPhotosContent`）
+/// 自分が作ったアルバムの中。一覧（`AlbumsView`）の行を押すと開く。写真の並びは招待の画面と同じ部品（`AlbumPhotosContent`）
 struct OwnAlbumView: View {
 
     /// 一覧の行のアルバム（読めるまでの題）
@@ -83,7 +81,7 @@ struct OwnAlbumView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var connectivity: Connectivity
     @StateObject private var model = OwnAlbumModel()
-    /// ブロック・通報した写真を落とすための控え（`albumModeration`）
+    /// ブロック・通報した写真を落とすための控え（`frontModeration`）
     @State private var dropped = ModerationSnapshot()
     @State private var showUpload = false
 
@@ -112,7 +110,7 @@ struct OwnAlbumView: View {
         .navigationTitle(AlbumText.title(shownAlbum.title))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { barTitle }
-        .albumModeration($dropped)
+        .frontModeration($dropped)
         // **読めていれば読み直さない。** 写真の詳細から戻るたびに走り、押した元の写真が動くと詳細が閉じる（`InviteView` と同じ）
         .task { if model.phase != .loaded { await load() } }
         .onChange(of: connectivity.isOffline) { _, offline in

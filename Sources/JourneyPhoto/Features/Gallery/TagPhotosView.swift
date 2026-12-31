@@ -9,8 +9,7 @@ struct TagPhotosView: View {
     /// 絞り込みの条件。中身は `PhotoQuery.Collection`（画面を持たない層に置いて、
     /// Linux 上の `swift test` で検証できるようにしてある）。
     let kind: PhotoQuery.Collection
-    /// 詳細から開いたときの、その写真。下書き・限定写真は公開の一覧に載らないので、
-    /// 一覧に足す（`CollectionScreen.withOpened`・2026-10-07）
+    /// 詳細から開いたときの、その写真。下書き・限定写真は公開の一覧に載らないので、一覧に足す（`CollectionScreen.withOpened`）
     var opened: Photo? = nil
 
     @EnvironmentObject private var environment: AppEnvironment

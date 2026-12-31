@@ -1,11 +1,10 @@
 import SwiftUI
 
-/// リクエストの一覧（画面案「リクエスト」・札 #505・2026-11-10）。受信箱の先頭の「リクエスト」から積む。
+/// リクエストの一覧（画面案「リクエスト」）。受信箱の先頭の「リクエスト」から積む。
 ///
 /// - 札ごとに 承認（主・白）／削除（副・線）。「…」から通報・ブロック
 /// - 送り主の通数（最大 3）と「ストーリーへの返信」を札に出す（会話を読んで数える・`RequestFacts`）
-/// - 承認したら、**そのまま会話を開いて書く欄にキーボード**（2026-11-16 判断・使い勝手の見直し A8。前は札が消えて
-///   下に「承認しました。受信箱に移りました ›メッセージを見る」が出て、もう1回押してから欄を押していた）。
+/// - 承認したら、**そのまま会話を開いて書く欄にキーボード**（使い勝手の見直し A8）。
 ///   知らせ（`DMText.acceptedNotice`）は会話の画面が出す。削除は「リクエストを削除しました」だけ
 /// - まとめて削除は右上の「…」から（確認つき）
 struct DMRequestsView: View {
@@ -29,7 +28,7 @@ struct DMRequestsView: View {
     @State private var reportTarget: DMThread?
     @State private var confirmDeleteAll = false
     @State private var errorMessage: String?
-    /// 開いたグループの招待（2026-11-20 札 #582）
+    /// 開いたグループの招待
     @State private var inviteTarget: GroupInvite?
 
     struct RequestFacts: Equatable {
@@ -47,7 +46,7 @@ struct DMRequestsView: View {
         store.inbox.requests.filter { !hidden.blockedUserIds.contains($0.peerId) }
     }
 
-    /// グループの招待（2026-11-20 札 #582）。口が無いサーバーでは空。ブロックした人からの招待は出さない
+    /// グループの招待。口が無いサーバーでは空。ブロックした人からの招待は出さない
     private var invites: [GroupInvite] {
         guard store.groupsAvailable else { return [] }
         return store.groups.invites.filter { !hidden.blockedUserIds.contains($0.invitedBy.id) }
@@ -117,7 +116,7 @@ struct DMRequestsView: View {
             ScrollView { JPLoadingState(kind: .people).padding(.horizontal, JPSpace.gutter) }
         } else {
             ScrollView {
-                // **画面に出た札だけ作る**（札ごとに会話を読む `loadFacts` が、最大50件を一度に走らせない・2026-11-10 レビュー指摘4）
+                // **画面に出た札だけ作る**（札ごとに会話を読む `loadFacts` が、最大50件を一度に走らせない）
                 requestList
                     .viewTypeBoundary()
                     .padding(.horizontal, JPSpace.gutter)
@@ -157,8 +156,7 @@ struct DMRequestsView: View {
                                       "Messages from people you haven't accepted will show up here."))
                     .padding(.top, JPSpace.emptyTop)
             } else if !requests.isEmpty {
-                // 2026-12-10 判断（長い説明の移し先・owner「過剰な説明は…移設したい」）: 押したら何が起きるかだけ残す。
-                // 相手が送れる数とリンクの決まりは、使い方「メッセージの使い方」（`/help/messages`）にある
+                // 押したら何が起きるかだけ残す。相手が送れる数とリンクの決まりは、使い方「メッセージの使い方」（`/help/messages`）にある
                 VStack(alignment: .leading, spacing: 0) {
                     Text(L("承認するか返信すると、受信箱に移ります。", "Accept or reply to move them to your inbox."))
                         .font(JPFont.caption)
@@ -252,7 +250,7 @@ struct DMRequestsView: View {
             }
             HStack(spacing: JPSpace.xs) {
                 Button { Task { await accept(request) } } label: {
-                    // 写真の無い画面の主ボタン＝真鍮の塗りに墨（7.11:1・2026-11-11 案C。今までは白）
+                    // 写真の無い画面の主ボタン＝真鍮の塗りに墨（7.11:1。今までは白）
                     Text(L("承認", "Accept"))
                         .font(JPFont.footnote.weight(.semibold))
                         .foregroundStyle(WebTheme.accentText)
@@ -265,7 +263,7 @@ struct DMRequestsView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("dm.request.accept")
                 Button { Task { await decline(request) } } label: {
-                    // 縁は outline（部品の縁 3:1 以上。白 28% は届かなかった・2026-11-11）
+                    // 縁は outline（部品の縁 3:1 以上。白 28% は届かなかった）
                     Text(Labels.Common.delete)
                         .font(JPFont.footnote.weight(.semibold))
                         .foregroundStyle(WebTheme.foreground)
@@ -306,10 +304,7 @@ struct DMRequestsView: View {
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .font(JPFont.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: JPFont.footnote.weight(.semibold))
             }
             .frame(minHeight: DMLook.rowHeight)
             .contentShape(Rectangle())
@@ -341,7 +336,7 @@ struct DMRequestsView: View {
         do {
             try await environment.dm.accept(request.id)
             store.apply { $0.accepting(request.id) }
-            // 2026-11-16 判断（A8）: そのまま会話へ。欄にキーボードと「承認しました」は会話の画面が出す
+            // そのまま会話へ。欄にキーボードと「承認しました」は会話の画面が出す
             toast = nil
             open(request.id, accepted: true)
         } catch {

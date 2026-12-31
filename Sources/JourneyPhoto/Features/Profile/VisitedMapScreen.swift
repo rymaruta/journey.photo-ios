@@ -1,30 +1,14 @@
 import SwiftUI
 import UIKit
 
-/// 行った県マップの画面（札 #503・owner 2026-11-08「案はA」）。
-/// 提案書（Artifact・第2版。モックで、実画面ではない）: https://claude.ai/artifact/W9TRaGdrv1LJCYGw3i4z8y
+/// 行った県マップの画面。入口はマイページ「旅の記録」の下の札（`VisitedMapEntryCard`）とバッジ「都道府県」の詳細。
+/// **回数は本人が札で足す・報酬にも公開にも結ばない・端末の中だけ**。
 ///
-/// 置き場はマイページ「旅の記録」の下の札（`VisitedMapEntryCard`）とバッジ「都道府県」の詳細。地図タブには混ぜない。
-/// 作りは `VisitedMapModel` の注記のとおり——**写真の県は自動で塗り（メダルと同じ当て方）、回数は本人が札で足す・
-/// 報酬にも公開にも結ばない・端末の中だけ**。この画面は自分の写真（`myPhotos`）と観光スポットの台帳を読むが、書くのは端末の記録だけ。
-///
-/// 状態（2026-11-29 判断（札 #763）・承認済みの頁の「行った県マップの状態」）: 読み込み中（数の所だけ骨組み）・
-/// 空（塗られた県が無い）・失敗と圏外（自分で足した県だけを出し、「もう一度」）。
-///
-/// 2026-11-08 判断:
-/// - 主ボタンは写真の無い画面なので真鍮の塗り＋墨（板）。数字は SF の等幅数字、題は明朝
+/// - 読み込み中は数の所だけ骨組み。失敗と圏外は、自分で足した県だけを出して「もう一度」
 /// - 拡大しているあいだは画面のスクロールを止め、地図の移動に譲る（`scrollDisabled`）
-/// - 祝いは静かに（札を1枚・触覚の成功を1回・連続や順位や紙吹雪は作らない）
-///
-/// 2026-11-10 判断（札 #510・owner「Aで作って」）: スイッチ「タップで回数を足す」をなくし、
-/// 県を押すたびに 1 回足す（`VisitedMapModel.tap`）。押した県は下の小さな帯（`VisitedQuickBar`）で
-/// ［−］［＋］［詳しく］。長押しは足さずに帯だけ。地図の下にモック A の一言「押す＝1 回足す · 長押し＝見るだけ」
-///
-/// 2026-11-12 判断（1.1.83 の案「行った県」）: 「47県ぜんぶ行った」「記録をすべて外す」は右上の「…」へ畳み、
-/// 「ひとつ戻す」は印に。県の札にその県で撮った自分の写真を出す
-///
-/// 2026-11-29 判断（札 #763）・案1: 写真の候補のチップと「押す＝1 回足す」の帯をなくした。県を押すと札が開き、
-/// その県のスタンプが出る。地図の下に「スタンプ」の行（スタンプ帳の全体へ）
+/// - 祝いは静かに（札を1枚・触覚を1回。連続や順位や紙吹雪は作らない）
+/// - 県を押すと札が開き、その県のスタンプと、そこで撮った自分の写真を出す
+/// - 「47県ぜんぶ行った」「記録をすべて外す」は右上の「…」
 struct VisitedMapScreen: View {
 
     @EnvironmentObject private var environment: AppEnvironment
@@ -247,29 +231,17 @@ struct VisitedMapScreen: View {
 
     // MARK: - 切り替え
 
-    /// 地図／一覧（つながったセグメント・板 Components の「表示の切替」）
+    /// 地図／一覧
     private var modePicker: some View {
         HStack(spacing: 2) {
             segment(.map, title: VisitedMapText.showMap, id: "visitedMap.mode.map")
             segment(.list, title: VisitedMapText.showList, id: "visitedMap.mode.list")
         }
-        .padding(3)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: JPRadius.field))
+        .segmentFrame()
     }
 
     private func segment(_ value: Mode, title: String, id: String) -> some View {
-        Button { mode = value } label: {
-            Text(title)
-                .font(mode == value ? JPFont.bodyEmphasis : JPFont.body)
-                .foregroundStyle(mode == value ? WebTheme.foreground : WebTheme.text2)
-                .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
-                .background(mode == value ? WebTheme.surface8 : Color.clear,
-                            in: RoundedRectangle(cornerRadius: JPRadius.s))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(mode == value ? [.isSelected] : [])
-        .accessibilityIdentifier(id)
+        SegmentButton(title: title, isOn: mode == value, identifier: id) { mode = value }
     }
 
     // MARK: - 地図
@@ -333,8 +305,7 @@ struct VisitedMapScreen: View {
         }
     }
 
-    /// 空（塗られた県が無い）。何が無いか → どうすれば埋まるか → 一手（写真を投稿・写真の無い画面の主ボタン）。
-    /// 「47県ぜんぶ行った」は右上の「…」にある（2026-11-12 判断）
+    /// 空（塗られた県が無い）。何が無いか → どうすれば埋まるか → 一手（写真を投稿・写真の無い画面の主ボタン）。「47県ぜんぶ行った」は右上の「…」にある
     private var emptyBlock: some View {
         EmptyState(title: VisitedMapText.emptyTitle, message: VisitedMapText.emptyBody,
                    actionTitle: VisitedMapText.postPhoto, actionIdentifier: "visitedMap.empty.post") {
@@ -343,7 +314,7 @@ struct VisitedMapScreen: View {
         .jpCardFace()
     }
 
-    // MARK: - スタンプ（2026-11-29 判断（札 #763）: スタンプ帳の全体への入口）
+    // MARK: - スタンプ（2026-11-29 判断: スタンプ帳の全体への入口）
 
     /// 地図の下の「スタンプ 12 ›」。帳面がまだ読めていない間は数を出さない（行は出したまま・押せば帳面が読み込む）
     private var stampsRow: some View {

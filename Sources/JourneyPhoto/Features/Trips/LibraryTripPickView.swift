@@ -48,17 +48,17 @@ struct LibraryTripPickView: View {
         _selected = State(initialValue: LibraryTrips.spreadPick(trip, limit: UploadViewModel.maxSelection))
     }
 
-    /// 格子の隙間は 4・角なし（DesignSystem 02b・2026-11-12 判断で 2 から）。左右は 16 あける（案 04 の模型）
+    /// 格子の隙間は 4・角なし（DesignSystem 02b）。左右は 16 あける（案 04 の模型）
     private let columns = Array(repeating: GridItem(.flexible(), spacing: WebTheme.gridSpacing), count: 4)
 
     /// モデルの今の旅（同じ id）。**地名を引いて時間帯が分かると、モデルが日を切り直す**
     /// （`LibraryTrips.applyingZones`）。開いたときの値のままだと、日の段も撮影日を付ける
-    /// 時間帯（`DevelopPhotos.make`）も目安のまま残り、外れた撮影日がサーバーに書かれた（2026-10-07）
+    /// 時間帯（`DevelopPhotos.make`）も目安のまま残り、外れた撮影日がサーバーに書かれた
     private var current: LibraryTrip {
         LibraryTrips.current(trip, in: model.trips)
     }
 
-    /// もう投稿の途中か下書きにある写真は、最初の選びに入れない（二重に載せない・2026-12-30）。押せば選べる
+    /// もう投稿の途中か下書きにある写真は、最初の選びに入れない（二重に載せない）。押せば選べる
     private func leaveOutHeld() {
         guard !leftOutHeld else { return }
         leftOutHeld = true
@@ -92,7 +92,6 @@ struct LibraryTripPickView: View {
         }
         .webScreen()
         // 戻るボタンと読み上げのために題は持つ。帯の真ん中に見せるのは、見出しが隠れてから
-        // （2026-12-27 判断。前は帯と見出しに同じ題が2つ並んだ）
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -140,7 +139,7 @@ struct LibraryTripPickView: View {
             Text("\(LibraryTrips.periodText(current))\u{2002}\(PhotoMapViewModel.photoCountLabel(current.shots.count))")
                 .font(JPFont.mono(12))
                 .foregroundStyle(WebTheme.text2)
-            // 2026-11-12 判断: 「押すと選ぶ・外すが切り替わります」は外した（印の形と押した手ざわりで分かる）
+            // 「押すと選ぶ・外すが切り替わります」は外した（印の形と押した手ざわりで分かる）
             Text(L("日ごとにばらけるよう選んであります", "We picked a few from each day."))
                 .font(JPFont.caption)
                 .foregroundStyle(WebTheme.text3)
@@ -225,7 +224,7 @@ struct LibraryTripPickView: View {
                         .foregroundStyle(WebTheme.text2)
                 }
                 Button { startLoading() } label: {
-                    // 2026-11-12 判断（案 04）: 押すと次は新規投稿の画面なので「n枚で投稿をつくる」（前は「旅の記録に入れる」）
+                    // 押すと次は新規投稿の画面なので「n枚で投稿をつくる」
                     Text(LibraryTrips.makePostTitle(selected.count))
                         .jpPillButton(.primary)
                         .opacity(canAdd ? 1 : 0.5)
@@ -256,8 +255,7 @@ struct LibraryTripPickView: View {
     /// 選んだ写真の本体を旅の並びで読み、**読んだそばから1枚ずつ整える**（縮小・EXIF と GPS を落とす・
     /// 撮影日と約1kmに丸めた座標は残す）。読めなかった・整えられなかった写真は外して知らせる。
     ///
-    /// 🔴 **原本を溜めない。** 以前は原本（1枚 数MB〜数十MB の HEIC・JPEG）を10枚まとめて読み、
-    /// 投稿画面へ渡して、画面を閉じるまで持ち続けていた。整えるのは画面の処理の外で
+    /// 🔴 **原本を溜めない**（1枚 数MB〜数十MB）。整えるのは画面の処理の外で
     private func load() async {
         // 撮影日を付ける時間帯を決めるため、旅の代表点の地名（時間帯）を先に引く。
         // 引けている・引けなかった直後なら待たない（`resolveNames` が飛ばす）

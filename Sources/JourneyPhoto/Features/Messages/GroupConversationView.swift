@@ -1,22 +1,17 @@
 import SwiftUI
 import UIKit
 
-/// グループの会話（2026-11-20・札 #582・案「グループチャットを簡単に」の推奨 C の画面 2・画面 8）。
+/// グループの会話。**1対1の会話の部品をそのまま使う**。グループで足したのは:
 ///
-/// **1対1の会話の部品をそのまま使う**（吹き出し `DMBubble`・日付の区切り・写真の札 `DMPhotoCard`・入力欄 `DMComposer`・
-/// 送る1通の控え `DMThreadLog`・圏外の帯）。グループで足したのは:
-/// - 見出しに重ねた顔と名前と人数（押すと詳しい画面・右の丸い i も同じ）
+/// - 見出しに重ねた顔と名前と人数（押すと詳しい画面）
 /// - 相手の通の上に名前と顔（同じ人が続けて送ったら2通目から省く・`GroupRows`）
 /// - 作った・足した・抜けた・名前を変えた、は会話の真ん中に短い1行（`GroupEventLine`）
-/// - 観光スポットの頁のリンクは、1対1と同じ札（`DMSpotCard`・2026-12-28 札 #1108）。**旅行プランの札は出ない**——サーバーの
-///   グループの会話（`groups.ts` の `shapeMessage`）は旅行プランの印を受け取らず、返しもしない
-/// - 空（作った直後）は重ねた顔と「けん、みおと話そう」と、はじめの一言の候補（押すと入力欄に入るだけ・AI ではない）
+/// - **旅行プランの札は出ない**——サーバー（`groups.ts` の `shapeMessage`）は旅行プランの印を受け取らず、返しもしない
+/// - 空（作った直後）は、はじめの一言の候補（押すと入力欄に入るだけ・AI ではない）
 /// - 外されたグループは、外されるまでの話を読めるが送れない（欄の代わりに理由と「会話を削除」）
 ///
-/// 上に「会話 | 写真」（2026-12-11・札 #875 の 6）。写真の側はグループの共同アルバム（`GroupAlbumTab`）。
-///
-/// 既読の人数・入力中の印は出さない（1対1と同じ）。読み直しは開いている間 15 秒ごと（`GroupRules.pollInterval`）と、
-/// この会話の知らせが前面で届いたとき
+/// 上に「会話 | 写真」。写真の側はグループの共同アルバム（`GroupAlbumTab`）。
+/// 既読の人数・入力中の印は出さない。読み直しは `GroupRules.pollInterval` と、この会話の知らせが前面で届いたとき
 struct GroupConversationView: View {
 
     let groupId: String
@@ -50,8 +45,8 @@ struct GroupConversationView: View {
     /// 名前を引く表（メンバーと、見えている通を書いた人）
     @State private var names: [String: String] = [:]
     @State private var log = DMThreadLog()
-    /// 欄の文（開いたときは、このグループの打ちかけの文から・`TypingDrafts`）。箱をこの画面は見張らず、欄の部品（`DMComposer`）だけが見張る（1字ごとに会話ごと描き直さない・
-    /// 2026-12-13・軽量化・札 #899）。文が変わったときの始末は `edited(old:new:)`
+    /// 欄の文（開いたときは、このグループの打ちかけの文から・`TypingDrafts`）。箱をこの画面は見張らず、欄の部品（`DMComposer`）
+    /// だけが見張る（1字ごとに会話ごと描き直さない・軽量化）。文が変わったときの始末は `edited(old:new:)`
     @State private var draft = TextDraft()
     @State private var fieldError: String?
     @State private var restoredDraft: String?
@@ -107,7 +102,7 @@ struct GroupConversationView: View {
         return log.messages.filter { $0.groupEvent != nil || !blocked.contains($0.from) }
     }
 
-    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
+    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（写真の詳細と同じ形）。
     // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
 
     /// 会話かアルバムと、見出しのバーの段（いちばん内側）
@@ -213,7 +208,7 @@ struct GroupConversationView: View {
             for await settled in settlements { take(settled) }
         }
         .onAppear { if tab.readsChat { router.conversationOpened(conversationKey) } }
-        // 打ちかけの文を欄に戻す（1対1の会話と同じ・`TypingDrafts`・2026-11-30）
+        // 打ちかけの文を欄に戻す（1対1の会話と同じ・`TypingDrafts`）
         .onAppear { if draft.text.isEmpty { draft.text = TypingDrafts.recalled(.group(groupId)) } }
         // 写真の側では、もう閉じた扱いになっている。ここでも閉じると、知らせから同じグループを開き直した新しい画面の分まで閉じる
         .onDisappear { if tab.readsChat { router.conversationClosed(conversationKey) } }
@@ -249,22 +244,9 @@ struct GroupConversationView: View {
                     .padding(.top, JPSpace.xs)
             }
             switch phase {
-            case .loading:
-                ScrollView { JPLoadingState(kind: .bubbles).padding(.horizontal, JPSpace.gutter) }
-                    .frame(maxHeight: .infinity)
-                composer.disabled(true)
-            case .failed:
-                ScrollView {
-                    // 圏外で読めなかった回は、上の圏外の帯だけ（帯を2本重ねない・1対1の会話と同じ・`DMOfflineStrip.showsFailure`）
-                    if DMOfflineStrip.showsFailure(offline: connectivity.isOffline) {
-                        ErrorBanner(title: L("会話を読み込めませんでした", "Couldn't load the conversation"),
-                                    message: DMText.loadFailedMessage) {
-                            Task { await load() }
-                        }
-                        .padding(.top, JPSpace.emptyTop)
-                    }
-                }
-                .frame(maxHeight: .infinity)
+            case .loading, .failed:
+                // 欄は、読み込み中も読めなかった間も押せない形で残す（やり直すたびに出たり消えたりしない）
+                DMPendingThread(failed: phase == .failed, isOffline: connectivity.isOffline) { Task { await load() } }
                 composer.disabled(true)
             case .unavailable:
                 unavailableState.viewTypeBoundary()
@@ -339,7 +321,7 @@ struct GroupConversationView: View {
                     }
                     Color.clear.frame(height: 1).id(Self.bottomId)
                 }
-                // 並び（`LazyVStack`）ごと型の境目で切る（札 #1068・`viewTypeBoundary`）。行は切らない（行の数を先に数えられるままにする）
+                // 並び（`LazyVStack`）ごと型の境目で切る（`viewTypeBoundary`）。行は切らない（行の数を先に数えられるままにする）
                 .viewTypeBoundary()
                 .padding(.horizontal, JPSpace.gutter)
                 .padding(.top, JPSpace.xxs)
@@ -432,7 +414,7 @@ struct GroupConversationView: View {
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     if message.hasPhoto {
-                        // 相手の写真の札にも長押しの通報・ブロック（写真だけの通でも届く・2026-11-20 確かめ役の指摘）
+                        // 相手の写真の札にも長押しの通報・ブロック（写真だけの通でも届く）
                         DMPhotoCard(message: message, blocked: hidden.blockedUserIds, opening: openingPhoto, menuEnabled: true,
                                     onOpen: { quote in Task { await openPhoto(quote) } },
                                     menu: { theirMenu(message, name: name, text: nil) })
@@ -455,7 +437,7 @@ struct GroupConversationView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// 吹き出しの文をコピーして、押せたことを知らせる（1対1の会話と同じ・2026-12-21 細かい直し 8。前は何も返らなかった）
+    /// 吹き出しの文をコピーして、押せたことを知らせる（1対1の会話と同じ）
     private func copy(_ text: String) {
         UIPasteboard.general.string = text
         toasts.show(DMBubble.copiedNotice)
@@ -546,7 +528,7 @@ struct GroupConversationView: View {
                 .buttonStyle(.plain)
                 .disabled(working || connectivity.isOffline)
                 .accessibilityIdentifier("group.removed.forget")
-                // 1対1の「会話を削除」と同じく、戻せないので1回だけ聞く（札 #1108）
+                // 1対1の「会話を削除」と同じく、戻せないので1回だけ聞く
                 .deleteConfirmation(.removedGroupConversation, isPresented: $confirmingForget) { Task { await forget() } }
                 .viewTypeBoundary()
             }
@@ -698,7 +680,7 @@ struct GroupConversationView: View {
                 // 打った文は欄と控えに残す
                 if let back = log.withdraw(clientId) { returnToField(back) }
                 outbox.withdrawn(clientId, on: place)
-                // 外されただけなら、外されるまでの会話は読める。無くなったのか外されたのかは読む口が答える（2026-12-30）
+                // 外されただけなら、外されるまでの会話は読める。無くなったのか外されたのかは読む口が答える
                 await load(quiet: true)
                 fieldError = GroupText.reasonAfterReload(refused, stillLoaded: phase == .loaded, removed: removed)
             } else if GroupText.returnsToField(code: refused.code), router.openConversationId == conversationKey {
@@ -720,7 +702,7 @@ struct GroupConversationView: View {
         outbox.failed(clientId, on: place, reason: reason)
     }
 
-    /// 断られた文を欄に戻す。送っている間に打ち足していても、送れなかった文は消さない（後ろに足す・`DMUnsend.draft`・2026-11-26）
+    /// 断られた文を欄に戻す。送っている間に打ち足していても、送れなかった文は消さない（後ろに足す・`DMUnsend.draft`）
     private func returnToField(_ back: String) {
         let restored = DMUnsend.draft(current: draft.text, returning: back)
         restoredDraft = restored

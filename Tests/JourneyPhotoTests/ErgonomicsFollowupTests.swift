@@ -62,15 +62,15 @@ final class ErgonomicsFollowupTests: XCTestCase {
             ("Features/PhotoDetail/PhotoViewerView.swift", ".cornerTapArea(.topLeading)", 1),   // 写真を大きく見るの ×
             ("Features/Common/SheetCloseButton.swift", ".cornerTapArea(.topLeading)", 1),       // バーの外の「閉じる」
             ("Features/Stories/StoryCaptureView.swift", ".cornerTapArea(.topLeading)", 1),
-            ("Features/Stories/StoryComposerView.swift", ".cornerTapArea(.topLeading)", 2),
+            ("Features/Stories/StoryComposerView.swift", "GlassCornerButton(corner: .topLeading", 2),
             ("Features/Spots/ComposeGuideView.swift", "roundIcon(\"xmark\", corner: .topLeading)", 1),
             ("Features/Stories/StoryViewerView.swift", ".cornerTapArea(.topTrailing)", 1),       // ストーリーの ×
             ("Features/Profile/HighlightPlayerView.swift", ".cornerTapArea(.topTrailing)", 1),
             ("Features/Stories/YearAgoStoryView.swift", ".cornerTapArea(.topTrailing)", 1),
-            ("Features/Profile/MedalViewerParts.swift", ".cornerTapArea(corner)", 1),            // メダルの閉じる・共有
-            ("Features/Trunk/TrunkSpinViewer.swift", ".cornerTapArea(.topTrailing)", 1),
-            ("Features/Pro/SupporterCardView.swift", ".cornerTapArea(.topTrailing)", 1),
-            ("Features/Pro/PaywallView.swift", ".cornerTapArea(.topTrailing)", 1),
+            ("Features/Common/GlassCornerButton.swift", ".cornerTapArea(corner)", 1),            // 全画面の角の丸いガラス
+            ("Features/Trunk/TrunkSpinViewer.swift", "GlassCornerButton(corner: .topTrailing", 1),
+            ("Features/Pro/SupporterCardView.swift", "GlassCornerButton(corner: .topTrailing", 1),
+            ("Features/Pro/PaywallView.swift", "GlassCornerButton(corner: .topTrailing", 1),
             ("Features/Pass/PassCards.swift", ".cornerTapArea(.topTrailing)", 1),
             ("Features/Trips/OfflineTripView.swift", ".cornerTapArea(.topTrailing)", 1),
         ]

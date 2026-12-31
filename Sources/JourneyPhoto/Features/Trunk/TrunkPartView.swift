@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 部品1点（モック Part.dc.html・96×96 の枠・2026-10-17 次の版）。手順は `TrunkPartDrawing`、
+/// 部品1点（モック Part.dc.html・96×96 の枠）。手順は `TrunkPartDrawing`、
 /// ここは上から順に Canvas で塗り、字だけを SwiftUI の字で重ねる。
 ///
 /// **金属・紙・布に刷った物として描く**（字は Dynamic Type で伸ばさない）。読み上げは呼ぶ側が付ける

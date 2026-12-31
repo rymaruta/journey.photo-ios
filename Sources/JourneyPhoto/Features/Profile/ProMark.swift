@@ -1,18 +1,9 @@
 import SwiftUI
 
-/// Pro マーク（名前の横・板 ProMarkOptions・2026-10-09）。
+/// Pro マーク（名前の横）。**Pro 会員にだけ出す**（`UserProfile.isPro`）。形は本人が選ぶ: 絞り羽根（既定）か PRO の札。
 ///
-/// **Pro 会員にだけ出す**（`UserProfile.isPro`）。いまは誰も Pro ではないが、立てば出る。
-/// 形は本人が選ぶ（名前の横の画面）: 絞り羽根（既定）か PRO の札。
-///
-/// 素材の `marks/pro-mark-*.svg` の形を SwiftUI で描く（24 の升目の座標をそのまま写した）。
-/// 真鍮の印は**黒い地の上だけ**に置く（名前の行は黒地。写真の上には置かない）。
-/// 15pt を切ったら線を太らせた小さい版（`ProMarkFit.isSmall`）。
-///
-/// **どの大きさでも光る真鍮の1つの形**（2026-10-16 owner「Pro のデザインが画面によって違う」）。
-/// v2（2026-10-14）では小さい版だけ真鍮の単色・PRO の札は真鍮の塗りに墨の字にしていたが、
-/// 写真の詳細・コメント（小さい）とプロフィール（大きい）で別の印に見えたので、光る真鍮にそろえた。
-/// 小さい版で変えるのは**線の太さと穴の形だけ**（`ProMarkGeometry`・形は同じ）
+/// 素材の `marks/pro-mark-*.svg` の形を SwiftUI で描く（24 の升目の座標をそのまま写した）。真鍮の印は**黒い地の上だけ**に置く。
+/// **どの大きさでも光る真鍮の1つの形**（別の印に見せない）。15pt を切ったら変えるのは線の太さと穴の形だけ（`ProMarkFit.isSmall`）
 struct ProMark: View {
 
     let style: ProMarkStyle
@@ -99,7 +90,7 @@ private struct ProMarkIris: View {
         let ink = ProMarkColors.color(ProMarkColors.ink)
         let disc = ProMarkGeometry.discRadius * 2 * k
         ZStack {
-            // どの大きさでも光る真鍮（2026-10-16・画面ごとに印が違って見えた）
+            // どの大きさでも光る真鍮（画面ごとに印が違って見えた）
             Circle()
                 .fill(LinearGradient(stops: ProMarkColors.stops(ProMarkColors.irisStops),
                                      startPoint: UnitPoint(x: 0, y: 0), endPoint: UnitPoint(x: 0.4, y: 1)))
@@ -157,7 +148,7 @@ private struct ProMarkPlate: View {
         let width = ProMarkFit.width(side: side, style: .plate)
         let height = (small ? 22 : 18) * k + line
         ZStack {
-            // どの大きさでも墨の札に光る真鍮の縁と字（2026-10-16・画面ごとに印が違って見えた）
+            // どの大きさでも墨の札に光る真鍮の縁と字（画面ごとに印が違って見えた）
             Capsule()
                 .fill(ProMarkColors.color(ProMarkColors.plate))
                 .overlay(Capsule().strokeBorder(sheen, lineWidth: line))
@@ -176,9 +167,7 @@ private struct ProMarkPlate: View {
 }
 
 /// PRO の札（眉ラベルの字・真鍮・真鍮 60% の細い縁）。トランク、圏外で開ける旅の札、設定の行（`JPRowLabel(pro:)`）で
-/// 同じ1つを使う（2026-12-10 判断: 写しを1つにまとめた。前はトランクの札と `OfflineTripCard` に同じ形が2つあった）。
-/// 高さは1通り（2026-10-17 の読み直し・2026-10-16 の Pro の印の件と同じ理由——
-/// 画面ごと・大きさごとに印の形を割らない）。モックの 18pt・22pt の2つの札はこれに寄せた
+/// 同じ1つを使う。高さは1通り（大きさごとに印の形を割らない）。モックの 18pt・22pt の2つの札はこれに寄せた
 struct ProTag: View {
     var body: some View {
         Text("PRO")

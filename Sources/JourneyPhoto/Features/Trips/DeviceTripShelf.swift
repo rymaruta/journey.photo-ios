@@ -1,14 +1,14 @@
 import SwiftUI
 import Photos
 
-/// マイページの「旅の記録」の、**端末の写真の一冊**の段（2026-10-16 owner 決定・決まりは `DeviceTrips`）。
+/// マイページの「旅の記録」の、**端末の写真の一冊**の段（決まりは `DeviceTrips`）。
 ///
 /// - まだ許可を尋ねていなければ、説明の札（何に使うか・端末の中だけ・どこにも送らない）と許可の主ボタン
 /// - 許されていれば、見つかった旅は**本棚に投稿した旅と一緒に並ぶ**（背に iPhone の印・`TripShelfList`）。
 ///   ここに出すのは、探している間の1行と、一部だけ許可しているときの「写真を追加で選ぶ」だけ
 /// - 断られていれば何も出さない（今までどおり投稿した写真の一冊だけ）
 ///
-/// 2026-11-23 owner 判断（札 #714）: 棚に説明の文を出さない。端末の旅のプライバシーの文は初めの許可の札
+/// 棚に説明の文を出さない。端末の旅のプライバシーの文は初めの許可の札
 /// （`DeviceTripIntroCard`）に残し、「端末の中だけ」の眉、撮影日時と場所の説明、「家から50km」の文は外した。
 ///
 /// **本人のマイページだけに置く**（人のプロフィールには置かない・`DeviceTrips.books(isMine:)`）。
@@ -114,8 +114,7 @@ struct DeviceOnlyChip: View {
 /// 端末の一冊の字（説明の札の約束は下の extension）
 enum DeviceTripText {}
 
-/// 写真を許可する前の説明の札（**何に使うかを許可の前に言う**・2026-10-16）。
-/// 写真の無い札なので主ボタンは真鍮の塗りに墨
+/// 写真を許可する前の説明の札（**何に使うかを許可の前に言う**）。写真の無い札なので主ボタンは真鍮の塗りに墨
 struct DeviceTripIntroCard: View {
 
     let onAllow: () -> Void
@@ -142,7 +141,7 @@ struct DeviceTripIntroCard: View {
             }
             .padding(.top, JPSpace.xxs)
             MoreInfoLink(DeviceTripText.introMoreInfo)
-            // **自前の札のボタンは「続ける」**（2026-10-16 判断）。押すと iOS の許可のダイアログが出る。
+            // **自前の札のボタンは「続ける」**。押すと iOS の許可のダイアログが出る。
             // 自前の札で「許可」と言うと、iOS の許可を先に押させる形に見える（Apple の手引きは
             // 確かめていないが、安全側に倒した）
             Button(action: onAllow) {
@@ -152,8 +151,7 @@ struct DeviceTripIntroCard: View {
             .buttonStyle(.plain)
             .padding(.top, JPSpace.xxs)
             .accessibilityIdentifier("trips.deviceAllow")
-            // 2026-11-25 判断（審査 5.1.1(iv) の差し戻し・札 #604）: 「今はしない」を外した。許可の前の説明に、
-            // iOS の確認を先送りする道を置かない。前に「今はしない」で閉じた人には、今までどおり札を出さない
+            // 「今はしない」を外した。許可の前の説明に、iOS の確認を先送りする道を置かない。前に「今はしない」で閉じた人には、今までどおり札を出さない
             // （`DeviceTripShelfStore.introDismissed`）
         }
         .padding(JPSpace.m)
@@ -178,7 +176,6 @@ struct DeviceTripIntroCard: View {
 
 /// 写真を許可する前の説明の点（棚の札 `DeviceTripIntroCard` と、旅の写真からまとめて `LibraryTripFlowView` の両方で使う）。
 ///
-/// 2026-12-10 判断（長い説明の移し先・owner「過剰な説明はプライバシーポリシーとかなどの方に移設したい」）:
 /// 許可の前の説明なので3点は残し、1点ずつ1行に縮めた。回数（一冊に1回）と精度（約1km）の細かい点は
 /// プライバシーポリシーの5節「端末の中だけで動く機能」と9節にあるので、「くわしく ›」から読む
 extension DeviceTripText {
@@ -193,15 +190,12 @@ extension DeviceTripText {
     static let introMoreInfo = MoreInfo.privacyFeatures
 }
 
-/// 端末の一冊を開いた画面。**投稿した一冊（`TripBookView`）と同じ形**（札 #859・2026-12-09 owner 承認）:
-/// 表紙 → 数字の段 → 日ごとのページ（1枚ずつ大きく、縦長の2枚は横に）→ 終わりの所。部品は `TripBookParts`。
-/// 前は日ごとの4列の格子だった（一覧に見え、「一冊」にならなかった）。
+/// 端末の一冊を開いた画面。**投稿した一冊（`TripBookView`）と同じ形**（部品は `TripBookParts`）。
 ///
 /// 端末の写真は撮影地の名前を1冊に1つしか引かない（`DeviceTripShelfStore.names`）ので、たどった場所は出さず、
 /// 日の見出しは日付だけ。写真の寸法は開いたときに引き、**引き終えるまでは骨組み**（`PhotoLibrary.sizes`）。
 ///
-/// **共有（この一冊を送る）は出さない**（`DeviceTrips.canShare`）。下の主ボタンで
-/// 「旅の写真から」の流れへ進み、この旅の写真を選んで投稿できる（既存の流れ・写真のある画面なので白）
+/// **共有は出さない**（`DeviceTrips.canShare`）。下の主ボタンで「旅の写真から」の流れへ進み、この旅の写真を選んで投稿できる
 struct DeviceTripBookView: View {
 
     let trip: LibraryTrip
@@ -261,7 +255,7 @@ struct DeviceTripBookView: View {
             .padding(.bottom, JPSpace.emptyTop)
             .tripDayFlipCatcher()
         }
-        // 日のページを左右でめくる（札 #714・投稿した一冊と同じ `TripDayFlip`）。id は日の id（`TripBookDayHeading.flipID`）
+        // 日のページを左右でめくる（投稿した一冊と同じ `TripDayFlip`）。id は日の id（`TripBookDayHeading.flipID`）
         .modifier(TripDayFlip(dayIDs: shown.days.map(\.id)))
         .webScreen()
         .navigationTitle(title)

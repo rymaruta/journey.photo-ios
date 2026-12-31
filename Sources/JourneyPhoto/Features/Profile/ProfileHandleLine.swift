@@ -1,10 +1,7 @@
 import SwiftUI
 
-/// 「@ユーザー名 · 居住地」の1行（`ProfileLine.handleAndHome`）。マイページと人のページで使う。
-///
-/// 居住地は**地図には出さない**（住んでいる場所はピンにしない）。
-/// 頭の印はマイページの板（05c）どおり**線のピン**（11pt）——絵文字の「📍」は赤く出ていた。
-/// 人のページの板（31）はピンを描いていないので `showsPin: false`
+/// 「@ユーザー名 · 居住地」の1行（`ProfileLine.handleAndHome`）。居住地は**地図には出さない**。
+/// 頭の印は線のピン（絵文字の「📍」は赤く出る）。人のページは `showsPin: false`
 struct ProfileHandleLine: View {
 
     let line: ProfileLine.HandleAndHome
@@ -17,7 +14,7 @@ struct ProfileHandleLine: View {
                 Text(handle)
                     .lineLimit(1)
                     .layoutPriority(1)
-                    // 名前と居住地は区切りの記号を置かず余白で分ける（2026-11-12 owner・間 8）
+                    // 名前と居住地は区切りの記号を置かず余白で分ける（間 8）
                     .padding(.trailing, line.home != nil ? 4 : 0)
             }
             if let home = line.home {

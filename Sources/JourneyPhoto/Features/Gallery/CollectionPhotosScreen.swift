@@ -28,19 +28,16 @@ struct CollectionPhotosScreen: View {
 
     /// 板 12 は「人気」を選んだ形で描いてある
     @State private var sort: GallerySort = .popular
-    @EnvironmentObject private var hidden: ModerationStore
     /// 一覧から落とす「見せない」の写し。**前面が確定したときだけ取る**。
     /// 探すの色・機材・季節は、探す側が詳細を積んでいる間は読み直さない（開いている
     /// 詳細を閉じないため）ので、ここで落とさないとブロックした人の写真が並び続ける。
     /// 戻るスワイプ途中の `onAppear` で即適用すると、押した元が消えて詳細が閉じる
     @State private var dropped = ModerationSnapshot()
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
 
     private var shown: [Photo] { dropped.visible(photos) }
     private var sorted: [Photo] { sort.apply(shown) }
 
-    /// 一覧の上の見出し。**v2（2026-10-14・TagPhotos の板）**: 眉（真鍮）→ 明朝 32 の題 →
+    /// 一覧の上の見出し。**v2（TagPhotos の板）**: 眉（真鍮）→ 明朝 32 の題 →
     /// 13 の text-2 の枚数の一行。以前はバーの中央に 16 の題と 12 の枚数を2行で出していた
     /// ——題が小さく、何の一覧かが写真より先に読めなかった
     private var heading: some View {
@@ -104,7 +101,7 @@ struct CollectionPhotosScreen: View {
                 } else if shown.isEmpty && !isLoading {
                     EmptyState(message: Labels.Gallery.empty)
                 } else if shown.isEmpty {
-                    // 2026-11-12 判断（第2章）: 読み込み中は格子の灰（写真の形はまだ分からないので 3 列の正方形）
+                    // 読み込み中は格子の灰（写真の形はまだ分からないので 3 列の正方形）
                     JPLoadingState(kind: .photoGrid(count: 9))
                 } else {
                     let list = sorted
@@ -117,24 +114,7 @@ struct CollectionPhotosScreen: View {
             .padding(.bottom, JPSpace.xl)
         }
         .webScreen()
-        .onAppear {
-            switch front.appear() {
-            case .first:
-                dropped = hidden.snapshot
-            case .returning:
-                frontSettle?.cancel()
-                frontSettle = Task {
-                    try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                    guard !Task.isCancelled else { return }
-                    if front.confirm() { dropped = hidden.snapshot }
-                }
-            }
-        }
-        .onDisappear {
-            frontSettle?.cancel()
-            frontSettle = nil
-            front.disappear()
-        }
+        .frontModeration($dropped)
         // 読み上げと次の画面の「戻る」に使う。見た目は一覧の上の見出し（`heading`）。
         // バーの中央は空けておく（題を2か所に出さない）
         .navigationTitle(title)
@@ -151,7 +131,7 @@ struct CollectionPhotosScreen: View {
                 }
                 .webToolbarIcon()
                 .accessibilityLabel(Labels.Common.share)
-                // 2026-12-12 判断: 読めるまでは押せない（読み込み中や読めなかった回に「0枚」の文を配っていた）
+                // 読めるまでは押せない（読み込み中や読めなかった回に「0枚」の文を配っていた）
                 .disabled(isLoading || shown.isEmpty)
             }
         }

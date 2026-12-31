@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 開いた一冊の上の飾りと、送りに合わせて替わる所（札 #859・2026-12-09 owner 承認・案の頁「今の一冊を、細部まで磨く」）。
+/// 開いた一冊の上の飾りと、送りに合わせて替わる所（案の頁「今の一冊を、細部まで磨く」）。
 /// 投稿した一冊（`TripBookView`）と端末の一冊（`DeviceTripBookView`）で同じものを使う。決まりと数は `TripBookReading`。
 ///
 /// - 上のバー: 表紙が見えている間は「戻る」だけ。表紙の字の塊が上に届く少し前から、地と題を透明度だけで出す。
@@ -132,14 +132,12 @@ private struct TripBookTopLayer: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            // 陰は送っても動かない（前は表紙の上にあり、送ると一緒に消えた）。形は時計の裏の陰と同じ部品（`TopBarScrim`・
+            // 陰は送っても動かない。形は時計の裏の陰と同じ部品（`TopBarScrim`・
             // 自分で画面の上端まで上へずらす）
             TopBarScrim(topInset: topInset, shade: TripStyle.bookTopShadeStops, fade: TripStyle.bookTopShadeBelowBar)
             Color.black
                 .frame(height: topInset)
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-                }
+                .hairline(.bottom)
                 .opacity(model.barOpacity)
                 .animation(reduceMotion ? nil : .linear(duration: TripBookChromeMotion.fade), value: model.barOpacity)
                 .offset(y: -topInset)

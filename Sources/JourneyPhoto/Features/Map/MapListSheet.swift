@@ -1,9 +1,7 @@
 import SwiftUI
 
-/// 地図の「リストで見る」のシート（2026-12-11 判断・札 #875 の案4）。「観光スポット」（近い順）と「県ごと」を切り替える。
-///
-/// 前は地図の上の「地図 / スポット / リスト」の札の中身だった。シートにまとめたあと、`PhotoMapView`（2,400 行）から
-/// 分けた（見た目と動きは同じ）。県の開け閉め・詳細を読む深さは地図の側が持つ——シートを閉じて開き直しても残す
+/// 地図の「リストで見る」のシート。「観光スポット」（近い順）と「県ごと」を切り替える。
+/// 県の開け閉め・詳細を読む深さは地図の側が持つ——シートを閉じて開き直しても残す
 struct MapListSheet: View {
 
     @ObservedObject var model: PhotoMapViewModel
@@ -15,7 +13,7 @@ struct MapListSheet: View {
     /// その県から開いていた詳細が元の行ごと消えてその場で閉じる
     @Binding var autoOpenedRegions: Set<String>
     /// 詳細（丸写真）を読む深さ（頭から何行・`SpotDetailNeeds.ListDepth`）。
-    /// 分けた置き場の詳細の和が予算を超えたあと、**見えた行の頁と次の頁まで**だけ読む（2026-10-08）
+    /// 分けた置き場の詳細の和が予算を超えたあと、**見えた行の頁と次の頁まで**だけ読む
     @Binding var spotListDepth: SpotDetailNeeds.ListDepth
     @Binding var regionListDepth: SpotDetailNeeds.ListDepth
     /// 写真を読み直す（「もう一度」）
@@ -24,11 +22,10 @@ struct MapListSheet: View {
     @EnvironmentObject private var environment: AppEnvironment
     /// 押した行の観光スポットの箱（行は頁を持たない・`PageBox`）
     @State private var opened: PageBox<SpotDestination>?
-    /// 写真の詳細で自動の結びを外した・戻した（`SpotLinkRevision`・#425）。行の枚数と県の段を読み直す
+    /// 写真の詳細で自動の結びを外した・戻した（`SpotLinkRevision`）。行の枚数と県の段を読み直す
     @ObservedObject private var linkRevision = SpotLinkRevision.shared
 
-    /// 2026-12-14 軽量化・札 #899: 「観光スポット」の行と「県ごと」の段は、入力（索引、写真、語、種類、別名、結び、起点）が
-    /// 変わったときだけ作り直す。前は描き直すたびに（行が1つ見えるたびにも）全部の観光スポットと写真を突き合わせていた。
+    /// 「観光スポット」の行と「県ごと」の段は、入力（索引、写真、語、種類、別名、結び、起点）が変わったときだけ作り直す。
     /// 初めて描くときにその場で作るので、中身は前と同じ
     @State private var spotRowsMemo = DerivedMemo<ListKey, [OfficialSpotList.Row]>()
     @State private var sectionsMemo = DerivedMemo<ListKey, [RegionList.Section]>()
@@ -47,7 +44,7 @@ struct MapListSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // いま効いている絞り込み（2026-12-11 確かめ役の指摘: シートに出ていないと、一覧が少ない訳が分からない）
+                // いま効いている絞り込み（一覧が少ない訳が分からない）
                 filterRows
                 switch model.listMode {
                 case .spots: spotsArea
@@ -81,7 +78,7 @@ struct MapListSheet: View {
 
     /// いま効いている絞り込みの行（「「人物」で絞り込み中 ×」）。地図の欄・種類の丸と同じ値（`PhotoMapViewModel.listFilters`）。
     /// 「観光スポット」の一覧では種類の行を出さない（種類で絞れるのは写真だけ。出すと観光スポットも絞れていると読める）。
-    /// **外れるのは「×」の周り 44pt だけ**——行の字を押しただけで外れない（2026-12-11 見直しの指摘）。黒地の上なので字は白、× は text-3
+    /// **外れるのは「×」の周り 44pt だけ**——行の字を押しただけで外れない。黒地の上なので字は白、× は text-3
     @ViewBuilder
     private var filterRows: some View {
         let filters = model.listFilters
@@ -154,7 +151,7 @@ struct MapListSheet: View {
             return OfficialSpotList.rows(spots, photos: model.photos, from: center, links: model.photoLinks)
         }
         // 丸写真の詳細を読む行（分けた置き場の索引だけの行のうち、頭から今の絞り込みでの深さまで）。
-        // 詳細の和が小さいうちはどれも重ね済みで空——通信しない（`SpotDetailNeeds`・2026-10-08）
+        // 詳細の和が小さいうちはどれも重ね済みで空——通信しない（`SpotDetailNeeds`）
         let detailNeeds = SpotDetailNeeds.mapSpotList(
             rows, through: spotListDepth.depth(query: model.query, category: model.category))
         ScrollView {
@@ -162,16 +159,14 @@ struct MapListSheet: View {
                 // 起点が何かを言う（現在地か地図の中心か）。v2: 真鍮の眉ラベルと消えていく線（黒地の上）
                 JPEyebrowLine(spotsHeading(hasHere: here != nil, hasCenter: center != nil))
                 // 写真が読めなかった回は、各行の「写真 0枚」が本当の0ではないと言う
-                // （「県ごと」は `listNotes` で言っていた）
-                // （前に読めた写真が手元に残っている回は数が本物なので言わない——
-                // 他の知らせと同じく `model.photos.isEmpty` まで見る）
+                // （前に読めた写真が手元に残っている回は数が本物なので言わない）
                 if model.loadFailed, model.photos.isEmpty {
                     loadFailedListNote
                 }
                 // 読み込み中・失敗・空は v2 の共通の部品（Components 06「4つの状態」・同じ並び）
                 if model.officialIndexState == .loading {
                     // **読み込み中に「無い」と言わない**。0.3 秒より早く届けば骨格も出さない。
-                    // 2026-11-12 判断（第2章）: 2本の線ではなく場所の行の形（写真 56・2 行の字）
+                    // 2本の線ではなく場所の行の形（写真 56・2 行の字）
                     JPLoadingState(kind: .places)
                 } else if model.officialIndexState == .failed {
                     ErrorBanner(title: L("観光スポットを読み込めませんでした", "Couldn't load photo spots"),
@@ -181,10 +176,7 @@ struct MapListSheet: View {
                                ? L("公開中の観光スポットはまだありません", "No photo spots yet")
                                : L("見つかりませんでした", "No results"))
                 } else {
-                    // **Lazy にする。** 一覧は全件（公開済み364件・写真つき315件）で、
-                    // 素の VStack だと開いた瞬間に全行の写真（960px・計約31MB）を一斉に
-                    // 取りに行き、回線の細い端末では上の行まで時間切れで「読めない」の
-                    // 記号になっていた（owner の実機の絵・2026-09-28）
+                    // **Lazy にする。** 素の VStack だと開いた瞬間に全行の写真を一斉に取りに行き、上の行まで時間切れになる
                     LazyVStack(spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                             Button { openPage(row.spot) } label: {
@@ -222,7 +214,7 @@ struct MapListSheet: View {
         .task(id: SpotDetailNeeds.listTaskId(detailNeeds, generation: model.loadGeneration)) {
             await model.loadListDetails(detailNeeds)
         }
-        // 写真の詳細で外した・戻したら、行の枚数を読み直す（出直したときにも走る・#425）
+        // 写真の詳細で外した・戻したら、行の枚数を読み直す（出直したときにも走る）
         .task(id: linkRevision.value) { await model.refreshPhotoLinks(revision: linkRevision.value, spots: environment.spots) }
     }
 
@@ -239,14 +231,13 @@ struct MapListSheet: View {
 
     // MARK: - 県ごと（都道府県ごと）
 
-    /// 撮影スポットと写真を**都道府県ごとのまとまり**にする（`RegionList`・owner の提案 2026-09-28）。
+    /// 撮影スポットと写真を**都道府県ごとのまとまり**にする（`RegionList`）。
     /// いまいる県（現在地、無ければ地図の中心）を先頭にして開き、ほかの県は閉じて件数だけ。
     /// 県の先頭にその県で撮られた写真を横に並べ（**写真が主役**）、下に撮影スポットの行
     /// （「観光スポット」と同じ行・近い順）。
     ///
     /// 絞り込みは上の欄とカテゴリだけ効かせる。**地図の見えている範囲では切らない**
-    /// （全国を県で並べる札なので）。座標の無い写真も「県・国に分けられない写真」に入る。
-    /// 種類は写真だけに効く（観光スポットの行は残す・地図のピンと同じ・2026-12-11 案4）
+    /// （全国を県で並べる札なので）。座標の無い写真も「県・国に分けられない写真」に入る。種類は写真だけに効く（観光スポットの行は残す・地図のピンと同じ）
     @ViewBuilder
     private var listArea: some View {
         let center = here ?? model.visibleFrame.map { Photo.Coords(lat: $0.latitude, lng: $0.longitude) }
@@ -262,7 +253,7 @@ struct MapListSheet: View {
         }
         let currentId = sections.first(where: \.isCurrent)?.id
         // 開いている県の撮影スポットの行を並ぶ順につないだもの。丸写真の詳細は頭から `regionListDepth` 行だけ読む
-        // （閉じた県は描かないので読まない・`SpotDetailNeeds`・2026-10-08）
+        // （閉じた県は描かないので読まない・`SpotDetailNeeds`）
         let openRows = SpotDetailNeeds.mapRegionRows(sections, isOpen: isOpen)
         let detailNeeds = SpotDetailNeeds.listed(
             openRows, through: regionListDepth.depth(query: model.query, category: model.category))
@@ -271,8 +262,7 @@ struct MapListSheet: View {
         // 座標だけの写真が「県・国に分けられない」段に入る。そこから詳細を開いた後に台帳が届くと、
         // 写真が県へ移って元の行が消え、詳細がその場で閉じる（台帳は控えがあればすぐ届く）
         if model.officialIndexState == .loading || (sections.isEmpty && !model.loaded) {
-            // **読み込み中に「無い」と言わない**。v2 の読み込みの骨格（0.3 秒より早ければ出さない）。
-            // 2026-11-12 判断（第2章）: 格子ではなく場所の行の形（リストの中身と同じ形）
+            // **読み込み中に「無い」と言わない**。v2 の読み込みの骨格（0.3 秒より早ければ出さない）。格子ではなく場所の行の形（リストの中身と同じ形）
             JPLoadingState(kind: .places)
                 .padding(.horizontal, JPSpace.gutter)
             Spacer()
@@ -313,7 +303,7 @@ struct MapListSheet: View {
             .task(id: SpotDetailNeeds.listTaskId(detailNeeds, generation: model.loadGeneration)) {
                 await model.loadListDetails(detailNeeds)
             }
-            // 写真の詳細で外した・戻したら、県の段の数を読み直す（#425）
+            // 写真の詳細で外した・戻したら、県の段の数を読み直す
             .task(id: linkRevision.value) { await model.refreshPhotoLinks(revision: linkRevision.value, spots: environment.spots) }
         }
     }
@@ -395,8 +385,7 @@ struct MapListSheet: View {
             : L("地図の中心", "Map center")
     }
 
-    /// その県で撮られた写真を横に並べる。押すと写真の詳細。
-    /// **高さをそろえ、幅は写真の形のまま**（切らない・2026-12-28 owner）。右端まで流して、横に送れることを見せる
+    /// その県で撮られた写真を横に並べる。押すと写真の詳細。**高さをそろえ、幅は写真の形のまま**（切らない）。右端まで流して、横に送れることを見せる
     private func regionPhotos(_ photos: [Photo]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: JPSpace.xxs) {
@@ -404,10 +393,7 @@ struct MapListSheet: View {
                     NavigationLink {
                         PhotoDetailView(photo: photo, context: photos)
                     } label: {
-                        DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill,
-                                                aspectRatio: photo.aspectRatio.map { CGFloat($0) },
-                                                alignment: photo.gridAlignment,
-                                                assumedRatioLimit: PhotoFrame.assumedRatioLimit)
+                        DownsampledRemoteImage(grid: photo)
                             .frame(width: PhotoStrip.width(photo.aspectRatio, height: Self.regionPhotoHeight), height: Self.regionPhotoHeight)
                             .clipShape(RoundedRectangle(cornerRadius: JPRadius.field))
                             .contentShape(RoundedRectangle(cornerRadius: JPRadius.field))

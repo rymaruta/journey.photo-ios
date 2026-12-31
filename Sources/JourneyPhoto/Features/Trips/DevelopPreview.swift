@@ -129,7 +129,7 @@ struct LibraryShotImage: View {
     /// 読む縮小の一辺（pt）
     let side: CGFloat
     var onFailed: () -> Void = {}
-    /// 読めた（②の閲覧は読めるまで進みを止める・2026-11-12 札 #543）
+    /// 読めた（②の閲覧は読めるまで進みを止める）
     var onLoaded: () -> Void = {}
     /// 読み込み中に地の上に出す字（②の閲覧の「写真を読み込んでいます」。iCloud の本体を落としている間）。nil なら地だけ
     var loadingText: String?

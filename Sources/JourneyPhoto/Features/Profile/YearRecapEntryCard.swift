@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 旅の記録の画面の「2026年の旅」の札（2026-12-23・案「1周年にすること」の1）。押すと `YearRecapView`。
+/// 旅の記録の画面の「2026年の旅」の札（案「1周年にすること」の1）。押すと `YearRecapView`。
 /// ホームの札（12月と1月の最初の週だけ）が消えたあとも、ここからいつでも開ける。形は「行った県」の札と同じ
 struct YearRecapEntryCard: View {
 
@@ -30,10 +30,7 @@ struct YearRecapEntryCard: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                         .accessibilityHidden(true)
                 }
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: .system(size: 12, weight: .semibold))
             }
             .padding(.horizontal, JPSpace.m)
             .padding(.vertical, JPSpace.xs)

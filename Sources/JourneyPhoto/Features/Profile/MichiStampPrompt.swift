@@ -2,7 +2,7 @@ import SwiftUI
 import PhotosUI
 import UIKit
 
-/// 道の駅のスタンプを「押しますか？」と聞く画面と、駅を選ぶ画面、写真を撮る・選ぶ口（札 #829・案の頁の案 C の流れ）。
+/// 道の駅のスタンプを「押しますか？」と聞く画面と、駅を選ぶ画面、写真を撮る・選ぶ口（案の頁の案 C の流れ）。
 ///
 /// 流れ（押す回数は案の頁の表どおり）:
 /// - 投稿から（見開きに2つ）: 投稿する → スタンプ帳に押す（投稿に1回足す）
@@ -335,10 +335,7 @@ struct MichiStampReadSheet: View {
                         .foregroundStyle(WebTheme.accent)
                         .accessibilityHidden(true)
                 } else {
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(WebTheme.text3)
-                        .accessibilityHidden(true)
+                    RowChevron()
                 }
             }
             .padding(.horizontal, JPSpace.s)
@@ -523,10 +520,7 @@ private struct MichiStationRow: View {
                         .foregroundStyle(WebTheme.text3)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron()
             }
             .padding(.horizontal, JPSpace.s)
             .frame(minHeight: 56)

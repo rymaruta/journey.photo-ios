@@ -2,7 +2,7 @@ import MapKit
 import SwiftUI
 import UIKit
 
-/// 行き先の段の3つ目のタブ「地図で囲む」（2026-12-22・決まりは `TripMapLasso`、状態は `TripMapPickModel`）。
+/// 行き先の段の3つ目のタブ「地図で囲む」（決まりは `TripMapLasso`、状態は `TripMapPickModel`）。
 ///
 /// 地図を行きたい所に合わせて「囲む」を押し、指で輪を描くと、中の観光スポットが選ばれて点が真鍮に変わる。
 /// - 地図が動くのは「囲む」を切っている間だけ（囲む間は、描く層が指を全部受ける）
@@ -144,9 +144,7 @@ private struct TripPickMap: View {
     }
 
     private static func position(_ frame: MapFraming.Frame) -> MapCameraPosition {
-        .region(MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: frame.latitude, longitude: frame.longitude),
-            span: MKCoordinateSpan(latitudeDelta: frame.latitudeSpan, longitudeDelta: frame.longitudeSpan)))
+        .region(MKCoordinateRegion(frame))
     }
 
     private func redraw() async {

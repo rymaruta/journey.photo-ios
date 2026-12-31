@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// グループの招待（2026-11-20・札 #582・案の画面 6「知らない人からの招待」）。リクエストの一覧の招待の行から積む。
+/// グループの招待（案の画面 6「知らない人からの招待」）。リクエストの一覧の招待の行から積む。
 ///
 /// 入れた人をフォローしていない人には、グループは「招待」でリクエストの棚に入る（知らせは出さない）。
 /// **参加するまで、会話は1通も見えない**（見えるのはグループの名前・入れた人・人数だけ・写真も見えない）。
@@ -18,7 +18,7 @@ struct GroupInviteView: View {
     @EnvironmentObject private var store: DMInboxStore
     @Environment(\.dismiss) private var dismiss
 
-    /// 送っている返事（押した側のボタンにだけ輪を出す。2026-12-12 判断: 「断る」でも「参加する」の中が回っていた）
+    /// 送っている返事（押した側のボタンにだけ輪を出す）
     @State private var working: Answer?
     private enum Answer { case join, decline }
     @State private var errorMessage: String?
@@ -36,7 +36,7 @@ struct GroupInviteView: View {
         }
     }
 
-    /// 顔と名前は画面の真ん中、返事の2つは下に留める（板 GroupInvite・2026-12-29）
+    /// 顔と名前は画面の真ん中、返事の2つは下に留める（板 GroupInvite）
     private var inviteBody: some View {
         ScrollView {
             who

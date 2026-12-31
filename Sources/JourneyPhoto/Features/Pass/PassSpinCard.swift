@@ -3,7 +3,7 @@ import SwiftUI
 /// 回るきっぷ（表・裏）。**角度を補間して描く**（`Animatable`）——裏返す途中の 90° で表と裏が替わる。
 /// 縁と破線の光は角度から（`SpinMotion.shine`・真鍮の線の上だけ）。「視差効果を減らす」では回さず、光も流さない。
 ///
-/// 2026-10-16 判断（owner「自分のカードも指で回したい」）: 届いたカード（`PassViewerView`）と自分のカードの見本
+/// 届いたカード（`PassViewerView`）と自分のカードの見本
 /// （`PassSpinCard`・`PassCardPickView`）が**同じこの部品**を使う。描くものは表・裏とも「描くもの」
 /// （`PassTicketFace`・`PassTicketBackFace`）で渡す
 struct PassSpinTicket: View, Animatable {
@@ -12,12 +12,12 @@ struct PassSpinTicket: View, Animatable {
     let back: PassTicketBackFace
     let reduceMotion: Bool
     /// この札がいま画面に見えているか（全面の写真・Pro の案内が上に出ている間は false）。
-    /// 表の傾きの読み取りと 06 の光を止める（`PassSpecialFace`・2026-10-17）
+    /// 表の傾きの読み取りと 06 の光を止める（`PassSpecialFace`）
     var active: Bool = true
     /// 写真を押した（束の画面: 全面で見る）。nil なら写真も裏返しの一部
     var onPhotoTap: (() -> Void)? = nil
 
-    // 動きの値は描く糸の外からも読み書きされる（`Animatable` はアクタに属さない約束・2026-11-25 Swift 6）
+    // 動きの値は描く糸の外からも読み書きされる（`Animatable` はアクタに属さない約束）
     nonisolated var animatableData: Double {
         get { yaw }
         set { yaw = newValue }
@@ -33,8 +33,7 @@ struct PassSpinTicket: View, Animatable {
                 .opacity(back ? 0 : 1)
                 .allowsHitTesting(!back)
                 .accessibilityHidden(back)
-            // 裏の角は表の券面の角に合わせる（2026-10-17）。裏の券面も表の券面にそろえる（2026-10-18・札 #306）。
-            // 裏を見ている間だけ、裏の光（傾き）を動かす
+            // 裏の角は表の券面の角に合わせる。裏の券面も表の券面にそろえる。裏を見ている間だけ、裏の光（傾き）を動かす
             PassCardBack(face: self.back.styled(front.style), shine: shine, corner: PassCardFront.corner(front.style),
                          visible: active && back)
                 // 回すときは、裏が鏡に映らないように先に半回転しておく（回さないときはそのまま）
@@ -167,7 +166,7 @@ struct PassSpinCard: View {
                                              : L("押すと裏返します", "Tap to flip the ticket"))
                 .accessibilityAction { flip() }
                 .accessibilityIdentifier("pass.pick.card")
-            // 横に入らない大きさ（文字の大きさの設定）では「裏を見る」を手がかりの下へ回す（2026-10-21）
+            // 横に入らない大きさ（文字の大きさの設定）では「裏を見る」を手がかりの下へ回す
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: JPSpace.xs) {
                     flipHint

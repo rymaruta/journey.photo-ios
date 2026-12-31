@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 設定の「トランクを見せる」（板 TrunkPrivacy・2026-10-18）。
+/// 設定の「トランクを見せる」（板 TrunkPrivacy）。
 ///
 /// - 切り替えは `PUT /user/trunk/settings { showTrunk }`（オフの間は人の口が 404）。**送れたら応答の値を映し、
 ///   断られた・圏外なら元に戻して一行で知らせる**（嘘の状態を残さない）。送れたら入口の店（`TrunkEntryStore`）の中身も直す
@@ -20,8 +20,7 @@ final class TrunkPrivacyModel: ObservableObject {
     @Published private(set) var error: String?
     /// ほかの人から見た自分のトランク（人の口で読んだもの）。読めなければ nil（地名なしの形で描く）
     @Published private(set) var seen: TheirTrunk?
-    /// ほかの人から見た姿の見本のフォロワー数（読めなければ nil・数の行ごと出さない）。
-    /// **写真の数のためだけに一覧を丸ごと取らない**（2026-10-18 見直し）ので、写真の数は出さない
+    /// ほかの人から見た姿の見本のフォロワー数（読めなければ nil・数の行ごと出さない）。**写真の数のためだけに一覧を丸ごと取らない**ので、写真の数は出さない
     @Published private(set) var followers: Int?
 
     private let preview: PreviewSession.TrunkPreview?
@@ -118,7 +117,7 @@ struct TrunkShowRow: View {
     var body: some View {
         let refusal = sync.refusalReason(auth.userId, settings: pass.settings)
         VStack(alignment: .leading, spacing: 0) {
-            // 2026-12-10 判断（設定の案 A）: 説明は1行に（ラベルの写真を開ける、ふたを開けて中を見られる、は「中まで見せます」）
+            // 説明は1行に（ラベルの写真を開ける、ふたを開けて中を見られる、は「中まで見せます」）
             JPToggleRow(title: L("トランクを見せる", "Show my trunk"),
                         detail: L("プロフィールに置き、中まで見せます", "Put it on your profile, inside and all"),
                         isOn: Binding(get: { model.showTrunk },
@@ -153,7 +152,7 @@ struct TrunkShowRow: View {
 /// 設定の文言（`SwiftUI` を読まない部分・テストで見る）
 enum TrunkPrivacyText {
     /// 乗車券の切り替えの説明。入らない訳（すれちがいがオフ・乗車券を選んでいない）があればそれを言う。
-    /// 2026-12-10 判断（設定の案 A）: 題「わたしの乗車券もトランクに入れる」と同じことを言っていたので、どの1枚かだけを書く
+    /// 題「わたしの乗車券もトランクに入れる」と同じことを言っていたので、どの1枚かだけを書く
     static func ticketDetail(_ settings: PassSettings, refusal: String? = nil) -> String {
         let base = L("すれちがいで交換する1枚です", "The one you swap in Pass tickets")
         guard settings.ticketInTrunk == true else { return base }
@@ -169,16 +168,16 @@ enum TrunkPrivacyText {
         return base
     }
 
-    /// ほかの人から見た姿の見本に添える一言。2026-12-10: 乗車券の一文は、すぐ上の入切の題と同じことなので消した
+    /// ほかの人から見た姿の見本に添える一言。乗車券の一文は、すぐ上の入切の題と同じことなので消した
     static var seenNote: String {
         L("地名は、公開の写真と同じ撮影地のときだけ出ます。",
           "Place names appear only when they match a public photo\u{2019}s location.")
     }
 
-    /// 見本の見出し（2026-12-10: オンかオフかはすぐ上の入切で分かるので言わない。前は11pt の眉で2行に折れていた）
+    /// 見本の見出し（オンかオフかはすぐ上の入切で分かるので言わない）
     static var seenEyebrow: String { L("ほかの人からの見え方", "How others see it") }
 
-    /// 「ほかの人には出さないもの」の要点（2026-12-10・すれちがい乗車券と同じ「要点と、くわしく」の形）
+    /// 「ほかの人には出さないもの」の要点（すれちがい乗車券と同じ「要点と、くわしく」の形）
     static var neverShownSummary: [String] {
         [L("サポーター証の番号、受け取った乗車券", "Your supporter number, tickets you received"),
          L("硬貨、手持ちのラベル、部品箱", "Coins, labels in your pocket, the parts box"),
@@ -203,7 +202,7 @@ struct TrunkPrivacyPreview: View {
                     .accessibilityAddTraits(.isHeader)
                 seen
             }
-            // 2026-12-10 判断（設定の案 A）: 3行の要点と「くわしく」（すれちがい乗車券と同じ形）。
+            // 3行の要点と「くわしく」（すれちがい乗車券と同じ形）。
             // 細かい点（始めた年月・相手の写真と名前・新しいラベルの印・ラベルを押しても出ない・ブロックした人）は
             // 「くわしく」から開くプライバシーポリシーの第5条（owner 了承）
             SettingsGroup(L("ほかの人には出さないもの", "Never shown to others")) {

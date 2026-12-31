@@ -1,7 +1,7 @@
 import Foundation
 import UIKit
 
-// サポーター証の絵（板 64・板 Badge3D・2026-10-09）。
+// サポーター証の絵（板 64・板 Badge3D）。
 //
 // **SwiftUI を読まない**（`MedalTextures` と同じ理由）。表は素材の絵（`supporter-card-front`）に
 // 名前・@ユーザー名・番号・MEMBER SINCE を重ねて1枚にする。画面の札も、手に取って回す
@@ -53,7 +53,7 @@ struct SupporterCardFace: Equatable {
     let handle: String?
     let number: Int
     let since: String?
-    /// 番号を刷るか（2026-10-18: 人のトランクの会員証は名前とサポーター証の絵だけ。番号と始めた年月は出さない）
+    /// 番号を刷るか（人のトランクの会員証は名前とサポーター証の絵だけ。番号と始めた年月は出さない）
     var showsNumber = true
 
     /// 番号の行（「No. 0001」）。刷らない札（人のトランクの会員証）は nil——表の絵・回す画面の行・読み上げの

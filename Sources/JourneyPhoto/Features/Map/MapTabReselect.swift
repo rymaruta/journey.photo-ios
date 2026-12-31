@@ -1,7 +1,7 @@
 import Foundation
 
 /// 地図を開いたまま下の「マップ」をもう一度押したときに、何をするか
-/// （`TabRouter.mapLocateRequests`・owner の依頼 2026-09-27）。
+/// （`TabRouter.mapLocateRequests`）。
 ///
 /// 目的地までスクロールしたあと、現在地のボタンを探さずに戻れるように。
 /// **現在地のボタンと違い、押すたびに段を進めない**——札を押すたびに

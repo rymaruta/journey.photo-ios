@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 写真の一覧の段の部品（投稿とストーリーで同じもの・2026-11-18 判断・案 B1）。
+/// 写真の一覧の段の部品（投稿とストーリーで同じもの・案 B1）。
 ///
 /// 見出しの行（左にガラスの丸の「閉じる」、真ん中に題、右に「アルバム」「選択」）、許可を増やす1行、
 /// 一覧の上の入口のチップ。どちらの画面もここから組む（写しを作らない）
@@ -36,18 +36,8 @@ struct LibraryPickHeader: View {
                 .padding(.horizontal, 110)
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 0) {
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(WebTheme.foreground)
-                        .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                        .jpGlass(in: Circle())
-                        // 角の物は当たりを角の側へ広げる（見た目はそのまま・`CornerTapArea`）
-                        .cornerTapArea(.topLeading)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Labels.Common.close)
-                .accessibilityIdentifier("\(idPrefix).close")
+                GlassCornerButton(corner: .topLeading, font: .body.weight(.semibold), action: onClose)
+                    .accessibilityIdentifier("\(idPrefix).close")
                 Spacer(minLength: 0)
                 if let onAlbums {
                     Button(action: onAlbums) {
@@ -283,13 +273,9 @@ struct TripDraftWatch: ViewModifier {
     }
 }
 
-/// 一覧の下の「投稿 | ストーリー」（ガラスのカプセル 260×56・字 15 600。寸法は `CreateFlowRules.capsuleWidth` の注記）。
-///
-/// **選んでいる側は真鍮の塗り（`accentFill` #B8955A）に墨の字**（2026-12-04 判断・owner「どっち選んでるかわからないよ。。
-/// デザインの真鍮の色とかにしたらわかりやすい」）。前は #2C2C2E（`surface8`）の塗りに白の字で、ガラス越しの暗い写真の上では
-/// 選んでいない側（灰の字）との差がほとんど見えなかった。板は「真鍮は写真、ガラスの上に置かない」だが、それは細い字や線が
-/// 写真の色に溶けるため。ここは字ではなく塗りの面で、上の字（墨）は塗りに対して 7.11:1（`accentFill` の決まり）なので、
-/// 下の写真の色によらず読める。owner の好み（デザインの箇所は白より真鍮）を板より先にする（CLAUDE.md）
+/// 一覧の下の「投稿 | ストーリー」（ガラスのカプセル。寸法は `CreateFlowRules.capsuleWidth` の注記）。
+/// **選んでいる側は真鍮の塗り（`accentFill`）に墨の字**（灰の塗りでは選んでいない側との差が見えない）。
+/// 「写真、ガラスの上に真鍮を置かない」は細い字や線の決まりで、塗りの面は下の写真の色によらず読める
 struct CreateModeSwitcher: View {
 
     /// 選んでいる側の塗りと字（`StoryV2DesignTests` が見張る）

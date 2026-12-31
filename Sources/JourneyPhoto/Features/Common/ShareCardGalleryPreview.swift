@@ -2,20 +2,14 @@ import SwiftUI
 import UIKit
 import CoreLocation
 
-/// UI テストで共有カードの書き出し画像を全部の型 × 比で撮るための見本の画面（Debug のみ・`-JPPreviewShareCards YES`・2026-11-14）。
+/// UI テストで共有カードの書き出し画像を全部の型 × 比で撮るための見本の画面（Debug のみ・`-JPPreviewShareCards YES`）。
 ///
 /// アプリに入っている見本の写真（`PreviewUploadSample.assetName`）を、ふつうの中身と長い中身（`Sample`）で書き出し、1枚ずつ出す。
 /// 「次へ」で次の組み合わせ。ログインも通信も要らない（見本の利用者や見本の通信を使わない）。Release では出ない
 struct ShareCardGalleryPreview: View {
     static let launchKey = "JPPreviewShareCards"
 
-    static var isRequested: Bool {
-        #if DEBUG
-        return UserDefaults.standard.bool(forKey: launchKey)
-        #else
-        return false
-        #endif
-    }
+    static var isRequested: Bool { GalleryPreviewPager.isRequested(launchKey) }
 
     struct Combo {
         let style: SignatureShareCardRenderer.Style
@@ -31,8 +25,7 @@ struct ShareCardGalleryPreview: View {
         }
     }
 
-    /// 中身の見本（ふつう・長い名前と撮影地と機材・座標の無い写真）。
-    /// `nocoords` は座標が無く撮影地の文字が「金沢市, 石川県」の写真（2026-11-19: 金沢市の代表点に地図を出す・
+    /// 中身の見本（ふつう・長い名前と撮影地と機材・座標の無い写真）。`nocoords` は座標が無く撮影地の文字が「金沢市, 石川県」の写真（金沢市の代表点に地図を出す・
     /// `Credit.mapCoordinate`）。地図を描く型だけ撮る。前からの組み合わせの番号を変えないよう最後に足す
     enum Sample: String, CaseIterable { case normal, long, nocoords }
 
@@ -72,46 +65,12 @@ struct ShareCardGalleryPreview: View {
             takenDay: TripBook.utcCalendar.date(from: DateComponents(year: 2026, month: 10, day: 10)))
     }
 
-    @State private var index = 0
-    @State private var image: UIImage?
-
-    private var combo: Combo { Self.combos[min(index, Self.combos.count - 1)] }
+    static func render(_ combo: Combo) async -> Data? {
+        guard let photo = UIImage(named: PreviewUploadSample.assetName)?.jpegData(compressionQuality: 0.92) else { return nil }
+        return await SignatureShareCardRenderer.render(photo, credit: credit(combo.content), ratio: combo.ratio, style: combo.style)
+    }
 
     var body: some View {
-        VStack(spacing: 12) {
-            Text("\(index) \(combo.name) \(image == nil ? "…" : "ready")")
-                .font(JPFont.caption)
-                .foregroundStyle(WebTheme.text3)
-                .accessibilityIdentifier("shareCardGallery.label")
-            Group {
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .accessibilityLabel(combo.name)
-                        .accessibilityIdentifier("shareCardGallery.card")
-                } else {
-                    ProgressView()
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Button(L("次へ", "Next")) {
-                image = nil
-                index += 1
-            }
-            .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
-            .disabled(index + 1 >= Self.combos.count)
-            .accessibilityIdentifier("shareCardGallery.next")
-        }
-        .padding(.vertical, 8)
-        .background(Color.black)
-        .task(id: index) {
-            let combo = self.combo
-            guard let photo = UIImage(named: PreviewUploadSample.assetName)?.jpegData(compressionQuality: 0.92) else { return }
-            let data = await SignatureShareCardRenderer.render(photo, credit: Self.credit(combo.content),
-                                                               ratio: combo.ratio, style: combo.style)
-            guard !Task.isCancelled else { return }
-            image = data.flatMap(UIImage.init(data:))
-        }
+        GalleryPreviewPager(identifier: "shareCardGallery", names: Self.combos.map(\.name)) { await Self.render(Self.combos[$0]) }
     }
 }

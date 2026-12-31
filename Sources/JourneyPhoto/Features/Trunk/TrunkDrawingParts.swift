@@ -1,6 +1,6 @@
 import SwiftUI
 
-// 旅のトランクの描く部品（モック Trunk・Label の CSS を SwiftUI に移すための小さな道具・2026-10-17）。
+// 旅のトランクの描く部品（モック Trunk・Label の CSS を SwiftUI に移すための小さな道具）。
 // 色と数は `Core/Text/TrunkDesign.swift`・`TrunkLabelDesign.swift`、絵は `TrunkArtwork.swift`。
 
 extension Color {
@@ -99,7 +99,7 @@ struct TrunkStripes: View {
 
     private var drawn: some View {
         Canvas { ctx, size in
-            // 測る起動のときだけ、描いた回数と時間を数える（`TrunkPerfMeter`・2026-11-11・測るだけ）
+            // 測る起動のときだけ、描いた回数と時間を数える（`TrunkPerfMeter`・測るだけ）
             TrunkPerfMeter.measure("CvStripes") {
                 let w = Double(size.width), h = Double(size.height)
                 // 回した縞は対角線ぶん広く描いて回す（中心で回す）
@@ -143,7 +143,7 @@ struct TrunkGrain: View {
 
     private var drawn: some View {
         Canvas { ctx, size in
-          // 測る起動のときだけ、描いた回数と時間を数える（`TrunkPerfMeter`・2026-11-11・測るだけ）
+          // 測る起動のときだけ、描いた回数と時間を数える（`TrunkPerfMeter`・測るだけ）
           TrunkPerfMeter.measure("CvGrain") {
             let w = Double(size.width), h = Double(size.height)
             for dot in dots {
@@ -215,7 +215,7 @@ struct TrunkArtCanvas: View {
 
     private var drawn: some View {
         Canvas { ctx, size in
-          // 測る起動のときだけ、描いた回数と時間を数える（`TrunkPerfMeter`・2026-11-11・測るだけ）
+          // 測る起動のときだけ、描いた回数と時間を数える（`TrunkPerfMeter`・測るだけ）
           TrunkPerfMeter.measure("CvArt") {
             let w = Double(size.width), h = Double(size.height)
             let k = fit ? min(w / viewBox.w, h / viewBox.h) : w / viewBox.w

@@ -7,7 +7,7 @@ enum SiteLinkTarget {
     case person(String)
 }
 
-/// 開く写真（サイトのリンク、会話の写真の札・札 #545 の第2段・2026-12-16）。写真の id で同じものとみなす（`PageBox` が同じ頁かを比べる）
+/// 開く写真（サイトのリンク、会話の写真の札・札 #545 の第2段）。写真の id で同じものとみなす（`PageBox` が同じ頁かを比べる）
 struct LinkedPhoto: Equatable {
     let photo: Photo
     let fromPublicFeed: Bool
@@ -15,7 +15,7 @@ struct LinkedPhoto: Equatable {
     static func == (a: LinkedPhoto, b: LinkedPhoto) -> Bool { a.photo.id == b.photo.id }
 }
 
-/// 開く観光スポットの頁（サイトのリンク、見頃のお知らせ・2026-11-15 札 #618）。綴りで同じものとみなす
+/// 開く観光スポットの頁（サイトのリンク、見頃のお知らせ）。綴りで同じものとみなす
 struct RequestedSpot: Equatable {
     let spot: OfficialSpot
     /// 「近くの観光スポット」を引く索引（`OfficialSpotView.spots`）
@@ -84,8 +84,7 @@ enum SiteLinkFinder {
     }
 }
 
-/// 会話の本文にあるサイトのリンク（写真・人・観光スポットなど）を、Safari に出さずに会話の上に積む（2026-12-21・
-/// 1対1とグループで同じ）。アプリで開けない頁とほかのサイトは、今までどおり Safari で開く
+/// 会話の本文にあるサイトのリンク（写真・人・観光スポットなど）を、Safari に出さずに会話の上に積む（1対1とグループで同じ）。アプリで開けない頁とほかのサイトは、今までどおり Safari で開く
 struct ConversationLinks: ViewModifier {
     /// 1対1の会話の相手（この人の頁と写真から「メッセージ」を押したら、元の会話へ戻る）
     var peerId: String? = nil

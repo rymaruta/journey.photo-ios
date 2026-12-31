@@ -1,15 +1,11 @@
 import Foundation
 import Combine
 
-/// 写真から行き先を選ぶ画面の状態（`TripPickerView`・`TripPickerDraftView`）。
+/// 写真から行き先を選ぶ画面の状態。札の山（`TripPicker.deck`）を1枚ずつめくり、**行きたい／見送る**を積む。
+/// 積んだ順に「ひとつ戻す」で戻せる。下書きは選んだ場所から**毎回作り直す**。
 ///
-/// 札の山（`TripPicker.deck`）を1枚ずつめくり、**行きたい／見送る**を積む。
-/// 積んだ順に「ひとつ戻す」で戻せる。下書きは選んだ場所から**毎回作り直す**
-/// （地域で束ねる・日へ割り振るのは `TripPicker`）。
-///
-/// 「行きたい」への出し入れ（`WishlistSync`）は画面が呼ぶ。ここは**1本ずつ流す列**
-/// （`enqueueWish`）だけを持つ——入れる途中で「ひとつ戻す」を押すと、外す要求が
-/// 送信中の印（`isSending`）で捨てられ、戻したのに「行きたい」に残っていた、を防ぐ。
+/// 「行きたい」への出し入れ（`WishlistSync`）は画面が呼ぶ。ここは**1本ずつ流す列**（`enqueueWish`）だけを持つ
+/// ——入れる途中で「ひとつ戻す」を押すと、外す要求が送信中の印（`isSending`）で捨てられ、「行きたい」に残ってしまう
 @MainActor
 final class TripPickerModel: ObservableObject {
 
@@ -31,7 +27,7 @@ final class TripPickerModel: ObservableObject {
     @Published private(set) var decisions: [Decision] = [] { didSet { onPickedChange?() } }
     /// 下書きで「このプランから外す」を押した場所（`spotId`）。**「行きたい」からは外さない**
     @Published private(set) var removed: Set<String> = [] { didSet { onPickedChange?() } }
-    /// 選んだ場所（`picked`）が変わりうるとき（作る流れが下書きに映す・2026-11-10 札 #521）
+    /// 選んだ場所（`picked`）が変わりうるとき（作る流れが下書きに映す）
     var onPickedChange: (() -> Void)?
     /// 詳細（写真・季節の文）を一度頼み終えた場所（`spotId`・`applyDetails`）。
     /// 頼み終えても写真が無い札は読み込み中の輪を止める（`TripPicker.cardFace`）
@@ -76,10 +72,7 @@ final class TripPickerModel: ObservableObject {
     func addedGeneration(_ spotId: String) -> Int { addGeneration[spotId] ?? 0 }
 
     /// 戻して「行きたい」から外せた。**次に控えに入っていたら、それは他で入れたもの**。
-    ///
-    /// 🔴 **戻した後にまた足していたら消さない。** 印は押した時点で付け、外した結果は列の
-    /// 順で後から返る——行きたい→戻す→すぐ行きたい、で後の「行きたい」の印まで消し、次の
-    /// 戻す→行きたいで「前から」と読んで足さずに外していた（a5d8fb4 の回帰）
+    /// 🔴 **戻した後にまた足していたら消さない。** 外した結果は列の順で後から返るので、後の「行きたい」の印まで消える
     func unmarkAdded(_ spotId: String, generation: Int) {
         guard addGeneration[spotId] ?? 0 == generation else { return }
         addedHere.remove(spotId)
@@ -107,8 +100,7 @@ final class TripPickerModel: ObservableObject {
     ///   - excluding: もう「行きたい」に入っている鍵。**開いた時点の写し**を渡す
     ///     （選んでいる間に入れた鍵で山を作り直さない）
     ///   - seed: 混ぜ方の種（画面は開くたびに新しく作る）
-    ///   - fallbackExcluding: `excluding` で山が空になったときに使い直す鍵（撮影スポットを払う画面・2026-11-11:
-    ///     前に見送った札を除いて空になったら、「行きたい」だけを除いて最初から）。使い直したら `restarted` が立つ
+    ///   - fallbackExcluding: `excluding` で山が空になったときに使い直す鍵（撮影スポットを払う画面、「行きたい」だけを除いて最初から）。使い直したら `restarted` が立つ
     func load(fetch: () async throws -> [OfficialSpot], excluding: Set<String>, seed: UInt64,
               fallbackExcluding: Set<String>? = nil) async {
         guard status != .loaded else { return }

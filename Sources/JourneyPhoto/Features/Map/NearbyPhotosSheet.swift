@@ -8,8 +8,8 @@ import SwiftUI
 /// ⚠️ 座標は保存時に**約1kmへ丸めてある**ので、モックの「500m以内」は
 /// 出せない。**持っていない精度を言わない**——出すのは「約Nkm」と件数。
 ///
-/// **1.1.83 の案（2026-11-12 判断）**: 系統の List（灰の区切り・青の「閉じる」・灰のセグメント）をやめ、アプリの黒と
-/// 真鍮にそろえた。写真は、ほかの一覧と同じ組み（切らずに大きく・`PhotoGrid`・2026-12-28）で、距離は写真のすぐ下の字。範囲は絞り込みの
+/// **1.1.83 の案**: 系統の List（灰の区切り・青の「閉じる」・灰のセグメント）をやめ、アプリの黒と
+/// 真鍮にそろえた。写真は、ほかの一覧と同じ組み（切らずに大きく・`PhotoGrid`）で、距離は写真のすぐ下の字。範囲は絞り込みの
 /// 丸チップ（板 03）、閉じるは白の字。0 件は「広げる」の一手、読めていないときは「無い」と分けて言う
 struct NearbyPhotosSheet: View {
 
@@ -20,14 +20,10 @@ struct NearbyPhotosSheet: View {
     /// 読むのに失敗した回の「もう一度」（地図が読み直す）。nil なら出さない（読み込み中）
     var onRetry: (() -> Void)? = nil
 
-    @EnvironmentObject private var hidden: ModerationStore
     @State private var radius = NearbyPhotos.defaultRadius
     /// 🔴 シートの中の詳細でブロック／通報して戻ったら落とす。**戻ったとき
     /// （`onAppear`）だけ**写しを取り直す（見ている最中に絞ると詳細が閉じる）
     @State private var dropped: ModerationSnapshot?
-    /// 戻るスワイプ途中の `onAppear` で行を消さない印（`FrontConfirm`）
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
 
     private var found: [(photo: Photo, km: Double)] {
         NearbyPhotos.photos(dropped?.visible(photos) ?? photos, near: center, withinKm: radius)
@@ -42,27 +38,9 @@ struct NearbyPhotosSheet: View {
                 }
                 .padding(.bottom, JPSpace.xl)
             }
-            .onAppear {
-                switch front.appear() {
-                case .first:
-                    dropped = hidden.snapshot
-                case .returning:
-                    frontSettle?.cancel()
-                    frontSettle = Task {
-                        try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                        guard !Task.isCancelled, front.confirm() else { return }
-                        dropped = hidden.snapshot
-                    }
-                }
-            }
-            .onDisappear {
-                frontSettle?.cancel()
-                frontSettle = nil
-                front.disappear()
-            }
+            .frontModeration($dropped)
             .webScreen()
-            // 閉じるは左上のシートの「閉じる」（2026-11-13 owner 承認・#187。前は右上の白の字）。
-            // 2026-12-06 判断（札 #779・PR #845 の Mac）: 上のバーに置くと iOS が高さを決め、36pt だった。
+            // 閉じるは左上のシートの「閉じる」。上のバーに置くと iOS が高さを決め、36pt だった。
             // 見出しの行（`jpSheetHeader`）のガラスの「閉じる」にする
             .jpSheetHeader(L("近くの写真", "Photos near me"), closeIdentifier: "nearby.close")
         }
@@ -84,8 +62,7 @@ struct NearbyPhotosSheet: View {
 
     @ViewBuilder
     private var content: some View {
-        // 2026-12-14 軽量化・札 #899: 距離を測って並べる計算（全部の写真）は、描き直し1回につき1回だけ。
-        // 前は空の判定、見出しの件数、並び、マスごとの前後の写真で何度も測り直していた（見た目は同じ）
+        // 距離を測って並べる計算（全部の写真）は、描き直し1回につき1回だけ。
         let found = self.found
         if photos.isEmpty && couldNotLoad {
             // 🔴 **「無い」と「取れていない」を分ける。**

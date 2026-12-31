@@ -1,24 +1,17 @@
 import SwiftUI
 
-/// 写真で分かった県（札 #763）。**出す所はここ1つ。** 行った県の画面（`VisitedMapModel.applyPhotos`）・
-/// スタンプ帳（`StampBookModel`）・マイページの札（`readsPhotoPrefectures`）は、自分の写真を読んだら結果をここへ書く。
-/// マイページの「行った県」の札と画面の地図は、ここを読む。
+/// 写真で分かった県。**出す所はここ1つ。** 行った県の画面・スタンプ帳・マイページの札は、自分の写真を読んだら結果をここへ書き、
+/// 札と地図はここを読む（別々に出すと、投稿したあとに数が食い違う）。
+/// 観光スポットの索引が読めなかった回も、同じ当て方（撮影地の文字と座標・`resolve`）にそろえる。
 ///
-/// 2026-12-28 判断（owner の報告「行った県だけ — のまま」）: 札はスタンプ帳の読み込みを待っていて、それが取り消された・
-/// 1回読めなかっただけで「—」が残った。札はもう読み終えている自分の写真から、ここで県を出す（`read`）
-///
-/// 2026-11-29 判断（確かめ役の指摘 3）: 前は画面とスタンプ帳がそれぞれ県を出していた。マイページの札は
-/// スタンプ帳の分（この起動で1回だけ読む）を見ていたので、投稿したあとに画面で数が増えても、札は古いままだった。
-/// 観光スポットの索引が読めなかった回も、どちらも同じ当て方（撮影地の文字と座標・`resolve`）にそろえる。
-///
-/// 同じ起動の間だけ覚える。端末には書かない（写真の県は開くたびに自分の写真から出し直す）。1人分だけ
+/// 同じ起動の間だけ覚える。端末には書かない。1人分だけ
 @MainActor
 final class VisitedPhotoPrefectures: ObservableObject {
 
     static let shared = VisitedPhotoPrefectures()
 
     @Published private(set) var prefectures: [String] = []
-    /// 読み終えた人。**これも知らせる**——0県の人は `prefectures` が空のまま変わらず、札が骨組みから替わらない（2026-12-29）
+    /// 読み終えた人。**これも知らせる**——0県の人は `prefectures` が空のまま変わらず、札が骨組みから替わらない
     @Published private(set) var userId: String?
 
     /// 自分の写真から写真の県を出す（JIS の順）。数える写真はメダルと同じ（`PrefectureResolver.found`）。
@@ -79,7 +72,7 @@ final class VisitedPhotoPrefectures: ObservableObject {
     }
 
     /// その人の写真の県を、この起動で読み終えたか（0県でも読み終えていれば true）。
-    /// マイページの旅の記録の一行は、読み終えるまで行った県の数を骨組みにする（「0 / 47」から跳ねない・札 #794）
+    /// マイページの旅の記録の一行は、読み終えるまで行った県の数を骨組みにする（「0 / 47」から跳ねない）
     func hasRead(for userId: String?) -> Bool {
         guard let userId else { return false }
         return userId == self.userId

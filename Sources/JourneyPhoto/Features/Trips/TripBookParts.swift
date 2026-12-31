@@ -1,14 +1,13 @@
 import SwiftUI
 
-/// 開いた一冊の部品（札 #859・2026-12-09 owner 承認・案の頁「今の一冊を、細部まで磨く」）。
+/// 開いた一冊の部品（案の頁「今の一冊を、細部まで磨く」）。
 /// 投稿した一冊（`TripBookView`）と端末の一冊（`DeviceTripBookView`）で同じ部品を使う。決まりと数は `TripBookReading`。
 ///
 /// 上のバー・いまの日の表示・読んでいる所は `TripBookChrome`
 
 // MARK: - 表紙
 
-/// 表紙。写真は**切らずに全体**を見せ、眉、題、期間は写真の下の黒い地に置く（2026-12-28 owner「写真に字を重ねない」・板 TripBook。
-/// 前は 3:4 に切った写真の上に、黒い陰を敷いて字を重ねていた）。
+/// 表紙。写真は**切らずに全体**を見せ、眉、題、期間は写真の下の黒い地に置く（板 TripBook）。
 /// - 写真は画面の上端（状態バーの裏）から。高さは写真の形どおりで上限は 3 対 4（板の 390×520・`SpotScreen.HeroFit.bookCover`）。それより縦長の写真は左右を黒く空ける
 /// - 枠の形は開いた時に決めて変えない（大きな写真が後から届いても、下の題は動かない・`SpotScreen.heroShape`）
 /// - 題は2行まで、括弧の前で折る。`badge` は期間の横（入らなければ下）
@@ -100,10 +99,7 @@ struct TripBookOwnerRow: View {
                     .foregroundStyle(WebTheme.text)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(JPFont.caption.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: JPFont.caption.weight(.semibold))
             }
             .frame(minHeight: 52)
             .contentShape(Rectangle())
@@ -194,7 +190,7 @@ struct TripBookFigureRow: View {
 /// 行を押すと、その日の見出しへ飛ぶ。**2か所以上のときだけ**（呼ぶ側が `isEmpty` で出し分ける）
 ///
 /// 写真が足りる旅（`trace`）では、図の上に写真の窓を出し、線を指でなぞると写真が旅の順にめくれる
-/// （2026-12-22・`TripRouteTrace`、`TripTraceModel`、`TripRouteTraceViews`）
+/// （`TripRouteTrace`、`TripTraceModel`、`TripRouteTraceViews`）
 struct TripBookRouteCard: View {
     let stops: [TripBook.RouteStop]
     /// 「ROUTE 128 km」。距離が出せない旅は nil（行ごと出さない）
@@ -314,19 +310,14 @@ struct TripBookRouteCard: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .font(JPFont.caption.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: JPFont.caption.weight(.semibold))
             }
             .padding(.horizontal, 2)
             .frame(minHeight: Self.rowHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
         .accessibilityLabel("\(index + 1)\u{2002}\(Self.spokenDay(stop.day))\u{2002}\(LocationMatch.display(stop.place))")
         .accessibilityHint(L("その日へ移ります", "Goes to that day"))
         .accessibilityIdentifier("trips.stop.\(index + 1)")
@@ -531,9 +522,7 @@ struct TripBookColophon: View {
                 .padding(.top, JPSpace.xxs)
         }
         .padding(.top, JPSpace.xl)
-        .overlay(alignment: .top) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.top)
         // 終わりの所が近づいたら、いまの日の表示を下げる
         .onGeometryChange(for: Bool.self) { proxy in
             // 見えている高さ。取れないとき（スクロールの外）は、終わりとみなさない
@@ -543,7 +532,7 @@ struct TripBookColophon: View {
         } action: { near in
             reading?.end(near: near)
         }
-        // 2026-12-09 判断（Mac run 2249）: 入れ物にだけ識別子を付ける。`.contain` が無いと、識別子が中のボタンにまで
+        // 入れ物にだけ識別子を付ける。`.contain` が無いと、識別子が中のボタンにまで
         // 移り「棚に戻る」「前と次の一冊」が `trips.colophon` になって見つからなかった
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trips.colophon")

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 初回に一度だけ出す同意画面（板 LegalGate・2026-12-29）。
+/// 初回に一度だけ出す同意画面（板 LegalGate）。
 ///
 /// 上に写真の低い帯、その下の黒い地にロゴ、明朝の見出し、3つの体験、安心の札。規約とプライバシーのリンクと
 /// 同意のボタンは下に留まる。**ふだんの大きさの iPhone では、送らなくても全部が1画面に入る**——写真の帯が残りの高さに
@@ -12,10 +12,8 @@ struct LegalGateView: View {
     @EnvironmentObject private var consent: LegalConsent
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// 上に敷く写真。**アプリに同梱した作例写真から選ぶ**（`LegalGateLayout.heroAsset`・2026-10-21 判断）。
-    /// 前は公開一覧の控え（`PhotoSnapshotStore`）の先頭を借りていて、スーパーの袋入りのぶどうが
-    /// いちばん大きく出た（run 609 の 01）。新しく入れた直後（控えが空）は黒のままだった。
-    /// 同梱の写真なら、同意の前に通信せず、初めての起動でも必ず出る
+    /// 上に敷く写真。**アプリに同梱した作例写真から選ぶ**（`LegalGateLayout.heroAsset`）。
+    /// 同意の前に通信せず、初めての起動でも必ず出る
     private let heroAsset = LegalGateLayout.heroAsset()
     /// 写真の下の中身の高さ（写真の帯の高さを決める）
     @State private var contentHeight: CGFloat = 0
@@ -98,7 +96,7 @@ struct LegalGateView: View {
 
     private var heading: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // 改行は「写真から、／次の旅が始まる。」に固定（2026-10-21・run 609 の 01 で「次の旅／が始まる。」と
+            // 改行は「写真から、／次の旅が始まる。」に固定（run 609 の 01 で「次の旅／が始まる。」と
             // 語の途中で折れていた）。字は一言（`Labels.Brand.tagline`）と同じ
             Text(Labels.Brand.taglineLines)
                 .font(JPFont.display(32, relativeTo: .largeTitle)).foregroundStyle(WebTheme.text).accessibilityAddTraits(.isHeader).fixedSize(horizontal: false, vertical: true)
@@ -124,7 +122,7 @@ struct LegalGateView: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(L("安心して写真を楽しむために", "For a safe photo community"), systemImage: "shield")
                 .font(.footnote.weight(.semibold)).foregroundStyle(WebTheme.accent)
-            // 2026-11-25 判断（審査 1.2 の差し戻し・札 #604）: 「一切許さない」と「消す・止める」を先に、太い白の字で言う。
+            // 「一切許さない」と「消す・止める」を先に、太い白の字で言う。
             // 前は「認めません」だけで、審査で「不適切な内容と嫌がらせを許さないと規約に明記して」と言われた
             Text(LegalGateText.zeroTolerance)
                 .font(JPFont.footnote.weight(.semibold)).lineSpacing(LegalGateLayout.lineGap).foregroundStyle(WebTheme.text).fixedSize(horizontal: false, vertical: true)
@@ -153,7 +151,7 @@ struct LegalGateView: View {
         }
     }
 
-    /// 押すと何に同意するのかを、ボタンの上で言う（審査 1.2: 登録・ログインの前に規約へ同意させる・2026-11-25）
+    /// 押すと何に同意するのかを、ボタンの上で言う（審査 1.2: 登録・ログインの前に規約へ同意させる）
     private var agreeNote: some View {
         Text(LegalGateText.agreeNote)
             .font(JPFont.caption).foregroundStyle(WebTheme.text3).fixedSize(horizontal: false, vertical: true)
@@ -208,10 +206,8 @@ enum LegalGateLayout {
     /// 主ボタン: 写真のある画面なので白（CLAUDE.md）
     static let agreeStyle = JPPillStyle.main(onPhoto: true)
 
-    /// 上に敷く写真の候補（2026-10-21 判断）。アプリに同梱した構図の作例写真（すべて CC0 の実写真・
-    /// 出典は `Tools/composition-examples/photo-sources.json`）のうち、横長の帯に切っても旅の写真に
-    /// 見えるもの: 新倉山浅間公園の忠霊塔と富士山・山あいの湖・防波堤の灯台と夕空・アタカマの塩湖。
-    /// 八坂の塔（人の後ろ姿が大きく写る）は、いちばん大きな写真には使わない（確かめ役の見直し）
+    /// 上に敷く写真の候補。同梱した構図の作例写真（すべて CC0 の実写真・`Tools/composition-examples/photo-sources.json`）のうち、
+    /// 横長の帯に切っても旅の写真に見えるもの。人が大きく写る写真は使わない
     static let heroAssets = ["composition-ai-rootRectangle", "composition-ai-ratio16x9", "composition-ai-thirds",
                              "composition-ai-phiGrid"]
 
@@ -222,7 +218,7 @@ enum LegalGateLayout {
     }
 }
 
-/// 同意の画面の言葉（2026-11-25・審査 1.2 の差し戻し・札 #604）。試験で見張る。
+/// 同意の画面の言葉（審査 1.2 の差し戻し）。試験で見張る。
 ///
 /// 審査の指摘: 「登録・ログインの前に利用規約（EULA）へ同意させ、規約に不適切な投稿と嫌がらせを一切許さないと書くこと」。
 /// サイトの規約（`/terms` の 4 節の頭）と同じ中身を、ここでも短く言う
@@ -232,16 +228,14 @@ enum LegalGateText {
         L("不適切な投稿や、ほかの人へのいやがらせは一切許しません。違反した投稿は削除し、投稿した人の利用を止めます。",
           "We have zero tolerance for objectionable content and abusive users. Posts that break these rules are removed, and the people who posted them are banned.")
     }
-    /// 通報とブロックの場所。
-    /// 2026-12-10 判断（長い説明の移し先）: 撮影情報と撮影地の扱いはプライバシーポリシーの3節にあるので、ここでは言わない（下のリンクから読める）
+    /// 通報とブロックの場所。撮影情報と撮影地の扱いはプライバシーポリシーの3節にあるので、ここでは言わない（下のリンクから読める）
     static var howToReport: String {
         L("写真、コメント、プロフィール、メッセージの「…」から、通報とブロックができます。",
           "You can report or block from the \u{2026} menu on any photo, comment, profile or message.")
     }
     /// 主ボタン（何に同意するかをボタンの字で言う）
     static var agree: String { L("利用規約に同意してはじめる", "Agree to the Terms and start") }
-    /// ボタンの上の注記（審査 1.2: 押すと何に同意するかを、ボタンの前で言う）。
-    /// 2026-12-10 判断（長い説明の移し先）: すぐ下のボタンの字の繰り返しと「ログインや登録の前に」を消し、一文にした
+    /// ボタンの上の注記（審査 1.2: 押すと何に同意するかを、ボタンの前で言う）。すぐ下のボタンの字の繰り返しと「ログインや登録の前に」を消し、一文にした
     static var agreeNote: String {
         L("押すと、利用規約とプライバシーポリシーに同意したことになります。",
           "By tapping below, you agree to the Terms of Use (EULA) and the Privacy Policy.")

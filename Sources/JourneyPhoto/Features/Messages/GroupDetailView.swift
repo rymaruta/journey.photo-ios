@@ -1,16 +1,11 @@
 import SwiftUI
 
-/// グループの詳しい画面（2026-11-20・札 #582・案の画面 3「人を足す、抜ける」）。会話の見出し・右の丸い i から積む。
+/// グループの詳しい画面。会話の見出し・右の丸い i から積む。
 ///
-/// - 上に重ねた顔 72・名前（明朝 20）・「名前を付ける」（誰でも変えられる・変えた人の名前が会話に残る）
-/// - 「人を足す」（誰でも・選ぶ画面は新しいメッセージと同じ `DMNewMessageView`）。足せるのは足す人がフォローしている人
-/// - 下は「メンバー」と「このグループの設定」の2つの見出しで分け、それぞれ角丸の束にする（板 GroupDetail・2026-12-29）。
-///   「グループを抜ける」は別の束に離す
-/// - メンバー（作った人に「作った人」の札・自分がブロックした人に「ブロック中」）と招待中の人
+/// - 名前は誰でも変えられる（変えた人の名前が会話に残る）。「人を足す」も誰でも。足せるのは足す人がフォローしている人
 /// - **外せるのは作った人だけ**: 人の行を左に払うと「外す」（確かめは出す・外された人は自分で戻れない）
-/// - 知らせ（このグループだけ止められる・既定はオン・設定の画面には足さない）・通報・グループを抜ける（確かめは出す）
-///
-/// 色: 危険の行は板の danger（`WebTheme.danger`）。確かめのダイアログは系統の部品のまま（板の決まり）
+/// - 知らせ（このグループだけ止められる・設定の画面には足さない）・通報
+/// - 「グループを抜ける」は別の束に離す（確かめは出す）
 struct GroupDetailView: View {
 
     let groupId: String
@@ -35,7 +30,7 @@ struct GroupDetailView: View {
     @State private var notice: String?
     @State private var showRename = false
     @State private var renameText = ""
-    /// 名前を送れなかった理由（言葉の判定・通信の失敗・2026-12-28）。名前の欄を、打った名前のまま開き直して上に出す
+    /// 名前を送れなかった理由（言葉の判定・通信の失敗）。名前の欄を、打った名前のまま開き直して上に出す
     @State private var renameProblem: String?
     /// この画面が見えているか（上に別の画面を積んだら偽）
     @State private var onScreen = true
@@ -57,7 +52,7 @@ struct GroupDetailView: View {
     var body: some View {
         rows
         .viewTypeBoundary()
-        // 通知、外す、抜けるの行は仲間の一覧の下にあり、押した所から上の一言が見えないので送る（2026-12-22 判断）
+        // 通知、外す、抜けるの行は仲間の一覧の下にあり、押した所から上の一言が見えないので送る
         .jpScrolls(to: Self.errorRow, whenShown: errorMessage)
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -113,7 +108,7 @@ struct GroupDetailView: View {
         .alert(removeTarget.map { L("\($0.name)さんを外しますか？", "Remove \($0.name)?") } ?? "",
                isPresented: Binding(get: { removeTarget != nil }, set: { if !$0 { removeTarget = nil } }),
                presenting: removeTarget) { target in
-            Button(L("外す", "Remove"), role: .destructive) { Task { await remove(target) } }
+            Button(L("外す", "Remove"), role: .destructive) { Task { await remove(target.id, failed: L("外せませんでした", "Couldn't remove")) } }
             Button(Labels.Common.cancel, role: .cancel) {}
         } message: { _ in
             Text(L("外された人は、自分では戻れません。外されるまでの会話は読めます。",
@@ -132,7 +127,7 @@ struct GroupDetailView: View {
         List {
             headerSection
                 .profileListRow()
-            // 名前や知らせを変えられなかった一言は、変えた所（見出し）のすぐ下に出す（一番下だと画面の外で見えなかった・2026-12-12）
+            // 名前や知らせを変えられなかった一言は、変えた所（見出し）のすぐ下に出す（一番下だと画面の外で見えなかった）
             if let errorMessage {
                 DMNoteRow(text: errorMessage, error: true).profileListRow().id(Self.errorRow)
             }
@@ -195,7 +190,7 @@ struct GroupDetailView: View {
                 .swipeActions(allowsFullSwipe: false) {
                     if current.isOwner {
                         Button(role: .destructive) {
-                            Task { await removeInvite(invitee) }
+                            Task { await remove(invitee.id, failed: L("取り消せませんでした", "Couldn't cancel")) }
                         } label: {
                             Label(L("招待を取り消す", "Cancel invite"), systemImage: "xmark")
                         }
@@ -280,8 +275,7 @@ struct GroupDetailView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        // 2026-12-21 判断: 読み上げの「外す」は、払って外せる行（作った人が他人の行を見ているとき）にだけ置く。
-        // 前はどの行にも出ていて、選んでも何も起きない人がいた
+        // 読み上げの「外す」は、払って外せる行（作った人が他人の行を見ているとき）にだけ置く。
         .accessibilityActions {
             if Self.canRemove(member, isOwner: owner, me: auth.userId) {
                 Button(L("外す", "Remove")) { removeTarget = member }
@@ -342,10 +336,7 @@ struct GroupDetailView: View {
                     .font(JPFont.body)
                     .foregroundStyle(WebTheme.text)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron()
             }
             .frame(minHeight: GroupLook.infoRowHeight)
             .contentShape(Rectangle())
@@ -435,57 +426,40 @@ struct GroupDetailView: View {
         }
     }
 
-    private func setMuted(_ muted: Bool) async {
+    /// 送る操作の共通の形: 二重に押させず、終わったら必ず印を下ろし、だめなら訳を出す
+    private func run(failed: String, _ work: @MainActor () async throws -> Void) async {
         guard !working else { return }
         working = true
         defer { working = false }
         errorMessage = nil
         do {
+            try await work()
+        } catch {
+            errorMessage = GroupText.message(for: error, fallback: failed)
+        }
+    }
+
+    private func setMuted(_ muted: Bool) async {
+        await run(failed: L("通知を変えられませんでした", "Couldn't change notifications")) {
             let detail = try await environment.groups.setMuted(groupId, muted)
             if let m = detail.membership { apply(m) }
-        } catch {
-            errorMessage = GroupText.message(for: error, fallback: L("通知を変えられませんでした", "Couldn't change notifications"))
         }
     }
 
-    private func remove(_ member: GroupMember) async {
-        guard !working else { return }
-        working = true
-        defer { working = false }
-        errorMessage = nil
-        do {
-            try await environment.groups.removeMember(groupId, userId: member.id)
+    /// メンバーを外す・招待を取り消す
+    private func remove(_ userId: String, failed: String) async {
+        await run(failed: failed) {
+            try await environment.groups.removeMember(groupId, userId: userId)
             await load()
             if let membership { onChange(membership) }
-        } catch {
-            errorMessage = GroupText.message(for: error, fallback: L("外せませんでした", "Couldn't remove"))
-        }
-    }
-
-    private func removeInvite(_ invitee: GroupInvitee) async {
-        guard !working else { return }
-        working = true
-        defer { working = false }
-        errorMessage = nil
-        do {
-            try await environment.groups.removeMember(groupId, userId: invitee.id)
-            await load()
-            if let membership { onChange(membership) }
-        } catch {
-            errorMessage = GroupText.message(for: error, fallback: L("取り消せませんでした", "Couldn't cancel"))
         }
     }
 
     private func leave() async {
-        guard let me = auth.userId, !working else { return }
-        working = true
-        defer { working = false }
-        errorMessage = nil
-        do {
+        guard let me = auth.userId else { return }
+        await run(failed: L("抜けられませんでした", "Couldn't leave")) {
             try await environment.groups.removeMember(groupId, userId: me)
             onLeft()
-        } catch {
-            errorMessage = GroupText.message(for: error, fallback: L("抜けられませんでした", "Couldn't leave"))
         }
     }
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 「サインインの方法」（札 #601・2026-11-23 owner）。設定の「アカウント」の節の行と、知らせ（プッシュ）から開く。
+/// 「サインインの方法」。設定の「アカウント」の節の行と、知らせ（プッシュ）から開く。
 ///
 /// メールアドレスとパスワード、Apple、Google を1枚の札に並べ、連携している Apple・Google に「解除」。
 /// 解除は取り消せない操作なので確かめのダイアログを出す（CLAUDE.md「聞くのは取り消せない操作だけ」）。
@@ -33,8 +33,7 @@ struct SigninMethodsView: View {
                 .font(JPFont.footnote)
                 .foregroundStyle(WebTheme.text2)
                 .padding(.horizontal, JPSpace.xxs)
-            // 2026-12-21 判断（細かい直し 7b）: 読み込み中は行の骨組み、読めなかったときは「もう一度試す」つきの帯
-            // （ブロックした人の頁と同じ形）。前は真ん中の回る印と、赤い字の下の「もう一度試す」だった
+            // 読み込み中は行の骨組み、読めなかったときは「もう一度試す」つきの帯（ブロックした人の頁と同じ形）。
             if let loadError {
                 ErrorBanner(message: loadError, isBusy: isLoading) { Task { await load() } }
             } else if isLoading && methods.isEmpty {
@@ -107,7 +106,7 @@ struct SigninMethodsView: View {
         .padding(.vertical, 13)
         .frame(minHeight: 54)
         // **行を入れ物の要素にしてから名前を付ける。** 並び（HStack）に直に付けると、中の要素すべてにこの名前が付き、
-        // 「解除」のボタンの `signinMethods.remove.<id>` が上書きされて見つからなかった（Mac run 1771・2026-11-23）
+        // 「解除」のボタンの `signinMethods.remove.<id>` が上書きされて見つからなかった
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("signinMethods.row.\(method.id)")
     }

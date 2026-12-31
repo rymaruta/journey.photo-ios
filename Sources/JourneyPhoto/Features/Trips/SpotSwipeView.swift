@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 撮影スポットを払う全画面（2026-11-11 owner の要望「撮影スポットを払う」の①・`SpotSwipe`）。
+/// 撮影スポットを払う全画面（`SpotSwipe`）。
 ///
 /// 入口はホームの上の札の1枚目（`HomeTopCardView`）。中身は旅行プランの作る流れと同じ
 /// `TripPickerView`（右＝行きたい・左＝見送る・ボタン・読み上げの操作・ひとつ戻す）。
@@ -84,12 +84,12 @@ struct SpotSwipeView: View {
                                actionTitle: SpotSwipe.actionTitle(signedIn: signedIn),
                                action: mainAction,
                                onContinue: { continuedAt = model.decisions.count },
-                               // 未ログインは主ボタンが「新規登録して見る」。ログインは下の文字のボタン（札 #630）
+                               // 未ログインは主ボタンが「新規登録して見る」。ログインは下の文字のボタン
                                secondaryTitle: signedIn ? nil : SpotSwipe.loginTitle,
                                secondaryAction: login)
     }
 
-    /// 未ログインはログインの板を**登録の側**で（札 #630）、ログイン中はこの画面を閉じる（選んだ場所はもう「行きたい場所」に入っている）
+    /// 未ログインはログインの板を**登録の側**で、ログイン中はこの画面を閉じる（選んだ場所はもう「行きたい場所」に入っている）
     private func mainAction() {
         if signedIn {
             dismiss()

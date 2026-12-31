@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 回したときの面（板「旅のトランク」の TrunkFaces・Trunk.dc.html の `face`・2026-10-18 owner 承認）。
+/// 回したときの面（板「旅のトランク」の TrunkFaces・Trunk.dc.html の `face`）。
 ///
 /// 左右の側面（86×268）・上の面と底（360×86）・背面（360×268）を、**正面と同じ素材・縫い目・古び方**で描く。
 /// 重ね方は板の z の順: 地・目・しみ・古び（`TrunkSkin`）→ 縁の擦れ → 絵 → 縁の革・縫い目 → 桟 → 帯 →
@@ -11,9 +11,9 @@ struct TrunkFaceView: View {
     let posts: Int
     let side: TrunkFaceSide
     var parts: TrunkEquipped = .none
-    /// 吊るしているラベルの手荷物タグ（上の面に持ち手からの紐を渡す・#305）
+    /// 吊るしているラベルの手荷物タグ（上の面に持ち手からの紐を渡す）
     var hangTags: [TrunkLooks.Tag] = []
-    /// 背面に貼ったラベル（2026-12-11 背面にもラベルを貼る・背面だけ）。正面の胴と同じく、絵の上・縁の革の下に描く
+    /// 背面に貼ったラベル（背面だけ）。正面の胴と同じく、絵の上・縁の革の下に描く
     var labels: TrunkLabelsLayer?
 
     private var look: TrunkLook { TrunkLooks.look(model, stage: TrunkAging.stage(posts: posts)) }
@@ -45,7 +45,7 @@ struct TrunkFaceView: View {
                 bottomFittings(look, fittings)
                 rivets(look, size)
                 if side == .top {
-                    // 吊るす物の紐（持ち手の下から正面の辺へ・#305）。持ち手より下に描き、付け根を持ち手で隠す
+                    // 吊るす物の紐（持ち手の下から正面の辺へ）。持ち手より下に描き、付け根を持ち手で隠す
                     TrunkHangCords(cords: TrunkFaces.topCords(tags: hangTags, fittings: fittings))
                         .frame(width: size.w, height: size.h)
                 }
@@ -329,7 +329,7 @@ struct TrunkFaceView: View {
         return ZStack(alignment: .topLeading) {
             ForEach(TrunkCorner.allCases, id: \.self) { pos in
                 if let part = fittings.cornerLook {
-                    // 付けた角金具は、どの面でも部品1点の絵と同じ L の字（正面と同じ・#305）
+                    // 付けた角金具は、どの面でも部品1点の絵と同じ L の字（正面と同じ）
                     TrunkMountedCorner(corner: part, pos: pos, size: cs)
                         .offset(x: pos.isLeading ? -1 : size.w - cs + 1, y: pos.isTop ? -1 : size.h - cs + 1)
                 } else {

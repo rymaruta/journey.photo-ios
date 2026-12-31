@@ -2,8 +2,8 @@ import SwiftUI
 
 // MARK: - 入口（1つの部品）
 
-/// 旅のスタンプ帳の入口（札 #712）。**行の中身と行き先をここ1つにまとめる**——メニューの「旅の楽しみ」の行が使う。
-/// 2026-11-29 判断（札 #763）: マイページの「スタンプ帳」の荷札はなくし、入口は行った県の中（県の札のスタンプ・地図の下の
+/// 旅のスタンプ帳の入口。**行の中身と行き先をここ1つにまとめる**——メニューの「旅の楽しみ」の行が使う。
+/// マイページの「スタンプ帳」の荷札はなくし、入口は行った県の中（県の札のスタンプ・地図の下の
 /// 「スタンプ」の行）とメニューの行にした
 enum StampBookEntry {
     static var title: String { StampBookText.title }
@@ -53,11 +53,10 @@ struct StampBookMenuRow: View {
 /// 帳面を作る係（1つだけ・`shared`）。自分の写真・観光スポットの索引・結びの表・突き合わせの索引を読んで、端末で作る（保存しない）。
 /// スタンプ帳の画面・入口の行（最近の3つ）・行った県の札とマイページの「行った県」の札が同じものを見る。
 ///
-/// 2026-11-29 判断（札 #763）: 同じ写真から**写真の県**も出して、1つの置き場（`VisitedPhotoPrefectures`）へ書く。
+/// 同じ写真から**写真の県**も出して、1つの置き場（`VisitedPhotoPrefectures`）へ書く。
 /// マイページの「行った県」の札と行った県の画面は、その置き場を読む（写真をもう一度読まない・出す所を1つにする）。
 /// 索引が読めなかった回も、写真が読めていれば写真の県は書く（画面と同じ当て方）
 ///
-/// 2026-11-23 判断（確かめ役の指摘・重さ）:
 /// - 突き合わせの下ごしらえ（`SpotMatcher(index:)`・約 4,640 行）と帳面づくりは、画面の処理（メインスレッド）の外で
 /// - 画面を閉じたら（呼んだ側の Task が止まったら）作りかけを捨てる。途中で止める合図を見る（`buildCancellable`）
 /// - 前回と同じ材料（`StampBook.fingerprint`）なら作り直さない。作り終えた結果は、閉じたあとでも覚える
@@ -110,7 +109,7 @@ final class StampBookModel: ObservableObject {
     private var pressedThisLaunch: (userId: String, spotIds: Set<String>)?
 
     /// 投稿の直後に押されたスタンプ（`StampMoment.pressed`）。前の帳面と索引はこの起動で作ったもの（無ければ nil＝出さない）。
-    /// 帳面は投稿のあとすぐには作り直さないので、**この起動で知らせた所は覚えて2回目は出さない**（2026-11-23 判断・1.2.0 の統合）
+    /// 帳面は投稿のあとすぐには作り直さないので、**この起動で知らせた所は覚えて2回目は出さない**（1.2.0 の統合）
     func pressed(spotIds: [String], userId: String?, now: Date = Date()) -> StampMoment.Pressed? {
         guard let userId, let memory, memory.userId == userId else { return nil }
         let told = pressedThisLaunch?.userId == userId ? pressedThisLaunch?.spotIds ?? [] : []
@@ -127,8 +126,7 @@ final class StampBookModel: ObservableObject {
     }
 
     /// 読み直す。同じ人の読み込みが動いていれば、それを待つ（2つ同時に作らない）。
-    /// 2026-12-28 判断: **取り消された読み込みは待たない・待っていた分が取り消されたら読み直す**。前は、画面が消えて
-    /// 止まった読み込みを次に出た画面が待ち、何も読まずに終わっていた（ほかの待ち手も巻き込まれた）
+    /// **取り消された読み込みは待たない・待っていた分が取り消されたら読み直す**。
     func load(userId: String?, environment: AppEnvironment) async {
         guard let userId else {
             reset()
@@ -237,13 +235,12 @@ final class StampBookModel: ObservableObject {
 
 // MARK: - 帳面（表紙）
 
-/// 旅のスタンプ帳の画面（札 #712）。表紙は日本地図と県の行。押すと県のページ、スタンプを押すと1つのスタンプの札。
+/// 旅のスタンプ帳の画面。表紙は日本地図と県の行。押すと県のページ、スタンプを押すと1つのスタンプの札。
 ///
 /// 状態: 読み込み中（行の骨格）・空（白い地図と点線の丸1つ、次の一手は「観光スポットを見る」1つ）・
 /// 失敗（知らせと「もう一度」。前に読めた帳面があればそれを出す）・圏外（同じ起動で読めた帳面を出す）。
 ///
-/// 2026-11-23 判断:
-/// - **本人だけ**（owner）。この画面は自分の写真しか読まず、人のページからは開けない。共有の道も置かない
+/// - **本人だけ**。この画面は自分の写真しか読まず、人のページからは開けない。共有の道も置かない
 /// - 表紙に出す数は「押した数」と「県の数」だけ。全国の観光スポットの数のような大きすぎる分母は出さない（県のページでだけ「3 / 68」）
 /// - 設定は置かない。押される条件の説明は一行だけ（空のときは見出しで言う）
 struct StampBookScreen: View {
@@ -254,7 +251,7 @@ struct StampBookScreen: View {
     /// 開いている県のページと、全国の一覧の箱（押した時だけ立つ・`PageBox`）
     @State private var openedPrefecture: PageBox<StampBookPage>?
     @State private var browsing: PageBox<SpotDestination>?
-    /// 道の駅の段（札 #829）: 開く頁と、撮る・選ぶ
+    /// 道の駅の段: 開く頁と、撮る・選ぶ
     @State private var michiOpen: MichiBookStart?
     @State private var michiCamera = false
     @State private var michiLibrary = false
@@ -623,7 +620,7 @@ struct StampDetailSheet: View {
                 .padding(.bottom, JPSpace.xl)
             }
             .webScreen()
-            // 下の高さに開くので、バーではなく見出しの行の「閉じる」（札 #779・2026-12-06 判断）
+            // 下の高さに開くので、バーではなく見出しの行の「閉じる」
             .jpSheetHeader(stamp.placeName, closeIdentifier: "stampBook.detail.close")
         }
         .accessibilityIdentifier("stampBook.detail")

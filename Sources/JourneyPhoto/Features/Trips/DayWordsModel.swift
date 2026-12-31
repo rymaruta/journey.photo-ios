@@ -87,8 +87,7 @@ final class DayWordsModel: ObservableObject {
     /// 人が替わるたびに進む番号。待っている間に替わっていたら、前の人の答えを入れない
     private var generation = 0
 
-    /// 一冊の画面が出た。**写真を1枚見て戻っただけのときは、下書きも読めたことばも残す**（2026-12-22。
-    /// 前は出るたびに空にしていたので、残す前の下書きが消え、作った回数だけが減っていた）。
+    /// 一冊の画面が出た。**写真を1枚見て戻っただけのときは、下書きも読めたことばも残す**。
     /// 人が替わったときだけ空にする。まだ読めていなければ読む。`owner` が nil なら読まない
     func open(owner next: String?, backend: Backend) async {
         if next != owner {

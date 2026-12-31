@@ -1,10 +1,7 @@
 import SwiftUI
 
-/// 旅を投稿したら開く画面（2026-12-28 owner「帰った後にアップする」・`TripPostCenter`）。
-///
-/// **上げ終わりを待たせない。** 上げている間は端末の写真で一冊の形を出し、上がり終えたら同じ画面が本物の一冊
-/// （`TripBookView`）に替わる。閉じても送り続け、終わったら知らせ「投稿しました　見る」から同じ一冊が開く。
-/// 前は「投稿しました」の知らせで終わり、できた一冊を見るにはマイページから探していた
+/// 旅を投稿したら開く画面（`TripPostCenter`）。**上げ終わりを待たせない。** 上げている間は端末の写真で一冊の形を出し、
+/// 上がり終えたら同じ画面が本物の一冊（`TripBookView`）に替わる。閉じても送り続け、終わったら知らせから同じ一冊が開く
 struct TripPostedView: View {
 
     let plan: TripPostPlan
@@ -221,10 +218,7 @@ struct NewPrefectureLine: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(JPFont.footnote)
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron(font: JPFont.footnote)
             }
             .padding(.horizontal, JPSpace.gutter)
             .frame(minHeight: WebTheme.minTapTarget)

@@ -3,27 +3,22 @@ import PhotosUI
 // UIImage を使う（SwiftUI / PhotosUI から見えることに頼らない）
 import UIKit
 
-/// ストーリーを投稿する。24時間で消える。
+/// ストーリーを投稿する。24時間で消える。3つの段:
+/// 1. 写真を選ぶ — 写真が0枚なら、開いてすぐ最近の写真の格子
+/// 2. 仕上げる — 写真を見る人と同じ枠で大きく。写真の右端に丸3つ（`StoryComposeRail`）
+/// 3. 誰に見せる — 上の真ん中の「フォロワーへ ⌄」でシート（`StoryAudienceSheet`）、下の白い「載せる」で投稿。下書き保存は上の右
 ///
-/// **かんたん版**（owner・2026-10-02 に候補を見て「めっちゃいい」）。3つの段:
-///  1. 写真を選ぶ — 写真が0枚なら、開いてすぐ最近の写真の格子（埋め込みの写真選び）。下の白い「次へ（N枚）」
-///  2. 仕上げる — 写真を見る人と同じ枠で大きく。写真の右端に丸3つ（文字・足す・整える・`StoryComposeRail`）。
-///     足すは スタンプ・曲・撮影地・描く、整えるは フィルター・表示秒数（動画は切り取り）・写真の合わせ方を戻す
-///  3. 誰に見せる — 上の真ん中の「フォロワーへ ⌄」（親しい友達を選ぶと「★ 親しい友達へ ⌄」）でシート（`StoryAudienceSheet`）、下の白い「載せる」で投稿。
-///     下書き保存は上の右（2026-12-21 案6。前は写真の下に名前つきの札4つと2段のボタン、右上に「…」）
-///
-/// 段は**写真の有無で決める**（`shots.isEmpty` なら1）。段の状態は新しく持たない——
-/// 下書き・送信・文字のデータ・写真の合わせ方の中身は前のまま、置き場所だけを変えた。
+/// 段は**写真の有無で決める**（`shots.isEmpty` なら1）。段の状態は新しく持たない
 struct StoryComposerView: View {
 
     @EnvironmentObject private var environment: AppEnvironment
-    /// この画面の下書き（**1件**・2026-10-29・#400「下書きを複数持つ」）。新しいストーリーは新しい ID
+    /// この画面の下書き（**1件**・#400「下書きを複数持つ」）。新しいストーリーは新しい ID
     /// （保存するまで記録は無い）、一覧から開いた下書きはその ID（`select(entry:)`）。
     /// 「下書きに保存」「この下書きを更新」はこの1件に書き、ほかの下書きには触らない
     @StateObject private var drafts = StoryDraftStore(slot: .entry(UUID().uuidString))
     /// 下書きの一覧（件数・入口）
     @ObservedObject private var draftLibrary = DraftLibrary.shared
-    /// 写真選びの上の「下書き n ›」から開く一覧（#400）
+    /// 写真選びの上の「下書き n ›」から開く一覧
     @State private var showDrafts = false
     /// いっぱいで保存できない書きかけから「下書きを整理する」で開いた一覧
     @State private var tidyingDrafts = false
@@ -34,20 +29,17 @@ struct StoryComposerView: View {
     @State private var showSaveChoice = false
     /// 下書きの一覧から開いた下書き（`DraftLibrary.Entry.id`）。尋ねずに戻す
     private let openDraft: String?
-    /// 開いたらカメラを先頭に出す（札 #500・アイコン長押しの「ストーリーを撮る」）。2026-11-15（札 #627）から
-    /// ホームの輪の「＋」はこれを使わず、写真と動画の一覧（先頭のマスがカメラ）から開く。
-    /// 写真選びの段を飛ばして撮れる。撮らずに閉じれば写真選びの段に戻る。下書きの続き・送れなかった残りの問いが
-    /// あるときは出さない（先に答えてもらう）
+    /// 開いたらカメラを先頭に出す（アイコン長押しの「ストーリーを撮る」）。撮らずに閉じれば写真選びの段に戻る。
+    /// 下書きの続き・送れなかった残りの問いがあるときは出さない（先に答えてもらう）
     private let startsWithCamera: Bool
     /// **写真を紹介する札の1枚**（札 #541 の ①・写真の詳細の「共有 → ストーリーに載せる」）。在れば開いてすぐ
     /// その1枚を置く（写真選び・下書きの問いを飛ばす）。札は端末で描いた絵（`SharedPhotoStoryCard`）
     private let sharing: StoryShareSeed?
 
-    /// 「24時間後も自分用に残す」を入れて始める（ハイライトの空の状態の「ストーリーを作る」から・2026-11-12）。
+    /// 「24時間後も自分用に残す」を入れて始める（ハイライトの空の状態の「ストーリーを作る」から）。
     /// その入口は「残したストーリー」を作りに行く所なので、既定や人ごとの覚えに関わらず**明示で入れる**
     private let keepsInArchive: Bool
-    /// ②「1年前」の「ストーリーに出す」から開いたときの写真と文字（2026-11-12 札 #543）。
-    /// 写真は端末の1枚、文字は「1年前の今日、竹富町」（最初から置いてある・動かせる・消せる）
+    /// ②「1年前」の「ストーリーに出す」から開いたときの写真と文字。写真は端末の1枚、文字は「1年前の今日、竹富町」（最初から置いてある・動かせる・消せる）
     private let seed: StoryComposerSeed?
     /// 送り始めた（裏の係に渡して画面を閉じる直前）。②の輪を「出した」にする
     private let onStarted: (() -> Void)?
@@ -61,7 +53,7 @@ struct StoryComposerView: View {
         self.seed = seed
         self.onStarted = onStarted
     }
-    /// 裏に回ったときに黙って残す書きかけ（本人の下書きとは別の枠・2026-10-16）
+    /// 裏に回ったときに黙って残す書きかけ（本人の下書きとは別の枠）
     @StateObject private var autoDrafts = StoryDraftStore(slot: .auto)
     @Environment(\.scenePhase) private var scenePhase
     /// 「書きかけの続きがあります」（アプリが途中で終了した回・開いた直後に1回）
@@ -75,9 +67,9 @@ struct StoryComposerView: View {
     @EnvironmentObject private var auth: AuthStore
     @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
-    /// 写真を許可していない人の「設定で写真へのアクセスを許可」（札 #627）
+    /// 写真を許可していない人の「設定で写真へのアクセスを許可」
     @Environment(\.openURL) private var openURL
-    /// 投稿の入口（下の「投稿」・2026-11-18 案 B1）の中で開いたか。中なら一覧を見ている間を知らせる
+    /// 投稿の入口（下の「投稿」）の中で開いたか。中なら一覧を見ている間を知らせる
     @Environment(\.createFlow) private var createFlow
 
     /// ライブラリから選んだもの。**まとめて選べる**（モック4-5）
@@ -98,39 +90,37 @@ struct StoryComposerView: View {
     @State private var shots: [StoryShot] = []
     /// いま編集している写真の位置
     @State private var current = 0
-    /// 前の版のひとこと。2026-12-22 から新しく書く入口は無い（「文字」1つにまとめた）が、下書きに在るものは
-    /// そのまま出して直せる（2026-12-14 軽量化・札 #899）。**画面は箱を見張らずに持ち、欄の部品（`TextDraftReader`）だけが見る。**
-    /// 前は画面の `@State` の文で、1字打つたびに（変換の途中の字も）約 3,500 行の画面全体を描き直していた。
-    /// 読むのも書くのも `caption` を通す（下書き・自動の書きかけ・投稿は、いつも今の字を読む）
+    /// 前の版のひとこと。新しく書く入口は無いが、下書きに在るものはそのまま出して直せる。
+    /// **画面は箱を見張らずに持ち、欄の部品（`TextDraftReader`）だけが見る**（1字打つたびに画面全体を描き直さない）。
+    /// 読むのも書くのも `caption` を通す
     @State private var captionDraft = TextDraft()
     /// ひとことのうち、画面全体の見え方が変わる所だけの写し（空か・開いた下書きのひとことと同じか）。
     /// 変わったときだけ画面を描き直す（欄の出し入れ・帯・文字があるかの判定・閉じる確認は、どれもこの2つでしか変わらない）
     @State private var captionMark = CaptionMark(caption: "", restored: nil)
     /// 撮影地と、その候補（`StorySpotSuggestion.Place`）。撮影地が変わるのは本人が決めたときだけ
     @State private var place = StorySpotSuggestion.Place()
-    /// 24時間のあとも残すか（ハイライトの材料になる）。
-    /// **2026-11-11 判断（owner「最初からオンでいい」）: 既定はオン、最後に選んだ値を人ごとに覚える**
+    /// 24時間のあとも残すか（ハイライトの材料になる）。**既定はオン、最後に選んだ値を人ごとに覚える**
     /// （`StoryArchivePreference`）。開いたときにその人の値を読み（`loadKeepInArchive`）、「誰に見せる？」で
     /// 切り替えたときだけ書く。下書きを開いた回は下書きの値（`restoreDraft`）
     @State private var keepInArchive = StoryArchivePreference.defaultValue
     /// 「自分用に残す」をどの人の覚えから読んだか。**同じ人では読み直さない**——カメラから戻る・
     /// 期限切れで一度 nil になって戻るたびに読むと、開いた下書きの値を覚えの値で上書きする
     @State private var keepInArchiveOwner: String?
-    /// 見せる相手（札 #1108）。**毎回フォロワーから始める**（前に選んだ相手は覚えない）。下書きを開いた回は下書きの値
+    /// 見せる相手。**毎回フォロワーから始める**（前に選んだ相手は覚えない）。下書きを開いた回は下書きの値
     @State private var audience = StoryAudience.followers
     /// 親しい友達の人数（シートの行と、0人のまま載せる前の知らせ）
     @StateObject private var closeFriends = StoryCloseFriendsModel()
     /// 返信を受けるか（Web の「返信を許可」。既定は入）
     @State private var allowReplies = true
-    /// 「撮影地の位置を付ける」（2026-10-18 判断）。**投稿と同じ人ごとの覚え**（`UploadLocationPreference`）を
+    /// 「撮影地の位置を付ける」。**投稿と同じ人ごとの覚え**（`UploadLocationPreference`）を
     /// 使う——Web はストーリーにも同じ設定を効かせている。オフなら写真の位置を送らず、撮影地の候補も写真の位置から
     /// 探さない（`StorySpotSuggestion.Place.coordsToSend`）。変えるのは「誰に見せる？」のシート。
     /// ログアウト・期限切れ（`auth.userId` が nil）では替えない（投稿の画面と同じ）
     @State private var attachesLocation = UploadLocationPreference.defaultValue
     @State private var showCamera = false
-    /// カメラで「写真から選ぶ」を押した（閉じたあとに写真選びへ・2026-11-12）
+    /// カメラで「写真から選ぶ」を押した（閉じたあとに写真選びへ）
     @State private var libraryAfterCamera = false
-    /// 切り取りで「別の動画を選ぶ」を押した（閉じたあとに写真選びへ・2026-11-12）
+    /// 切り取りで「別の動画を選ぶ」を押した（閉じたあとに写真選びへ）
     @State private var libraryAfterTrim = false
     /// 「別の動画を選ぶ」で外す、開けなかった1本（閉じたあとに外してから写真選びを開く）
     @State private var unopenableShotId: UUID?
@@ -146,9 +136,9 @@ struct StoryComposerView: View {
     @State private var showPendingFailure = false
     /// ストーリーのBGM（30秒の試聴だけ）と、表示秒数
     @State private var song: Photo.Song?
-    /// 曲のジャケット（曲の札に描く・2026-10-28）。**読めないうちは nil**（札は ♪ の四角）。
+    /// 曲のジャケット（曲の札に描く）。**読めないうちは nil**（札は ♪ の四角）。
     /// 作る画面と焼き込みが同じ絵を使う（`songArt`）。**どの URL の絵かと組で持つ**——曲を変えた直後は
-    /// 前の曲の絵が残っているので、`songArt` が曲の `artwork` と合うときだけ渡す（2026-10-28 のレビュー）
+    /// 前の曲の絵が残っているので、`songArt` が曲の `artwork` と合うときだけ渡す
     @State private var songArtwork: SongStickerPainter.LoadedArtwork?
     @State private var durationSec = StoryService.defaultDurationSec
     @State private var showSongPicker = false
@@ -163,12 +153,11 @@ struct StoryComposerView: View {
     /// 開いたときの問いを済ませた（`onAppear` はカメラを閉じたときにも走る）
     @State private var askedOnOpen = false
 
-    // 写真の上の文字と札（owner・2026-09-30「使いづらい」で「文字と札」の編集モードを外した。
-    // 文字は写真の上で直接打ち、札はトレイから選び、置いたものは指で直接動かす）
+    // 写真の上の文字と札（2026-09-30「使いづらい」で「文字と札」の編集モードを外した。文字は写真の上で直接打ち、札はトレイから選び、置いたものは指で直接動かす）
     /// **写真の上で直接打っている札**（`StoryTextTypingView`）。nil なら打っていない
     @State private var typingId: UUID?
     /// 打っている札が載っている写真。**写真の読み込みで表示中の写真が移っても、打つ先を取り違えない**
-    /// （移った先には札が無く、打った字が消え、元の写真に見えない空の札が残った・4ffb74f のレビュー）
+    /// （移った先には札が無く、打った字が消え、元の写真に見えない空の札が残った）
     @State private var typingShotId: UUID?
     /// 写真の枠の大きさ（**キーボードで縮む前**）。打つ画面の文字を焼き込みと同じ大きさで見せる
     @State private var canvasSize: CGSize = .zero
@@ -178,11 +167,11 @@ struct StoryComposerView: View {
     @State private var typingCanvas: CGSize = .zero
     /// 写真の枠を**キーボードで縮めない**か。打ち始めで立て、ひとことの欄・投票の欄（どちらも
     /// キーボードを避けたい欄）にピントが入るまで下ろさない。`typingId` だけで切り替えると、
-    /// 「完了」の瞬間はキーボードがまだ出ているので、枠が一度縮んで写真が切り直された（b40f96dd のレビュー）
+    /// 「完了」の瞬間はキーボードがまだ出ているので、枠が一度縮んで写真が切り直された
     @State private var photoIgnoresKeyboard = false
     /// 打っている札が**付けた曲の札**だったか（打ち始めの時点）。空にして閉じたら曲も外す
     @State private var typingSongSticker = false
-    /// 打っている札が付けた撮影地の札か（打ち終えたら撮影地の文字も合わせる・`PlaceSticker`・札 #499）
+    /// 打っている札が付けた撮影地の札か（打ち終えたら撮影地の文字も合わせる・`PlaceSticker`）
     @State private var typingPlaceSticker = false
     /// 打ち始める前の札（「キャンセル」で戻す先）。**nil は打つ画面を開くときに新しく足した札**
     /// （キャンセルで消す）。`StoryTextEditing.cancel`
@@ -197,18 +186,17 @@ struct StoryComposerView: View {
     @State private var voteSelected = false
     /// 札とスタンプのトレイ（`StickerTray`）
     @State private var showStickerTray = false
-    /// トレイで選んだもの。**トレイが閉じ切ってから置く**（閉じる動きの最中に打つ画面を開くと、
-    /// キーボードが出ないことがある・bf7bb00 のレビュー）
+    /// トレイで選んだもの。**トレイが閉じ切ってから置く**（閉じる動きの最中に打つ画面を開くと、キーボードが出ないことがある）
     @State private var pendingPick: StickerTray.Pick?
 
     /// 投票の欄を開いている（足元と右の丸を隠す——残すとキーボードで写真の枠が縮み、小さい画面で
-    /// 欄が上のバーに潜った・bf7bb00 のレビュー）
+    /// 欄が上のバーに潜った）
     private var votePanelOpen: Bool { voteSelected && typingId == nil && vote.wrappedValue != nil }
-    /// 足元と並びを隠して下に欄を出している（2026-11-09・フィルター。描画の段で足す）。投票の欄と同じ扱い
+    /// 足元と並びを隠して下に欄を出している（フィルター。描画の段で足す）。投票の欄と同じ扱い
     private var sidePanelOpen: Bool { filterPanelOpen || drawMode }
     /// ひとことを打っている（上に「完了」を出す。複数行なので Return では閉じない）
     @FocusState private var captionFocused: Bool
-    /// 入口の案内「写真を押すと、文字を書けます」（端末に1回だけ・数秒で消える・2026-10-29 判断 #404）
+    /// 入口の案内「写真を押すと、文字を書けます」（端末に1回だけ・数秒で消える）
     @State private var showTextHint = false
     /// 撮影地を打つ（写真の下の道具の「場所」）
     @State private var showPlaceEditor = false
@@ -217,7 +205,7 @@ struct StoryComposerView: View {
     /// 埋め込みの写真選び（写真が0枚のとき）で選んでいるもの。**「次へ」まで読み込まない**
     /// （`pickerItems` は変わった瞬間に読み込むので別に持つ）
     @State private var librarySelection: [PhotosPickerItem] = []
-    /// 最近の写真と動画の一覧（札 #627・写真が0枚のとき、許可があれば埋め込みの写真選びの代わりに出す）
+    /// 最近の写真と動画の一覧（写真が0枚のとき、許可があれば埋め込みの写真選びの代わりに出す）
     @StateObject private var libraryFeed = LibraryFeed()
     /// 一覧の「選択」を入れている（印を付けて「次へ（N枚）」で進む）
     @State private var librarySelecting = false
@@ -233,21 +221,21 @@ struct StoryComposerView: View {
     @State private var isWaitingForSpots = false
     /// 動画を書き出している間(札 #500)。**この間は編集を止める**(札・文字・追加・削除・並べ替えを触らせない)
     @State private var isExportingVideo = false
-    /// 写真に文字と札を焼き込んでいる間（`post`・2026-12-25）。載るのは押した時点の中身なので、**この間は編集を受けない**
+    /// 写真に文字と札を焼き込んでいる間（`post`）。載るのは押した時点の中身なので、**この間は編集を受けない**
     @State private var isBurning = false
     /// 裏にいる間（裏では GPU を使えず、フィルターの色が付かない）と、焼き込みの途中で裏に回ったか
     @State private var isAway = false
     @State private var leftWhileBurning = false
-    /// 切り取りの画面を開いている動画の印（`StoryShot.id`・2026-11-09）。nil なら閉じている
+    /// 切り取りの画面を開いている動画の印（`StoryShot.id`）。nil なら閉じている
     @State private var trimmingShotId: UUID?
-    /// フィルターの欄を開いている（2026-11-09）。開いている間は足元と並びを隠す（投票の欄と同じ）
+    /// フィルターの欄を開いている。開いている間は足元と並びを隠す（投票の欄と同じ）
     @State private var filterPanelOpen = false
     /// 帯の見本（id → 絵）と、それを作った写真の印
     @State private var filterSwatches: [String: Image] = [:]
     @State private var filterSwatchesShotId: UUID?
     /// 写真ごとの、作る画面の絵を描いている仕事（選び直したら前のを取り消す）
     @State private var filterRenders: [UUID: Task<Void, Never>] = [:]
-    /// 描画の道具を開いている（2026-11-09）。開いている間は足元・並び・ひとことを隠し、**写真の上の指は全部描く面が受ける**
+    /// 描画の道具を開いている。開いている間は足元・並び・ひとことを隠し、**写真の上の指は全部描く面が受ける**
     /// （文字・札・写真の操作は効かない＝誤って掴まない）
     @State private var drawMode = false
     /// いまの筆（筆・色・筆ごとの太さ）。画面の間だけ持つ
@@ -323,8 +311,7 @@ struct StoryComposerView: View {
         if mark != captionMark { captionMark = mark }
     }
 
-    /// ひとことのうち画面全体の見え方を決める所（2026-12-14 軽量化・札 #899）。
-    /// 画面がひとことを読むのは「空か」（欄を出すか・案内の帯・`currentHasText`）と、
+    /// ひとことのうち画面全体の見え方を決める所。画面がひとことを読むのは「空か」（欄を出すか・案内の帯・`currentHasText`）と、
     /// 閉じる確認（`leave`）の「開いた下書きと同じか」だけ。この2つが変わったときだけ画面全体を描き直す
     struct CaptionMark: Equatable {
         let isEmpty: Bool
@@ -348,12 +335,12 @@ struct StoryComposerView: View {
 
     /// ✕ と下へ払うのを通すか（`UnsavedLeave`）
     private var leave: UnsavedLeave {
-        // ひとことの変わり目を読む（読まないと、ひとことだけを直したときに閉じる確認が古いまま残る・札 #899）
+        // ひとことの変わり目を読む（読まないと、ひとことだけを直したときに閉じる確認が古いまま残る）
         _ = captionMark
         return Self.leave(content, restored: restoredContent)
     }
 
-    /// 開いたときに何を出すか（2026-10-16 判断・行き止まりの直し）
+    /// 開いたときに何を出すか（行き止まりの直し）
     enum Stage: Equatable {
         /// 起動直後のログインの確認中（ログイン済みの人にログイン画面を見せない）
         case resolving
@@ -379,9 +366,7 @@ struct StoryComposerView: View {
         L("ストーリーを投稿するにはログインしてください", "Sign in to post a story")
     }
 
-    /// 作る画面の主ボタンの文。2026-12-21 判断: 入口（送る札、ふり返り、1年前の今日、ホームの輪）は
-    /// 「ストーリーに載せる」（`SendSheetLayout.storyLabel`）にそろえ、ここは同じ動きの「載せる」にした。
-    /// 前は「シェアする」で、同じ動きの名前が画面ごとに4通りあった
+    /// 作る画面の主ボタンの文。入口（送る札、ふり返り、1年前の今日、ホームの輪）は「ストーリーに載せる」（`SendSheetLayout.storyLabel`）にそろえ、ここは同じ動きの「載せる」にした。
     nonisolated static var postLabel: String { L("載せる", "Share") }
 
     var body: some View {
@@ -411,7 +396,7 @@ struct StoryComposerView: View {
         case .compose:
             composer
                 .viewTypeBoundary()
-                // 動画の切り取り（2026-11-09）。長い修飾子の鎖（`composer`）に足さず、外に付ける
+                // 動画の切り取り。長い修飾子の鎖（`composer`）に足さず、外に付ける
                 .sheet(isPresented: trimSheetShown, onDismiss: {
                     guard libraryAfterTrim else { return }
                     libraryAfterTrim = false
@@ -433,7 +418,7 @@ struct StoryComposerView: View {
             // 写真が0枚なら写真を選ぶ段。全部外したときもここへ戻る
             // 写真の上・黒い面の上の飾りは文字の大きさに付いてくるが、xxLarge で止める
             // （`StoryViewerView.chromeTypeLimit`。広さが決まっている）。シートは止めない。
-            // 2026-11-14: 写真の上の帯と、写真の枠を測って打つため高さを変えられない足元の帯だけ上限を残す（押せる字には
+            // 写真の上の帯と、写真の枠を測って打つため高さを変えられない足元の帯だけ上限を残す（押せる字には
             // 長押しで大きく見せる仕組みを付ける・`StoryViewerView.chromeTypeLimit` の注記）
             if shots.isEmpty {
                 pickStage
@@ -457,15 +442,13 @@ struct StoryComposerView: View {
                             .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
                             // 打っている間は**隠すだけ**（枠の大きさは変えない——変えると写真の枠が伸びて、
                             // 打ち始めに測った枠とずれる）。暗幕越しに「ストーリーに投稿」が
-                            // 書体の列の下に透けて重なっていた（2026-09-30 の owner の画面）
+                            // 書体の列の下に透けて重なっていた
                             .opacity(typingId == nil ? 1 : 0)
                             .allowsHitTesting(typingId == nil)
                     }
                 }
-                // **打っている間はキーボードで写真の枠を縮めない。** 縮めると写真が縮んだ枠に合わせて
-                // 切り直され、下に（隠した足元の分の）黒い帯が残った（2026-09-30 の owner の画面
-                // 「画面の上の方おかしい」）。キーボードを避けるのは上に重ねた打つ画面だけ。
-                // ひとことを打つ間は今まで通り避ける（欄がキーボードの下に隠れないように）
+                // **打っている間はキーボードで写真の枠を縮めない。** 縮めると写真が切り直され、下に黒い帯が残る。
+                // ひとことを打つ間は避ける（欄がキーボードの下に隠れないように）
                 .ignoresSafeArea(.keyboard, edges: photoIgnoresKeyboard ? .bottom : [])
                 // 打っている間は後ろを読ませない（VoiceOver で投稿・他の札へ移れた）
                 .accessibilityHidden(typingId != nil)
@@ -481,9 +464,7 @@ struct StoryComposerView: View {
                         .padding(.top, StoryComposeRail.railTop)
                         .padding(.trailing, 12)
                         .frame(maxWidth: .infinity, alignment: .trailing)
-                        .opacity(draggingOverlay ? 0 : 1)
-                        .allowsHitTesting(!draggingOverlay)
-                        .accessibilityHidden(draggingOverlay)
+                        .hiddenWhile(draggingOverlay)
                 }
                 // 写真の上で直接打つ（開いたらすぐキーボード）
                 if let typingId {
@@ -499,7 +480,7 @@ struct StoryComposerView: View {
                 }
                 // UI テストのときだけ: 読み込みの段の時刻（`StoryPickLoader`）を読めるように、この画面の中にも置く
                 if PerfRecorder.shared.isEnabled { PerfProbeOverlay() }
-                // UI テストのときだけ: 札の動きの記録を見えない要素 `story.probe` に出す（`-JPPreviewStoryProbe YES`・札 #499）
+                // UI テストのときだけ: 札の動きの記録を見えない要素 `story.probe` に出す（`-JPPreviewStoryProbe YES`）
                 if StoryComposeProbe.isEnabled {
                     StoryComposeProbeView(snapshot: storyProbeSnapshot)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -517,11 +498,11 @@ struct StoryComposerView: View {
         // 写真が入ったら、埋め込みの写真選びの選択は空にする（全部外して戻ったとき、前の選択のまま
         // 「次へ」を押すと同じ写真がもう一度入る）
         .onChange(of: shots.isEmpty) { _, empty in if !empty { librarySelection = [] } }
-        // 誰に見せる（前は足元にあった「フォロワーが見られます」と2つのスイッチ）
+        // 誰に見せる
         .sheet(isPresented: $showAudience) {
             StoryAudienceSheet(audience: $audience, closeFriends: closeFriends,
                                allowReplies: $allowReplies,
-                               // 切り替えたら人ごとに覚える（2026-11-11 判断・`StoryArchivePreference`）
+                               // 切り替えたら人ごとに覚える（`StoryArchivePreference`）
                                keepInArchive: Binding(
                                    get: { keepInArchive },
                                    set: { value in
@@ -589,7 +570,7 @@ struct StoryComposerView: View {
                     // **曲の札は変えない**（題と歌い手は同じ）。流し始めだけを入れ替える
                     SongStartSheet(song: song, durationSec: durationSec) { picked in self.song = picked }
                 }
-                // 2026-11-12（設計の案 03）: 曲の絵・帯・下の「この位置にする」まで一度に見えるよう、画面いっぱいで出す
+                // 曲の絵・帯・下の「この位置にする」まで一度に見えるよう、画面いっぱいで出す
                 .presentationDetents([.large])
             }
         }
@@ -600,7 +581,7 @@ struct StoryComposerView: View {
                 self.song = song.fitting(window: window)
             }
         }
-        // 付けた曲をその場で流す（Issue #403・2026-10-29 判断は `StoryComposerSong`）。付けた・替えた・流し始めや
+        // 付けた曲をその場で流す（Issue #403）。付けた・替えた・流し始めや
         // 表示秒数を直した → 流し直す。外した → 止める。シートで覆われた間は一時停止
         .onChange(of: songCue) { _, _ in syncSong() }
         .onChange(of: songHeldOnScreen) { _, _ in syncSong() }
@@ -628,7 +609,7 @@ struct StoryComposerView: View {
             spotIndex = fetched
         }
         // 候補は**写真の位置か索引が変わったときだけ**解く（描き直しのたびに全件を当てない）
-        // 「撮影地の位置を付ける」がオフなら、写真の位置から候補を探さない（2026-10-18・候補が消える）
+        // 「撮影地の位置を付ける」がオフなら、写真の位置から候補を探さない（候補が消える）
         .task(id: SuggestionKey(coords: suggestionCoords, spots: spotIndex.count)) {
             place.resolve(coords: suggestionCoords, spots: spotIndex)
         }
@@ -641,13 +622,12 @@ struct StoryComposerView: View {
         .onChange(of: closeFriends.count.needsPicking(for: audience)) { _, needs in
             if !needs, message == StoryCloseFriendsCount.needsPickingMessage { message = nil }
         }
-        // 人が替わったら、その人の「撮影地の位置を付ける」を読む（nil では替えない・2026-10-18）
+        // 人が替わったら、その人の「撮影地の位置を付ける」を読む（nil では替えない）
         .onChange(of: auth.userId) { _, id in
             loadAttachesLocation(for: id)
             loadKeepInArchive(for: id)
         }
-        // 撮影地は候補つきの欄のシートで決める（2026-11-14 判断・`StoryPlaceSheet`）。前は字を打つだけの窓
-        // （`alert`）で、地名を最後まで打って「決める」を押していた。今は数文字 → 候補を押す（押したら決めて閉じる）。
+        // 撮影地は候補つきの欄のシートで決める（`StoryPlaceSheet`）。今は数文字 → 候補を押す（押したら決めて閉じる）。
         // 座標は地名とセットのときだけ送る（`Place.coordsToSend`）。欄の説明は「撮影地の位置を付ける」の今の値で言い分ける
         .sheet(isPresented: $showPlaceEditor) {
             StoryPlaceSheet(initial: place.location,
@@ -659,7 +639,7 @@ struct StoryComposerView: View {
         }
     }
 
-    // 2026-10-29: 本体の修飾子の鎖が長く、Xcode の型検査が時間切れになった（PR #405）。4つ（Base・Middle・Head・本体）に分けて型を確かめる
+    // 本体の修飾子の鎖が長く、Xcode の型検査が時間切れになった。4つ（Base・Middle・Head・本体）に分けて型を確かめる
     private var composerHead: some View {
         composerMiddle
         .viewTypeBoundary()
@@ -674,7 +654,7 @@ struct StoryComposerView: View {
         // **開いた直後に一度だけ尋ねる。** 黙って書きかけを復元すると、
         // 新しく作りにきた人が前の写真に驚く
         .onAppear {
-            // 前の版の「1件だけ」の下書きを新しい形に移し、期限の過ぎた下書きを消してから読む（#400）
+            // 前の版の「1件だけ」の下書きを新しい形に移し、期限の過ぎた下書きを消してから読む
             if let userId = auth.userId { draftLibrary.prepare(for: userId) }
             drafts.use(userId: auth.userId)
             // 掃除は上の1回で足りる（自動の枠も同じ置き場を同じ決まりで掃除する）
@@ -683,7 +663,7 @@ struct StoryComposerView: View {
             loadAttachesLocation(for: auth.userId)
             // 下書きを戻すより先に読む（下書きを開いた回は、このあと下書きの値で上書きする）
             loadKeepInArchive(for: auth.userId)
-            // 2026-10-29 判断: ほかで鳴っている曲は止める（`StoryComposerSong.Owner.stopOthers`）
+            // ほかで鳴っている曲は止める（`StoryComposerSong.Owner.stopOthers`）
             songOwner.stopOthers()
             // 下書きから開いた・カメラから戻ったときも、曲が付いていれば流す
             syncSong()
@@ -695,7 +675,7 @@ struct StoryComposerView: View {
             // ⚠️ 人ごとの覚えを読む所（`loadKeepInArchive`）があれば、この行はその後ろに置く（覚えで上書きさせない）
             // 1.1.84 のまとめ: 写真を紹介する札の早い return より前に置く（どちらの入口でも効くように）
             if keepsInArchive { keepInArchive = true }
-            // 写真を紹介する札（札 #541）。**下書き・書きかけの問いは出さない**——紹介しに来た人に前の写真を
+            // 写真を紹介する札。**下書き・書きかけの問いは出さない**——紹介しに来た人に前の写真を
             // 尋ねると、置いたはずの札が見えないまま問いに答えることになる（書きかけは次に開いたときに尋ねる）
             if let sharing, shots.isEmpty {
                 autoSlotOwned = StorySimpleRules.ownsAutoSlot(hasAutoDraft: autoDrafts.draft != nil, asked: false)
@@ -711,7 +691,7 @@ struct StoryComposerView: View {
                 return
             }
             let hasAuto = autoDrafts.draft != nil
-            // ②「1年前」から（2026-11-12 札 #543）: その写真と文字を入れて開く。**書きかけ・下書きは尋ねない**
+            // ②「1年前」から: その写真と文字を入れて開く。**書きかけ・下書きは尋ねない**
             // （出しに来た1枚がある）。尋ねていない自動の書きかけには触らない（`ownsAutoSlot` と同じ）
             if let seed, shots.isEmpty, openDraft == nil {
                 autoSlotOwned = !hasAuto
@@ -734,7 +714,7 @@ struct StoryComposerView: View {
                 }
                 return
             }
-            // 下書きの一覧から開いた（尋ねずに戻す・#400）。自動の書きかけを開いた回はその枠を使ってよい
+            // 下書きの一覧から開いた（尋ねずに戻す）。自動の書きかけを開いた回はその枠を使ってよい
             if let openDraft {
                 if openDraft == DraftLibrary.autoStoryId {
                     autoSlotOwned = true
@@ -748,7 +728,7 @@ struct StoryComposerView: View {
             // **送れなかった残りが先。** 片付くまで新しい投稿は受けないので、
             // ここでも出口を出す（ホームの輪が見えない人のため）
             if case .failed = uploads.phase, prepared == nil, !hasAuto, uploads.canTakeBackForEditing {
-                // 言葉の判定で断られた残り（2026-11-26）: 尋ねずに、書いた文ごとこの画面へ戻して直してもらう
+                // 言葉の判定で断られた残り: 尋ねずに、書いた文ごとこの画面へ戻して直してもらう
                 autoSlotOwned = true
                 takeBackRejected()
                 return
@@ -761,7 +741,7 @@ struct StoryComposerView: View {
                 // アプリが途中で終了した書きかけを先に尋ねる（本人の下書きは次に開いたとき）
                 showRestoreAuto = true
                 // 🔴 本人の下書きの問いは出ない＝答えていない。この回の投稿・保存で消さない・置き換えない
-                // （送れなかった問いの分岐と同じ・2026-10-16 の読み直し）
+                // （送れなかった問いの分岐と同じ）
                 if prepared == nil { unansweredDraftStamp = drafts.draft?.savedAt }
             } else if Self.asksRestore(draftStamp: drafts.draft?.savedAt, hasShot: prepared != nil,
                                        sendingDraftStamp: uploads.pendingDraftStamp) {
@@ -771,8 +751,7 @@ struct StoryComposerView: View {
             autoSlotOwned = StorySimpleRules.ownsAutoSlot(hasAutoDraft: hasAuto, asked: showRestoreAuto)
             openCameraFirstIfAsked()
         }
-        // 🔴 **裏に回ったら書きかけを黙って残す**（2026-10-16）。以前は「下書きに保存」を押した人の分しか残らず、
-        // 裏に回ったまま OS にアプリを終了されると、並べた写真と置いた文字が全部消えた
+        // 🔴 **裏に回ったら書きかけを黙って残す**。
         .onChange(of: scenePhase) { _, phase in
             // 前面にいない間は曲を止めておく（戻ったら続きから）
             syncSong(foreground: phase == .active)
@@ -811,7 +790,7 @@ struct StoryComposerView: View {
                     dismiss()
                 }
             }
-            // ホームの輪（`StoriesRow`）と同じ言葉と数え方にする（「やめる」では消えると分からなかった・2026-12-12）
+            // ホームの輪（`StoriesRow`）と同じ言葉と数え方にする（「やめる」では消えると分からなかった）
             Button(StoryQueue.discardTitle, role: .destructive) { uploads.discard() }
             Button(Labels.Common.cancel, role: .cancel) {}
         } message: {
@@ -846,7 +825,7 @@ struct StoryComposerView: View {
         // **まとめて選べる**（モック4-5）。メニューの中に `PhotosPicker` を置くと
         // 開かないことがあるので、旗で開く
         // **元の形のまま受け取る（`.current`）**——埋め込みの写真選び（`pickStage`）と同じ理由。既定だと
-        // JPEG などに作り直し終えるまで選択が知らされず、その間は並びに出ない（2026-10-16）
+        // JPEG などに作り直し終えるまで選択が知らされず、その間は並びに出ない
         .photosPicker(isPresented: $showLibrary, selection: $pickerItems,
                       maxSelectionCount: max(1, StoryQueue.maxShots - shots.count),
                       matching: .any(of: [.images, .videos]),
@@ -859,22 +838,13 @@ struct StoryComposerView: View {
     private var composer: some View {
         composerPickers
         .viewTypeBoundary()
-        // 🔴 **選んだ写真・置いた文字を黙って消さない。** 以前は ✕ も下へ払うのも
-        // 確かめずに閉じ、下書きにも残らなかった。「下書きに保存」は上の
-        // 「下書きに保存」と同じ道（`saveDraft`）で、**書けたときだけ閉じる**
+        // 🔴 **選んだ写真・置いた文字を黙って消さない。**「下書きに保存」は上の段と同じ道（`saveDraft`）で、**書けたときだけ閉じる**
         //
-        // 🔴 **前の下書きを残すと決めた（「続きから」でキャンセル・まだ答えていない）間は
-        // 「下書きに保存」を出さない。** 下書きは1件だけなので、保存すると残すと決めた
-        // 下書きを黙って置き換える（投稿の `keepsDraft` と同じ判断）。
-        // 「保存せずに閉じる」は**この回の変更だけ**を残さない（戻した前の下書きは残る）。
-        // 「続きから」の「下書きを削除」は下書きごと消すので、言葉を分ける。
-        // **「捨てる」という言い方は使わない**（owner の好み・2026-10-09）
+        // 🔴 **前の下書きを残すと決めた（「続きから」でキャンセル・まだ答えていない）間は「下書きに保存」を出さない。**
+        // 保存すると残すと決めた下書きを黙って置き換える。「保存せずに閉じる」は**この回の変更だけ**を残さない。
+        // **「捨てる」という言い方は使わない**（owner の好み）
         //
-        // 🔴 **写真の読み込み中は「下書きに保存」を出さない**（`leaveDialog`）。上の段の「下書きに保存」の
-        // 下書き保存と同じ条件——片方だけ止めると、読み込み中の写真を落とした下書きが別の口から書けた
-        //
-        // 2026-10-29（#400）: 下書きから開いた回は「この下書きを更新」（先頭・既定）／「別の下書きとして保存」／
-        // 「変更を残さずに閉じる」。新しいストーリーで下書きがいっぱいなら保存を出さず「下書きを整理する」へ
+        // 出す言葉の決め方は `leaveDialog`
         .unsavedCloseGuard(leave, isPresented: $showLeaveConfirm,
                            title: leaveDialog.title,
                            canSave: leaveDialog.canSave,
@@ -988,10 +958,7 @@ struct StoryComposerView: View {
                     .foregroundStyle(WebTheme.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 CountBadge(count: draftCount)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                RowChevron()
             }
             .padding(.horizontal, JPSpace.m)
             .frame(minHeight: WebTheme.minTapTarget)
@@ -1014,7 +981,7 @@ struct StoryComposerView: View {
                             // 打っている札は打つ画面の真ん中に出す（写真の上に二重に出さない）
                             hiddenId: typingShotId == shots[current].id ? typingId : nil,
                             onTap: { overlay in
-                                // 付けた曲の札は**押すたびに形が替わる**（2026-10-28・Instagram と同じ）
+                                // 付けた曲の札は**押すたびに形が替わる**（Instagram と同じ）
                                 if SongSticker.isSticker(overlay, of: song) {
                                     cycleSongSticker(overlay.id)
                                     return
@@ -1077,10 +1044,8 @@ struct StoryComposerView: View {
     private var photoMarks: some View {
         photoStage
         .viewTypeBoundary()
-        // 入口の案内「写真を押すと、文字を書けます」と知らせ（読み込めなかった・曲の札を置けない等）。
-        // 知らせは前は写真の下の帯に積んでいたが、帯の高さが変わると写真の枠が見る画面とずれる（案6・2026-12-21 判断）
-        // ので、写真の下の方に小さく重ねる。**案内と知らせは1つの縦の並びに置く**——別々に重ねると同じ高さに出て
-        // 重なった（2026-12-21 のレビュー）。両方出るときは案内が上。知らせは指を素通りさせる（案内は押せる）
+        // 入口の案内「写真を押すと、文字を書けます」と知らせ。写真の下の帯に積まず（写真の枠がずれる）、写真の下の方に小さく重ねる。
+        // **案内と知らせは1つの縦の並びに置く**（別々に重ねると同じ高さに出る）。知らせは指を素通りさせる（案内は押せる）
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
                 if showTextHint && typingId == nil && !draggingOverlay && !votePanelOpen && !sidePanelOpen && !currentHasText {
@@ -1089,9 +1054,7 @@ struct StoryComposerView: View {
                 if picks.showsProgress && typingId == nil && !votePanelOpen && !sidePanelOpen {
                     photoLoading
                         .viewTypeBoundary()
-                        .opacity(draggingOverlay ? 0 : 1)
-                        .allowsHitTesting(!draggingOverlay)
-                        .accessibilityHidden(draggingOverlay)
+                        .hiddenWhile(draggingOverlay)
                 }
                 if typingId == nil && !votePanelOpen && !sidePanelOpen && prepared != nil && !photoNotes.isEmpty {
                     VStack(spacing: 6) {
@@ -1124,27 +1087,19 @@ struct StoryComposerView: View {
                     .viewTypeBoundary()
                     .padding(.leading, 16)
                     .padding(.bottom, 20)
-                    // 札を動かしている間は**隠すだけ**（消すと、打っている欄が外れてキーボードが閉じ、
-                    // 枠が伸びて札が指から外れた・81cbd07 のレビュー）
-                    .opacity(draggingOverlay ? 0 : 1)
-                    .allowsHitTesting(!draggingOverlay)
-                .accessibilityHidden(draggingOverlay)
+                    .hiddenWhile(draggingOverlay)
             }
         }
         .overlay(alignment: .bottomTrailing) {
             if typingId == nil && !votePanelOpen && !sidePanelOpen && preview != nil && (shots.count > 1 || currentClip != nil) {
-                // 何枚目か（等幅）。表示秒数は右の「編集」にある。動画の1本は長さの札を上に重ねる（札 #500）
+                // 何枚目か（等幅）。表示秒数は右の「編集」にある。動画の1本は長さの札を上に重ねる
                 VStack(alignment: .trailing, spacing: 6) {
                     if let clip = currentClip { videoBadge(clip).viewTypeBoundary() }
                     if shots.count > 1 { shotCounter }
                 }
                     .padding(.trailing, 16)
                     .padding(.bottom, 30)
-                    // 札を動かしている間は**隠すだけ**（消すと、打っている欄が外れてキーボードが閉じ、
-                    // 枠が伸びて札が指から外れた・81cbd07 のレビュー）
-                    .opacity(draggingOverlay ? 0 : 1)
-                    .allowsHitTesting(!draggingOverlay)
-                .accessibilityHidden(draggingOverlay)
+                    .hiddenWhile(draggingOverlay)
             }
         }
     }
@@ -1154,7 +1109,7 @@ struct StoryComposerView: View {
     private var photoArea: some View {
         photoMarks
         .viewTypeBoundary()
-        // 描く面（2026-11-09）。写真の上に全面で重ね、指を全部受ける（下の文字・札・写真の操作は効かない）
+        // 描く面。写真の上に全面で重ね、指を全部受ける（下の文字・札・写真の操作は効かない）
         .overlay {
             if drawMode && typingId == nil && !votePanelOpen && shots.indices.contains(current) {
                 StoryDrawingSurface(pen: pen, imageSize: previewSize, drawing: shots[current].drawing,
@@ -1175,9 +1130,7 @@ struct StoryComposerView: View {
                     // 見本は、欄を開いたとき・写真が替わったときに作る（開いていない間は作らない）
                     .task(id: shots[current].id) { await loadFilterSwatches() }
                     // 札を運んでいる間は隠す（下のゴミ箱が欄の下に隠れた・投票の欄と同じ）
-                    .opacity(draggingOverlay ? 0 : 1)
-                    .allowsHitTesting(!draggingOverlay)
-                    .accessibilityHidden(draggingOverlay)
+                    .hiddenWhile(draggingOverlay)
             }
         }
         .overlay(alignment: .bottom) {
@@ -1190,9 +1143,7 @@ struct StoryComposerView: View {
                     voteSelected = false
                 }
                 // 札を運んでいる間は隠す（下のゴミ箱が欄の下に隠れた）
-                .opacity(draggingOverlay ? 0 : 1)
-                .allowsHitTesting(!draggingOverlay)
-                .accessibilityHidden(draggingOverlay)
+                .hiddenWhile(draggingOverlay)
             }
         }
         .background {
@@ -1216,13 +1167,12 @@ struct StoryComposerView: View {
 
     /// 写真が0枚のとき。**開いてすぐ最近の写真と動画の一覧**。
     ///
-    /// 2026-11-15 判断（札 #627・owner「ストーリーを追加押すとカメラ起動しちゃう！」）: 今のインスタと同じ形。
-    /// 写真の許可があれば自前の一覧（`LibraryGrid`・先頭のマスはカメラ・押せばそのまま作る段へ）。
+    /// 今のインスタと同じ形。写真の許可があれば自前の一覧（`LibraryGrid`・先頭のマスはカメラ・押せばそのまま作る段へ）。
     /// 許可が無ければ前の埋め込みの写真選び（許可が要らない）と、許可を増やす1行。決まりは `StoryLibraryRules.content`。
     /// 開いたときの問い（送れなかった・続きから）は前のまま、この上に先に出る
     private var pickStage: some View {
         VStack(spacing: 0) {
-            // 2026-11-18 判断（案 B1・owner 採用）: 見出しの行は投稿と同じ部品（`LibraryPickHeader`・左にガラスの丸の
+            // 見出しの行は投稿と同じ部品（`LibraryPickHeader`・左にガラスの丸の
             // 「閉じる」、真ん中に「新しいストーリー」、右に「アルバム」「選択」）。一覧でないとき（許可が無い）は
             // 右にカメラ（前のまま・撮って入れる）
             if case .grid = libraryFeed.content {
@@ -1241,7 +1191,7 @@ struct StoryComposerView: View {
                 systemPickerHeader.viewTypeBoundary()
             }
 
-            // 写真選びの手前に下書きの入口（2026-10-29・#400）。下書きが無ければ出さない
+            // 写真選びの手前に下書きの入口。下書きが無ければ出さない
             // 選んでいる間と読んでいる間は薄くして押せなくする。行ごと消すと、「次へ」を押した瞬間に写真選びがずれる
             if draftCount > 0 {
                 let locked = pickingPhotos || loadingPicks > 0
@@ -1252,13 +1202,9 @@ struct StoryComposerView: View {
                     .padding(.bottom, 4)
             }
 
-            // 選んだ順に並ぶ。🔴 **`.continuousAndOrdered` でなければならない**（2026-10-09）。
-            // `.ordered` は「追加」を押した時にだけ選択を渡すが、その「追加」は下で止めている——
-            // 写真に印が付いても `librarySelection` は空のまま、「次へ」が「写真を選んでください」で
-            // 押せなかった（owner の報告・1.0.72/1.0.73。Mac の run 364 で再現）。
-            // **元の形のまま受け取る（`.current`）**。既定（`.automatic`）だと、写真を JPEG などに
-            // 作り直し終えるまで選択が知らされず、その間は丸だけが出る。大きな写真・iCloud の写真ほど長い。
-            // 読み込みは `Data` で受けて画像にするので、HEIC のままで困らない
+            // 選んだ順に並ぶ。🔴 **`.continuousAndOrdered` でなければならない**。`.ordered` は「追加」を押した時にだけ選択を渡すが、
+            // その「追加」は下で止めているので、「次へ」が押せなくなる。
+            // **元の形のまま受け取る（`.current`）**。既定だと、写真を JPEG などに作り直し終えるまで選択が知らされない
             switch libraryFeed.content {
             case .grid(let limited):
                 if limited {
@@ -1303,7 +1249,7 @@ struct StoryComposerView: View {
             }
         }
         // 許可の段は開くたび・設定から戻ったたびに読み直す（設定で許可を変えて戻ってきた人に、そのまま一覧を出す）
-        // 投稿の入口の中なら、一覧を見ている間を知らせる（下の「投稿 | ストーリー」を出す・払って替える・2026-11-18 案 B1）
+        // 投稿の入口の中なら、一覧を見ている間を知らせる（下の「投稿 | ストーリー」を出す・払って替える）
         .onAppear {
             libraryFeed.refresh()
             createFlow?.noteLibrary(true, from: .story)
@@ -1319,7 +1265,7 @@ struct StoryComposerView: View {
         }
     }
 
-    // MARK: - 最近の写真と動画の一覧（札 #627）
+    // MARK: - 最近の写真と動画の一覧
 
     /// 写真を選ぶ段を閉じる（左上の「閉じる」）。書きかけの扱いは前のまま（`StorySimpleRules.close`）
     private func closeFromPickStage() {
@@ -1338,17 +1284,7 @@ struct StoryComposerView: View {
                 .foregroundStyle(WebTheme.text)
                 .accessibilityAddTraits(.isHeader)
             HStack {
-                Button(action: closeFromPickStage) {
-                    Image(systemName: "xmark")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                        .jpGlass(in: Circle())
-                        // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`・2026-11-14）
-                        .cornerTapArea(.topLeading)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Labels.Common.close)
+                GlassCornerButton(corner: .topLeading, font: .body.weight(.semibold), action: closeFromPickStage)
                 Spacer()
                 if CameraPicker.isAvailable {
                     // 撮って入れる（前のカメラの流れ。撮ったら `accept` で並びに入り、仕上げる段へ）
@@ -1475,7 +1411,7 @@ struct StoryComposerView: View {
         .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
     }
 
-    /// 写真を選ぶ段の白い「次へ（N枚）」（埋め込みの写真選びと一覧の「選択」で同じ1つ・札 #627）
+    /// 写真を選ぶ段の白い「次へ（N枚）」（埋め込みの写真選びと一覧の「選択」で同じ1つ）
     private func nextPill(_ next: StorySimpleRules.NextButton, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Group {
@@ -1527,7 +1463,7 @@ struct StoryComposerView: View {
             .contentShape(Circle())
     }
 
-    /// 「文字」: 押したらすぐ写真の上で打つ（2026-12-22・前は「文字を書く」「ひとことを書く」を選ばせていた）
+    /// 「文字」: 押したらすぐ写真の上で打つ
     private var textRailButton: some View {
         let item = StoryComposeRail.Item.text
         return Button { startNewText() } label: { railCircle(item) }
@@ -1645,8 +1581,7 @@ struct StoryComposerView: View {
             }
             .accessibilityIdentifier(row.identifier)
         case .filter:
-            // 2026-11-09: フィルター（写真は段 2a・動画は段 2b。動画は作る画面では表紙の1コマにかけて見せ、
-            // 送るときに全コマへかける）
+            // フィルター（写真は段 2a・動画は段 2b。動画は作る画面では表紙の1コマにかけて見せ、送るときに全コマへかける）
             Button { openFilters() } label: { menuRowLabel(row.title, note: row.note, symbol: row.symbol) }
                 .accessibilityIdentifier(row.identifier)
         case .trim:
@@ -1654,7 +1589,7 @@ struct StoryComposerView: View {
             Button { openTrim() } label: { menuRowLabel(row.title, note: row.note, symbol: row.symbol) }
                 .accessibilityIdentifier(row.identifier)
         case .resetFraming:
-            // 写真を拡大・移動・回転したら、元へ戻す口（2026-10-29 から**ここだけ**。写真の2回押しで戻すのは
+            // 写真を拡大・移動・回転したら、元へ戻す口（写真の2回押しで戻すのは
             // やめた——1回押しで打ち始めるのが、2回押しを待つ分 0.3 秒遅れた）
             Button { framing.wrappedValue = .identity } label: {
                 menuRowLabel(row.title, note: row.note, symbol: row.symbol)
@@ -1672,17 +1607,14 @@ struct StoryComposerView: View {
                 .viewTypeBoundary()
                 .padding(.leading, 36)
                 .padding(.trailing, 70)
-                // 札を動かしている間は**隠すだけ**（消すと、打っている欄が外れてキーボードが閉じ、
-                // 枠が伸びて札が指から外れた・81cbd07 のレビュー）
-                .opacity(draggingOverlay ? 0 : 1)
-                .allowsHitTesting(!draggingOverlay)
-                .accessibilityHidden(draggingOverlay)
+                // 札を動かしている間は**隠すだけ**（消すと、打っている欄が外れてキーボードが閉じ、枠が伸びて札が指から外れた）
+                .hiddenWhile(draggingOverlay)
         }
     }
 
     /// 前の版の「ひとこと」の欄が見えているか（書いてある・打っている）。`StoryTextEditing.showsCaptionField`
     private var captionShown: Bool {
-        // 空になった・書き始めたときに描き直す（ひとことの字は箱にあり、画面は見張っていない・札 #899）
+        // 空になった・書き始めたときに描き直す（ひとことの字は箱にあり、画面は見張っていない）
         _ = captionMark
         return StoryTextEditing.showsCaptionField(caption: caption, focused: captionFocused)
     }
@@ -1709,7 +1641,7 @@ struct StoryComposerView: View {
         }
     }
 
-    /// 入口の案内「写真を押すと、文字を書けます」（2026-10-29 判断 #404・板 v2 の「指で動かす · 2本指で回す」と
+    /// 入口の案内「写真を押すと、文字を書けます」（板 v2 の「指で動かす · 2本指で回す」と
     /// 同じ形: 写真の上なので白い字に黒の地・13pt・真鍮は使わない）。**押すとそのまま打ち始める**。
     /// 置き場は写真の下の方（真ん中は曲の札が来る所）。知らせと同じ縦の並びの上（`photoArea`）
     private var textHint: some View {
@@ -1743,7 +1675,7 @@ struct StoryComposerView: View {
 
     /// 打ち始めた・打っている間に欄が伸びたら、置いたままの曲の札で欄に掛かるものを欄の外へ
     /// （`SongSticker.clearedOfCaption`）。写真ごとに大きさが違うので、欄の端は写真ごとに測り直す。
-    /// 🔴 **打ち始めた（`captionFocused`）ときだけ動かす**（2026-10-29 のレビュー）。
+    /// 🔴 **打ち始めた（`captionFocused`）ときだけ動かす**。
     /// 下書きを開いた・欄を測っただけで動かすと、開いたときの中身（`restoredContent`）とずれて、
     /// 何もしていないのに閉じるときに確認が出た。
     /// つまんで大きくしただけの札（`songMoved` は立たない）は置き直しの対象（意図どおり: 置いた位置のまま
@@ -1764,11 +1696,9 @@ struct StoryComposerView: View {
     /// 曲は動かせる札として写真に置く（`SongSticker`）
     private var captionBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // 🔴 **案内の字は白・薄い帯の上に**（2026-10-21・全画面の点検 run 609 の 90・91）。既定の灰の案内は
-            // 赤い花や滝の白の上で溶けて読めなかった。写真の上は白だけ（CLAUDE.md）なので、字は白 90% に
-            // 影を付け、まだ何も書いていない間だけ黒の薄い帯（`captionHintScrim`）を敷く
-            // 2026-12-14 軽量化・札 #899: 打った字を見るのはこの欄だけ（箱 `captionDraft` を見張る）。
-            // 画面全体は、空になった・書き始めた・開いた下書きと同じになった、のときだけ描き直す（`captionMark`）
+            // 🔴 **案内の字は白・薄い帯の上に**（既定の灰は明るい写真の上で読めない）。まだ何も書いていない間だけ帯（`captionHintScrim`）を敷く
+            // 打った字を見るのはこの欄だけ（箱 `captionDraft`）。画面全体は、空になった・書き始めた・開いた下書きと同じになった、
+            // のときだけ描き直す（`captionMark`）
             TextDraftReader(draft: captionDraft) { _ in
                 TextField(L("文字を書く", "Add text"), text: Binding(
                     get: { caption },
@@ -1783,7 +1713,7 @@ struct StoryComposerView: View {
                    axis: .vertical)
                     .focused($captionFocused)
                     // 隠している間（高さ0で画面に残す）は別の名札にする。XCUI は隠した欄の枠も高さのある物として
-                    // 返した（PR #405）ので、見えている欄だけを "story.caption" と呼ぶ（2026-10-29）
+                    // 返したので、見えている欄だけを "story.caption" と呼ぶ
                     .accessibilityIdentifier(captionShown ? "story.caption" : "story.caption.hidden")
                     .font(JPFont.display(Self.captionSize, relativeTo: .largeTitle))
                     .foregroundStyle(.white)
@@ -1799,8 +1729,8 @@ struct StoryComposerView: View {
                                 .accessibilityHidden(true)
                         }
                     }
-                    // 🔴 2026-10-29 判断（#404）: **空で打っていない欄は描かない**（帯も案内も・高さも取らない）。
-                    // 2026-12-22: 前の版の下書きに在るひとことだけが出る。木からは外さず見えなくするだけ（打っている間に
+                    // 🔴 2026-10-29 判断: **空で打っていない欄は描かない**（帯も案内も・高さも取らない）。
+                    // 前の版の下書きに在るひとことだけが出る。木からは外さず見えなくするだけ（打っている間に
                     // 空にしても、キーボードが急に閉じない）。見えない間は指も読み上げも素通り。撮影地の札は今のまま出す
                     .frame(height: captionShown ? nil : 0)
                     .opacity(captionShown ? 1 : 0)
@@ -1808,17 +1738,15 @@ struct StoryComposerView: View {
                     .accessibilityHidden(!captionShown)
                     .padding(.bottom, captionShown ? 0 : -10)
             }
-            // 撮影地は**動かせる札で見せる**（札 #499）。固定の札は、どの写真にも札が無いときだけ
+            // 撮影地は**動かせる札で見せる**。固定の札は、どの写真にも札が無いときだけ
             // （札が上限で置けなかった・札を置いた写真を外した・前の動きの下書き）
             if !place.location.isEmpty {
                 if !placeOnPhoto { photoChip(symbol: "mappin", text: place.location) }
             } else if let spot = place.chip {
                 spotSuggestionChip(spot)
             }
-            // 曲は**動かせる札で見せる**。帯は**どの写真にも札が無いときだけ**（札が上限で置けなかった・
-            // 札の文字を打ち直した・札を置いた写真を外した・前の動きの下書き）。以前は表示中の写真に
-            // 札が無ければ出していて、札のある写真と二重に見え、札をゴミ箱に入れると帯が代わりに出て
-            // 「消せない」になった（2026-09-30 の owner）。最後の札を消すと曲も外れる（`deleteOverlay`）
+            // 曲は**動かせる札で見せる**。帯は**どの写真にも札が無いときだけ**（表示中の写真だけで見ると、札と二重に見え、
+            // 札をゴミ箱に入れても「消せない」）。最後の札を消すと曲も外れる（`deleteOverlay`）
             if let song, let text = SongSticker.text(for: song),
                !shots.contains(where: { SongSticker.isOnPhoto($0.overlays, song: song) }) {
                 photoChip(symbol: "music.note", text: text)
@@ -1864,7 +1792,7 @@ struct StoryComposerView: View {
 
     /// ひとことの大きさ（見る画面の `captionBlock` と同じ 30）・札の高さと地（v2 の板）
     nonisolated static let captionSize: Double = 30
-    /// 空にしたひとことの欄の案内の字の白さ（写真の上は白だけ。灰の既定は写真に溶けた・2026-10-21）
+    /// 空にしたひとことの欄の案内の字の白さ（写真の上は白だけ。灰の既定は写真に溶けた）
     static let captionHintOpacity: Double = 0.9
     /// 何も書いていない間だけ案内の下に敷く黒の薄い帯（写真を隠しすぎない薄さ）
     static let captionHintScrim: Double = 0.35
@@ -1913,8 +1841,7 @@ struct StoryComposerView: View {
         attachesLocation = UploadLocationPreference().attachesLocation(userId: userId)
     }
 
-    /// その人の「24時間後も自分用に残す」を読む（2026-11-11 判断）。**nil（ログアウト・期限切れ）と、
-    /// もう読んだ人では替えない**（開いた下書きの値・この回に切り替えた値を残す）
+    /// その人の「24時間後も自分用に残す」を読む。**nil（ログアウト・期限切れ）と、もう読んだ人では替えない**（開いた下書きの値・この回に切り替えた値を残す）
     private func loadKeepInArchive(for userId: String?) {
         guard let userId, !userId.isEmpty, userId != keepInArchiveOwner else { return }
         keepInArchiveOwner = userId
@@ -1973,15 +1900,14 @@ struct StoryComposerView: View {
             .padding(.top, 2)
     }
 
-    /// 左は ✕（閉じる・確認つき）、真ん中は「フォロワーへ ⌄」、右は「下書きに保存」（案6・2026-12-21。
+    /// 左は ✕（閉じる・確認つき）、真ん中は「フォロワーへ ⌄」、右は「下書きに保存」（案6。
     /// 前の右上の「…」の下書き保存と同じ処理）。描く・投票・フィルターの欄・ひとことを打っている間は、
     /// 右は「完了」で、真ん中は出さない（前のまま）
     private var topBar: some View {
         // 間は必要な所だけ（並びの spacing を 0 にする。8 だと Spacer の両側にも付き、375 幅で真ん中が省かれた）
         HStack(spacing: 0) {
             if topBarShowsAudience {
-                // **左・真ん中・右を1つの並びに**（2026-12-21 のレビュー）。前は真ん中を上に重ねていて、大きな文字では
-                // 「下書きに保存」と重なり、重なった所は真ん中が指を取った。読み上げも左から順にならなかった。
+                // **左・真ん中・右を1つの並びに**（重ねると、大きな文字で左のボタンの指を真ん中が取る）。
                 // 左右の幅を揃えて（相手の見えない写しを重ねる）、真ん中を画面の真ん中に保つ。詰まったら真ん中が縮む
                 // 写しはボタンではなく同じ字・同じ大きさの見えない物（識別子・読み上げを持たせない）
                 ZStack(alignment: .leading) {
@@ -1997,7 +1923,7 @@ struct StoryComposerView: View {
                     saveDraftButton
                 }
             } else {
-                // 描いている間は ✕ を隠して取り消し・やり直しを置く（描いた線を誤って閉じて失わない・2026-11-09）
+                // 描いている間は ✕ を隠して取り消し・やり直しを置く（描いた線を誤って閉じて失わない）
                 if drawMode { drawHistoryButtons } else { closeButton }
                 Spacer(minLength: 8)
                 topBarDone
@@ -2014,94 +1940,54 @@ struct StoryComposerView: View {
     /// **閉じる。** この段は写真がある間だけ出るので、前の ✕ と同じ確認（下書きに保存しますか）を通す。
     /// 写真を全部外すと、ここを押さなくても写真を選ぶ段へ戻る
     private var closeButton: some View {
-        Button {
+        GlassCornerButton(corner: .topLeading, font: .body.weight(.semibold)) {
             switch StorySimpleRules.close(leave) {
             case .closeClearingAutoDraft: closeWithoutChanges()
             case .confirm: showLeaveConfirm = true
             case .stay: break
             }
-        } label: {
-            // 押すと画面ごと閉じる（確認つき）ので、見た目は ✕・読み上げは「閉じる」
-            Image(systemName: "xmark")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .jpGlass(in: Circle())
-                // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`・2026-11-14）
-                .cornerTapArea(.topLeading)
         }
-        .buttonStyle(.plain)
         .disabled(leave == .wait)
-        .accessibilityLabel(Labels.Common.close)
     }
 
-    /// 欄を開いている間の右の「完了」（描く・投票・フィルター・ひとこと）
+    /// 欄を開いている間の右の「完了」（描く・投票・フィルター・ひとこと）。欄の間は投稿ボタンが隠れるので、閉じる口を見える所に出す。
+    /// 描く欄は、描かずに進む道でもある（読み上げでは描けない）。ひとことは複数行なので Return では閉じない
     @ViewBuilder
     private var topBarDone: some View {
         if drawMode {
-            // 描画を終える（欄の間は投稿ボタンが隠れるので、閉じる口を見える所に出す・投票の欄と同じ）。
-            // 描かずに進む道でもある（読み上げでは描けない）
-            Button { drawMode = false } label: {
-                Text(L("完了", "Done"))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.accentText)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 36)
-                    .background(WebTheme.accentBackground, in: Capsule())
-                    .frame(minHeight: WebTheme.minTapTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("描画を終える", "Finish drawing"))
-            .accessibilityIdentifier("story.draw.done")
+            Button { drawMode = false } label: { doneLabel }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("描画を終える", "Finish drawing"))
+                .accessibilityIdentifier("story.draw.done")
         } else if votePanelOpen {
-            // 投票の欄を閉じる（欄の間は投稿ボタンが隠れるので、閉じる口を見える所に出す）
-            Button { voteSelected = false } label: {
-                Text(L("完了", "Done"))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.accentText)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 36)
-                    .background(WebTheme.accentBackground, in: Capsule())
-                    .frame(minHeight: WebTheme.minTapTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("投票の編集を終える", "Finish editing poll"))
+            Button { voteSelected = false } label: { doneLabel }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("投票の編集を終える", "Finish editing poll"))
         } else if filterPanelOpen {
-            // フィルターの欄を閉じる（欄の間は投稿ボタンが隠れるので、閉じる口を見える所に出す・投票の欄と同じ）
-            Button { filterPanelOpen = false } label: {
-                Text(L("完了", "Done"))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.accentText)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 36)
-                    .background(WebTheme.accentBackground, in: Capsule())
-                    .frame(minHeight: WebTheme.minTapTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("フィルターを終える", "Finish choosing a filter"))
-            .accessibilityIdentifier("story.filter.done")
+            Button { filterPanelOpen = false } label: { doneLabel }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("フィルターを終える", "Finish choosing a filter"))
+                .accessibilityIdentifier("story.filter.done")
         } else if captionFocused {
-            // ひとことのキーボードを閉じる（複数行なので Return では閉じない）
-            Button { captionFocused = false } label: {
-                Text(L("完了", "Done"))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.accentText)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 36)
-                    .background(WebTheme.accentBackground, in: Capsule())
-                    // 見た目は 36 の札のまま、押せる所は 44（CLAUDE.md の最小）
-                    .frame(minHeight: WebTheme.minTapTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            Button { captionFocused = false } label: { doneLabel }
+                .buttonStyle(.plain)
         }
     }
 
+    /// 見た目は 36 の札、押せる所は 44
+    private var doneLabel: some View {
+        Text(L("完了", "Done"))
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(WebTheme.accentText)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 36)
+            .background(WebTheme.accentBackground, in: Capsule())
+            .frame(minHeight: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
+    }
+
     /// 上の真ん中の「フォロワーへ ⌄」。誰に見せる（シート）。**いま選んでいる相手がそのまま題になる**（載せる直前に
-    /// 分かる・札 #1108）。親しい友達のときは字と ★ の両方で言う（写真の上なので白）。前は写真の下の線のボタン
+    /// 分かる）。親しい友達のときは字と ★ の両方で言う（写真の上なので白）。前は写真の下の線のボタン
     private var audienceButton: some View {
         Button { openAudience() } label: {
             HStack(spacing: 6) {
@@ -2143,8 +2029,7 @@ struct StoryComposerView: View {
     /// 上の右の「下書きに保存」（文字のボタン）。前の右上の「…」の下書き保存と同じ処理・同じ条件。
     /// **写真が無ければ下書きにできない。** 文字だけ残しても「続きから」で出すものが無い。
     /// 残すと決めた下書きがある間・読み込み中も止める（閉じる確認の「下書きに保存」と同じ条件）
-    /// 動画が入っているときは薄くしたまま押せて、押すと理由を知らせる（前は名前に理由を出していた。
-    /// **押せない理由が見えない物を置かない**・`StoryComposeRail.saveDraftState`）
+    /// 動画が入っているときは薄くしたまま押せて、押すと理由を知らせる
     private var saveDraftButton: some View {
         let state = StoryComposeRail.saveDraftState(
             hasPhoto: prepared != nil, hasVideo: hasVideoShot,
@@ -2155,7 +2040,7 @@ struct StoryComposerView: View {
             switch state {
             case .explains(let reason): message = reason
             case .disabled: break
-            // 下書きから開いた回は「この下書きを更新／別の下書きとして保存」を尋ねる（#400）
+            // 下書きから開いた回は「この下書きを更新／別の下書きとして保存」を尋ねる
             case .enabled: if openedSavedDraft { showSaveChoice = true } else { saveDraft() }
             }
         } label: {
@@ -2183,7 +2068,7 @@ struct StoryComposerView: View {
 
     // MARK: - 足元
 
-    /// 写真の下: 白い「シェアする」1つだけ（案6・2026-12-21）。帯の高さは見る画面の足元と同じ
+    /// 写真の下: 白い「シェアする」1つだけ（案6）。帯の高さは見る画面の足元と同じ
     /// （`StoryComposeRail.footerHeight`）——写真の枠を見る人に届く枠と同じにする。知らせの文はここに積まず、
     /// 写真の下の方に重ねる（`photoNotes`）
     private var footer: some View {
@@ -2214,7 +2099,7 @@ struct StoryComposerView: View {
         .frame(height: StoryComposeRail.footerHeight)
     }
 
-    /// 写真の下の方に重ねる知らせ（前は写真の下の帯に積んでいた `message` と `songNote`）
+    /// 写真の下の方に重ねる知らせ
     private var photoNotes: [String] {
         [message, songNote].compactMap { $0 }
     }
@@ -2291,7 +2176,7 @@ struct StoryComposerView: View {
         typingId = id
     }
 
-    /// `story.probe` に出す、いまの状態（札 #499・UI テストのときだけ使う）。
+    /// `story.probe` に出す、いまの状態（UI テストのときだけ使う）。
     /// 形: `typing=0|1 dragging=0|1 capFocus=0|1 capShown=0|1 votePanel=0|1 sheet=0|1 loc="…" chip=0|1 fr=ox,oy,s,r ov=[kind@x,y,s,r:"文字";…]`
     private var storyProbeSnapshot: String {
         func f(_ v: Double) -> String { String(format: "%.3f", v) }
@@ -2309,7 +2194,7 @@ struct StoryComposerView: View {
     /// 片付ける先は**打ち始めた写真**（表示中の写真ではない）。
     /// 札が残った（置いた）ら、端末で1回だけ「指で動かす · 2本指で回す」を出す（キャンセルでは出さない）
     private func finishTyping(showsHint: Bool = true) {
-        // 打ち終えた時刻（UI テストのときだけ・札 #522。キーボードの `kb.*` と並べて見る）
+        // 打ち終えた時刻（UI テストのときだけ。キーボードの `kb.*` と並べて見る）
         StoryComposeProbe.shared.note("typing.finish", "typing=\(typingId != nil)")
         if let id = typingId, let shotId = typingShotId,
            let i = shots.firstIndex(where: { $0.id == shotId }) {
@@ -2378,14 +2263,12 @@ struct StoryComposerView: View {
         return StoryTextEditing.photoShortSide(canvas: typingCanvas, image: shot?.imageSize)
     }
 
-    /// 写真の枠の大きさ（いまの配置のまま）。**高い方を覚える形にはしない**——
-    /// 高い方を覚えると、枠が一時的に高くなった値（以前の「文字と札」モードでフッターが消えたとき）に
-    /// 張り付いて、打つ画面の文字が置いたあとより2割ほど大きく見えた（4ffb74f のレビュー）。キーボードの分は、打ち始めた瞬間の
-    /// 枠を `typingCanvas` に写して避ける（キーボードは打ち始めた後に出る）
+    /// 写真の枠の大きさ（いまの配置のまま）。**高い方を覚える形にはしない**（一時的に高くなった値に張り付く）。
+    /// キーボードの分は、打ち始めた瞬間の枠を `typingCanvas` に写して避ける
     private func rememberCanvas(_ size: CGSize) {
         // ひとことのキーボードで縮んだ枠は覚えない（そのまま「Aa」を押すと、縮んだ枠で大きさを決める）。
         // 投票の欄の間（足元が消えて伸びた枠・欄のキーボードで縮んだ枠）も覚えない——札を押すと
-        // 欄が閉じて足元が戻るので、打つ画面の文字が置いたあとより2割大きく見えた（f38d404 のレビュー）
+        // 欄が閉じて足元が戻るので、打つ画面の文字が置いたあとより2割大きく見えた
         guard !captionFocused && !votePanelOpen else { return }
         canvasSize = size
     }
@@ -2406,7 +2289,7 @@ struct StoryComposerView: View {
         }
     }
 
-    // MARK: - 撮影地の札（札 #499）
+    // MARK: - 撮影地の札
 
     /// いま見ている1枚に付けた撮影地の札があるか（固定の札を出さない・`PlaceSticker`）
     ///
@@ -2463,9 +2346,9 @@ struct StoryComposerView: View {
         if let style = next.songStyle { SongStickerStyle.remember(style) }
     }
 
-    /// 写真の上の札がシート・カメラ・写真選びで覆われているか（曲の札の動きを止める・2026-10-28 のレビュー）
+    /// 写真の上の札がシート・カメラ・写真選びで覆われているか（曲の札の動きを止める）
     /// 打つ画面・投票の欄・撮影地の入力・下書きや送れなかったときの問い・閉じる前の確認も覆いに数える
-    /// （2026-10-28 のレビュー。札の上に出る物は全部）
+    /// （札の上に出る物は全部）
     private var songStickersCovered: Bool {
         showAudience || showStickerTray || showSongPicker || showSongStart || showCamera || showLibrary
             || typingId != nil || votePanelOpen || showPlaceEditor || showRestoreAuto || showRestore
@@ -2473,8 +2356,7 @@ struct StoryComposerView: View {
     }
 
     /// 付けた曲を流さない覆い（シート・カメラ・写真選び）。曲の札の動きを止める `songStickersCovered` の
-    /// うち、**別の画面が上に出るものだけ**（2026-10-29 判断・`StoryComposerSong` の注記）。
-    /// 下書きの一覧（`showDrafts`・#400）も別の画面なので数える（2026-10-29 統合の見直し）
+    /// うち、**別の画面が上に出るものだけ**（`StoryComposerSong` の注記）。下書きの一覧（`showDrafts`）も別の画面なので数える
     private var songAudioCovered: Bool {
         showAudience || showStickerTray || showSongPicker || showSongStart || showCamera || showLibrary
             || showDrafts || trimmingShotId != nil
@@ -2594,7 +2476,7 @@ struct StoryComposerView: View {
         pickerItems = []
     }
 
-    /// 一覧（`LibraryGrid`）で選んだマスを順に足す（札 #627）。写真選び（`load`）と同じ道。読んでいるマスに丸を出す
+    /// 一覧（`LibraryGrid`）で選んだマスを順に足す。写真選び（`load`）と同じ道。読んでいるマスに丸を出す
     /// `readPhoto` は今日の写真の束だけ替える（画面写真の試験の見本の絵も読める `DevelopPhotos.imageData`）
     /// - Returns: 最後まで読んだか（途中でやめたら false）
     @discardableResult
@@ -2623,11 +2505,9 @@ struct StoryComposerView: View {
         return !outcome.stopped
     }
 
-    /// カメラで撮った1枚。**写真を選ぶ段で印を付けていた写真があれば、先にそれを読み込む**
-    /// （「次へ」と同じ `load`）。撮った1枚は最後。以前は印を付けた写真が黙って消えた
+    /// カメラで撮った1枚。**写真を選ぶ段で印を付けていた写真があれば、先にそれを読み込む**（撮った1枚は最後）。
     ///
     /// **JPEG にするのは画面の処理の外で**（`CameraCapture` の注記）。その間は読み込み中に数える
-    /// （「次へ」・投稿を押させない）
     private func acceptFromCamera(_ capture: CameraCapture) {
         let pending = StorySimpleRules.picksToLoadBeforeCamera(librarySelection, hasShots: !shots.isEmpty)
         preparingCaptures += 1
@@ -2703,7 +2583,7 @@ struct StoryComposerView: View {
         message = nil
     }
 
-    /// 動画を1本足す（札 #500）。`poster` は写真と同じ道で整えた表紙の1コマで、動画の本体は `StoryShot.video` に持つ。
+    /// 動画を1本足す。`poster` は写真と同じ道で整えた表紙の1コマで、動画の本体は `StoryShot.video` に持つ。
     /// 上限（枚数）を超えたら一時ファイルを片づける
     private func add(_ imported: StoryVideoPipeline.Imported, poster: ImagePreparer.Prepared) {
         guard hasRoom() else {
@@ -2714,7 +2594,7 @@ struct StoryComposerView: View {
         videoTemp.add(imported.clip.url)
         append(shot)
         // 60 秒を超える動画は先頭の 60 秒を選んである。**切り取りの画面をすぐ開いて**範囲を選ばせる
-        // （2026-11-09・以前は断っていた）。何本か同時に入れたときは先の1本だけ開き、残りは知らせで言う
+        // 。何本か同時に入れたときは先の1本だけ開き、残りは知らせで言う
         if imported.clip.durationSec > StoryVideoRules.maxSeconds + 0.5 {
             if trimmingShotId == nil, typingId == nil, !votePanelOpen, !showStickerTray, pendingPick == nil,
                !showSongPicker, !showCamera {
@@ -2784,7 +2664,7 @@ struct StoryComposerView: View {
                 .accessibilityAction(named: L("この写真を外す", "Remove this photo")) { remove(at: index) }
             }
             if shots.count < StoryQueue.maxShots {
-                // 投稿の「追加」（`UploadView.addTile`）と同じ言葉と並び（2026-12-12）
+                // 投稿の「追加」（`UploadView.addTile`）と同じ言葉と並び
                 Menu {
                     if CameraPicker.isAvailable {
                         Button { showCamera = true } label: {
@@ -2839,7 +2719,7 @@ struct StoryComposerView: View {
         .overlay(RoundedRectangle(cornerRadius: 8)
             .strokeBorder(Color.white, lineWidth: isCurrent ? 2 : 0))
         .opacity(isCurrent ? 1 : 0.7)
-        // 動画の1本は再生の印（札 #500）
+        // 動画の1本は再生の印
         .overlay(alignment: .bottomLeading) {
             if shot.video != nil {
                 Image(systemName: "play.fill")
@@ -2907,14 +2787,11 @@ struct StoryComposerView: View {
 
     /// 閉じる確認の中身を決める。
     ///
-    /// 🔴 **2026-10-07 判断: 写真の読み込み中は「下書きに保存」を出さない。** 上の段（前は右上の「…」）の
-    /// 下書き保存は読み込み中は押せないのに、閉じる確認からは通り、読み込み中の写真を
-    /// 落とした下書きを書いて閉じていた。待てば読み込みは終わる（上限は
-    /// `StorySimpleRules.pickLoadTimeout`）ので、「キャンセル」して待ってもらう
+    /// 🔴 **写真の読み込み中は「下書きに保存」を出さない。** 読み込み中の写真を落とした下書きになる。
+    /// 待てば読み込みは終わる（上限は `StorySimpleRules.pickLoadTimeout`）
     ///
-    /// 2026-10-29（#400「下書きを複数持つ」）: **下書きから開いた回**（`openedDraft`）は「この下書きを更新」（先頭・既定）
-    /// ／「別の下書きとして保存」（いっぱいなら出さない）／「変更を残さずに閉じる」。**新しいストーリーで
-    /// いっぱい**（`full`）なら保存を出さず「下書きを整理する」へ——黙って古いものを消して保存しない
+    /// **下書きから開いた回**（`openedDraft`）は「この下書きを更新」（先頭・既定）／「別の下書きとして保存」（いっぱいなら出さない）
+    /// ／「変更を残さずに閉じる」。**新しいストーリーでいっぱい**（`full`）なら保存を出さず「下書きを整理する」へ
     nonisolated static func leaveDialog(canSaveDraft: Bool, loading: Bool, restored: Bool,
                                         openedDraft: Bool = false, full: Bool = false, megabytes: Int = 0,
                                         draftCount: Int? = nil, hasVideo: Bool = false) -> LeaveDialog {
@@ -2960,8 +2837,8 @@ struct StoryComposerView: View {
     }
 
     /// 下書きに保存できないときの一言（`saveDraft`）。保存できるなら nil。
-    /// **動画が入っていたら書かない**（札 #500・下書きは写真の中身だけを書くので、残すと動画が表紙の写真に化ける）。
-    /// 上の段のボタンも動画なら呼ばないが、呼び元の分岐1か所だけに任せない（2026-12-21 のレビュー）
+    /// **動画が入っていたら書かない**（下書きは写真の中身だけを書くので、残すと動画が表紙の写真に化ける）。
+    /// 上の段のボタンも動画なら呼ばないが、呼び元の分岐1か所だけに任せない
     nonisolated static func draftSaveBlockedNote(loading: Bool, hasVideo: Bool) -> String? {
         if hasVideo { return StoryComposeRail.videoDraftNote }
         return loading ? L("写真の読み込み中は下書きに保存できません。読み込み終わってからお試しください",
@@ -2969,10 +2846,7 @@ struct StoryComposerView: View {
                        : nil
     }
 
-    /// 下書きにする。**焼き込む前の文字のまま残す**
-    /// ——焼いてしまうと位置も色も直せなくなる（投稿と同じ片道になる）。
-    /// **並べた写真を全部残す。** 以前は表示中の1枚だけを渡していて、
-    /// 3枚並べて保存しても開き直すと1枚になっていた
+    /// 下書きにする。**焼き込む前の文字のまま**（焼くと位置も色も直せない）、**並べた写真を全部**残す
     private func saveDraft(asNew: Bool = false) {
         guard !shots.isEmpty else { return }
         // 動画が入っている・読み込み中は書かない。**いっぱいの確かめより先に見る**（動画の回に「いっぱいです」と
@@ -2983,7 +2857,7 @@ struct StoryComposerView: View {
             message = blocked
             return
         }
-        // 🔴 **新しい下書きは、いっぱいなら書かない**（黙って古いものを消して保存しない・#400）。
+        // 🔴 **新しい下書きは、いっぱいなら書かない**（黙って古いものを消して保存しない）。
         // 閉じる確認は「下書きを整理する」を出す。上の段の「下書きに保存」からはここで理由を言う
         let creates = asNew || !openedSavedDraft
         if creates && DraftLibrary.isFull(count: draftCount) {
@@ -3015,13 +2889,13 @@ struct StoryComposerView: View {
         }
     }
 
-    /// いま見ている1本が動画ならその動画（札 #500）
+    /// いま見ている1本が動画ならその動画
     private var currentClip: StoryVideoClip? {
         shots.indices.contains(current) ? shots[current].video : nil
     }
 
     /// 動画の長さの札（写真の上なので白・黒 45% の丸い札。撮影地の札 `photoChip` と同じ寸法）。
-    /// **押すと切り取りの画面が開く**（2026-11-09）。長さは切ったあとの長さ。見た目は 30 のまま、当たりは 44
+    /// **押すと切り取りの画面が開く**。長さは切ったあとの長さ。見た目は 30 のまま、当たりは 44
     private func videoBadge(_ clip: StoryVideoClip) -> some View {
         Button { openTrim() } label: {
             HStack(spacing: 6) {
@@ -3057,7 +2931,7 @@ struct StoryComposerView: View {
     @ViewBuilder
     private var trimSheet: some View {
         if let id = trimmingShotId, let clip = shots.first(where: { $0.id == id })?.video {
-            // 2026-11-12（設計の案 02）: 何枚目か（「1 / 2」）と、開けなかったときの「別の動画を選ぶ」
+            // 何枚目か（「1 / 2」）と、開けなかったときの「別の動画を選ぶ」
             // （閉じたら開けなかった1本を外し、写真選びを開く）
             let index = shots.firstIndex(where: { $0.id == id }) ?? 0
             NavigationStack {
@@ -3298,7 +3172,7 @@ struct StoryComposerView: View {
         .accessibilityAddTraits(.isModal)
     }
 
-    /// 動画の1本が並びにあるか（札 #500。下書きに残せない）
+    /// 動画の1本が並びにあるか（下書きに残せない）
     private var hasVideoShot: Bool { shots.contains { $0.video != nil } }
 
     /// 並べた写真（下書きに書く形）。**焼き込む前の文字のまま**
@@ -3313,7 +3187,7 @@ struct StoryComposerView: View {
                                       vote: shot.vote,
                                       filter: shot.filter,
                                       drawing: shot.drawing)
-            // 紹介した写真の id（札 #541）も下書きに残す（続きから出しても「写真を見る」が付く）
+            // 紹介した写真の idも下書きに残す（続きから出しても「写真を見る」が付く）
             input.sharedPhotoId = shot.sharedPhotoId
             return input
         }
@@ -3387,7 +3261,7 @@ struct StoryComposerView: View {
     /// 間は保存しない**——下書きは1件だけなので、保存すると黙って置き換える。
     /// 閉じる確認と上の「下書きに保存」の両方がこれを見る（片方だけ守ると別の口から素通りした）
     private var canSaveDraft: Bool {
-        // 動画は下書きに残せない（札 #500・下書きは写真の中身だけを書く。残すと動画が表紙の写真に化ける）
+        // 動画は下書きに残せない（下書きは写真の中身だけを書く。残すと動画が表紙の写真に化ける）
         !hasVideoShot && !Self.keepsDraft(stamp: drafts.draft?.savedAt, keptStamp: keptDraftStamp,
                          unansweredStamp: unansweredDraftStamp)
     }
@@ -3412,7 +3286,7 @@ struct StoryComposerView: View {
         let drafts = store ?? self.drafts
         let saved = drafts.shotImages()
         guard let draft = drafts.draft, !saved.isEmpty else {
-            // 一覧から開いた下書きは消さない（一覧が「読めない写真」を知らせて選ばせる・#400）
+            // 一覧から開いた下書きは消さない（一覧が「読めない写真」を知らせて選ばせる）
             if drafts.entryId == nil { drafts.clear() }
             message = L("下書きの写真を読み込めませんでした", "Couldn't load the draft photo")
             return
@@ -3440,9 +3314,9 @@ struct StoryComposerView: View {
         place.location = draft.location
         // 流し始めは表示秒数に収めてから戻す（`restoredContent` もその値で撮る）。
         // 収まっていない下書きをそのまま戻すと、表示秒数が変わらない回は上限を越えたまま
-        // 送られ、変わる回は何も触らずに閉じても「変更あり」になった（c15a415 のレビュー）
+        // 送られ、変わる回は何も触らずに閉じても「変更あり」になった
         // 前に選べた秒数（3・7 など）の下書きは、いま選べる近い秒数へ寄せる（メニューで
-        // どれにも印が付かず、選び直すと戻せない形を作らない・686566d のレビュー）
+        // どれにも印が付かず、選び直すと戻せない形を作らない）
         let window = StoryService.nearestDurationChoice(draft.durationSec)
         song = draft.song?.fitting(window: window)
         durationSec = window
@@ -3451,15 +3325,15 @@ struct StoryComposerView: View {
         audience = .restored(draft.audience)
         message = nil
         restoredContent = store == nil ? content : nil
-        // 開いた下書きが替わったので、閉じる確認の変わり目を今の中身で取り直す（札 #899）
+        // 開いた下書きが替わったので、閉じる確認の変わり目を今の中身で取り直す
         noteCaption()
         if store == nil {
             openedDraftStamp = draft.savedAt
         } else {
             // 自動の書きかけが本人の下書きを開いて書いていたもの（`basedOn`）なら、同じ下書きの続き——
-            // 投稿・保存で元の下書きも片づける（残すと次に開いて同じ写真をもう一度出す・2026-10-16）
+            // 投稿・保存で元の下書きも片づける（残すと次に開いて同じ写真をもう一度出す）
             openedDraftStamp = draft.basedOn
-            // 下書きが何件もあるので、どの下書きの続きかを印（保存した時刻）で探し、今の下書きにする（#400）
+            // 下書きが何件もあるので、どの下書きの続きかを印（保存した時刻）で探し、今の下書きにする
             if let basedOn = draft.basedOn, let userId = auth.userId,
                let id = draftLibrary.storyEntryId(stamp: basedOn, for: userId) {
                 self.drafts.select(entry: id)
@@ -3472,7 +3346,7 @@ struct StoryComposerView: View {
     }
 
 
-    /// 言葉の判定で断られた残りを、この画面へ戻す（2026-11-26 判断）。**書いた文・投票・文字の札は送る前の形のまま**
+    /// 言葉の判定で断られた残りを、この画面へ戻す。**書いた文・投票・文字の札は送る前の形のまま**
     /// （焼き込む前の1枚・`StoryUploadCenter.Job.editShot`）。自動の書きかけの枠を通して戻す（下書きと同じ戻し方・写しを作らない）
     private func takeBackRejected() {
         guard let back = uploads.takeBackForEditing() else { return }
@@ -3507,7 +3381,7 @@ struct StoryComposerView: View {
     private struct ExportedVideos {
         var urls: [UUID: URL]
         var overlays: [UUID: [TextOverlay]]
-        /// 書き出したときの切り取り範囲（切り直しの検出用・2026-11-09）
+        /// 書き出したときの切り取り範囲（切り直しの検出用）
         var trims: [UUID: StoryVideoTrim] = [:]
         /// 書き出したときのフィルター（かけ直しの検出用・段 2b）
         var filters: [UUID: StoryFilterChoice] = [:]
@@ -3525,20 +3399,15 @@ struct StoryComposerView: View {
                  "Your previous story is still sending. Check your ring on Home.")
     }
 
-    /// 出す。**送るのは裏の係（`StoryUploadCenter`）**——画面はすぐ閉じ、
-    /// ホームの自分の輪が進み具合と「送信中…」を出す（板 27「投稿した直後」）。
-    ///
-    /// 以前はここで送り終えるまで待ち、その間は画面を閉じられなかった。
-    /// 途中で失敗したときの決まり（止める・出たぶんは残す・残りを持つ）は
-    /// 係の側へそのまま移した。
+    /// 出す。**送るのは裏の係（`StoryUploadCenter`）**——画面はすぐ閉じ、ホームの自分の輪が進み具合を出す。
+    /// 途中で失敗したときの決まりは係の側にある。
     ///
     /// - Parameter waitedSpots: 撮影スポットの索引を待ったあとの呼び直しで渡す（下の (c) の判断）
     private func post(waitedSpots: [OfficialSpot]? = nil, exported: ExportedVideos? = nil) {
-        // 🔴 **二度押しで二重に出さない**（2026-09-25 owner「2重投稿」）。
-        // 支度を待っている間（索引・動画の書き出し・焼き込み）の押し直しは `isWaitingForSpots` で受けない。
+        // 🔴 **二度押しで二重に出さない**。支度を待っている間（索引・動画の書き出し・焼き込み）の押し直しは `isWaitingForSpots` で受けない。
         // 係に渡したら画面を閉じ、2回目は係が「片付いていない並びがある」で受けない
         guard !shots.isEmpty else { return }
-        // 🔴 **ログインしていないなら黙って抜けない**（2026-10-16）。ふつうは開いた時点でログイン画面に
+        // 🔴 **ログインしていないなら黙って抜けない**。ふつうは開いた時点でログイン画面に
         // なっている（`stage`）が、作っている途中でログインが切れた回もここで言う
         guard let ownerId = auth.userId else {
             message = Self.signInReason
@@ -3561,7 +3430,7 @@ struct StoryComposerView: View {
             return
         }
         // 撮影地が写真の近くのスポットを指すか（`PlaceCoordsRule` の (c)）は索引が無いと決められない。
-        // まだ読めていなければ少しだけ待って（控えがあればすぐ返る）から出し直す（2026-10-07）
+        // まだ読めていなければ少しだけ待って（控えがあればすぐ返る）から出し直す
         let shotCoords = shots.map(\.prepared.coords)
         if waitedSpots == nil, place.needsSpotIndex(shotCoords, spots: spotIndex,
                                                      attachesPhotoLocation: attachesLocation) {
@@ -3582,7 +3451,7 @@ struct StoryComposerView: View {
             }
             return
         }
-        // 動画の1本があれば、**先に書き出す**（札 #500。重ねの焼き込み・50MB に収める・位置情報を消す）。
+        // 動画の1本があれば、**先に書き出す**（重ねの焼き込み・50MB に収める・位置情報を消す）。
         // 索引の待ちと同じ旗と仕事で待つ（押し直しを受けない・閉じたら取り消す）。書き出せたら同じ入口へ戻る。
         // **書き出している間は編集を止める**(`exportOverlay`)
         if hasVideoShot {
@@ -3657,8 +3526,8 @@ struct StoryComposerView: View {
         }
         message = nil
         // 撮影地は全部で1つなので、基準の写真から遠い写真の座標は送らない（`StoryQueue.coordsToSend`）。
-        // 手で書いた撮影地が写真の近くのスポットを指さなければ、座標を送らない（`Place.coordsToSend`・2026-10-07）
-        // 「撮影地の位置を付ける」がオフなら写真の座標は送らない（スポットを指すときだけスポットの座標・2026-10-18）
+        // 手で書いた撮影地が写真の近くのスポットを指さなければ、座標を送らない（`Place.coordsToSend`）
+        // 「撮影地の位置を付ける」がオフなら写真の座標は送らない（スポットを指すときだけスポットの座標）
         let coords = place.coordsToSend(shotCoords, spots: waitedSpots ?? spotIndex,
                                         attachesPhotoLocation: attachesLocation)
         let posting = Posting(ownerId: ownerId, audience: audience, shots: shots, inputs: shotInputs, coords: coords,
@@ -3672,8 +3541,7 @@ struct StoryComposerView: View {
                           overlays: shot.overlays, framing: shot.framing,
                           song: songArt, filter: shot.filter, drawing: shot.drawing)
         }
-        // 2026-12-25 判断: 焼き込みは主スレッドの外で（前はここで枚数ぶん続けて描き、押したあと画面が固まった）。
-        // 待つ間の見せ方は索引の待ちと同じ旗と仕事（押し直しを受けない・輪が回る・閉じたら取り消す）。
+        // 焼き込みは主スレッドの外で。待つ間の見せ方は索引の待ちと同じ旗と仕事（押し直しを受けない・輪が回る・閉じたら取り消す）。
         // **載るのは押した時点の中身**（`posting`）なので、待つ間は編集を受けない（`isBurning`）
         isWaitingForSpots = true
         isBurning = true
@@ -3742,22 +3610,22 @@ struct StoryComposerView: View {
             return StoryUploadCenter.Job(
                 audience: audience, imageData: image,
                 caption: caption, location: placeText, coords: shotCoords,
-                // 写真を紹介した1枚は棚に残さない（札 #541・サーバーも書かない）
+                // 写真を紹介した1枚は棚に残さない（サーバーも書かない）
                 song: song, durationSec: posting.durationSec, archive: posting.archive && shot.sharedPhotoId == nil,
                 allowReplies: posting.allowReplies,
                 texts: StoryPostText.list(vote: shot.vote, caption: caption),
                 // 曲の札を焼き込んだ印（送る形は変えない。見る画面は 2026-10-28 から印に関わらず ♪ の行を出す）
                 songOnPhoto: SongSticker.isOnPhoto(shot.overlays, song: song),
-                // 撮影地の札を焼き込んだ印（見る画面は固定の撮影地の札を出さない・札 #499）
+                // 撮影地の札を焼き込んだ印（見る画面は固定の撮影地の札を出さない）
                 locationOnPhoto: PlaceSticker.isOnPhoto(shot.overlays, location: placeText),
                 video: shot.video == nil ? nil : posting.videos[shot.id]
                     .map { StoryUploadCenter.Video(fileURL: $0, fileType: StoryVideoRules.exportFileType) },
-                // 紹介した写真の id（札 #541）。紹介の札の1枚だけ
+                // 紹介した写真の id。紹介の札の1枚だけ
                 sharedPhotoId: shot.sharedPhotoId,
-                // 写真に焼き込んだ文字の文（残したときの題と読み上げ・2026-12-22）
+                // 写真に焼き込んだ文字の文（残したときの題と読み上げ）
                 photoText: StoryTextEditing.photoText(shot.overlays))
         }
-        // 言葉の判定で断られたときに、この画面へ戻せる形を持たせる（動画の1本は戻せないので持たせない・2026-11-26）
+        // 言葉の判定で断られたときに、この画面へ戻せる形を持たせる（動画の1本は戻せないので持たせない）
         let inputs = posting.inputs
         for i in jobs.indices where i < shots.count && i < inputs.count && shots[i].video == nil {
             jobs[i].editShot = inputs[i]
@@ -3790,7 +3658,7 @@ struct StoryComposerView: View {
             // 🔴 **ただし復元を保留した古い下書きは消さない**——この回の投稿とは別物
             if !keepExistingDraft, drafts.draft?.savedAt == draftStamp { drafts.clear() }
         })
-        // 送っている・載せた・送れなかったの知らせは係が出す（どの画面の上でも・`StoryUploadNotice`・2026-12-22）
+        // 送っている・載せた・送れなかったの知らせは係が出す（どの画面の上でも・`StoryUploadNotice`）
         guard started else {
             // 係が片付いていない。**送っている最中か、失敗した残りを持っているか**で言い分けを変える
             message = uploadsBusyNote
@@ -3850,8 +3718,7 @@ struct StoryComposerView: View {
     }
 }
 
-/// 作る画面を、最初から写真を並べて開くときの中身。②「1年前」（2026-11-12 札 #543）、ホームで手に取った写真、
-/// 今日撮った写真の束（2026-12-21 板 43f）
+/// 作る画面を、最初から写真を並べて開くときの中身。②「1年前」、ホームで手に取った写真、今日撮った写真の束
 struct StoryComposerSeed: Identifiable {
     /// 最初に並べる写真
     enum Photos {
@@ -3889,7 +3756,7 @@ struct StoryComposerSeed: Identifiable {
 
 /// 送る前に写真1枚へ焼き込むもの（文字・札・合わせ方・フィルター・描画）。
 ///
-/// **主スレッドの外で描く**（2026-12-25）。描き手（`TextOverlayRenderer`・`StoryFilterRenderer`）が使うのは
+/// **主スレッドの外で描く**。描き手（`TextOverlayRenderer`・`StoryFilterRenderer`）が使うのは
 /// `UIGraphicsImageRenderer`・`UIImage`・文字の描画・`UIBezierPath` と Core Image だけで、どれもほかの糸で使ってよい
 /// （`UIView` は使わない。動画の書き出しも同じ `TextOverlayRenderer.draw` を外で呼んでいる）
 struct StoryShotBurn: Sendable {
@@ -3935,7 +3802,7 @@ struct StoryShot: Identifiable {
     let id = UUID()
     var prepared: ImagePreparer.Prepared
     var preview: Image?
-    /// 下の並びの小さな絵（長い辺 360px・`StripThumb`）。2026-10-21 判断: 並びは 44×56pt なので、
+    /// 下の並びの小さな絵（長い辺 360px・`StripThumb`）。並びは 44×56pt なので、
     /// 1920px の `preview` を並べると枚数ぶん原寸の画素を持っていた。届くまでは地の色
     var thumb: Image?
     /// 写真の大きさ。**焼き込みと同じ `UIImage(data:)` から採る**ので、
@@ -3946,15 +3813,15 @@ struct StoryShot: Identifiable {
     var framing: PhotoFraming = .identity
     /// 投票（写真1枚＝1本に1つ）。**焼き込まずにデータで送る**
     var vote: StoryVoteDraft?
-    /// 動画の1本（札 #500）。**`prepared` は表紙の1コマ**——作る画面はこの絵の上に文字・札・曲を置き、
+    /// 動画の1本。**`prepared` は表紙の1コマ**——作る画面はこの絵の上に文字・札・曲を置き、
     /// 送るときに動画の全コマの上へ焼き込む（`StoryVideoPipeline.export`）。写真なら nil
     var video: StoryVideoClip?
-    /// フィルター（2026-11-09・写真ごと・既定は「なし」）。**書き出しで写真の画素にだけ当てる**（`TextOverlayRenderer.burn`）
+    /// フィルター（写真ごと・既定は「なし」）。**書き出しで写真の画素にだけ当てる**（`TextOverlayRenderer.burn`）
     var filter: StoryFilterChoice = .off
     /// フィルターをかけた作る画面の絵（長い辺 1440）。かけていなければ nil（`preview` のまま）。
     /// 描き終えるまでは前の絵を残す（ちらつかせない）
     var filteredPreview: Image?
-    /// 描画（ペン・蛍光ペン・消しゴムの線・2026-11-09）。写真ごと。**書き出しで写真の上・文字と札の下に焼く**
+    /// 描画（ペン・蛍光ペン・消しゴムの線）。写真ごと。**書き出しで写真の上・文字と札の下に焼く**
     var drawing: StoryDrawing = .empty
     /// **紹介した写真の id**（札 #541 の ①）。写真の詳細の「ストーリーに載せる」で作った札の1枚だけが持つ。
     /// 送るときに `sharedPhotoId` として添える（見る人の「写真を見る」・持ち主への知らせ）
@@ -3998,10 +3865,19 @@ struct StoryComposerContent: Equatable {
     var archive: Bool
     /// 前の版の呼び手・テストは持たない（既定の「許可」）
     var allowReplies: Bool = true
-    /// 写真ごとのフィルター（2026-11-09）。前の呼び手・テストは持たない（どれも「なし」）
+    /// 写真ごとのフィルター。前の呼び手・テストは持たない（どれも「なし」）
     var filters: [StoryFilterChoice] = []
-    /// 見せる相手（札 #1108）。変えただけでも、閉じるときに確かめる
+    /// 見せる相手。変えただけでも、閉じるときに確かめる
     var audience: StoryAudience = .followers
-    /// 写真ごとの描画（2026-11-09）。線だけを比べる（やり直しの控えは数えない）。前の呼び手・テストは持たない
+    /// 写真ごとの描画。線だけを比べる（やり直しの控えは数えない）。前の呼び手・テストは持たない
     var drawings: [StoryDrawing] = []
+}
+
+extension View {
+    /// 札を動かしている間は**隠すだけ**。画面から外すと、打っている欄が消えてキーボードが閉じ、枠が伸びて札が指から外れる
+    fileprivate func hiddenWhile(_ hidden: Bool) -> some View {
+        opacity(hidden ? 0 : 1)
+            .allowsHitTesting(!hidden)
+            .accessibilityHidden(hidden)
+    }
 }

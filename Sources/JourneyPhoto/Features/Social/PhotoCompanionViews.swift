@@ -1,6 +1,6 @@
 import SwiftUI
 
-// 写真の「一緒に行った人」（2026-12-21・最高の案 21h・板「journey.photo 最高の案」の CompanionPick）の画面の部品。
+// 写真の「一緒に行った人」（最高の案 21h・板「journey.photo 最高の案」の CompanionPick）の画面の部品。
 // 選ぶシート（投稿の画面と写真の詳細で同じもの）、写真の詳細の1行、通知の画面の上の確認待ち
 
 /// おたがいにフォローしている人から選ぶシート。5人まで。押すと印が付き、「決める」で返す
@@ -157,7 +157,7 @@ struct PhotoCompanionsLine: View {
     private var isMine: Bool { PhotoOwnership.isMine(photo: photo, me: auth.userId) }
 
     var body: some View {
-        // 🔴 **`Group` にしない**（2026-12-22）。読む前は中身が空で、空の `Group` に付けた `.task` は走らないことがある
+        // 🔴 **`Group` にしない**。読む前は中身が空で、空の `Group` に付けた `.task` は走らないことがある
         // ——走らないと読み込みが始まらず、一緒に行った人の行がずっと出ない（`PassHomeSlot` の注記と同じ）
         VStack(alignment: .leading, spacing: 0) {
             if let listing, !listing.companions.isEmpty || (listing.canEdit && isMine) {

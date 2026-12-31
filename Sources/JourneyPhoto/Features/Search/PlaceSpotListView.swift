@@ -1,22 +1,15 @@
 import SwiftUI
 import UIKit
 
-/// 探すの「場所から探す」の一覧（札 #797・2026-12-02・案A の模型の「一覧」）。
+/// 探すの「場所から探す」の一覧。
 ///
-/// - **県の一覧**（`prefecture`）: 場所の札・47都道府県・候補の県から。市町村の候補からは、その市町村だけ（`city`）
-/// - **国の一覧**（`country`・2026-12-23）: 国の札から。頭に国旗と「観光スポット一覧　230か所」、種類のチップ（その国に多い順）。
-///   季節のチップ、名前で絞る欄、並びは置かない（owner の絵。代表の観光スポットを先頭にした おすすめ順）
-/// - **季節の一覧**（`filtered`）: 「季節で探す」の札・候補の季節から。上に県のチップ（全国と多い県から8つ）
-/// - **近くの一覧**（`near`）: 「近くの観光スポット」から。開いたときに位置を聞く（まだ聞いていなければ）。
-///   頭に「いまから回る」（`NowRouteEntryRow`）
-/// - **当たった観光スポット**（`matched`）: 候補の観光スポットの「すべて見る」から
+/// - **県**（`prefecture`・`city`）／**国**（`country`・季節と名前の絞りと並びは置かない。代表の観光スポットが先頭）／
+///   **季節**（`filtered`）／**近く**（`near`・開いたときに位置を聞く。頭に「いまから回る」）／**当たった観光スポット**（`matched`）
+/// - チップは1つずつ重ねて選べる。季節は今の季節から、0件のチップは出さない（`SpotListRules.chips`）
+/// - 並び（`SpotListSort`）は県と季節の一覧で選べる。近い順は選んだときに位置を聞き、許されなければ おすすめ のまま知らせる
+/// - 右上の「地図で見る」は、いま出している一覧だけを並べた地図（`SpotListMapView`）
 ///
-/// 並び（上から）: 題と件数 → 名前で絞る欄 → 絞り込みのチップ → 件数と並び → 場所の札の行（`PlaceSpotRow`）。
-/// 県と近くの一覧のチップは、季節の続きに種類（城、滝など）が並び、1つずつ重ねて選べる（2026-12-30）。
-/// 季節のチップは今の季節から（12月なら 冬、春、夏、秋、雪景色、桜、紅葉）、0件のチップは出さない（`SpotListRules.chips`）。
-/// 並びは おすすめ・近い順・名前順（`SpotListSort`）で、県と季節の一覧で選べる（選んだ並びは両方に効く）。近い順は選んだときに位置を聞き、許されなければ おすすめ のまま知らせる。
-/// 右上の「地図で見る」は、いま出している一覧だけを並べた地図（`SpotListMapView`・2026-12-22）。
-/// **観光スポットの頁から戻ったら、見ていた位置・絞り込み・並びはそのまま**（画面が持ち続ける・`SpotListState`）。
+/// **観光スポットの頁から戻ったら、見ていた位置・絞り込み・並びはそのまま**（`SpotListState`）。
 /// 並びは次に開いたときも同じ（近い順は覚えない・`SpotListSortStore`）
 struct PlaceSpotListView: View {
 
@@ -30,7 +23,7 @@ struct PlaceSpotListView: View {
     /// 開いたときに選んでおく季節のチップ（候補の「京都 紅葉」から）
     var initialFilter: SpotListFilter?
     /// 県を開いた回数に数えるか（場所の札6つの選び方・`PrefectureViewLog`）。
-    /// スタンプ帳から開いたときは数えない（探すで「よく見る県」と言えるのは、探すから開いた回だけ・2026-12-02 判断）
+    /// スタンプ帳から開いたときは数えない（探すで「よく見る県」と言えるのは、探すから開いた回だけ）
     var countsView = true
 
     @EnvironmentObject private var environment: AppEnvironment
@@ -49,7 +42,7 @@ struct PlaceSpotListView: View {
     @State private var awaitingNearest = false
     /// 開いたときの一度だけの準備（並びを読む・県を開いた回数を数える）
     @State private var prepared = false
-    /// みんなの「行きたい」（県の一覧の頭の3つ・2026-11-11 撮影スポットを払うの②。数が無ければ置かない）
+    /// みんなの「行きたい」（県の一覧の頭の3つ。数が無ければ置かない）
     @State private var wants = SpotWants.ListTop()
     /// 出す物（範囲の件数・チップ・行）。入力が替わったときだけ主スレッドの外で作る（`SpotListBuild`）
     @State private var built: SpotListBuild?
@@ -86,7 +79,7 @@ struct PlaceSpotListView: View {
         let list = ready ?? SpotListBuild()
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                // 読み終えるまでは件数を出さない（「0件」が出てから数に跳ねていた・2026-12-12）
+                // 読み終えるまでは件数を出さない（「0件」が出てから数に跳ねていた）
                 header(total: ready == nil ? nil : list.total)
                 if showsFilterBox(total: list.total) {
                     SearchBox(prompt: filterPrompt, text: $state.name, identifier: "placeList.field")
@@ -99,7 +92,7 @@ struct PlaceSpotListView: View {
                 content(list)
             }
             .padding(.bottom, JPSpace.screenEnd)
-            // 型の境目（札 #1068・`viewTypeBoundary`）。一覧の行は切らない: `LazyVStack` が行の数を先に数えられるままにする
+            // 型の境目（`viewTypeBoundary`）。一覧の行は切らない: `LazyVStack` が行の数を先に数えられるままにする
             .viewTypeBoundary()
         }
         .scrollDismissesKeyboard(.immediately)
@@ -531,8 +524,7 @@ struct PlaceSpotListView: View {
             .padding(.horizontal, JPSpace.xl)
             .accessibilityIdentifier("placeList.countries")
         default:
-            // 観光スポットは編集部が載せる物で、投稿しても増えない（2026-12-02 確かめ役の指摘で「投稿すると載ります」をやめた）。
-            // 行き先のあるボタンにする: ほかの都道府県を選ぶ（47都道府県）
+            // 観光スポットは編集部が載せる物で、投稿しても増えない。行き先のあるボタンにする: ほかの都道府県を選ぶ（47都道府県）
             EmptyState(icon: "mappin", title: L("まだ観光スポットがありません", "No spots yet"),
                        message: L("観光スポットは順に増やしています。ほかの都道府県から探せます。",
                                   "We're adding spots over time. Try another prefecture."))

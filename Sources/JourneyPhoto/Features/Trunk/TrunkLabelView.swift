@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 旅のラベル1枚（モック Label.dc.html をそのまま写す・2026-10-17）。
+/// 旅のラベル1枚（モック Label.dc.html をそのまま写す）。
 ///
 /// 重ね方はモックと同じ: 刷りの色の地 → 紙（粒・斜めの光）→ 内の縁（刷りの色 60%）→ 内の紙 →
 /// 角の擦れとしみ → 絵と3行の字（真ん中の字は差し色で刷りがずれる）→ めくれ。全体を形で切り、
@@ -10,7 +10,7 @@ import SwiftUI
 /// **紙に刷った物として描く**（字は Dynamic Type で伸ばさない・画面の言語でも変えない）。
 /// 中身は読み上げの1行で伝える（呼ぶ側が `accessibilityLabel` を付ける）。
 ///
-/// **中身が同じなら描き直さない（2026-12-11）。** 置く所は `.equatable()` を付ける（`==` は下）
+/// **中身が同じなら描き直さない。** 置く所は `.equatable()` を付ける（`==` は下）
 struct TrunkLabelView: View {
     let spec: TrunkLabelSpec
     let w: Double
@@ -18,7 +18,7 @@ struct TrunkLabelView: View {
     var age: Double = 0
     /// 下の通し番号の行（届いた画面の大きいラベルの日付）
     var serial: String?
-    /// 貼ったあとに動かしたよれ（0〜1・2026-10-17 次の版）
+    /// 貼ったあとに動かしたよれ（0〜1）
     var wrinkle: Double = 0
     /// よれの折れ目を決める種（ラベルの種）
     var wrinkleSeed = 0
@@ -45,7 +45,7 @@ struct TrunkLabelView: View {
     private var layout: TrunkLabelLayout { TrunkLabelLayout(w: w, h: h, spec: spec, age: age) }
 
     var body: some View {
-        // 測る起動のときだけ、body を評価した回数を数える（`TrunkPerfMeter`・2026-11-11・測るだけ）
+        // 測る起動のときだけ、body を評価した回数を数える（`TrunkPerfMeter`・測るだけ）
         let _ = TrunkPerfMeter.shared.hit("LabelBody")
         let l = layout
         let fg = l.faded(spec.fg)
@@ -61,7 +61,7 @@ struct TrunkLabelView: View {
             if l.showsCurl { curl }
         }
         .frame(width: w, height: h)
-        // よれ: 貼り直した紙は少しだけ縮んで浮く（2026-10-17 次の版）
+        // よれ: 貼り直した紙は少しだけ縮んで浮く
         .scaleEffect(x: 1, y: 1 - 0.015 * wrinkle)
         .modifier(TrunkTicketMask(active: spec.shape == .ticket, notch: l.ticketNotch))
         // 細かい粒と重ねを1枚の絵にしてから影を落とす（手持ちの格子に何十枚も並ぶので軽くする）
@@ -99,7 +99,7 @@ struct TrunkLabelView: View {
         }
     }
 
-    /// 貼り直したよれの折れ目（明るい筋と、その横の陰の筋）。札 #605（2026-11-14）: 硬い 1pt の線をやめ、
+    /// 貼り直したよれの折れ目（明るい筋と、その横の陰の筋）。札 #605: 硬い 1pt の線をやめ、
     /// 少しぼかした筋を線に沿って端へ消えるように引く。濃さは `TrunkPlacement.creaseAlpha`・`creaseFade`
     private var creases: some View {
         let lines = TrunkPlacement.creases(seed: wrinkleSeed, wrinkle: wrinkle)
@@ -274,10 +274,7 @@ struct TrunkTicketShape: Shape {
     }
 }
 
-/// ラベル1枚を、**親が描き直されただけでは描き直さない**（2026-12-11・トランクを軽くする）。
-///
-/// 1枚ずつ `drawingGroup` と影を持つ。自分の手で貼る画面の手持ちの格子は、指で1枚運ぶ毎コマ、全部の札を
-/// 描き直していた（`TrunkBoxView` の `==` と同じ理由）。比べるのは保存した値の全部。
+/// ラベル1枚を、**親が描き直されただけでは描き直さない**（理由は `TrunkBoxView` の `==` と同じ）。比べるのは保存した値の全部。
 /// **値を足したら、ここにも足す**（`TrunkRedrawTests` が値の数で見張る）
 extension TrunkLabelView: Equatable {
     nonisolated static func == (lhs: TrunkLabelView, rhs: TrunkLabelView) -> Bool {

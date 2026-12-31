@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 探すの結果（人・撮影スポット・写真・0件）。2026-12-24 に `SearchView.swift` から分けた（札 #1059）。
+/// 探すの結果（人・撮影スポット・写真・0件）。2026-12-24 に `SearchView.swift` から分けた。
 extension SearchView {
 
     // MARK: - 結果
@@ -21,7 +21,7 @@ extension SearchView {
                         UserProfileView(userId: user.userId)
                     } label: {
                         HStack(spacing: 12) {
-                            // その人が選んだプロフィールの色の細い輪（札 #772・2026-12-06 判断。Web のユーザー検索の行と同じ。
+                            // その人が選んだプロフィールの色の細い輪（Web のユーザー検索の行と同じ。
                             // 出さない色の決まりは人のページと同じ部品 `ProfileColorRing`。行にストーリーの輪は無いので重ならない）
                             FaceImage(profile: user, url: user.avatarURL())
                                 .frame(width: 44, height: 44)
@@ -32,10 +32,7 @@ extension SearchView {
                                 .font(JPFont.bodyEmphasis)
                                 .foregroundStyle(WebTheme.text)
                             Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption)
-                                .foregroundStyle(WebTheme.text3)
-                                .accessibilityHidden(true)
+                            RowChevron(font: .caption)
                         }
                         // v2: 人の行は 64（`JPHeight.tallRow`）
                         .frame(minHeight: JPHeight.tallRow)
@@ -55,9 +52,7 @@ extension SearchView {
             photoResults
         } else if users.isEmpty, Self.showsPeopleNoHit(query: searched, searching: model.isSearching,
                                                        failed: model.usersFailed, tooShort: model.peopleQueryTooShort) {
-            // 2026-11-14 判断（前回の点検の「空と0件の形をそろえる」の残り）: 人の0件も空の部品（印・明朝 20 の見出し・
-            // 説明・一手）にする。前は灰の本文「見つかりませんでした」だけで、写真の0件（地図への出口）と形が割れていた。
-            // 一手は「すべてで探す」——打った語のまま写真・撮影地・観光スポットにも当てる（語を打ち直させない）
+            // 人の0件も空の部品（印・明朝 20 の見出し・説明・一手）にする。一手は「すべてで探す」——打った語のまま写真・撮影地・観光スポットにも当てる（語を打ち直させない）
             EmptyState(icon: "person.2", title: L("見つかりませんでした", "No results"),
                        message: L("名前か @ユーザー名の一部で探せます", "Search by part of a name or @username"),
                        actionTitle: L("すべてで探す", "Search everything"),
@@ -65,9 +60,8 @@ extension SearchView {
                 model.select(scope: .all)
             }
         } else if users.isEmpty, peopleLoadFailed {
-            // **「読み込めなかった」と「見つからなかった」を分ける**。2026-11-30 判断: 失敗は共通の帯
-            // （文と「もう一度」を合わせる。前は「引き下げて読み直せます」の文の下に「もう一度」があった）。
-            // 探している間は押せない（`isSearching`。語ごとの回の番号で古い答えも捨てている）。
+            // **「読み込めなかった」と「見つからなかった」を分ける**。失敗は共通の帯
+            // （文と「もう一度」を合わせる）。探している間は押せない（`isSearching`。語ごとの回の番号で古い答えも捨てている）。
             // 圏外で読めなかった回は、上の圏外の帯だけ（帯を2本重ねない・「見つかりませんでした」とも言わない・`DMOfflineStrip.showsFailure`）
             if DMOfflineStrip.showsFailure(offline: connectivity.isOffline) {
                 ErrorBanner(title: Labels.Common.loadFailed, message: Labels.Common.checkConnection,
@@ -97,23 +91,18 @@ extension SearchView {
         !searched.isEmpty && !model.isSearching && model.usersFailed
     }
 
-    /// 語に当たる撮影スポット（名前・読み・英語名・別名・都道府県・市区町村）。地図の検索と同じ当て方に、別名を足したもの
+    /// 語に当たる撮影スポット（名前・読み・英語名・別名・都道府県・市区町村）。季節・時間帯を選んでいるときは、
+    /// その案内を持つ撮影地に絞る（`ShootingTime`）。**語が無くても出す**。**下書きは出さない**
     ///
-    /// 季節・時間帯を選んでいるときは、その季節・時間帯の案内を持つ撮影地に絞る（`ShootingTime`）。
-    /// **語が無くても出す**——「秋」だけ選べば、秋の案内のある撮影地が並ぶ（場所の図鑑が主役・戦略の計画6）
-    ///
-    /// 🔴 **控えを通す（2026-11-13 判断・札 #590「探すの検索が重い」）。** body の中で何度も呼ばれる
-    /// （1字ごとに 9〜12 回・Mac の回 1219）。以前は呼ばれるたびに全件（3,899 件）の字をそろえて当て直し、
-    /// 1字で 3.8〜7.3 秒、画面が止まっていた。いまは語・絞り込み・索引・別名が同じ間は1回だけ当てる
-    /// （`SearchSpotHits`）。**下書きは出さない**（地図の一覧・ホームと同じ。「撮影地ガイド」と名乗らせない）
+    /// 🔴 **控えを通す。** body の中で何度も呼ばれ、呼ばれるたびに全件を当て直すと1字で数秒、画面が止まる。
+    /// 語・絞り込み・索引・別名が同じ間は1回だけ当てる（`SearchSpotHits`）
     var spotHits: [OfficialSpot] {
         spotHitsResult.rows
     }
 
-    /// `spotHits` と、まだ分からない（そろえた索引を作っている最中）か。
-    /// **作っている最中は0件と扱わない**（「見つかりませんでした」と言わない・2026-11-13 確かめ役の指摘）
+    /// `spotHits` と、まだ分からない（そろえた索引を作っている最中）か。**作っている最中は0件と扱わない**（「見つかりませんでした」と言わない）
     var spotHitsResult: SearchSpotHits.Hits {
-        // 呼ばれた回数と時間を語ごとに数える（UI テストのときだけ・2026-11-13 札 #590）
+        // 呼ばれた回数と時間を語ごとに数える（UI テストのときだけ）
         PerfRecorder.shared.searchSpotHits { () -> SearchSpotHits.Hits in
             spotHitsMemo.hits(spots: officialSpots, index: spotSearchIndex, query: searched,
                               filter: model.timeFilter, showsSpots: model.scope.showsSpots)
@@ -164,7 +153,7 @@ extension SearchView {
             .padding(.horizontal, 16)
             .accessibilityIdentifier("search.spots")
             // 季節・時間帯で絞っているときは、出ている行に案内の文を添える。分けた置き場の索引だけの行は
-            // 文を持たないので、**出ている行だけ**詳細を重ねる（`SpotDetailNeeds`・2026-10-07）
+            // 文を持たないので、**出ている行だけ**詳細を重ねる（`SpotDetailNeeds`）
             .task(id: SpotDetailNeeds.key(model.timeFilter.isEmpty ? [] : (expanded ? hits : Array(hits.prefix(5))))) {
                 let needs = SpotDetailNeeds.indexOnly(model.timeFilter.isEmpty ? [] : (expanded ? hits : Array(hits.prefix(5))))
                 guard !needs.isEmpty else { return }
@@ -210,7 +199,7 @@ extension SearchView {
         .contentShape(Rectangle())
     }
 
-    /// 「撮影スポット・山形県 尾花沢市」（海外は国から）。2026-10-11 判断: 呼び名をそろえた（旧「撮影地ガイド」）
+    /// 「撮影スポット・山形県 尾花沢市」（海外は国から）。呼び名をそろえた（旧「撮影地ガイド」）
     nonisolated static func spotSubtitle(_ spot: OfficialSpot) -> String {
         let r = spot.region
         let place = [r?.country, r?.prefecture, r?.city].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
@@ -233,10 +222,9 @@ extension SearchView {
                           loadFailed: model.loadFailed && model.everything.isEmpty)
     }
 
-    /// **0件の文と地図への出口を、絞り込みの上に出すか**（2026-10-21 判断・run 609 の 11b）。
-    /// 写真も撮影スポットも人も0件で、読み終えていて、読み込みの失敗ではないとき。
+    /// **0件の文と地図への出口を、絞り込みの上に出すか**（run 609 の 11b）。写真も撮影スポットも人も0件で、読み終えていて、読み込みの失敗ではないとき。
     /// 失敗は「引き下げて読み直せます」を結果の場所に出したまま（0件と言わない）
-    /// 撮影スポットがまだ分からない間（`spotsPending`・そろえた索引を作っている最中）は出さない（2026-11-13・札 #590）
+    /// 撮影スポットがまだ分からない間（`spotsPending`・そろえた索引を作っている最中）は出さない
     nonisolated static func zeroHitOnTop(discovering: Bool, showsPhotos: Bool, hasLoaded: Bool,
                                          photosEmpty: Bool, spotsEmpty: Bool, spotsPending: Bool = false,
                                          usersEmpty: Bool, loadFailed: Bool) -> Bool {
@@ -305,8 +293,7 @@ extension SearchView {
     /// 写真が0件・読み込めなかったときの文と一手
     ///
     /// **「読み込めなかった」と「見つからなかった」を分ける。**
-    /// 2026-11-30 判断: 読み込めなかったときは共通の帯（文と「もう一度」を合わせる。前は
-    /// 「引き下げて読み直せます」の文の下に「もう一度」があった）。
+    /// 読み込めなかったときは共通の帯（文と「もう一度」を合わせる）。
     /// 0件なら検索語を捨てさせず、地図で同じ目的を続けられる出口を出す。
     @ViewBuilder
     var emptyPhotoResults: some View {
@@ -324,7 +311,7 @@ extension SearchView {
             StateLayout {
                 JPStateIcon(symbol: "magnifyingglass")
                 // 上に撮影スポットが当たっているとき・まだ分からないとき（索引を作っている最中）は
-                // 「写真は」と言う（全部0件に読ませない・2026-11-13 札 #590）
+                // 「写真は」と言う（全部0件に読ませない）
                 StateTitle(text: spotHitsResult.isEmpty ? L("見つかりませんでした", "No results")
                            : L("写真は見つかりませんでした", "No photos found"))
                 // 観光スポットにも当たらないときは、名前と読みの近いものを「もしかして」で（3件まで）
@@ -334,7 +321,7 @@ extension SearchView {
                     StateMessage(text: L("ほかの言葉で探すか、地図から探せます。", "Try other words, or look on the map."))
                 }
                 // 打った語を地図へ持っていく（地図で打ち直させない。タグの語は除く）。
-                // 2026-11-16 判断（A10・案の模型）: 0件の画面の一手なので**主ボタン**（写真の無い画面＝真鍮の塗りに墨・高さ 50）
+                // 0件の画面の一手なので**主ボタン**（写真の無い画面＝真鍮の塗りに墨・高さ 50）
                 Button { tabRouter.openMap(query: model.scope.mapQuery(for: searched)) } label: {
                     Label(L("地図で撮影地を探す", "Explore shooting places on the map"), systemImage: "map")
                         .jpCapsuleFace(font: .callout.weight(.semibold), text: WebTheme.accentText,
@@ -346,8 +333,8 @@ extension SearchView {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("search.emptyMap")
             }
-            // 索引が後から届いたら探し直す（空の索引で出した「候補なし」を残さない・2026-12-22）
-            // 観光スポットに当たっている間と、まだ分からない間は計算しない（重い索引を作っても、出す所が無い・2026-12-25）
+            // 索引が後から届いたら探し直す（空の索引で出した「候補なし」を残さない）
+            // 観光スポットに当たっている間と、まだ分からない間は計算しない（重い索引を作っても、出す所が無い）
             .task(id: "\(officialSpots.count)#\(searched)#\(spotHitsResult.isEmpty && !spotHitsResult.pending)") {
                 guard spotHitsResult.isEmpty, !spotHitsResult.pending else { return }
                 if let found = await SpotSuggest.find(query: searched, spots: officialSpots) { didYouMean = found }

@@ -2,22 +2,15 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-/// 意見を送る（札 #546・2026-11-11 owner 承認「フォームまかせる」「形式は自由記述」）。
+/// 意見を送る。**書いて送るだけ**（👍／👎・種類の選択は置かない。「写真を添える」「返事が欲しい」は任意）。形は通報のシートと同じ。
 ///
-/// **書いて送るだけ**: 開く → 書く → 送る（押す回数 3）。自由に書く欄1つが主で、👍／👎・種類の選択は置かない。
-/// 「写真を添える」「返事が欲しい」は任意で、欄の下に小さな文字のボタンとして控えめに置く（押さなくても送れる）。
+/// 送ったら閉じて「届きました」。**圏外なら下書きに残して閉じ、つながったら送る**（`FeedbackOutbox`）。
 ///
-/// 形は通報のシート（板 v2 Report・`ReportSheet`）にそろえた: 左寄せの明朝の題と右の ×、
-/// 欄は `JPField`、下に固定した主ボタン（写真の無い画面＝真鍮の塗りに墨・`JPPillStyle.main(onPhoto: false)`）。
-///
-/// 送ったら閉じて「届きました」。**圏外なら下書きに残して閉じ、つながったら送る**（`FeedbackOutbox`）——
-/// 書いたものを失わせない・送れるまで待たせない。送り直しても届かない理由で断られたときは、シートに理由を出して閉じない。
-///
-/// 2026-11-14 判断（1.1.91）: **断られても本文を失わせない。** 下書きは理由を付けて残し（`FeedbackOutbox.Outcome.held`）、
-/// 欄の中身もそのまま、理由の下の主ボタンが「もう一度送る」になる（押す回数 1）。閉じても、次に開いたら欄に戻る。
-/// 自動の送り直しには乗せない（同じ理由で断られ続ける）。要らなければ欄を空にして閉じれば消える。
+/// **断られても本文を失わせない。** 下書きは理由を付けて残し（`FeedbackOutbox.Outcome.held`）、欄の中身もそのまま、
+/// 主ボタンが「もう一度送る」になる。閉じても、次に開いたら欄に戻る。
+/// 自動の送り直しには乗せない（同じ理由で断られ続ける）。要らなければ欄を空にして閉じれば消える
 struct FeedbackSheet: View {
-    /// 書く欄の名前。Web の意見の欄（`app/feedback/page.tsx`）と同じ「ご意見」（2026-12-21。前は「内容」で Web と割れていた）
+    /// 書く欄の名前。Web の意見の欄（`app/feedback/page.tsx`）と同じ「ご意見」
     nonisolated static var fieldTitle: String { L("ご意見", "Your feedback") }
 
 
@@ -32,7 +25,7 @@ struct FeedbackSheet: View {
 
     @State private var text = ""
     @State private var wantsReply = false
-    /// 前回アプリが前に居るまま終わったときの記録（`ExitTrail`・札 #596・2026-11-14）。あるときだけ「添える」を出す
+    /// 前回アプリが前に居るまま終わったときの記録（`ExitTrail`）。あるときだけ「添える」を出す
     @State private var exitTrail: String?
     /// 記録を添えるか（**既定は添える**。中身は下に小さく見せ、押せば外せる）
     @State private var attachesTrail = true
@@ -53,7 +46,7 @@ struct FeedbackSheet: View {
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var canSend: Bool { !trimmed.isEmpty && !isSending && !isPreparingPhoto }
 
-    /// 閉じるときの扱い（`UnsavedLeave`）。2026-12-21 判断（細かい直し 5）: 書いた文があるまま「閉じる」や下へ払うと、
+    /// 閉じるときの扱い（`UnsavedLeave`）。書いた文があるまま「閉じる」や下へ払うと、
     /// 確かめなしに消えていた。**断られて残っている下書き（`heldId`）は閉じても残る**（`keepOrForgetHeld`）ので確かめない
     nonisolated static func leave(text: String, heldId: String?, isSending: Bool) -> UnsavedLeave {
         let typed = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -67,7 +60,7 @@ struct FeedbackSheet: View {
             header
             ScrollView {
                 VStack(alignment: .leading, spacing: JPSpace.s) {
-                    // 2026-12-10 判断（設定の案 A）: 欄の名前は「内容」（12行まで広がり長く書けるのに「ひとこと」は短い文を思わせた）
+                    // 欄の名前は「内容」（12行まで広がり長く書けるのに「ひとこと」は短い文を思わせた）
                     JPField(Self.fieldTitle, multiline: true) {
                         JPTextField(L("困ったこと、欲しい機能など、自由にどうぞ",
                                     "Anything you got stuck on or would like to see"),
@@ -81,7 +74,7 @@ struct FeedbackSheet: View {
                             }
                             .accessibilityIdentifier("feedback.text")
                     }
-                    // 上限の手前で残りを出す（黙って打てなくならない・2026-12-21 細かい直し 10）
+                    // 上限の手前で残りを出す（黙って打てなくならない）
                     RemainingCount(text: text, limit: FeedbackService.textMax)
                     extras
                 }
@@ -118,7 +111,7 @@ struct FeedbackSheet: View {
     }
 
     private var header: some View {
-        // 閉じるは左上のシートの「閉じる」（2026-11-13 owner 承認・#187。前は右上のガラスの ×）
+        // 閉じるは左上のシートの「閉じる」
         HStack(spacing: JPSpace.s) {
             SheetCloseButton(onContent: true, action: {
                 if leave == .confirm { confirmClose = true } else { dismiss() }
@@ -135,7 +128,7 @@ struct FeedbackSheet: View {
         .padding(.top, JPSpace.s)
     }
 
-    /// 任意の2つ（写真を添える・返事が欲しい）。**控えめな文字のボタン**（13・text-2・当たり 44。2026-12-10 に 12 から 13 へ）。
+    /// 任意の2つ（写真を添える・返事が欲しい）。**控えめな文字のボタン**（13・text-2・当たり 44）。
     /// 返事が欲しいは**ログインしている人だけ**（宛先の無い人に返事を約束しない）
     private var extras: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -162,7 +155,7 @@ struct FeedbackSheet: View {
                     .accessibilityIdentifier("feedback.removePhoto")
                 }
             } else {
-                // 見出しの閉包はメインアクタの外で作られる（Xcode 27）ので、画面の値は先に写す（2026-11-25 Swift 6）
+                // 見出しの閉包はメインアクタの外で作られる（Xcode 27）ので、画面の値は先に写す
                 let preparing = isPreparingPhoto
                 PhotosPicker(selection: $photoItem, matching: .images) {
                     Label(preparing ? L("写真を準備しています…", "Preparing photo…") : L("写真を添える（任意）", "Attach a photo (optional)"),
@@ -188,7 +181,7 @@ struct FeedbackSheet: View {
                 .accessibilityAddTraits(wantsReply ? .isSelected : [])
                 .accessibilityIdentifier("feedback.wantsReply")
             }
-            // 前回アプリが途中で終わったときの記録（札 #596）。**何を送るかを字で見せる**（写真・端末の識別子は入っていない）
+            // 前回アプリが途中で終わったときの記録。**何を送るかを字で見せる**（写真・端末の識別子は入っていない）
             if let exitTrail {
                 Button { attachesTrail.toggle() } label: {
                     Label(Self.trailLabel(trailContents),
@@ -235,7 +228,7 @@ struct FeedbackSheet: View {
         case .feedback:
             return L("前回送れなかったときの記録を添える", "Attach a note about the last time sending failed")
         case .signOut:
-            // ログアウトした時と道（札 #617・`ExitTrail.keepSignOut`）
+            // ログアウトした時と道（`ExitTrail.keepSignOut`）
             return L("ログアウトしたときの記録を添える", "Attach a note about when you were signed out")
         case .both:
             return L("前回の不具合の記録を添える", "Attach notes about the last problems")

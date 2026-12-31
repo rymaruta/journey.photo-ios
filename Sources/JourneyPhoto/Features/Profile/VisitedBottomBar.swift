@@ -7,7 +7,7 @@ import SwiftUI
 /// （札が開いている間は画面側の帯を出さない）。
 /// 祝いが出ている間は帯を出さない（祝いの札が下に出る。戻すのは右上の「ひとつ戻す」）
 ///
-/// 2026-11-29 判断（札 #763）: 押した県の小さな帯（2026-11-10 の案 A）はなくした。県を押すと札が開く
+/// 押した県の小さな帯はなくした。県を押すと札が開く
 struct VisitedBottomBar: View {
 
     @ObservedObject var model: VisitedMapModel
@@ -19,7 +19,7 @@ struct VisitedBottomBar: View {
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.foreground)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    // 読み上げは本当の数（「3+回」を「3 たす」と読ませない・2026-11-21 判断）
+                    // 読み上げは本当の数（「3+回」を「3 たす」と読ませない）
                     .accessibilityLabel(toast.spoken ?? toast.message)
                 if toast.offersUndo {
                     barButton(VisitedMapText.undo, id: "visitedMap.undo") { model.undo() }

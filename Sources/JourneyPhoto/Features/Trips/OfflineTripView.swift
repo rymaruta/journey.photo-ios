@@ -2,7 +2,7 @@ import MapKit
 import SwiftUI
 import UIKit
 
-// 「電波なしで使える旅」の画面（板 72c 圏外の旅行プラン・72d 圏外の場所の詳細・2026-10-09）。
+// 「電波なしで使える旅」の画面（板 72c 圏外の旅行プラン・72d 圏外の場所の詳細）。
 // **端末に保存した中身（`OfflineTripManifest`）だけで組む**——サーバーを読まない。
 
 // MARK: - 共通の部品
@@ -92,7 +92,7 @@ struct OfflineStoredImage: View {
         }
         .task(id: url) {
             guard let url else { image = nil; return }
-            // **読むのと絵に戻すのは主スレッドの外で**（2026-10-09 判断）。作例は1枚 数百KB の JPEG で、
+            // **読むのと絵に戻すのは主スレッドの外で**。作例は1枚 数百KB の JPEG で、
             // 1か所に3枚と地図が並ぶ。`.task` は主スレッドで走るので、そのままだと開いた・送ったときに画面が引っかかる
             let loaded = await Task.detached(priority: .userInitiated) {
                 (try? Data(contentsOf: url)).flatMap(UIImage.init(data:))
@@ -262,7 +262,7 @@ struct OfflineTripContent: View {
                     .font(stop.key.hasPrefix("spot:") ? JPFont.rowTitle : JPFont.bodyEmphasis)
                     .foregroundStyle(WebTheme.text)
                     .lineLimit(2)
-                // 前の場所からの移動の見込み（保存したときの Apple のマップの数・2026-11-10 札 #521）
+                // 前の場所からの移動の見込み（保存したときの Apple のマップの数）
                 if let travel = stop.travel {
                     Text(travel)
                         .font(JPFont.caption)
@@ -281,16 +281,11 @@ struct OfflineTripContent: View {
                 }
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(WebTheme.text3)
-                .accessibilityHidden(true)
+            RowChevron()
         }
         .padding(.vertical, 10)
         .frame(minHeight: JPHeight.tallRow)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .hairline(.bottom)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel([String(stop.number), stop.name, stop.travel, stop.light?.line].compactMap { $0 }.joined(separator: L("、", ", ")))
@@ -323,10 +318,10 @@ struct OfflineSpotView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                // 保存した写真が無い場所は、写真の枠を出さずに名前から始める（2026-12-27。前は灰色の空の枠が出ていた）
+                // 保存した写真が無い場所は、写真の枠を出さずに名前から始める
                 if hasPhoto { hero }
                 VStack(alignment: .leading, spacing: JPSpace.m) {
-                    // 名前と住所は写真の下の黒い地（板 OfflineSpot・2026-12-28 owner「写真に字を重ねない」）
+                    // 名前と住所は写真の下の黒い地（板 OfflineSpot）
                     VStack(alignment: .leading, spacing: JPSpace.xxs) {
                         Text(stop.name)
                             .font(JPFont.photoTitle)
@@ -425,9 +420,7 @@ struct OfflineSpotView: View {
                             .foregroundStyle(WebTheme.text)
                     }
                     .frame(minHeight: TripStyle.lightRowMinHeight)
-                    .overlay(alignment: .bottom) {
-                        Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-                    }
+                    .hairline(.bottom)
                     .accessibilityElement(children: .combine)
                 }
             }
@@ -485,7 +478,7 @@ struct OfflineSpotView: View {
                 .accessibilityElement(children: .combine)
                 JPCardDivider()
             }
-            // 周りの地図の画像（2026-10-09 判断: 板 72d に足した。保存した場所ごとの地図をここで見せる）
+            // 周りの地図の画像（保存した場所ごとの地図をここで見せる）
             if let mapURL = url(stop.map) {
                 OfflineStoredImage(url: mapURL)
                     .frame(maxWidth: .infinity)
@@ -624,7 +617,7 @@ struct OfflineSampleViewer: View {
                     .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
                     .background(Color.black.opacity(0.55), in: Circle())
                     .overlay(Circle().strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
-                    // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`・2026-11-14）
+                    // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`）
                     .cornerTapArea(.topTrailing)
             }
             .buttonStyle(.plain)

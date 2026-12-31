@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import WebKit
 
-/// YouTube の埋め込みの再生器（マイページの曲のフル尺・2026-12-16 owner「YouTube で作る」）。
+/// YouTube の埋め込みの再生器（マイページの曲のフル尺）。
 ///
 /// **見える大きさで置く**（YouTube の決まり: 再生器を隠さない・音だけにしない・200×200 以上・広告をそのまま出す）。
 /// 置く側は `YouTubePlayerView.frame(width:)` で 16:9 の高さを取る（最低 200）。

@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - 写真の無い観光スポットへの誘いの札（2026-11-29・集客の計画の案3・`FirstPhotoInvite`）
 
-/// 誘いの札の状態と操作（ホームの上の札 `HomeTopCardView` から切り出した・2026-11-29）。
+/// 誘いの札の状態と操作（ホームの上の札 `HomeTopCardView` から切り出した）。
 ///
 /// **1つだけ持つ**（`shared`）: ホームの札が誘いを探し、投稿の画面（`RootView`）が投稿できたことを知らせる。
 /// 誘いの印は端末の中だけ（`FirstPhotoInviteMemory`・人ごと）
@@ -112,14 +112,9 @@ extension View {
                 Menu {
                     Button(FirstPhotoInvite.muteTitle, action: mute)
                 } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(WebTheme.text2)
-                        .padding(.trailing, JPSpace.s)
-                        .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget, alignment: .trailing)
-                        .contentShape(Rectangle())
+                    TopCardMenuMark()
                 }
-                // 2026-12-21 判断: 中の言葉「札」を読み上げない。中身の名前で言う
+                // 中の言葉「札」を読み上げない。中身の名前で言う
                 .accessibilityLabel(L("最初の1枚の案内のメニュー", "First photo suggestion menu"))
                 .accessibilityIdentifier("home.firstPhoto.menu")
                 .viewTypeBoundary()
@@ -139,7 +134,7 @@ extension View {
                 }
                 .buttonStyle(.plain)
                 .disabled(preparing)
-                // 読んでいる間は中が輪だけになるので、名前を外から付ける（名前の無いボタンと読まれていた・2026-12-12）
+                // 読んでいる間は中が輪だけになるので、名前を外から付ける（名前の無いボタンと読まれていた）
                 .accessibilityLabel(FirstPhotoInvite.postLabel)
                 .accessibilityValue(preparing ? L("読み込み中", "Loading") : "")
                 .accessibilityHint(FirstPhotoInvite.hint)

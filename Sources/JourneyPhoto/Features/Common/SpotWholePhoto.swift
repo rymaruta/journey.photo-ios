@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 観光スポットの写真を**切らずに全体で**見せる枠（「AI に頼む」の札・2026-12-28。板 AskThread、AskThreadWide、AskThreadStack）。
+/// 観光スポットの写真を**切らずに全体で**見せる枠（「AI に頼む」の札。板 AskThread、AskThreadWide、AskThreadStack）。
 ///
 /// - `rowHeight` があれば、その高さの枠に全体を収める（横に送る並び。札どうしの高さをそろえる）
 /// - 無ければ、幅いっぱいで写真の縦横比どおりの高さ（上限 `maxHeight`。縦長はその中に全体を収める）

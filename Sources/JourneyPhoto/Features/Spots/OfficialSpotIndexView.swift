@@ -1,20 +1,12 @@
 import SwiftUI
 
-/// 全国の一覧: 観光スポットの見出しで閉じた一覧（札 #524・2026-11-11。海外だけの版は 2026-12-23 に国の札 `CountryGridView` へ替えた）。
+/// 全国の一覧: 観光スポットの見出しで閉じた一覧（「47都道府県」の「全国の一覧」・スタンプ帳の「すべて」から）。
 ///
-/// - 「47都道府県」の「全国の一覧」・スタンプ帳の「すべて」から。県・国ごとの見出しで区切り、
-///   上の地方と海外の地域のチップで跳べる（県は北から・`SpotPrefectureIndex.nationalSections`）
-/// - **見出しを押すと閉じる・開く**（2026-11-30 owner「閉じれないからスクロールするしかない」）。開いたときは閉じておき、
-///   見たい県・国だけを開く。開け閉めと見ていた位置は覚える（決まりと理由は `SpotIndexFolds`）
-///
-/// 上に探す欄（`SearchBox`）を置き、**名前・読み・別名**で絞る（地図・探すと同じ `OfficialSpotIndex.matches`。
-/// `RegionList.sections` の `query`・`aliases` から通す）。行は「場所から探す」の一覧と同じ場所の札の行（`PlaceSpotRow`）。
-/// 県の一覧（1県だけ）は「場所から探す」の一覧（`PlaceSpotListView`）に移した（季節のチップと並びを持つ）。
-///
-/// 並び: 位置を**もう許している人だけ**県の中を近い順（`CurrentLocation.locateIfAllowed`・尋ねない）。
-/// 許していない人は名前の順（`OfficialSpotList.rows`）。
-///
-/// 行の写真の詳細は、頭から見えた所までだけ読む（`SpotDetailNeeds.ListDepth`・地図の一覧と同じ）
+/// - 県・国ごとの見出しで区切り、上のチップで跳べる（`SpotPrefectureIndex.nationalSections`）
+/// - **見出しを押すと閉じる・開く**。開いたときは閉じておき、開け閉めと見ていた位置は覚える（`SpotIndexFolds`）
+/// - 上の探す欄は、**名前・読み・別名**で絞る（地図・探すと同じ `OfficialSpotIndex.matches`）
+/// - 並びは、位置を**もう許している人だけ**県の中を近い順（尋ねない）、ほかは名前の順（`OfficialSpotList.rows`）
+/// - 行の写真の詳細は、頭から見えた所までだけ読む（`SpotDetailNeeds.ListDepth`）
 struct OfficialSpotIndexView: View {
 
     /// 探すが持っている撮影スポットの索引（`OfficialSpotService.fetchIndex`）
@@ -49,13 +41,9 @@ struct OfficialSpotIndexView: View {
     @Environment(\.scenePhase) private var scenePhase
     private let foldStore = SpotIndexFoldStore()
 
-    /// 2026-11-30 判断（run 1997・2005 の数字）:
-    /// - 行の `onAppear` で集めた id は、`LazyVStack` が窓の上の外に持っている行も含み、約1画面上に戻った（run 1997）
-    /// - `scrollPosition(id:)` は、この入れ子の並び（段の `ForEach` の中に見出しと行の `ForEach`）では一度も書かれなかった
-    ///   （run 2005: `writes=0`、アイスランドへ跳んだ後も `top=nil`）
-    /// だから、見出しと行が自分の位置（一覧の窓の座標）を箱に書き、いちばん上に半分以上見えているものを選ぶ
-    /// （`SpotIndexFolds.topmost`）。消えた id は次に位置が届いたときに外す——画面を離れるときは行が一斉に消えるが、
-    /// そのあとに届く位置は無いので、離れる直前の位置が残る
+    /// `LazyVStack` の行の `onAppear` は窓の外に持っている行も含み、`scrollPosition(id:)` はこの入れ子の並びでは書かれない。
+    /// だから、見出しと行が自分の位置を箱に書き、いちばん上に半分以上見えているものを選ぶ（`SpotIndexFolds.topmost`）。
+    /// 消えた id は次に位置が届いたときに外す（画面を離れるときは、離れる直前の位置が残る）
     @MainActor final class TopId {
         private var frames: [String: ClosedRange<Double>] = [:]
         private var gone: Set<String> = []
@@ -78,7 +66,7 @@ struct OfficialSpotIndexView: View {
     /// 一覧の窓の座標の名前
     static let listSpace = "spotIndex.list.space"
 
-    /// 段を作り直す材料。**body のたびに全件を束ね直さない**（確かめ役の指摘・2026-11-11）
+    /// 段を作り直す材料。**body のたびに全件を束ね直さない**
     private struct Inputs: Equatable {
         let query: String
         let here: Photo.Coords?
@@ -90,7 +78,7 @@ struct OfficialSpotIndexView: View {
         Inputs(query: query, here: here, detailed: detailed, aliases: aliases)
     }
 
-    /// 段を作る（全件をなめるので主スレッドの外で・場所から探すの一覧 `PlaceSpotListView` と同じ作り・2026-12-25）。
+    /// 段を作る（全件をなめるので主スレッドの外で・場所から探すの一覧 `PlaceSpotListView` と同じ作り）。
     /// 作っている間は前の段を出したまま。次の字を打ったら前の分は取り消す
     private func rebuild() async {
         let rows = detailed ?? spots, text = query, names = aliases, from = here
@@ -244,8 +232,7 @@ struct OfficialSpotIndexView: View {
 
     /// 地方へ移動するチップ（探すの種類のチップと同じ `PillChip`・横に送る）。
     ///
-    /// 2026-11-11 判断（確かめ役の指摘）: **選んだ印を付けない。** 押すと見出しへ移るだけの「行き先」で、
-    /// 絞り込みではない。印を残すと、指で送ったあとも別の地方を指したまま残る
+    /// **選んだ印を付けない。** 押すと見出しへ移るだけの「行き先」で、絞り込みではない。印を残すと、指で送ったあとも別の地方を指したまま残る
     private func jumpChips(_ jumps: [SpotPrefectureIndex.Jump], proxy: ScrollViewProxy) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
@@ -253,7 +240,7 @@ struct OfficialSpotIndexView: View {
                     PillChip(title: jump.title, selected: false) {
                         withAnimation { proxy.scrollTo(jump.target, anchor: .top) }
                         // 遠い段（海外の地域・南の地方）は、描いていない行の高さが見積もりで、1回では着ききらないことがある。
-                        // 少し待ってもう1回、同じ見出しへ合わせる（2026-11-29）
+                        // 少し待ってもう1回、同じ見出しへ合わせる
                         Task { @MainActor in
                             try? await Task.sleep(nanoseconds: 400_000_000)
                             proxy.scrollTo(jump.target, anchor: .top)

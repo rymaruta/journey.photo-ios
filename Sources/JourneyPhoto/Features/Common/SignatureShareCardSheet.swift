@@ -10,7 +10,7 @@ struct SignatureShareCardSheet: View {
     let credit: SignatureShareCardRenderer.Credit
     let shareText: String
     let avatarURL: URL?
-    /// 上に置く部品（「投稿 | ストーリー」の切り替え・`SocialShareSheet`・2026-11-12）
+    /// 上に置く部品（「投稿 | ストーリー」の切り替え・`SocialShareSheet`）
     var header: AnyView? = nil
     /// 投稿の完了で出すとき（1.1.83・資料「SNS をもっと SNS に」①・`PostedShareCard`）。nil なら写真の詳細の ⋯ から
     var posted: Posted? = nil
@@ -40,8 +40,8 @@ struct SignatureShareCardSheet: View {
     /// この画面で共有したか（カードを共有・ストーリーに載せる・リンクをコピー）。閉じたときに `Posted.onFinish` へ
     @State private var didShare = false
     @State private var ratio: SignatureShareCardRenderer.Ratio = .portrait
-    /// カードの型。前に選んだものを次も使う（2026-11-05 owner「ユーザが選べるように」）
-    /// 2026-11-05: `@AppStorage` は使わない（Linux の SwiftUI 模型に無く、他の画面も UserDefaults を直に読む）
+    /// カードの型。前に選んだものを次も使う
+    /// `@AppStorage` は使わない（Linux の SwiftUI 模型に無く、他の画面も UserDefaults を直に読む）
     private static let styleDefaultsKey = "signatureShare.style"
     @State private var styleRaw = UserDefaults.standard.string(forKey: SignatureShareCardSheet.styleDefaultsKey)
         ?? SignatureShareCardRenderer.Style.band.rawValue
@@ -97,7 +97,7 @@ struct SignatureShareCardSheet: View {
             .toolbar {
                 // 投稿の完了では「閉じる」は下に置く（資料の模型・頭は「投稿しました」の見出し）
                 if posted == nil {
-                    // 閉じるは左上（2026-11-13 owner 承認・#187・右上は決める操作だけ）
+                    // 閉じるは左上（右上は決める操作だけ）
                     ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
                 }
             }
@@ -111,14 +111,14 @@ struct SignatureShareCardSheet: View {
             }
             .onChange(of: showsDate) { _, newValue in
                 ShareCardDateChoice.save(newValue)
-                // 日付を描く型の見本は作り直す（2026-11-18 確かめ役: 入切を替えても見本が古いままだった）
+                // 日付を描く型の見本は作り直す
                 for option in ShareCardStyleChoice.order where ShareCardDateChoice.drawsDate(option) {
                     thumbnails.removeValue(forKey: option.rawValue)
                 }
             }
             .task(id: style == .magazine) {
-                // 雑誌の Vol. の番号。**雑誌を選んだときだけ**自分の写真の一覧を読む（2026-11-19 まとめ役の判断・
-                // 読んだ一覧はアプリを使っている間だけ覚える `MagazineVolume.Memo`）。上限の時間を過ぎたら出さない
+                // 雑誌の Vol. の番号。**雑誌を選んだときだけ**自分の写真の一覧を読む（読んだ一覧はアプリを
+                // 使っている間だけ覚える `MagazineVolume.Memo`）。上限の時間を過ぎたら出さない
                 guard style == .magazine, !volumeLoaded else { return }
                 guard let read = await LoadOnce.finished({
                     await MagazineVolume.load(photoId: credit.photoId, justPosted: posted?.photo,
@@ -149,7 +149,7 @@ struct SignatureShareCardSheet: View {
                 preparing = true
                 output = nil
                 if !avatarFetchAttempted, let avatarURL {
-                    // 型や比率を替えて取り消された回は、次の回が読み直す（前は頭文字の丸のままになった）
+                    // 型や比率を替えて取り消された回は、次の回が読み直す
                     guard let read = await LoadOnce.finished({ await Self.avatar(at: avatarURL) }) else { return }
                     avatarData = read.value
                     avatarFetchAttempted = true
@@ -168,7 +168,7 @@ struct SignatureShareCardSheet: View {
                 }
                 for option in ShareCardStyleChoice.order where thumbnails[option.rawValue] == nil {
                     if Task.isCancelled { return }
-                    // 見本は Vol. の番号なしで描く（番号のために一覧を読まない・2026-11-19 まとめ役の判断）
+                    // 見本は Vol. の番号なしで描く（番号のために一覧を読まない）
                     guard let data = await SignatureShareCardRenderer.render(photoData, credit: thumbnailCredit,
                                                                              ratio: .portrait, style: option),
                           let image = UIImage(data: data)?.preparingThumbnail(of: ShareCardStyleTile.pixelSize)
@@ -198,7 +198,7 @@ struct SignatureShareCardSheet: View {
     }
 
     /// 送って読む形にしたときの、見本の高さ。ふだんは残った高さいっぱいなので nil。
-    /// アクセシビリティの文字の大きさでは、見出しとボタンだけで画面の高さを超え、見本の高さが 0 になる（2026-12-30）
+    /// アクセシビリティの文字の大きさでは、見出しとボタンだけで画面の高さを超え、見本の高さが 0 になる
     static func previewHeight(_ size: DynamicTypeSize) -> CGFloat? { size.isAccessibilitySize ? 320 : nil }
 
     /// シートの中身。大きい文字では縦に送れる形にする
@@ -217,9 +217,7 @@ struct SignatureShareCardSheet: View {
         VStack(spacing: 16) {
             if let header { header }
             if posted != nil { postedHeader.viewTypeBoundary() }
-            // 型は横に流れる小さな見本の並び（2026-11-14 判断・owner「更にブラッシュアップさせたいな」）。
-            // 前は名前だけのチップで、押すまで形が分からなかった。いまは自分の写真で作った各型の 4:5 の見本に名前を添える
-            // （インスタのフィルターの並びと同じ形）。押す回数は前と同じ1回。既定は帯のまま
+            // 型は横に流れる小さな見本の並び。自分の写真で作った各型の 4:5 の見本に名前を添える（インスタのフィルターの並びと同じ形）。押す回数は前と同じ1回。既定は帯のまま
             ScrollViewReader { reader in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: JPSpace.xs) {
@@ -250,7 +248,7 @@ struct SignatureShareCardSheet: View {
             .pickerStyle(.segmented)
             .padding(.horizontal)
 
-            // 日付を描く型（写真の色・雑誌）を選んでいるときだけ、日付の入切を1つ（2026-11-18 判断・`ShareCardDateChoice`）
+            // 日付を描く型（写真の色・雑誌）を選んでいるときだけ、日付の入切を1つ（`ShareCardDateChoice`）
             if ShareCardDateChoice.showsToggle(style: style, credit: credit) {
                 JPToggleRow(title: ShareCardDateChoice.label, isOn: $showsDate)
                     .padding(.horizontal)
@@ -332,10 +330,8 @@ extension SignatureShareCardSheet {
         .accessibilityIdentifier("postedCard.header")
     }
 
-    /// 下: 「ストーリーに載せる」「リンクをコピー」（線の副ボタン 44 を2つ並べる）と「閉じる」（文字のボタン）。
-    /// 確かめは出さない（閉じれば何も起きない・CLAUDE.md「聞くのは最小に」）。
-    /// 2026-11-14: 大きい文字で2つが横に収まらなければ縦に積む（板 06「大きい文字」・字を「…」で切らない）。
-    /// 縦に積んでも1行に収まらない大きさ（AX5 の「ストーリーに載せる」・Mac run 1273 の 120e2）は字を少し縮める
+    /// 下: 「ストーリーに載せる」「リンクをコピー」と「閉じる」。確かめは出さない（閉じれば何も起きない）。
+    /// 大きい文字で横に収まらなければ縦に積み、それでも1行に収まらない大きさでは字を少し縮める
     func postedActions(_ posted: Posted) -> some View {
         VStack(spacing: 4) {
             ViewThatFits(in: .horizontal) {
@@ -419,7 +415,7 @@ enum PostedShareCardText {
     static var title: String { L("カードにして SNS に載せる", "Make a card for social apps") }
 }
 
-/// 共有のカードの呼び名（試験で見る）。2026-12-21 判断: 同じ物が「SNS共有画像」「共有画像」「この画像」「カード」と
+/// 共有のカードの呼び名（試験で見る）。同じ物が「SNS共有画像」「共有画像」「この画像」「カード」と
 /// 呼び分けられていたので「カード」にそろえた。入口と題は「SNS に載せる」、主ボタンは「カードを共有」
 enum ShareCardWording {
     static var title: String { L("SNS に載せる", "Share to social apps") }
@@ -433,7 +429,7 @@ enum ShareCardWording {
 }
 
 /// 共有画像の型の並びと名前（試験で見る）。名前は短く（1語）。
-/// 2026-12-29: 13 から 5 に減らした（owner 承認。消したのはフェード・表紙・展示札・切符・シネマ・額装・縦書き・暦）
+/// 13 から 5 に減らした（消したのはフェード・表紙・展示札・切符・シネマ・額装・縦書き・暦）
 enum ShareCardStyleChoice {
     static let order: [SignatureShareCardRenderer.Style] = [.band, .printed, .photoColor, .film, .magazine]
 
@@ -453,13 +449,10 @@ enum ShareCardStyleChoice {
     }
 }
 
-/// 共有画像の「日付」の入切（2026-11-18 判断・まとめ役）。
-///
-/// 写真の詳細はわざと撮影日を出していない（`PhotoDetailView` の撮影情報）。日付を描く型では、撮った日が外に出る。そこで:
-/// - **既定は出す**（設定を入口にしない）
-/// - **日付を描く型を選んでいて、撮った日のある写真のときだけ**、プレビューの近くに入切を1つ出す（押す回数1・
-///   ストーリーの `TravelStory.DateLevel` と同じ考え方）
-/// - 入切は型をまたいで端末に覚える（後から足す日付を描く型も `drawsDate` に足せば同じ入切を使う）
+/// 共有画像の「日付」の入切。日付を描く型では、撮った日が外に出る（写真の詳細には出していない）。
+/// - **既定は出す**
+/// - **日付を描く型を選んでいて、撮った日のある写真のときだけ**、プレビューの近くに入切を1つ出す
+/// - 入切は型をまたいで端末に覚える（日付を描く型を足すときは `drawsDate` に足す）
 enum ShareCardDateChoice {
     static let defaultsKey = "signatureShare.showsDate"
 
@@ -492,7 +485,7 @@ enum ShareCardDateChoice {
     static var label: String { L("日付", "Date") }
 }
 
-/// 共有画像の型の小さな見本（2026-11-14 判断）。自分の写真で作った 4:5 の見本と名前。
+/// 共有画像の型の小さな見本。自分の写真で作った 4:5 の見本と名前。
 /// 選んだものは真鍮の輪とチェックと太字（色だけに頼らない・owner の好み「選んでいるものは真鍮」）。押せる所は 44 以上
 struct ShareCardStyleTile: View {
     let title: String

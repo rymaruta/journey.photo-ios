@@ -1,16 +1,12 @@
 import SwiftUI
 
-/// **自分のストーリーに届いた返信の一覧**（板「26b 返信（自分）」・v2 StoryReplies・2026-10-14）。
+/// **自分のストーリーに届いた返信の一覧**。**読み込み・読み直しは閲覧画面が持つ**（足元の件数バッジと同じ一覧を見る）
+/// ——ここは描くだけ。写真の上の字を持つ閲覧画面には不透明の灰を置かない決まりなので、ファイルを分けてある
+/// （`DesignFoundationTests.testGraysOnPhotosStayTranslucent`）。
 ///
-/// 以前は `StoryViewerView` の中に書いていた。v2 で札の地（surface-1 #0E0E0F）・吹き出しにしたので、
-/// 写真の上の字を持つ閲覧画面のファイルから分けた（あちらは不透明の灰・札の地を置かない決まり・
-/// `DesignFoundationTests.testGraysOnPhotosStayTranslucent`）。**読み込み・読み直しは閲覧画面が持つ**
-/// （開いている1本の返信と、足元の件数バッジが同じ一覧を見る）——ここは描くだけ。
-///
-/// - 見出し: 明朝 22 の「返信」と、SF の細い数字（読めていない間は数を出さない）。右に「閉じる」
-/// - 行: 顔 36（押すとその人のページ・退会した人は顔だけ）、名前 13 の太字と時刻、吹き出し（#1A1A1C・
-///   左上だけ角 4）に本文 15
-/// - 下: 錠の印と「返信はメッセージに残ります…」（2026-11-10 札 #505・言い方は `StoryPlayback.repliesStayInMessages`）
+/// - 読めていない間は数を出さない
+/// - 顔を押すとその人のページ（退会した人は顔だけ）
+/// - 下に「返信はメッセージに残ります…」（`StoryPlayback.repliesStayInMessages`）
 struct StoryRepliesSheet: View {
 
     /// 文章の返信だけ（反応は「いいね」に数える）
@@ -27,9 +23,9 @@ struct StoryRepliesSheet: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var hidden: ModerationStore
     @ToastSender private var toasts
-    /// メッセージの受信箱（返信の人がリクエストの棚にいるか・2026-11-10 札 #505）
+    /// メッセージの受信箱（返信の人がリクエストの棚にいるか）
     @EnvironmentObject private var messages: DMInboxStore
-    /// 当たりの一辺（このシートは下の高さで縮んで描かれるので 46・`jpSheetDetents`・札 #768）
+    /// 当たりの一辺（このシートは下の高さで縮んで描かれるので 46・`jpSheetDetents`）
     @Environment(\.jpTapTarget) private var tapTarget
 
     /// ブロックの確認を出している返信（押した時点の相手を持つ・`blockConfirmation(presenting:)`）
@@ -39,7 +35,7 @@ struct StoryRepliesSheet: View {
     /// 行が消えて開いている画面が閉じる（`ModerationSnapshot.users` の注記と同じ理由）。
     /// 人のページでブロックした分は、閉じたときに閲覧画面が外す（`StoryViewerView` の `onDismiss`）
     @State private var blockedHere: Set<String> = []
-    /// 通報のシートを開いている返信（写真の通報と同じ `ReportSheet`・2026-12-07 札 #782）
+    /// 通報のシートを開いている返信（写真の通報と同じ `ReportSheet`）
     @State private var reportTarget: StoryReply?
 
     /// 出す返信（このシートでブロックした人の分を外す）
@@ -55,7 +51,7 @@ struct StoryRepliesSheet: View {
                             .foregroundStyle(WebTheme.danger)
                     }
                     if failed {
-                        // 引き下げを知らない人にも出口を（2026-10-02 の調査）
+                        // 引き下げを知らない人にも出口を
                         ErrorBanner(title: Labels.Common.loadFailed, message: Labels.Common.checkConnection,
                                     isBusy: reloading) { Task { await onReload() } }
                     } else if !loaded {
@@ -77,7 +73,7 @@ struct StoryRepliesSheet: View {
             // `StoryInsightsView` の引き下げと同じ）
             .refreshable { await onReload() }
             // 錠の注記は**シートの下端**（板 `margin: auto 20px 40px`）。一覧の終わりに続けて置くと、
-            // 返信が少ないときにシートの真ん中に浮いていた（2026-10-16 判断）
+            // 返信が少ないときにシートの真ん中に浮いていた
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 footnote
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -87,8 +83,7 @@ struct StoryRepliesSheet: View {
                     .background(WebTheme.card)
             }
             .background(WebTheme.card)
-            // 「閉じる」は左上（2026-11-13 owner 承認・#187。前は v2 の板どおり右）。下の高さのシートなので、
-            // 見出し「返信 3」の左のガラスの「閉じる」にする（バーの「閉じる」は縮んで 44pt を割る・札 #779）
+            // 「閉じる」は左上。下の高さのシートなので、見出し「返信 3」の左のガラスの「閉じる」にする（バーの「閉じる」は縮んで 44pt を割る）
             .jpSheetHeader(closeIdentifier: "storyReplies.close", background: WebTheme.card) {
                 heading
             } trailing: {
@@ -112,7 +107,7 @@ struct StoryRepliesSheet: View {
         .sheetToasts(tabMoves: false, top: true)
         .presentationBackground(WebTheme.card)
         // 板 v2 StoryReplies: シートは**上から約 160 で止まる**（後ろにストーリーの写真が覗く）。
-        // 画面の高さは機種で違うので、板の画面（844）に対する割合で持つ（2026-10-16 判断）
+        // 画面の高さは機種で違うので、板の画面（844）に対する割合で持つ
         .jpSheetDetents([.fraction(Self.detentFraction)])
         .presentationDragIndicator(.visible)
     }
@@ -154,18 +149,14 @@ struct StoryRepliesSheet: View {
                 // **退会した人はその人のページへ行かせない**（`StoryInsightsView` の行と同じ）。顔だけ出す
                 avatar(uid, name: item.deleted == true ? nil : item.name)
             }
-            // 2026-11-10（札 #505・画面案「自分のストーリーの返信一覧」）: 文字の返信はメッセージにも残るので、
-            // 行を押すとその人との会話へ（行の右に矢印）。リクエストの棚にいる人には「リクエスト」の札
+            // 文字の返信はメッセージにも残るので、行を押すとその人との会話へ（行の右に矢印）。リクエストの棚にいる人には「リクエスト」の札
             if let conversationId = conversationId(for: item) {
                 NavigationLink {
                     DMConversationView(conversationId: conversationId)
                 } label: {
                     HStack(alignment: .center, spacing: JPSpace.xs) {
                         replyBody(item, isRequest: isRequest(conversationId))
-                        Image(systemName: "chevron.right")
-                            .font(JPFont.caption.weight(.semibold))
-                            .foregroundStyle(WebTheme.text3)
-                            .accessibilityHidden(true)
+                        RowChevron(font: JPFont.caption.weight(.semibold))
                     }
                     .contentShape(Rectangle())
                 }
@@ -212,7 +203,7 @@ struct StoryRepliesSheet: View {
     }
 
     /// 返信の人との会話 id。**受信箱（リクエストの棚も）に在る会話だけ**——写らなかった返信（承認前の4通目・URL・
-    /// 日の上限）や、自分で消した会話へ矢印を出さない（2026-11-10 レビュー）
+    /// 日の上限）や、自分で消した会話へ矢印を出さない
     private func conversationId(for item: StoryReply) -> String? {
         guard let me = hidden.owner, let uid = item.uid else { return nil }
         return StoryReplyConversation.id(me: me, replier: uid, hasText: !item.body.isEmpty, inbox: messages.inbox)
@@ -222,7 +213,7 @@ struct StoryRepliesSheet: View {
         messages.inbox.items.contains { $0.id == conversationId && $0.isRequest }
     }
 
-    /// 返信の「…」（通報する・〇〇 をブロック・審査 1.2・2026-10-16。言葉と印はストーリーの「…」と同じ・2026-11-30）。形はコメントの「…」と同じ
+    /// 返信の「…」（通報する・〇〇 をブロック・審査 1.2。言葉と印はストーリーの「…」と同じ）。形はコメントの「…」と同じ
     /// （`PhotoDetailView.commentMenu`: 系統のメニュー・ブロックは `role: .destructive`・印は小さく当たりは 44pt）。
     /// 板（StoryReplies）に「…」は無いが、審査で要る口なので行の右上に足した
     private func replyMenu(_ item: StoryReply, actions: StoryReplyActions) -> some View {
@@ -250,8 +241,7 @@ struct StoryRepliesSheet: View {
     /// ブロック（確認の後）。**サーバーに送り、その場で一覧から外す**
     private func block(_ item: StoryReply) async {
         guard let uid = item.uid else { return }
-        // 押した人。🔴 **次の人の返信一覧から外さない**（2026-10-17）。
-        // 控え（`hidden`）は人が替わっていたら書かないが、このシートの `blockedHere` は
+        // 押した人。🔴 **次の人の返信一覧から外さない**。控え（`hidden`）は人が替わっていたら書かないが、このシートの `blockedHere` は
         // 書いていたので、次の人の返信がその場で消えていた
         let sender = hidden.owner
         do {
@@ -277,8 +267,8 @@ struct StoryRepliesSheet: View {
             Image(systemName: "lock")
                 .font(JPFont.caption)
                 .accessibilityHidden(true)
-            // 2026-11-10（札 #505・画面案）: 文字の返信はメッセージにも残る（絵文字だけの反応は今までどおり消える）。
-            // 2026-11-30: 返信を打つ画面の欄の下と同じ言い方（`StoryPlayback.repliesStayInMessages`）
+            // 文字の返信はメッセージにも残る（絵文字だけの反応は今までどおり消える）。
+            // 返信を打つ画面の欄の下と同じ言い方（`StoryPlayback.repliesStayInMessages`）
             Text(StoryPlayback.repliesStayInMessages)
                 .font(JPFont.caption)
                 .lineSpacing(4)
@@ -342,13 +332,13 @@ struct StoryReplyActions: Equatable {
     }
 }
 
-/// お知らせから開く返信の一覧の行き先（`NotificationsView`・2026-10-16）
+/// お知らせから開く返信の一覧の行き先（`NotificationsView`）
 struct StoryRepliesTarget: Identifiable, Equatable {
     let storyId: String
     var id: String { storyId }
 }
 
-/// **お知らせの「ストーリーへの返信」から開く返信の一覧**（2026-10-16・行き止まりの直し）。
+/// **お知らせの「ストーリーへの返信」から開く返信の一覧**（行き止まりの直し）。
 ///
 /// 中身は見る画面の返信の一覧と同じ `StoryRepliesSheet`。読み込み・ブロックの絞り・読み直しの失敗の
 /// 出し方も見る画面（`StoryViewerView.reloadReplies`）と同じ決まり（`StoryInsightsView.failureOutcome`）

@@ -3,11 +3,7 @@ import Foundation
 /// プロフィールの見出しの下に並べる文字（板 05c・05d）。
 enum ProfileLine {
 
-    /// 「@ユーザー名 · 居住地」の1行（板: 12px・白60%）。片方だけならその片方、
-    /// どちらも無ければ出さない。
-    ///
-    /// **居住地の頭のピンは線の印**（板: 11px の線のピン）で、画面側で描く。
-    /// 以前は絵文字の「📍」を文字に混ぜていて、板と違う赤いピンが出ていた
+    /// 「@ユーザー名 · 居住地」の1行。片方だけならその片方、どちらも無ければ出さない。居住地の頭のピンは画面側で描く
     struct HandleAndHome: Equatable {
         let handle: String?
         let home: String?
@@ -68,7 +64,6 @@ enum ProfileLine {
 
     /// マイページの3列（板 05c）の数の字。**人のページの `PhotoCount` と同じ決まり**——
     /// 読み込み中は出さない（nil）・取れなければ「—」。0 と言うのは数を読めたときだけ
-    /// （以前は読み込み中・失敗のあいだ「0」と出ていた）
     static func statValue(_ count: PhotoCount) -> String? {
         switch count {
         case .pending: return nil
@@ -83,7 +78,7 @@ enum ProfileLine {
     static var personUnit: String { L("人", "") }
     static var postUnit: String { L("件", "") }
 
-    /// 数の札（`ProfileStat`）の読み上げ。2026-12-21 判断: 読み込み中は数の字を隠すだけで「フォロワー」としか
+    /// 数の札（`ProfileStat`）の読み上げ。読み込み中は数の字を隠すだけで「フォロワー」としか
     /// 読まれず、読めなかったときは「—」が読まれずに何も分からなかった。状態を言葉で言う
     /// - Parameter value: `statValue` の値（nil は読み込み中、`failedMark` は読めなかった）
     static func statSpoken(value: String?, label: String, unit: String) -> String {
@@ -92,14 +87,10 @@ enum ProfileLine {
         return L("\(label) \(value)\(unit)", "\(value) \(label)")
     }
 
-    /// 人のページの数の並び。**フォロワー・フォロー中も写真と同じ決まり**——
-    /// 読み込み中は数を出さずに場所だけ取り（顔の右の3列なので、後から増えると並びが動く）、
-    /// 取れなければ「—」。0 と言うのは読めたときだけ。
-    /// `photos` が nil（ブロックして一覧を伏せているとき）は「投稿」の列ごと外す
-    /// （以前は読み込み中・失敗のあいだ「0」と出ていた。マイページの `statValue` と同じ）。
+    /// 人のページの数の並び。**フォロワー・フォロー中も写真と同じ決まり**——読み込み中は場所だけ取り、取れなければ「—」。
+    /// 0 と言うのは読めたときだけ。`photos` が nil（ブロックして一覧を伏せているとき）は「投稿」の列ごと外す。
     ///
-    /// **並びと名前はマイページと同じ「投稿・フォロワー・フォロー中」**（2026-10-21 判断・run 609 の 14 と 21）。
-    /// 前は人のページだけ「フォロワー・フォロー中・写真」で、同じ部品なのに順も名前も違って見えた
+    /// **並びと名前はマイページと同じ「投稿・フォロワー・フォロー中」**
     static func counts(followers: PhotoCount, following: PhotoCount, photos: PhotoCount?) -> [Count] {
         var items: [Count] = []
         if let photos {
@@ -120,13 +111,13 @@ enum ProfileLine {
         return viewerId != userId && !blocked.contains(userId)
     }
 
-    /// ログインしたあとにフォローを済ませた知らせ（2026-11-16 A4）。名前が分からなければ名前を言わない
+    /// ログインしたあとにフォローを済ませた知らせ。名前が分からなければ名前を言わない
     static func followedNotice(name: String?) -> String {
         guard let name, !name.isEmpty else { return L("フォローしました", "Followed") }
         return L("\(name)さんをフォローしました", "Followed \(name)")
     }
 
-    /// ログインしていない人に「フォローする」を出すか（2026-11-16 判断・使い勝手の見直し A4）。
+    /// ログインしていない人に「フォローする」を出すか（使い勝手の見直し A4）。
     /// 押すと登録の側でログインの画面を開き、ログインできたらそのままフォローする（`SignInFollowUp`）。
     /// **起動直後のログインの確認中は出さない**（ログイン済みの人に一瞬出て、押すとログインの画面が開く）
     static func showsSignedOutFollow(viewerId: String?, resolving: Bool, userId: String, blocked: Set<String>) -> Bool {
@@ -162,7 +153,7 @@ enum ProfileLine {
     /// 読まれないので、値として読む**
     static func gridState(pinned: Bool, draft: Bool, multiple: Bool) -> String {
         [pinned ? L("ピン留め中", "Pinned") : nil,
-         // 非公開の写真（2026-10-29・#400:「下書き」は端末の書きかけだけを呼ぶ）
+         // 非公開の写真（#400:「下書き」は端末の書きかけだけを呼ぶ）
          draft ? L("非公開", "Private") : nil,
          multiple ? L("複数枚の投稿", "Multiple photos") : nil]
             .compactMap { $0 }

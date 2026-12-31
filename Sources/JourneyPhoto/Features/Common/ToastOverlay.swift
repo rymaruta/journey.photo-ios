@@ -6,7 +6,7 @@ import SwiftUI
 /// コピーのように画面がほとんど変わらない操作は、押せたのかどうかが
 /// 分からない。
 /// 知らせを画面の下に置く入れ物（`RootView` の上に重ねる）。`keepClearAbove` を読むのはここだけにして、
-/// 知らせが出る・消えるときに描き直すのをこの部品にとどめる（2026-12-13・軽量化。前は RootView が見張っていた）
+/// 知らせが出る・消えるときに描き直すのをこの部品にとどめる（軽量化）
 struct ToastOverlayHost: View {
     @EnvironmentObject private var toasts: ToastCenter
 
@@ -34,15 +34,12 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// 会話を開くシート（受信箱、お知らせ、ストーリーの会話）の知らせ。アプリの根の知らせはシートの下に隠れるので、ここに重ねる。
-    /// **`NavigationStack` の外側に付ける**（2026-12-26）。中の根の画面に付けると、その上に積んだ画面（会話から開いた
-    /// 観光スポットなど）に隠れ、「行きたい」の失敗の訳も「元に戻す」も見えなかった
+    /// シートの中の知らせ（アプリの根の知らせはシートの下に隠れる）。
+    /// **`NavigationStack` の外側に付ける**。中の根の画面に付けると、その上に積んだ画面に隠れて、失敗の訳も「元に戻す」も見えない
     ///
-    /// `tabMoves: false` … ストーリーの上に出るシートなど、下の札を替えても行き先が見えない所（`Message.offersAction`）
+    /// `tabMoves: false` … ストーリーの上に出るシートなど、下の札を替えても行き先が見えない所（`Message.offersAction`）。
+    /// 知らせの「見る」と、中の画面の「写真を投稿する」は同じ環境の値（`tabMovesReachable`）を見る
     /// `bottom` … 下から空ける高さ（下の帯が高い画面だけ替える）。`top` なら上に出し、この高さは使わない
-    ///
-    /// 知らせの「見る」と、中の画面の「写真を投稿する」は同じ環境の値（`tabMovesReachable`）を見る（2026-12-27。
-    /// 知らせにだけ伝えて中の画面に伝え忘れ、押しても投稿へ行けないボタンが6画面に残っていた）
     func sheetToasts(tabMoves: Bool = true, top: Bool = false,
                      bottom: CGFloat = ToastPlacement.aboveSheetBar) -> some View {
         overlay(alignment: top ? .top : .bottom) { ToastOverlay().padding(.bottom, top ? 0 : bottom) }
@@ -62,7 +59,7 @@ struct ToastOverlay: View {
                 HStack(spacing: 8) {
                     Image(systemName: Self.symbol(message.kind))
                     if let detail = message.detail {
-                        // 2行の知らせ（札 #710 の案1・7）: 1行目は太い字、2行目は小さな字。ガラスの上なので白の濃淡で分ける
+                        // 2行の知らせ（7）: 1行目は太い字、2行目は小さな字。ガラスの上なので白の濃淡で分ける
                         VStack(alignment: .leading, spacing: 1) {
                             Text(message.text)
                                 .font(.subheadline.weight(.semibold))
@@ -77,7 +74,7 @@ struct ToastOverlay: View {
                             .font(.subheadline)
                             .lineLimit(2)
                     }
-                    // 「取り消す」（2026-11-12 判断）。ガラスの上なので白の字（真鍮はガラスの上に置かない）・当たり 44
+                    // 「取り消す」。ガラスの上なので白の字（真鍮はガラスの上に置かない）・当たり 44
                     if let undo = toasts.undo {
                         Button { Task { await toasts.performUndo() } } label: {
                             Text(undo.title)

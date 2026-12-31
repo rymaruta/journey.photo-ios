@@ -1,17 +1,9 @@
 import SwiftUI
 
-/// パスワードを変える（ログインしたまま）。
+/// パスワードを変える（ログインしたまま。忘れたときの再設定はログイン画面）。
 ///
-/// 忘れたときの再設定はログイン画面にあるが、**覚えているけど変えたい**は
-/// そこからだと一度ログアウトすることになる。
-///
-/// **v2（2026-10-14・板 ChangePassword）**: 左寄せの明朝 30 の大見出し（設定と同じ・バーの中央には出さない）、
-/// 入力中の欄は真鍮の縁（`ChangePasswordLayout.focusRing`）、主ボタンは写真の無い画面なので真鍮の塗りに墨。
-/// 板の「目の印」（表示・非表示）は**足さない**（新しい機能を入れない・owner の決め）
-///
-/// 2026-12-10 判断（設定の案 A）: 決まりは1つの長い文をやめ、打ちながら満たした物に真鍮の印が付く形（`PasswordRuleList`）。
-/// 全部そろうまで「変える」は押せない（送ってから断られるのを減らす）。変えたら「パスワードを変えました」と知らせて戻る
-/// （前は黙って戻り、変わったのか分からなかった）
+/// 決まりは、打ちながら満たした物に真鍮の印が付く形（`PasswordRuleList`）。全部そろうまで「変える」は押せない。
+/// 「目の印」（表示・非表示）は**足さない**（owner の決め）
 struct ChangePasswordView: View {
 
     @EnvironmentObject private var auth: AuthStore
@@ -24,7 +16,7 @@ struct ChangePasswordView: View {
     @State private var isSending = false
 
     /// いま打っている欄。**右下のキーで「新しいパスワード」へ進み、そこで押すと変える**
-    /// （2026-11-14 判断・ログインと同じ決まり `AuthFieldFlow`）
+    /// （ログインと同じ決まり `AuthFieldFlow`）
     @FocusState private var focused: AuthFieldFlow.Field?
 
     private var canSubmit: Bool {
@@ -62,7 +54,7 @@ struct ChangePasswordView: View {
                 }
                 .overlay(alignment: .bottom) { focusRing(focused == .newPassword) }
                 // 板には無いが残す——決まりを知らずに打つと、送ってから断られる。
-                // 節の footer ではなく行に置く（2026-11-25）: footer の左の端は端末の余白（大きい iPhone は 20）で、
+                // 節の footer ではなく行に置く: footer の左の端は端末の余白（大きい iPhone は 20）で、
                 // 行の端 16（`JPFormLayout.sideInset`）と揃わない
                 PasswordRuleList(password: updated)
             }
@@ -77,7 +69,7 @@ struct ChangePasswordView: View {
                 Button {
                     submit()
                 } label: {
-                    // 写真の無い画面の主ボタンは真鍮の塗り（owner「デザインの箇所は白より真鍮色が好き」（2026-09-29））
+                    // 写真の無い画面の主ボタンは真鍮の塗り
                     JPBusyLabel(title: L("変える", "Change"), isBusy: isSending)
                         .jpPillButton(ChangePasswordLayout.submitStyle)
                 }
@@ -96,9 +88,7 @@ struct ChangePasswordView: View {
         // なので、戻って開き直すと何も押していないのに赤い文が出ていた
         .onAppear { auth.errorMessage = nil }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-        }
+        .emptyBarTitle()
     }
 
     private func submit() {
@@ -175,7 +165,7 @@ enum PasswordRule: CaseIterable, Equatable {
         case .lower: return password.unicodeScalars.contains { ("a"..."z").contains($0) }
         case .digit: return password.unicodeScalars.contains { ("0"..."9").contains($0) }
         // 見える ASCII の記号か、先頭と末尾を除く途中の空白（Cognito の記号の決まり。AWS の文書
-        // 「Adding user pool password requirements」の "Non-leading, non-trailing space characters"、2026-12-27 確認）
+        // 「Adding user pool password requirements」の "Non-leading, non-trailing space characters"）
         case .symbol:
             return password.unicodeScalars.contains { $0.isASCII && $0.properties.isPunctuationOrSymbol }
                 || password.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.contains(" ")

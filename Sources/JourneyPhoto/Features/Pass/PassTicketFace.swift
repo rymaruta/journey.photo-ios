@@ -18,7 +18,7 @@ struct PassCardContent: Identifiable, Equatable {
         return L("名前の無い人", "Unnamed")
     }
 
-    /// 読み上げの呼び名（「〇〇さんの乗車券」・名前が無ければ「乗車券」）。**2026-11-14 判断**: 呼び名を「乗車券」にそろえた
+    /// 読み上げの呼び名（「〇〇さんの乗車券」・名前が無ければ「乗車券」）。呼び名を「乗車券」にそろえた
     var ticketTitle: String { TheirTrunkText.ticketTitle(owner?.name ?? photo.displayName) }
 
     /// 住まい（都道府県庁のあたり）からすれちがった場所までの km。出せなければ nil
@@ -29,7 +29,7 @@ struct PassCardContent: Identifiable, Equatable {
         PassTicket.kind(meetingCount: card.ownerId == nil ? nil : meetingCount, km: km)
     }
 
-    /// 券面（2026-10-17）。**持ち主の公開プロフィールが券面を見せてよいときだけ**相手が選んだ券面、ほかはマルス券。
+    /// 券面。**持ち主の公開プロフィールが券面を見せてよいときだけ**相手が選んだ券面、ほかはマルス券。
     /// 決め手は `passFace`（印を外した Pro も立つ）、古いサーバーで無ければ `pro`（`UserProfile.showsPassFace`）。
     /// プロフィールは帳を開くときに引いたもの（`PassStore.resolve` の `owners`）を使い回す——カードごとに引き直さない
     var faceStyle: PassTicketFaceStyle {
@@ -105,7 +105,7 @@ struct PassTicketFace {
     let count: String
     /// 「経由 〇〇」の行。場所の記録が無ければ nil（行ごと出さない）
     let via: String?
-    /// 券面（2026-10-17・既定はマルス券）。決め方は `PassTicketFaceStyle.shown`・`own`
+    /// 券面（既定はマルス券）。決め方は `PassTicketFaceStyle.shown`・`own`
     var style: PassTicketFaceStyle = .mars
     /// 写真が見られなくなった（束の画面で、公開一覧に無いと分かった券）。写真の窓は灰色の面と記号だけになる
     var photoGone = false
@@ -129,7 +129,7 @@ struct PassTicketFace {
 }
 
 /// きっぷの裏に描くもの（届いたカードは `PassCardContent.backFace()`・自分のカードの見本は `preview`）。
-/// 2026-10-16 判断（owner「自分のカードも回したい」）: 裏を記録（`PassEncounter`）から切り離し、表
+/// 裏を記録（`PassEncounter`）から切り離し、表
 /// （`PassTicketFace`）と同じく「描くもの」だけを渡す。自分のカードの見本も同じ裏の部品で描ける
 struct PassTicketBackFace: Equatable {
     let kind: PassTicket.Kind
@@ -149,7 +149,7 @@ struct PassTicketBackFace: Equatable {
     let count: String
     /// 裾の一行（届いたカード＝`PassTicket.receivedFootnote`・見本＝`ownFootnote`）
     let footnote: String
-    /// 券面（2026-10-18・owner「裏面デザイン変わってなくて悲しいね」）。**表と同じ決め方**で決める——届いたカードは
+    /// 券面。**表と同じ決め方**で決める——届いたカードは
     /// `PassCardContent.faceStyle`（`PassTicketFaceStyle.shown`）、自分の見本は `PassTicketFaceStyle.own`。
     /// 回す部品（`PassSpinTicket`）は、念のため表の券面で描き直す（`styled`）ので、表と裏が割れることはない
     var style: PassTicketFaceStyle = .mars

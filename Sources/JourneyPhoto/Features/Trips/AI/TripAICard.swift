@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// AI で作ったプランの控え（札 #621）。**アプリを開いている間だけ**持つ
+/// AI で作ったプランの控え。**アプリを開いている間だけ**持つ
 /// （サーバーのプランの形は変えない・理由の文はサーバーに残さない。残すならプランの形を変えるので owner に聞く）
 struct TripAINote: Equatable {
     var reason: String
@@ -9,7 +9,7 @@ struct TripAINote: Equatable {
     var removed: [TripAIRouteCheck.Removed]
     /// 候補（「替える」の残り）
     var candidates: [OfficialSpot]
-    /// 行き先を選ばずに作り、アプリが決めた行き先（「行き先はおまかせで、○○にしました」・2026-11-23 owner）
+    /// 行き先を選ばずに作り、アプリが決めた行き先（「行き先はおまかせで、○○にしました」）
     var autoPlace: String? = nil
 
     static func == (a: TripAINote, b: TripAINote) -> Bool {
@@ -38,27 +38,25 @@ final class TripAINotes: ObservableObject {
 /// 日程の画面の上の札（板 Components 05 の札と案内の帯・TripPlanDays の地）。
 /// 並べた理由 → AI なしで組んだ理由の帯。
 ///
-/// 2026-11-20 判断（札 #667）: 押すだけの直し（ゆっくり、雨でも、朝を早く、書いて直す）は、どのプランにも出る
+/// 押すだけの直し（ゆっくり、雨でも、朝を早く、書いて直す）は、どのプランにも出る
 /// 日程の上の「組み直す」（`TripReplanBar`）にまとめた。ここから外し、入口を1つにする（同じ画面にチップの列を2つ置かない）
 struct TripAICard: View {
     let note: TripAINote
     let usage: TripAIService.Usage?
     let working: Bool
     let online: Bool
-    /// AI なしで組んだ理由の帯を出すか（組み直しの帯を出している間は出さない・帯を2本重ねない・札 #667）
+    /// AI なしで組んだ理由の帯を出すか（組み直しの帯を出している間は出さない・帯を2本重ねない）
     var showsBand = true
     let redo: () -> Void
     let openPro: () -> Void
-    /// 「この答えを報告」（2026-11-26・審査 1.2 と 4.7）。AI が書いた理由のときだけ渡す（`TripAICard.offersReport`）
+    /// 「この答えを報告」（審査 1.2 と 4.7）。AI が書いた理由のときだけ渡す（`TripAICard.offersReport`）
     var report: (() -> Void)? = nil
-    /// 開いているか（2026-11-16 判断・使い勝手の見直し A6）。**はじめは1行に畳む**——開いた札は理由の数行と
+    /// 開いているか（使い勝手の見直し A6）。**はじめは1行に畳む**——開いた札は理由の数行と
     /// 直しのチップで日程を1画面ぶん下へ押していた（最初に見える場所 約1.5か所）。押すと開き、もう一度押すと畳む
     @State private var open = false
 
 
     /// 畳んだ行の眉と1行。**理由が空なら行ごと出さない**（nil）。
-    /// 2026-11-20 判断（札 #667 の確かめ役）: 前は理由が空のとき札の中の押すだけの直しの名前を並べていたが、
-    /// その直しは日程の上の「組み直す」へ移したので、もう無いチップを案内していた
     nonisolated static func foldedLine(reason: String) -> (eyebrow: String, text: String)? {
         let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -151,7 +149,7 @@ struct TripAICard: View {
                         .foregroundStyle(WebTheme.accent)
                 }
                 Spacer(minLength: 0)
-                // 「…」（2026-11-26・審査 1.2 と 4.7）: この答えを報告
+                // 「…」（審査 1.2 と 4.7）: この答えを報告
                 if let report {
                     Menu {
                         Button(action: report) { Label(AIAnswerReport.action, systemImage: "flag") }
@@ -217,7 +215,7 @@ struct TripAICard: View {
             bandRow(icon: "exclamationmark.circle", title: L("AI が答えなかったので、AI なしで組みました", "AI didn't answer, so this was planned without AI"),
                     sub: L("AI でもう一度", "Try AI again"), action: redo, id: "tripAI.band.silent")
         case .declined:
-            // 2026-11-22 判断: 同意のシートで「やめる」と答えた。押せばもう一度聞いてから AI で整える
+            // 同意のシートで「やめる」と答えた。押せばもう一度聞いてから AI で整える
             bandRow(icon: "hand.raised", title: L("AI に送らなかったので、AI なしで組みました", "Not sent to AI, so this was planned without AI"),
                     sub: online ? L("AI で整える", "Tidy up with AI") : nil, action: online ? redo : nil, id: "tripAI.band.declined")
         case .limited(let reason):
@@ -227,7 +225,7 @@ struct TripAICard: View {
             bandRow(icon: "sparkles", title: b.title + (b.detail.isEmpty ? "" : "\n" + b.detail), sub: b.proLine,
                     action: b.proLine == nil ? nil : openPro, id: "tripAI.band.limited")
         case .proOnly:
-            // 2026-11-20（札 #652）: 端末の AI が無い iPhone の無料の人。サーバーの AI は Pro だけ
+            // 端末の AI が無い iPhone の無料の人。サーバーの AI は Pro だけ
             bandRow(icon: "iphone", title: L("この iPhone では AI で組めないため、AI なしで組みました", "AI isn't available on this iPhone, so this was planned without AI"),
                     sub: L("Pro ならサーバーの AI で組めます", "With Pro, our server's AI can plan it"),
                     action: openPro, id: "tripAI.band.proOnly")
@@ -318,7 +316,7 @@ struct TripAISwapSheet: View {
                 .padding(.top, JPSpace.xs)
             }
             .webScreen()
-            // 下の高さのシートなので、「閉じる」は中身の見出しの行（題は中身の「〜の代わりに」・札 #779）
+            // 下の高さのシートなので、「閉じる」は中身の見出しの行（題は中身の「〜の代わりに」）
             .jpSheetHeader(closeIdentifier: "tripAI.swap.close")
         }
         .jpSheetDetents([.medium])

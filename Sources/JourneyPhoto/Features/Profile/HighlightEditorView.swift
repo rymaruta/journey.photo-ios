@@ -2,11 +2,9 @@ import SwiftUI
 
 /// ハイライトを作る・直す（モック2-5 の「新規」）。
 ///
-/// **2026-11-12 判断（設計の案「ストーリーのデザイン 残り」04・HighlightPlayer・MyPage の輪に合わせる）**:
 /// 設定の表（Form）の形をやめ、上にマイページで出る輪（88）と名前（明朝 18 の中央寄せ・「2/30」）、
-/// 下に残したストーリーの 3 列の格子（すき間 2・選んだ順の数を右上・表紙に「表紙」）。
-/// 表紙は輪か「表紙を変える」を押して、選んだものだけが並ぶシートで1枚選ぶ（以前は選べず、外して選び直すしかなかった）。
-/// 空のときは「ストーリーを作る」で作る画面へ（以前は文だけで作りに行く口が無かった）。保存中は保存が回る印に替わる
+/// 下に残したストーリーの 3 列の格子（すき間 2・選んだ順の数を右上・表紙に「表紙」）。表紙は輪か「表紙を変える」を押して、選んだものだけが並ぶシートで1枚選ぶ。
+/// 空のときは「ストーリーを作る」で作る画面へ。保存中は保存が回る印に替わる
 ///
 /// **材料はアーカイブだけ。** 24時間のあとも残したストーリーしか
 /// 入れられない（サーバーが `archive: true` の行しか受け取らない
@@ -39,7 +37,7 @@ struct HighlightEditorView: View {
     /// 開いたときの姿（`HighlightService.leave`）。直すときは読み込んだ中身で置き換える
     @State private var opened: HighlightService.Draft
     @State private var showLeaveConfirm = false
-    /// 表紙を選ぶシート・空から作りに行く作る画面（2026-11-12）
+    /// 表紙を選ぶシート・空から作りに行く作る画面
     @State private var showCoverPicker = false
     @State private var showComposer = false
     @State private var coverTick = 0
@@ -78,12 +76,11 @@ struct HighlightEditorView: View {
                 }
                 .padding(.bottom, JPSpace.screenEnd)
             }
-            // 「このハイライトを削除」は格子のいちばん下。上の失敗の文が画面の外なので送る（2026-12-22 判断）
+            // 「このハイライトを削除」は格子のいちばん下。上の失敗の文が画面の外なので送る
             .jpScrolls(to: Self.messageRow, whenShown: message)
             .background(WebTheme.background)
             .webScreen()
-            // 🔴 **選んだストーリー・打った名前を黙って捨てさせない**（`HighlightService.leave`・
-            // バグ探し 2026-10-03）。変更がある間は下へ引いても閉じず、「キャンセル」で確かめる
+            // 🔴 **選んだストーリー・打った名前を黙って捨てさせない**（`HighlightService.leave`）。変更がある間は下へ引いても閉じず、「キャンセル」で確かめる
             // （ストーリー作成・写真の編集と同じ `unsavedCloseGuard`）。保存・削除の最中は閉じない
             .unsavedCloseGuard(leave, isPresented: $showLeaveConfirm,
                                title: L("変更を保存しますか？", "Save your changes?"),
@@ -134,7 +131,7 @@ struct HighlightEditorView: View {
                 }
             }
             .sheet(isPresented: $showCoverPicker) { coverPicker }
-            // 空のとき「ストーリーを作る」。作る画面は画面いっぱい（#406・`StoryComposerPresentationTests`）。
+            // 空のとき「ストーリーを作る」。作る画面は画面いっぱい（`StoryComposerPresentationTests`）。
             // 閉じたら残したストーリーを読み直す（「24時間後も自分用に残す」で残した1本が並ぶ）
             .fullScreenCover(isPresented: $showComposer, onDismiss: {
                 // ほかの入口（`RootView`）と同じ後始末: ホームの輪（`StoriesRow` の reloadToken）・マイページが読み直す
@@ -142,7 +139,7 @@ struct HighlightEditorView: View {
                 Task { await load() }
             }) {
                 NavigationStack {
-                    // 2026-11-15（札 #627）: ホームの「＋」と同じく写真と動画の一覧から（カメラは一覧の最初のマス）
+                    // ホームの「＋」と同じく写真と動画の一覧から（カメラは一覧の最初のマス）
                     StoryComposerView(keepsInArchive: true)
                 }
             }
@@ -165,8 +162,7 @@ struct HighlightEditorView: View {
 
     // MARK: - 上（輪・表紙・名前）
 
-    /// マイページで出る輪と名前を、仕上がりのまま上に置く（2026-11-12 判断・設計の案 04）。
-    /// 輪か「表紙を変える」を押すと、選んだものだけが並ぶシートで表紙を選ぶ
+    /// マイページで出る輪と名前を、仕上がりのまま上に置く（設計の案 04）。輪か「表紙を変える」を押すと、選んだものだけが並ぶシートで表紙を選ぶ
     private var head: some View {
         VStack(spacing: 0) {
             Button {
@@ -257,7 +253,7 @@ struct HighlightEditorView: View {
                 .accessibilityHidden(true)
         }
         .frame(maxWidth: 260, minHeight: WebTheme.minTapTarget)
-        // 2026-11-12（Mac run 1093 で測った値）: 入力欄そのものの高さは字の高さ（27pt）で、外の `frame` では広がらない。
+        // 入力欄そのものの高さは字の高さ（27pt）で、外の `frame` では広がらない。
         // 44pt の行のどこを押しても欄に入れるよう、行で受けて焦点を渡す（字の上は欄が先に受ける）
         .contentShape(Rectangle())
         .onTapGesture { nameFocused = true }
@@ -308,7 +304,7 @@ struct HighlightEditorView: View {
     }
 
     /// 3 列・横のすき間 2 の格子（縦長 9:16）。写真の上は選んだ順の数の丸と白い縁だけで、日付と「表紙」は写真の下
-    /// （2026-12-28 owner「写真に字を重ねない」・下書きの格子 `DraftCellCaption` と同じ形）
+    /// （下書きの格子 `DraftCellCaption` と同じ形）
     private var grid: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2, alignment: .top), count: 3), spacing: JPSpace.s) {
             ForEach(archive) { story in
@@ -430,9 +426,9 @@ struct HighlightEditorView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(WebTheme.sheet)
             .webScreen()
-            // 2026-11-13 判断（#187）: 表紙は押した時点で決まる（上の `coverId = id`。シートに戻す処理は無い）ので、
+            // 表紙は押した時点で決まる（上の `coverId = id`。シートに戻す処理は無い）ので、
             // 右上の「完了」はただ閉じるだけだった。閉じるは左上のシートの「閉じる」にそろえる（右上は決める操作だけ）。
-            // 下の高さのシートなので、中身の見出しの行に置く（バーの「閉じる」は縮んで 44pt を割る・札 #779）
+            // 下の高さのシートなので、中身の見出しの行に置く（バーの「閉じる」は縮んで 44pt を割る）
             .jpSheetHeader(L("表紙", "Cover"), closeIdentifier: "highlightEditor.coverDone", background: WebTheme.sheet)
             .sensoryFeedback(.selection, trigger: coverTick)
         }

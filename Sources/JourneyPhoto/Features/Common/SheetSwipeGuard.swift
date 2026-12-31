@@ -4,20 +4,17 @@ import UIKit
 import ObjectiveC
 #endif
 
-/// シートを**下へ払って閉じようとしたとき**の扱い（2026-11-14 判断・札 #188・点検「直すべき 1」）。
+/// シートを**下へ払って閉じようとしたとき**の扱い。
 ///
-/// 🔴 **払って閉じるのを止めるのは、必ずこの部品（`sheetSwipeGuard`）を通す。** 前は 14 か所が
-/// `interactiveDismissDisabled` を直に書き、書きかけの投稿・写真の編集を下へ払っても**跳ね返るだけで
-/// 何も言わなかった**（左上の「閉じる」まで手を伸ばすしかなかった）。払われたことは SwiftUI だけでは
-/// 知れないので、UIKit のシートの知らせ（`presentationControllerDidAttemptToDismiss`）を
-/// `SheetSwipeRelay` で受け、**左上の「閉じる」を押したときと同じ確かめ**をそのまま出す。
-/// 確かめの中身は今のもの（`unsavedCloseGuard`・投稿の閉じる確認など）——2つ目の確かめは作らない。
+/// 🔴 **払って閉じるのを止めるのは、必ずこの部品（`sheetSwipeGuard`）を通す。** `interactiveDismissDisabled` を直に書くと、
+/// 跳ね返るだけで何も言わない。UIKit の知らせ（`presentationControllerDidAttemptToDismiss`）を `SheetSwipeRelay` で受け、
+/// **左上の「閉じる」を押したときと同じ確かめ**をそのまま出す（2つ目の確かめは作らない）。
 ///
-/// - `.close`: 書きかけが無い。今までどおり払えば閉じる
+/// - `.close`: 書きかけが無い。払えば閉じる
 /// - `.ask`: 書きかけがある。払うと止まり、`onAttempt`（＝左上の「閉じる」と同じ手）を呼ぶ
-/// - `.hold`: 送っている最中。払っても閉じない（左上の「閉じる」も押せない間なので、出す確かめが無い）
+/// - `.hold`: 送っている最中。払っても閉じない
 ///
-/// **`@MainActor` の型に置かない**（テストから呼べなくなる・`UnsavedLeave` と同じ）。
+/// **`@MainActor` の型に置かない**（テストから呼べなくなる・`UnsavedLeave` と同じ）
 enum SheetSwipe: Equatable {
     case close
     case ask
@@ -211,13 +208,9 @@ struct SheetSwipeHost: UIViewRepresentable {
         members.removeAll { $0.value == nil || $0.value === coordinator }
     }
 
-    /// ⚠️ 2026-11-14（#599 の見直し）: **積んだ画面の奥の書きかけは、今は確かめを出さない。** 書きかけの投稿画面から
-    /// 親しい友達（同じシートの中に積む画面）を開き、何も変えずに払うと、手前の部品は `.close` で、奥の投稿画面の
-    /// 部品は窓から外れて並びに居ない（`remove`）ので、答える部品が無い（前と同じく跳ね返るだけか、SwiftUI が
-    /// 手前の「止めない」を取って閉じるか——どちらが勝つかは SwiftUI 任せと `UploadView` の注記にある）。
-    /// 奥の部品を並びに残しても、確かめ（`confirmationDialog`）は窓に居ない投稿画面に付いていて、出るかを
-    /// この環境では確かめられない。推定で変えず、Mac で値を取る試験（`CriticalFlowTests.testMeasuresUploadStackedSwipe`・
-    /// 名指しした回だけ）の記録を見てから決める。前より悪くはなっていない
+    /// ⚠️ **積んだ画面の奥の書きかけは、確かめを出さない。** 書きかけの投稿画面から親しい友達を開き、何も変えずに払うと、
+    /// 手前の部品は `.close` で、奥の部品は窓から外れて並びに居ない（`remove`）。奥の部品を残しても、確かめは窓に居ない画面に
+    /// 付いているので出るか分からない。推定で変えず、Mac で値を取る試験（`CriticalFlowTests.testMeasuresUploadStackedSwipe`）を見て決める
     func presentationControllerDidAttemptToDismiss(_ presentationController: UIPresentationController) {
         let alive = members.compactMap(\.value)
         if let index = SheetSwipe.responder(in: alive.map(\.swipe)) {

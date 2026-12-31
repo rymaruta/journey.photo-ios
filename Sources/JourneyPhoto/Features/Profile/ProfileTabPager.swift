@@ -3,33 +3,16 @@ import SwiftUI
 import UIKit
 #endif
 
-/// プロフィールの下の札（投稿 / 旅の記録 / 行きたい場所 / 保存・人のページは 投稿 / マップ）の中身を
-/// **横に並べて持つ**入れ物。マイページと人のページで同じ部品。
+/// 札の中身を**横に並べて持つ**入れ物。マイページ・人のページのほか、フォロー一覧・ストーリーの分析・すれちがい帳・着想の棚も、
+/// 区分の型（`PagedTab`）でこれを使う（写しを作らない）。
 ///
-/// **2026-10-24 判断（owner「切り替えスムーズにできるようにしたい」）。** 以前の引っかかり（コードで確かめた原因）:
-/// 1. 中身が `if tab == … else if …` の枝だったので、札を替えるたびに前の中身を捨てて作り直していた。
-///    格子の写真（`RemoteImage` ＝ `AsyncImage`・手元に絵の控えを持たない）は戻るたびに読み込み中の輪から
-///    出直してちらつき、人のページの地図は作り直しで位置が戻っていた（通信の読み直しは無い——中身は画面の
-///    持つ一覧から作る）
-/// 2. 中身の高さが札ごとに違い、長い格子を下まで送ってから短い札へ替えると、スクロールの位置が
-///    詰められて札の行ごと跳んだ
-/// 3. 下線は札ごとに「選んでいれば真鍮・でなければ透明」で描き、切り替えにアニメーションが無かった
-/// 4. 横の払いはマイページにだけあり（人のページには無い）、切り替えは動き無しで入れ替わるだけだった
-///
-/// 直し方:
-/// - 一度開いた札の中身は**捨てずに持つ**（`ProfileTabPages`）。開いていない札は作らない（最初の読み込みを増やさない）
-/// - 札を横に並べ（`ProfileTabPagerLayout`）、選んだ札の高さだけを使い、ほかは外に置いて切り抜く。
-///   選んでいない札は押せず、読み上げにも出さない
-/// - 中身の高さは**少なくとも「見えている高さ − 札の行と間」**（`minHeight`・`ProfileTabScroll.minPageHeight`）。
-///   短い札へ替えても位置が詰められず、札の行が跳ばない。いちばん下まで送っても札の行が上端に残る
+/// - 一度開いた札の中身は**捨てずに持つ**（`ProfileTabPages`。`if tab == …` の枝にすると、替えるたびに作り直して写真がちらつく）。
+///   開いていない札は作らない（最初の読み込みを増やさない）
+/// - 選んだ札の高さだけを使い（`ProfileTabPagerLayout`）、ほかは外に置いて切り抜く。押せず、読み上げにも出さない
+/// - 中身の高さは**少なくとも「見えている高さ − 札の行と間」**（`ProfileTabScroll.minPageHeight`）。短い札へ替えても札の行が跳ばない
 /// - 深く送ってから替えたときは、札の行を上端へ送って新しい札を頭から見せる（`ProfileTabScroll.scrollsToRow`・呼ぶ側）
-/// - 保持した札の中身の計算は控えから（`MyPageTabMemo`）。見えていない札の分まで描き直しのたびに計算しない
-/// - 切り替えは `ProfileTabMotion.animation` で滑らせる（「視差効果を減らす」のときは動かさない）
-/// - **横の払いでは中身が指に付いてくる**（2026-10-28 判断・`ProfileTab.settled`・`ProfileTabSwipe`）。
-///   動かし始めたら、その向きの隣の札を作って（まだなら）右か左から見せる
-///
-/// **2026-10-31 判断（#426）: 区分の型（`PagedTab`）で受ける。** ホームのフィード（おすすめ / フォロー中 / 新着）・
-/// フォロー一覧・ストーリーの分析・すれちがい帳・着想の棚も、この入れ物で横にめくる（写しを作らない）
+/// - 保持した札の中身の計算は控えから（`MyPageTabMemo`）
+/// - **横の払いでは中身が指に付いてくる**（`ProfileTab.settled`・`ProfileTabSwipe`）。動きは `ProfileTabMotion.animation`
 struct ProfileTabPager<Tab: PagedTab, Page: View>: View {
 
     let tabs: [Tab]
@@ -38,24 +21,23 @@ struct ProfileTabPager<Tab: PagedTab, Page: View>: View {
     var minHeight: CGFloat = 0
     /// 横の払いを受けない札（人のページの地図——地図の横の操作とぶつかる）。札の行の払いは受ける。
     /// **その札へ入る払いは受ける**（投稿の中身を左へ払えば地図へ移る）——止めるのは、その札を
-    /// 選んでいる間の中身の上だけ（`ProfileTabSwipe.enabled`・2026-10-28 判断）
+    /// 選んでいる間の中身の上だけ（`ProfileTabSwipe.enabled`）
     var swipeBlocked: Set<Tab> = []
     /// 札の行が見えている上端からどれだけ上へ出ているか（深く送った回だけ正・`ProfileTabScroll.rowOverflow`）。
-    /// **値ではなく読み方で受ける**（2026-10-28）——値で受けると、呼ぶ側は送るたびに変わる上端を
+    /// **値ではなく読み方で受ける**——値で受けると、呼ぶ側は送るたびに変わる上端を
     /// 見張る値に置くことになり、1フレームごとに画面全体が作り直される（`ProfileTabRowSpot`）。読むのは払い始めだけ
     var rowOverflow: () -> CGFloat = { 0 }
     /// 画面を開いて手が空いたら先に作っておく札（人のページの地図——払いの途中に初めて作ると引っかかる）
     var prebuilt: [Tab] = []
-    /// 選んでいる札から2つ以上離れた札の中身を捨てるか（2026-10-31 #426 確かめ役の見直し・ホームの重さ）。
+    /// 選んでいる札から2つ以上離れた札の中身を捨てるか（ホームの重さ）。
     /// 既定は持ち続ける（マイページ・人のページ）。ホームは写真の一覧が長いので、選んでいる札と左右の隣だけを持つ
     /// ——隣へは払っている間に作り（`willShow`）、戻りは隣なので作り直さない（`ProfileTabPages.trim`）。
-    /// **直前に選んでいた札は捨てない**（2026-10-31 #426 2回目の確かめ）: 選び替えた直後に捨てると、滑っている
+    /// **直前に選んでいた札は捨てない**: 選び替えた直後に捨てると、滑っている
     /// 最中に出ていく札が空になり、すぐ戻ると作り直して #423 で消した「ちらつき」が戻る。ばねが落ち着く時間を
     /// 待って捨てる案は採らない——待ち時間の間に続けて替えると、どの札を捨てるかが時間でずれ、
     /// 「視差効果を減らす」で滑らない回とも決まりが割れる。直前の札を残す方が、いつも同じ札が残って手ざわりが揃う
     var keepsDistantPages: Bool = true
-    /// 払いを受ける枠を上へ広げる量（ホーム・2026-10-31 #426 確かめ役の見直し）。ホームは札の行が節の見出しで、
-    /// 札の行と中身にそれぞれ払いを付けると、留まった札の行（中身の上に重なる）の上で2つが指を取り合い、
+    /// 払いを受ける枠を上へ広げる量（ホーム）。ホームは札の行が節の見出しで、札の行と中身にそれぞれ払いを付けると、留まった札の行（中身の上に重なる）の上で2つが指を取り合い、
     /// 札の行の上の払いでは中身が指に付いてこなかった。中身の払い1つの枠を札の行まで広げ、どちらで払っても同じにする
     var swipeExtendsUp: CGFloat = 0
     /// 縦の送りの外に重ねた札の行（ホームの留まった札）と、中身の横の量の箱を分け合う（`ProfileTabOverlaySwipe`）。
@@ -66,7 +48,7 @@ struct ProfileTabPager<Tab: PagedTab, Page: View>: View {
     /// 作ってある札。**最初は空**で、出たとき（`onAppear`）に選んでいる札を入れる——以前は `.posts` 決め打ちで、
     /// 区分の型を広げたので初めの札を決められない（選んでいる札は `shown` で作るので、空でも中身は出る）
     @State private var pages = ProfileTabPages<Tab>()
-    /// 指に付いてきている横の量。**入れ物の `body` はこれに依存しない**（2026-10-28 確かめ役の見直し）——
+    /// 指に付いてきている横の量。**入れ物の `body` はこれに依存しない**——
     /// `@State` に箱（参照）を置くだけで中を見張らないので、払っている間に毎フレーム全部の札の `page()` を
     /// 作り直さない。読むのは中身をずらす小さな子（`ProfileTabDragOffset`）だけ
     @State private var drag = ProfileTabDrag()
@@ -96,7 +78,6 @@ struct ProfileTabPager<Tab: PagedTab, Page: View>: View {
                             Color.clear.frame(height: 0)
                         }
                     }
-                    // **2026-10-28 判断（確かめ役: 深く送ってから払うと、入ってくる札が空に見えた）。**
                     // 隣の札は札の行の真下から並ぶので、深く送った回はいま見えている高さより上に頭があった。
                     // 払い始めに、選んでいない札を「札の行を上端へ送ったときの位置」まで下げて見せる
                     // （Instagram と同じく、隣の札は頭から）。替えたら呼ぶ側が札の行を上端へ送り
@@ -158,7 +139,7 @@ final class ProfileTabPagerControl<Tab: Hashable> {
     init() {}
 }
 
-/// 縦の送りの中を流れる「札の行＋横にめくる中身」（2026-10-31 判断・#426）。
+/// 縦の送りの中を流れる「札の行＋横にめくる中身」。
 ///
 /// 人のページ（`UserProfileView`）で組んだ形——札の行の位置の控え（`ProfileTabRowSpot`）・深く送ってから替えたら
 /// 札の行を上端へ（`ProfileTabScroll.scrollsToRow`）・払っている間に隣の札を下げる（`rowOverflow`）・最低の高さ
@@ -224,12 +205,12 @@ enum ProfileTabPrebuild {
 }
 
 /// 指に付いてくる横の量の箱。**見張るのは2つだけ**: 中身をずらす `ProfileTabDragOffset` と、
-/// 札の行「絵と字」の線を寄せる `ProfileTabColumnRow`（マイページ・人のページの札の行が `follow` で渡す・2026-11-13 #187）。
+/// 札の行「絵と字」の線を寄せる `ProfileTabColumnRow`（マイページ・人のページの札の行が `follow` で渡す）。
 /// 入れ物（`ProfileTabPager`・画面）は持つだけ——払っている間に描き直すのは、この2つの小さな子に限る
 final class ProfileTabDrag: ObservableObject {
     @Published var offset: CGFloat = 0
     /// 払っている中身の幅（`offset` より先に書く。見張らない）。札の行「絵と字」が線を寄せる割合の分母
-    /// （`ProfileTabColumnStyle.progress`・2026-11-13 #187）
+    /// （`ProfileTabColumnStyle.progress`）
     var width: CGFloat = 0
 }
 
@@ -304,11 +285,8 @@ struct ProfileTabPagerLayout: Layout {
     }
 }
 
-/// 札の切り替えの動き。**「視差効果を減らす」のときは動かさない**（下線も中身も置くだけ）。
-///
-/// 2026-10-30 owner 採用（#418・案A）: 0.25 秒の easeOut から **0.28 秒のばね（減衰 0.85）** に替えた。
-/// 下線が次の札の幅に伸び縮みしながら滑る動きと、中身の横の送り・札の行へ戻す送りを同じ手ざわりにする
-/// （値は `ProfileTabStyle.springResponse`・`springDamping`）
+/// 札の切り替えの動き。**「視差効果を減らす」のときは動かさない**。下線と、中身の横の送りと、札の行へ戻す送りを
+/// 同じばねにする（`ProfileTabStyle.springResponse`・`springDamping`）
 enum ProfileTabMotion {
     static func animation(reduceMotion: Bool) -> Animation? {
         reduceMotion ? nil : .spring(response: ProfileTabStyle.springResponse,
@@ -318,26 +296,16 @@ enum ProfileTabMotion {
 
 /// 横の払いで隣の札へ（札の行と中身の両方に付ける）。判定の数は `ProfileTab`（`startsSwipe`・`followOffset`・`settled`）。
 ///
-/// **2026-10-28 判断（owner の実機で投稿から隣の札へ払っても替わらなかった）。** 以前は SwiftUI の
-/// `DragGesture` を `simultaneousGesture` で付け、指を離したときに1回だけ判定していた。実機では
-/// 縦の `ScrollView` の指の操作（UIKit のパン）が先に始まると SwiftUI の払いが取り消され、`onEnded` が
-/// 呼ばれずに終わった——札の行の上の、勢いを付けない送り（UI テストの道）では通るのに、格子の上を普通の
-/// 速さで払うと効かなかった。`gesture` に替えると今度は縦のスクロールと写真を押す操作を奪う。
-///
-/// いまは**縦の送りを持つ `UIScrollView` に、UIKit のパンを1本足す**（`ProfileSwipeCatcher`）:
+/// 🔴 **SwiftUI の `DragGesture` を使わない。** `simultaneousGesture` は縦の `ScrollView` のパンが先に始まると取り消されて
+/// `onEnded` が来ず、`gesture` は縦のスクロールと写真を押す操作を奪う。
+/// **縦の送りを持つ `UIScrollView` に、UIKit のパンを1本足す**（`ProfileSwipeCatcher`）:
 /// - この部品の枠の中で始まった指だけを見る。動き始めが縦より横で、その向きに隣の札があれば始める
-/// - 縦の送りは**こちらが「始めない」と決まってから動く**（`shouldBeRequiredToFailBy`）——横に払っている指で
-///   一覧が縦に揺れない／縦に送っている指で札が替わらない（向きの固定）
-/// - 始まったら写真を押す操作は取り消される（払って離した指で写真の詳細が開かない）。長押しのメニューは
-///   指を止めたときだけなので、払いとはぶつからない
-/// - `follow` を渡すと、動いている間の横の量をそこへ書く（中身が指に付いてくる・`ProfileTabPager`）。
-///   中身（`ProfileTabPager`）に加え、マイページ・人のページの札の行も同じ箱（`tabPager.drag`）を渡す——
-///   札の行の上で払っても中身と線が指に付いてくる（2026-11-13 #187 案 B。線は `ProfileTabColumnRow` が見張る）。
-///   渡さない札の行（`ProfileTabSection` の字の札・フォロー一覧など）は、離したときに替わる
+/// - 縦の送りは**こちらが「始めない」と決まってから動く**（`shouldBeRequiredToFailBy`）
+/// - 始まったら写真を押す操作は取り消される（払って離した指で写真の詳細が開かない）
+/// - `follow` を渡すと、動いている間の横の量をそこへ書く。中身と札の行に同じ箱（`tabPager.drag`）を渡すと、
+///   札の行の上で払っても中身と線が指に付いてくる。渡さない札の行は、離したときに替わる
 ///
-/// `enabled` が false の札（人のページの地図）では、この部品の枠の中の指を受けない——地図を横に
-/// 動かす操作を優先する（2026-10-28 判断: 地図の中で払って札を替えると、地図を動かしたいのか札を替え
-/// たいのか指だけでは分けられない。地図から出るのは札の行の払いか札を押す。地図へ入る払いは投稿の中身で効く）
+/// `enabled` が false の札（人のページの地図）では指を受けない（地図を横に動かす操作を優先する）
 struct ProfileTabSwipe<Tab: PagedTab>: ViewModifier {
 
     let tabs: [Tab]
@@ -354,13 +322,8 @@ struct ProfileTabSwipe<Tab: PagedTab>: ViewModifier {
     var probeTag: String = "content"
     /// 枠の中の横に流れる列に指を渡すか（既定は渡す——ホームの PICKS・季節の撮影スポットの列）。
     ///
-    /// **2026-11-14 判断（#187 案 B・Mac run 1233 の記録）: 札の行（マイページ・人のページ）は false。**
-    /// とても大きい字（AX3・AX5）で札の行が横に送る並び（`ProfileTabColumnRow` の `ScrollView(.horizontal)`）に替わると、
-    /// 流れている札の行の上を右へ払っても札が替わらなかった。記録は `pan[row] receive -> no(hscroll)`——この払いが
-    /// 札の行そのものの横の送りを「中の横の列」と見て指を渡し、横の送りが端で弾んだだけ（hxRange -105.0〜0）だった。
-    /// 4列に入る字（AX1）・留まった札（`ProfileTabOverlaySwipe`）では同じ払いで替わる（AX1 は pan[row] settle next=posts）。
-    /// false では指を受け、横の送りは**こちらが「始めない」と決まってから**動く（隣の札が無い向き・縦の動き）——
-    /// 払えば札が替わり、選んだ札は横の送りが真ん中へ寄せる（字の大きさで手ざわりを割らない）
+    /// **札の行（マイページ・人のページ）は false。** とても大きい字で札の行が横に送る並びに替わると、自分の横の送りを
+    /// 「中の横の列」と見て指を渡し、払っても札が替わらない。false では指を受け、横の送りはこちらが「始めない」と決まってから動く
     var yieldsToHorizontalScrollers: Bool = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -530,12 +493,11 @@ struct ProfileSwipePanHost: UIViewRepresentable {
                 return false
             }
             guard probe.bounds.contains(touch.location(in: probe)) else { return false }
-            // 札の行（2026-11-14 #187・`ProfileTabSwipe.yieldsToHorizontalScrollers`）: 札の行の横の送りの上でも指を受ける
+            // 札の行（`ProfileTabSwipe.yieldsToHorizontalScrollers`）: 札の行の横の送りの上でも指を受ける
             if handlers?.yieldsToHorizontalScrollers == false {
                 ProfileTabSwipeLog.shared.note("pan[\(handlers?.tag ?? "")] receive -> yes(row)")
                 return true
             }
-            // 2026-10-31 判断（#426・ホームの「おすすめ」には横に流れる列がある——PICKS・季節の撮影スポット）:
             // 横に流れる列の上で始まった指は、その列に渡す（列を流したいのか札を替えたいのか指だけでは分けられない）。
             // 札を替えるのは列の外の払いか札を押す
             // UI テストの記録（Debug・`-JPPreviewTabSwipeProbe` のときだけ）: この枠の中の指を受けたか・横の列に渡したか
@@ -560,7 +522,7 @@ struct ProfileSwipePanHost: UIViewRepresentable {
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            // ホームの送る人の列が開いている間は札を替える払いを始めない（2026-11-12 札 #543・`PhotoLiftCenter`）
+            // ホームの送る人の列が開いている間は札を替える払いを始めない（`PhotoLiftCenter`）
             if gestureRecognizer === pan, PhotoLiftCenter.holding { return false }
             guard gestureRecognizer === pan, let probe, let handlers else { return true }
             var move = pan.translation(in: probe)
@@ -569,7 +531,7 @@ struct ProfileSwipePanHost: UIViewRepresentable {
         }
 
         /// 縦の送りは、こちらが「始めない」と決まってから（向きの固定）。札の行（`yieldsToHorizontalScrollers` が false）の
-        /// 中の横に送る並びも同じ——払えば札が替わり、隣の札が無い向き・縦の動きでは横の送りが動く（2026-11-14 #187）
+        /// 中の横に送る並びも同じ——払えば札が替わり、隣の札が無い向き・縦の動きでは横の送りが動く
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
             gestureRecognizer === pan && otherGestureRecognizer === host?.panGestureRecognizer
@@ -594,12 +556,9 @@ struct ProfileSwipePanHost: UIViewRepresentable {
 
 /// 札の行の位置の控え（マイページ・人のページ）。
 ///
-/// **2026-10-28 判断（owner「スクロールするとなんか重い」）: 送るたびに変わる上端を `@State` に置かない。**
-/// 札の行の上端は送るたびに（1フレームごとに）変わる。`@State` の値に書くと、そのたびに画面の
-/// `body` ぜんぶ（見出し・保持した全部の札の `page()`）が作り直されていた。上端を読むのは
-/// 札を替えたとき（`scrollsToRow`）と払い始め（`rowOverflow`）だけなので、見張らない箱に控える
-/// （`@State` に置くのは箱の参照だけ。中を書き換えても描き直さない・`ProfileTabDrag` と同じ形）。
-/// 高さは最低の高さの計算（描く値）に使い、文字の大きさでしか変わらないので、変わったときだけ返す
+/// **送るたびに変わる上端を `@State` に置かない**（1フレームごとに画面の `body` ぜんぶが作り直される）。
+/// 見張らない箱に控え、`@State` には箱の参照だけを置く。読むのは札を替えたときと払い始めだけ。
+/// 高さは描く値に使うので、変わったときだけ返す
 final class ProfileTabRowSpot {
     /// 札の行の上端（スクロールの見えている枠から）
     private(set) var minY: CGFloat = 0
@@ -611,7 +570,7 @@ final class ProfileTabRowSpot {
     }
 }
 
-/// 札の行の位置の計算（画面を持たない計算・2026-10-24 確かめ役の見直し）
+/// 札の行の位置の計算（画面を持たない計算）
 enum ProfileTabScroll {
 
     /// 札の行の目印（`ScrollViewReader.scrollTo`）
@@ -626,14 +585,14 @@ enum ProfileTabScroll {
         rowMinY < visibleTop - 0.5
     }
 
-    /// 区分の札を上に留めるか（マイページ・#418）。札の行が見えている上端を越えた（`scrollsToRow` と同じ境）とき。
+    /// 区分の札を上に留めるか（マイページ）。札の行が見えている上端を越えた（`scrollsToRow` と同じ境）とき。
     /// ちょうど上端に居るとき（替えて頭へ送った直後）は元の行がそのまま見えている
     static func pinsRow(rowMinY: CGFloat, visibleTop: CGFloat) -> Bool {
         scrollsToRow(rowMinY: rowMinY, visibleTop: visibleTop)
     }
 
     /// 札の行が見えている上端からどれだけ上へ出ているか（出ていなければ 0）。払っている間、選んでいない札を
-    /// これだけ下げると、札の行を上端へ送ったときの位置に頭が来る（`ProfileTabPager.lift`・2026-10-28）
+    /// これだけ下げると、札の行を上端へ送ったときの位置に頭が来る（`ProfileTabPager.lift`）
     static func rowOverflow(rowMinY: CGFloat, visibleTop: CGFloat) -> CGFloat {
         scrollsToRow(rowMinY: rowMinY, visibleTop: visibleTop) ? visibleTop - rowMinY : 0
     }
@@ -654,8 +613,7 @@ enum ProfileTabScroll {
 }
 
 /// 同じ入力なら前の答えを返す控え。**保持した札の中身の計算を、描き直しのたびに走らせない**
-/// （見えていない札の分まで毎回計算していた・2026-10-24 確かめ役の見直し）。
-/// 入力の比べは `==`（配列は同じ入れ物なら中身を見ずに一致する）
+/// （見えていない札の分まで毎回計算していた）。入力の比べは `==`（配列は同じ入れ物なら中身を見ずに一致する）
 final class DerivedMemo<Key: Equatable, Value> {
     private var last: (key: Key, value: Value)?
     /// 計算した回数（テスト用）
@@ -700,12 +658,12 @@ final class MyPageTabMemo {
     let wanted = DerivedMemo<WantedKey, [DerivedSpot.Place]>()
     let unfilteredWanted = DerivedMemo<WantedKey, [DerivedSpot.Place]>()
     let saved = DerivedMemo<SavedKey, [Photo]>()
-    /// 旅の記録の数（見出しの下の節）。2026-10-28 判断: 描き直しのたびに数え直していた（古い順の並べ替え3回・
+    /// 旅の記録の数（見出しの下の節）。描き直しのたびに数え直していた（古い順の並べ替え3回・
     /// 国の名前の当てはめ）ので、写真が変わったときだけ数える
     let travel = DerivedMemo<[Photo], ProfileTravelRecord.Summary>()
     /// 投稿の格子の「複数枚」の印の写真（同じく写真が変わったときだけ）
     let multiple = DerivedMemo<[Photo], Set<String>>()
-    /// 行きたい場所の観光スポットの行と、行けた場所（2026-12-13 判断: 索引 1,000 件超の表を描き直しのたびに作っていた）
+    /// 行きたい場所の観光スポットの行と、行けた場所
     let officialRows = DerivedMemo<OfficialRowsKey, WishSpotIndex.Listing>()
     let visits = DerivedMemo<VisitsKey, [String: Photo]>()
 
@@ -786,8 +744,7 @@ final class MyPageTabMemo {
     }
 }
 
-/// 人のページの旅の記録・旅の棚の計算の控え（2026-10-28 判断・マイページの `MyPageTabMemo.travelSummary` と同じ理由）。
-/// 写真かブロックの関係が変わったときだけ数える
+/// 人のページの旅の記録・旅の棚の計算の控え（マイページの `MyPageTabMemo.travelSummary` と同じ理由）。写真かブロックの関係が変わったときだけ数える
 final class OthersTravelMemo {
 
     struct Key: Equatable {

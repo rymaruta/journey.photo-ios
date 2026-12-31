@@ -72,7 +72,6 @@ struct TripNowDay: Equatable {
         guard let at = manifest.days.firstIndex(where: { $0.date == today }) else { return nil }
         let day = manifest.days[at]
         // 端末に保存した中身には、場所の無い日が入っていない。日の番号が続いているときだけ「明日」にする
-        // （前は明日が空の日だと、明後日の場所を「明日」と案内していた・2026-12-25）
         let next = manifest.days.dropFirst(at + 1).first.flatMap { $0.number == day.number + 1 ? $0 : nil }
         return TripNowDay(planId: manifest.planId, title: TripPlan.displayTitle(manifest.title),
                           dayNumber: day.number, dayIndex: day.number - 1, ymd: today,
@@ -84,9 +83,7 @@ struct TripNowDay: Equatable {
     /// 何から組むか
     enum Source: Equatable { case plan, saved, nothing }
 
-    /// 2026-12-21 判断: 圏外と判定されていなくても、**読み込みに失敗したら端末に保存した中身で組む**（弱い電波で
-    /// 「読み込めませんでした」だけになっていた）。プランは読めて観光スポットの索引だけ読めなかったときも、
-    /// 名前も時刻も出せない画面より保存した中身を出す
+    /// 圏外と判定されていなくても、**読み込みに失敗したら端末に保存した中身で組む**（索引だけ読めなかったときも）
     /// - `hasSaved`: 端末に保存した中身に今日の日がある
     static func source(hasPlan: Bool, indexTried: Bool, hasIndex: Bool, hasSaved: Bool, offline: Bool,
                        failed: Bool) -> Source {
@@ -110,7 +107,7 @@ struct TripPlanMissing: View {
     }
 }
 
-/// ホームの「旅の途中」の札から開く（2026-12-14・頁23の案3）。プランを読んでから「旅のいま」を出す。
+/// ホームの「旅の途中」の札から開く（頁23の案3）。プランを読んでから「旅のいま」を出す。
 /// **圏外か、読み込めなかったときは、端末に保存した旅があればそれで組む**（`TripNowDay.source`）。
 /// 今日がプランの日でなければ、今までどおり日程を開く
 struct TripNowOpenView: View {

@@ -1,33 +1,23 @@
 import SwiftUI
 
-/// 未ログインで押した操作から、**ログイン画面へ進む口**（2026-10-11 判断）。
-///
-/// 🔴 以前は、いいね・保存を押すと赤い字か3秒の知らせで「ログインしてください」と
-/// 言うだけで、**ログインする手段がその場に無かった**（マイページのタブまで行かないと
-/// 入れない行き止まり）。ここでは「ログインする」を出し、押したら既存のログイン画面
-/// （`SignInView`）をシートで出す。**ログインの仕組みは作らない**——中身はタブの
-/// ログイン画面と同じもので、ログインできたらシートを閉じる。
+/// 未ログインで押した操作から、**ログイン画面へ進む口**（行き止まりを作らない）。
+/// 既存のログイン画面（`SignInView`）をシートで出し、ログインできたら閉じる。
 ///
 /// 使い方: 画面に `.signInPrompt(ask: $ask, open: $open)` を付け、
-/// - 押した操作の断りは `ask` に入れる → すぐ登録の側のログイン画面（2026-11-22・札 #628 で確かめの窓をやめた）
+/// - 押した操作の断りは `ask` に入れる → すぐ登録の側のログイン画面
 /// - 「ログインする」のボタンから直接進むときは `open` に入れる → すぐログイン画面
 ///
-/// **新規登録も同じお願いに出す（札 #630・2026-11-15 判断）。** owner「ログインのお願いあるけど、会員登録してない人には
-/// 有効ではないので、会員登録もそこに出したい」。確認にもボタンの並びにも「新規登録」を足し、押したら今のログイン画面を
-/// **登録の側で開く**（`entry: .signUp`。画面そのものは変えない。開いたときの側を選ぶだけ）。押す回数は1回のまま。
-/// 新規登録を主にする——本番の会員は約7人（Cognito の見積もり・2026-11-15）で、お願いを見る人の多くはまだ登録していない
+/// **新規登録を主にする**（`entry: .signUp`）。お願いを見る人の多くはまだ登録していない
 struct SignInRequest: Identifiable, Equatable {
     let id = UUID()
     /// ログイン画面の上と確認に出す一言（「いいねするにはログインしてください」）
     let reason: String
     /// 開いたときの側（ログインか、新規登録か）
     var entry: SignInEntry = .signIn
-    /// 確認（`ask`）の「新規登録」から開くときに、登録の画面の上に出す一言（「登録すると、いいねできます」）。
-    /// **呼ぶ側が渡す**（2026-11-15 確かめ役の指摘: ログインの文「〜にはログインしてください」を登録の欄の上に出していた）。
+    /// 確認（`ask`）の「新規登録」から開くときに、登録の画面の上に出す一言（「登録すると、いいねできます」）。**呼ぶ側が渡す**。
     /// 無ければ一般の一言（`SignInPrompt.signUpGeneric`）
     var signUpReason: String? = nil
-    /// ログインできたら済ませる続き（いいね・保存・フォロー・2026-11-16 判断 A4・`SignInFollowUp`）。
-    /// 無ければ今までどおり、ログインしたら閉じるだけ
+    /// ログインできたら済ませる続き（いいね・保存・フォロー・`SignInFollowUp`）。無ければ今までどおり、ログインしたら閉じるだけ
     var followUp: SignInFollowUp? = nil
 }
 
@@ -37,7 +27,7 @@ enum SignInEntry: Equatable {
     case signUp
 }
 
-/// ログインの画面が覚えている続きを、ログインできた瞬間に渡すか（2026-11-16 判断 A4）
+/// ログインの画面が覚えている続きを、ログインできた瞬間に渡すか
 enum SignInFollowUpHandOver {
     /// ログインできた（`userId` が入った）ときだけ渡す。ログアウトの向きでは渡さない
     static func take(_ waiting: SignInFollowUp?, userId: String?) -> SignInFollowUp? {
@@ -57,7 +47,7 @@ enum SignInPrompt {
     static var like: String { L("いいねするにはログインしてください", "Sign in to like photos") }
     static var save: String { L("保存するにはログインしてください", "Sign in to save photos") }
     static var comment: String { L("コメントするにはログインしてください", "Sign in to comment") }
-    /// マイページのタブを未ログインで開いたとき（2026-12-29。前は理由の無いログインの画面だけだった）
+    /// マイページのタブを未ログインで開いたとき
     static var myPage: String { L("ログインすると、旅の記録を見られます", "Sign in to see your travel record") }
     /// 通知を押したがログインしていないときの知らせ（`RootView`）
     static var notifications: String { L("お知らせを見るにはログインしてください", "Sign in to see your notifications") }
@@ -67,7 +57,7 @@ enum SignInPrompt {
     static var likeSignUp: String { L("登録すると、いいねできます", "Sign up to like photos") }
     static var saveSignUp: String { L("登録すると、写真を保存できます", "Sign up to save photos") }
     static var commentSignUp: String { L("登録すると、コメントできます", "Sign up to comment") }
-    /// フォロー（2026-11-16 判断 A4: ログインしていなくても「フォローする」を出し、押したら登録の側で開く）
+    /// フォロー（押したら登録の側で開く）
     static var followSignUp: String { L("登録すると、フォローできます", "Sign up to follow people") }
     static var notificationsSignUp: String { L("登録すると、お知らせを見られます", "Sign up to see your notifications") }
     static var storySignUp: String { L("登録すると、ストーリーを載せられます", "Sign up to post stories") }
@@ -94,7 +84,7 @@ enum SignInPrompt {
         SignInRequest(reason: request.signUpReason ?? signUpGeneric, entry: .signUp, followUp: request.followUp)
     }
 
-    /// 押した操作から**すぐ登録の側で開く**頼み（2026-11-16 判断 A4）。確かめの「ログインしてください」を挟まない
+    /// 押した操作から**すぐ登録の側で開く**頼み。確かめの「ログインしてください」を挟まない
     /// ——開いた画面に「ログインに戻る」があるので、登録済みの人も1回で入れる（押す回数 2 → 1）。
     /// 起動直後の確認中は開かない（ログイン済みの人にも出る・`request` と同じ）
     static func direct(signUpReason: String, followUp: SignInFollowUp, userId: String?,
@@ -110,8 +100,7 @@ enum SignInPrompt {
     }
 }
 
-/// 押した操作の断り（`ask`）から開くログインの画面（札 #628・2026-11-22 判断）。確かめの窓を挟まず、
-/// 登録の側で、登録の一言と続き（いいね・保存など）を持ったまま開く
+/// 押した操作の断り（`ask`）から開くログインの画面。確かめの窓を挟まず、登録の側で、登録の一言と続き（いいね・保存など）を持ったまま開く
 enum SignInPromptOpening {
     static func opened(from request: SignInRequest) -> SignInRequest {
         SignInPrompt.signUpRequest(from: request)
@@ -151,7 +140,7 @@ struct SignInPromptPresenter: ViewModifier {
 
     @Binding var ask: SignInRequest?
     @Binding var open: SignInRequest?
-    /// ログインできたら、開いた頼みの続き（`SignInRequest.followUp`）を渡す（2026-11-16 判断 A4）
+    /// ログインできたら、開いた頼みの続き（`SignInRequest.followUp`）を渡す
     var onSignedIn: ((SignInFollowUp) -> Void)? = nil
 
     @EnvironmentObject private var auth: AuthStore
@@ -169,8 +158,8 @@ struct SignInPromptPresenter: ViewModifier {
                 waiting = nil
                 onSignedIn?(followUp)
             }
-            // 2026-11-22 判断（札 #628）: **確かめの窓（「ログインが必要です」）を挟まず、すぐログインの画面を開く。**
-            // 取り消せない操作ではないので確かめは要らない（押す回数 2 → 1）。開くのは登録の側（新規登録が主・札 #630）。
+            // **確かめの窓（「ログインが必要です」）を挟まず、すぐログインの画面を開く。**
+            // 取り消せない操作ではないので確かめは要らない（押す回数 2 → 1）。開くのは登録の側（新規登録が主）。
             // 画面に「ログインに戻る」があるので、登録済みの人も1回で入れる（`SignInPrompt.direct` と同じ形）
             .onChange(of: ask?.id) { _, _ in
                 guard let request = ask else { return }
@@ -196,8 +185,7 @@ extension View {
     }
 }
 
-/// お願いの中に並べる「新規登録」と「ログイン」（札 #630・2026-11-15 判断: 新規登録が主）。
-/// 主ボタン（50）と線のボタン（44）を縦に積む——ログイン画面の「ログイン」「アカウントを作る」と同じ並べ方。
+/// お願いの中に並べる「新規登録」と「ログイン」。主ボタン（50）と線のボタン（44）を縦に積む——ログイン画面の「ログイン」「アカウントを作る」と同じ並べ方。
 /// 主ボタンの色はデザインの板の決まり（写真のある画面は白、無い画面は真鍮の塗りに墨・`JPPillStyle.main`）
 struct SignInAskButtons: View {
 

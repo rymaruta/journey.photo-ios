@@ -3,7 +3,7 @@ import Photos
 
 /// 写真ライブラリから見つかった旅の一覧。
 ///
-/// 2026-12-29 owner: 一覧の写真に字も陰も重ねない（`LibraryTripCard`）。先頭の旅は大きな写真を切らずに見せて字は下、
+/// 一覧の写真に字も陰も重ねない（`LibraryTripCard`）。先頭の旅は大きな写真を切らずに見せて字は下、
 /// 2つ目からは小さい写真の右に字。**投稿済みの日がある旅は下に分け**、題の上に「投稿済み n日」の小さい札。
 /// 薄くも消しもしない（1日だけ上げた旅の残りを出したい人もいる）
 struct LibraryTripListView: View {
@@ -11,11 +11,11 @@ struct LibraryTripListView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
     @ObservedObject var model: LibraryTripModel
-    /// 開いたらすぐ選ぶ画面へ進む旅（端末の写真の一冊から・2026-10-16）
+    /// 開いたらすぐ選ぶ画面へ進む旅（端末の写真の一冊から）
     var opening: LibraryTrip? = nil
     /// 選んだ写真を整えたものを渡す（投稿画面へ）
     let onDone: ([ImagePreparer.Prepared], LibraryTrip) -> Void
-    /// 旅が見つからなかったときの「1枚ずつ投稿する」（この流れを閉じて、ふつうの投稿の画面へ・2026-11-12）
+    /// 旅が見つからなかったときの「1枚ずつ投稿する」（この流れを閉じて、ふつうの投稿の画面へ）
     var onPostSingly: (() -> Void)? = nil
     /// `opening` に当たる旅（見つかったら一度だけ押し込む）
     @State private var autoOpen: LibraryTrip?
@@ -35,7 +35,7 @@ struct LibraryTripListView: View {
             content
         }
         .webScreen()
-        // 題は入口（投稿のシートの行）と同じ言葉（2026-11-12 判断）
+        // 題は入口（投稿のシートの行）と同じ言葉
         .navigationTitle(L("旅の写真からまとめて", "From a trip in your photos"))
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -67,7 +67,7 @@ struct LibraryTripListView: View {
 
     /// 一部だけ許可しているときの帯。**iOS の起動ごとの案内は止めている**
     /// （`PHPhotoLibraryPreventAutomaticLimitedAccessAlert`）ので、選び足す口はここ。
-    /// 2026-11-12 判断: 写真の札と分けるため、案内の帯（真鍮 8% の地に真鍮の字・黒地の上）にした
+    /// 写真の札と分けるため、案内の帯（真鍮 8% の地に真鍮の字・黒地の上）にした
     private var limitedBar: some View {
         HStack(spacing: JPSpace.xs) {
             Image(systemName: "info.circle")
@@ -77,7 +77,7 @@ struct LibraryTripListView: View {
                 .font(JPFont.footnote)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button { addMore() } label: {
-                // 黒地の上の文字リンクなので真鍮（owner 2026-10-02）
+                // 黒地の上の文字リンクなので真鍮
                 Text(L("写真を追加で選ぶ", "Select more photos"))
                     .font(JPFont.footnote.weight(.semibold))
                     .webTappable()
@@ -113,7 +113,7 @@ struct LibraryTripListView: View {
         }
     }
 
-    /// 探している間（骨格の札・surface-4。回る印を出さない・2026-11-12）
+    /// 探している間（骨格の札・surface-4。回る印を出さない）
     private var searching: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("写真から旅を探しています（端末の中だけで読みます）",
@@ -157,7 +157,7 @@ struct LibraryTripListView: View {
         RoundedRectangle(cornerRadius: JPRadius.xs).fill(WebTheme.surface4).frame(width: width, height: height)
     }
 
-    /// 見つからなかった（2026-11-12 判断）。何を探したかを言い、次の一手を2つ（一部だけ許可なら選び足す・
+    /// 見つからなかった。何を探したかを言い、次の一手を2つ（一部だけ許可なら選び足す・
     /// 1枚ずつ投稿する）。全部を許可している人には「写真を追加で選ぶ」は出さない（選び足す画面が無い）
     private var notFound: some View {
         VStack(spacing: JPSpace.s) {
@@ -232,7 +232,7 @@ struct LibraryTripListView: View {
     }
 }
 
-/// 見つかった旅の1つ（2026-12-29 owner「写真の良さが文字で隠れてる」・前は写真の上に黒い溶けと白い字）。
+/// 見つかった旅の1つ。
 ///
 /// 写真には何も重ねない。先頭の旅は、写真を縦横比のまま全体で見せて、下に題、期間、日数と枚数
 /// （高さは幅の 4/3 まで。それより縦に長い写真は幅を縮めて、題を画面の中に残す）。
@@ -340,10 +340,7 @@ struct LibraryTripCard: View {
     }
 
     private var chevron: some View {
-        Image(systemName: "chevron.right")
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(Color.white.opacity(0.3))
-            .accessibilityHidden(true)
+        RowChevron(color: Color.white.opacity(0.3))
     }
 }
 

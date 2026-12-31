@@ -1,14 +1,8 @@
 import SwiftUI
 
-/// 旅の記録の節（`TravelRecordView` と、押すと出る数え方の説明）。
-///
-/// **マイページと人のページで同じ部品**（2026-10-16 判断）。どの写真から作るかは呼ぶ側が
-/// `ProfileTravelRecord` で決める。**空（`summary.isEmpty`）なら呼ぶ側が出さない**
-/// ——空の部品を並びに置くと、上下の間だけが残る
-///
-/// 2026-12-02（札 #794・マイページ案 A）: プロフィールの見出しの下から、旅の記録の画面（`TravelRecordScreen`）へ移した。
-/// プロフィールには高さ 44 の一行（`TravelSummaryCard`）だけを置く。画面に余白があるので、写真をつないだ線は
-/// **初めから開いて出す**（2026-10-21 に格子を上げるために畳んだ「線を見る」は、ここでは要らないので外した）
+/// 旅の記録の節（`TravelRecordView` と、押すと出る数え方の説明）。**マイページと人のページで同じ部品**。
+/// どの写真から作るかは呼ぶ側が `ProfileTravelRecord` で決める。**空（`summary.isEmpty`）なら呼ぶ側が出さない**
+/// （並びに置くと、上下の間だけが残る）。写真をつないだ線は初めから開いて出す
 struct TravelRecordSection: View {
 
     let summary: ProfileTravelRecord.Summary
@@ -53,8 +47,7 @@ struct TravelRecordSection: View {
 /// 等幅の数字の「2日間 · 22枚」・灰の矢印。小見出しは 12pt・白 60%。**板の 11pt の数字は 12pt に上げた**
 /// （本文系の最小 12）。題は明朝の下限（`JPFont.rowTitle`・18）で、板の 15 より大きい。
 /// 2冊以上あれば、札の下に「すべての旅」（棚はマイページと同じ `TripShelfList`）。
-/// 開いた一冊・棚は**人の一冊**（`isMine: false`）——「この一冊を送る」を出さない（2026-10-16 判断）。
-/// **一冊も無ければ呼ぶ側が節ごと出さない**
+/// 開いた一冊・棚は**人の一冊**（`isMine: false`）——「この一冊を送る」を出さない。**一冊も無ければ呼ぶ側が節ごと出さない**
 struct ProfileTripsLine: View {
 
     let shelf: ProfileTravelRecord.OthersShelf
@@ -79,7 +72,7 @@ struct ProfileTripsLine: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
-                // 題は場所の名前だけ（2026-11-15）。読み上げは「旅、金沢、2日間 22枚」
+                // 題は場所の名前だけ。読み上げは「旅、金沢、2日間 22枚」
                 .accessibilityLabel(L("\(TripBook.spokenTitle(of: latest))、\(Self.facts(latest))",
                                       "\(TripBook.spokenTitle(of: latest)), \(Self.facts(latest))"))
                 .accessibilityIdentifier("profile.trip")
@@ -92,10 +85,7 @@ struct ProfileTripsLine: View {
                         Text(L("すべての旅\u{2002}\(shelf.trips.count)冊", "All trips\u{2002}\(shelf.trips.count)"))
                             .font(JPFont.footnote)
                             .foregroundStyle(WebTheme.text2)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(WebTheme.text3)
-                            .accessibilityHidden(true)
+                        RowChevron(font: .system(size: 11, weight: .semibold))
                     }
                     .frame(minHeight: WebTheme.minTapTarget)
                     .contentShape(Rectangle())
@@ -138,10 +128,7 @@ struct ProfileTripsLine: View {
                 .lineLimit(1)
                 .fixedSize()
                 .layoutPriority(1)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.35))
-                .accessibilityHidden(true)
+            RowChevron(font: .system(size: 13, weight: .semibold), color: Color.white.opacity(0.35))
         }
         .padding(.trailing, 12)
         .frame(minHeight: Self.cardHeight)

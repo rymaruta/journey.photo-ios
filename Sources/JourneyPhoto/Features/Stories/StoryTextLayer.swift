@@ -19,7 +19,7 @@ struct StoryTextLayer: View {
     /// 作る画面で選んでいる（投票の札を破線で囲む）
     var highlighted = false
     /// 作る画面（札を掴んで動かす）。**見る画面では札は指を取らない**——取ると札の上で
-    /// 送る・止める・払う操作が効かなかった（fa2ad19 のレビュー）。票のボタンだけが取る
+    /// 送る・止める・払う操作が効かなかった。票のボタンだけが取る
     var editable = false
 
     var body: some View {
@@ -27,7 +27,7 @@ struct StoryTextLayer: View {
             let box = TextOverlay.filledRect(image: imageSize ?? geometry.size, in: geometry.size)
             // **1つずつ、画面の大きさの透明な枠に重ねて置く**（`overlay` は枠を広げない）。
             // 1つの `ZStack` に揃えて並べると、絵の左や上にはみ出す要素があるときに ZStack が
-            // 広がり、全部の要素がまとめて右下へずれた（fa2ad19 のレビュー）
+            // 広がり、全部の要素がまとめて右下へずれた
             ZStack {
                 ForEach(Array(texts.enumerated()), id: \.offset) { _, item in
                     Color.clear

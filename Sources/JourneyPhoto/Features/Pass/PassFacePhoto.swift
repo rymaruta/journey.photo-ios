@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 🔴 **写真の窓**（全ての券面が使う・2026-10-17）。owner の決まり「設定した写真は一切加工しない」:
+/// 🔴 **写真の窓**（全ての券面が使う）。owner の決まり「設定した写真は一切加工しない」:
 /// 枠（幅・高さ）に収めて角を丸めるだけ。**色・形・反転・映り込み・ぼかし・合成・透明度を付けない**
 /// （`PassFaceWiringTests.testPhotoWindowIsUntouched` が、下の印の間の書き方を見張る）
 struct PassFacePhoto: View {
@@ -8,7 +8,7 @@ struct PassFacePhoto: View {
     let width: CGFloat
     let height: CGFloat
     var corner: CGFloat = 0
-    /// 写真が見られなくなった。写真は読まず、灰色の面に記号を置く（なぜ写真が無いかが分かる・2026-12-23 札 #1055）
+    /// 写真が見られなくなった。写真は読まず、灰色の面に記号を置く（なぜ写真が無いかが分かる）
     var gone = false
     /// 写真を押した（束の画面: 全面で見る）
     var onTap: (() -> Void)? = nil

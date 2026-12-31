@@ -14,7 +14,7 @@ final class LegalConsent: ObservableObject {
 
     /// 規約を変えたら上げる。上げると全員にもう一度出る。
     ///
-    /// 2026-11-25 判断（審査 1.2 の差し戻し・札 #604）: 2 に上げた。規約に「不適切な投稿といやがらせは一切許さない。
+    /// 2 に上げた。規約に「不適切な投稿といやがらせは一切許さない。
     /// 違反した投稿は消し、利用を止める」を足したので、前の版に同意した人にもう一度出す（Web の `LEGAL_CONSENT_VERSION` と同じ数）
     nonisolated static let currentVersion = 2
 
@@ -50,7 +50,7 @@ final class LegalConsent: ObservableObject {
     static var termsURL: URL { AppConfig.siteBaseURL.appendingPathComponent("terms") }
     nonisolated static var privacyURL: URL { AppConfig.siteBaseURL.appendingPathComponent("privacy") }
 
-    /// ポリシーの節へ直接飛ぶ URL（Web の各節の見出しの `id="section-<番号>"`・2026-12-10 owner 了承）。
+    /// ポリシーの節へ直接飛ぶ URL（Web の各節の見出しの `id="section-<番号>"`）。
     /// 「くわしく」（`MoreInfoLink`）と AI の同意のシートから開く。節の番号は `MoreInfo` の定数
     nonisolated static func privacyURL(section: Int) -> URL {
         var parts = URLComponents(url: privacyURL, resolvingAgainstBaseURL: false)
@@ -65,7 +65,7 @@ final class LegalConsent: ObservableObject {
     /// 同じ宛先を使う（`.github/workflows/deploy.yml` の `contactEmail`）。
     /// 2か所に別の宛先を書くと、どちらかが必ず死ぬ。
     /// **`nonisolated`**: 画面を持たない層（通報のメール・`ModerationService`）からも読む定数。
-    /// main actor に縛ると、そこから読むたびに Swift 6 で止まる警告が出た（2026-10-16）
+    /// main actor に縛ると、そこから読むたびに Swift 6 で止まる警告が出た
     nonisolated static let contactEmail = "journey.photo.official@gmail.com"
 
     static var contactURL: URL? {

@@ -9,9 +9,7 @@ import Combine
 @MainActor
 final class PhotoMapViewModel: ObservableObject {
 
-    /// 「リストで見る」のシートの中の切り替え（2026-12-11 判断・札 #875 の案4）。
-    /// 前は地図の上に「地図 / スポット / リスト」の札を積んでいた（#426）。地図は画面いっぱいにし、
-    /// 一覧はシートにまとめた。目印は `map.list.<名前>`
+    /// 「リストで見る」のシートの中の切り替え。地図は画面いっぱいにし、一覧はシートにまとめた。目印は `map.list.<名前>`
     enum ListMode: String, CaseIterable, Identifiable, Hashable {
         /// 観光スポットを近い順に / 都道府県ごとのまとまり
         case spots, regions
@@ -34,8 +32,7 @@ final class PhotoMapViewModel: ObservableObject {
     /// 写真の一覧を取れなかった（圏外で控えも無い）。**0枚とは分ける**
     @Published private(set) var loadFailed = false
     /// 撮影スポットの行・画面で写真の数を言ってよいか（読み込み前・初回の失敗で手元が空なら「0枚」と言わない）。
-    /// 地図の行・リスト・札・撮影スポットの画面は**全部これを読む**（2026-11-11 確かめ役の指摘: 画面ごとに
-    /// 式を書いていて、どこかを `true` に固定しても試験が落ちなかった。`MapPhotosKnownTests` が動きで見る）
+    /// 地図の行・リスト・札・撮影スポットの画面は**全部これを読む**（どこかを `true` に固定しても試験が落ちなかった。`MapPhotosKnownTests` が動きで見る）
     var photosKnown: Bool {
         SpotScreen.photosKnown(loadFailed: loadFailed || !loaded, photos: photos)
     }
@@ -71,14 +68,8 @@ final class PhotoMapViewModel: ObservableObject {
         return officialPins.first { $0.spotId == spot.spotId }
     }
 
-    /// 検索欄に打っている字（欄の束ね先）。**打つたびには絞り直さない**——
-    /// 1字ごとに全件を絞り、ピンを束ね直していた（docs/QUALITY_2026-10-03.md の P2）。
-    /// 打つのが `queryDebounce` だけ止まったら `query` へ写す。確定（return）は `commitTypedQuery()`、
-    /// × は `query = ""` でその場で効かせる。
-    ///
-    /// 2026-10-07 判断: 間引きは 250ms。探すの人の検索（`SearchViewModel.search`・300ms）は通信の
-    /// ための待ちで、ここは手元の絞りだけなので少し短くする。仕組みは同じ（前の待ちを取り消し、
-    /// 眠ってから写す）だが、あちらは通信の回の番号まで持つので関数は分けたまま
+    /// 検索欄に打っている字（欄の束ね先）。**打つたびには絞り直さない**（1字ごとに全件を絞り、ピンを束ね直すと重い）。
+    /// 打つのが `queryDebounce` だけ止まったら `query` へ写す。確定（return）は `commitTypedQuery()`、× は `query = ""` でその場で効かせる
     @Published var typedQuery = "" {
         didSet {
             guard typedQuery != oldValue else { return }
@@ -130,17 +121,15 @@ final class PhotoMapViewModel: ObservableObject {
     /// チップで選んだ種類（写真の分類）
     @Published private(set) var category: String?
     /// 欄の語が種類の名前そのもの（「建築」「自然」など）なら、その種類（`CategoryChoices.named`）。
-    /// 2026-12-11 判断（札 #875 の案4）: 欄に種類の名前を打てば、チップを開かずに種類で絞る（押す回数 0）。
-    /// その間は語を撮影地や観光スポットの名前には当てない（当てると「建築」で観光スポットのピンが消える）。
+    /// 欄に種類の名前を打てば、チップを開かずに種類で絞る（押す回数 0）。その間は語を撮影地や観光スポットの名前には当てない（当てると「建築」で観光スポットのピンが消える）。
     /// 絞り直す（`refresh`）ときだけ決める——描くたびに語を比べない
     @Published private(set) var typedCategory: String?
     /// いま写真に効いている種類。欄に打った種類がチップより先（いま打っている方が新しい）
     var activeCategory: String? { typedCategory ?? category }
-    /// 「写真がまだ無い所」で絞っているか（頁29 案5・2026-12-16 owner「4,5も欲しいね」）。
-    /// 絞っている間は写真のピンを出さず、観光スポットのピンを写真の結びが1枚も無いものだけにする。
+    /// 「写真がまだ無い所」で絞っているか（頁29 案5）。絞っている間は写真のピンを出さず、観光スポットのピンを写真の結びが1枚も無いものだけにする。
     /// 種類のチップとは同時に効かせない（種類は写真の分類で、写真を出さない絞りと重ならない）
     @Published private(set) var withoutPhotos = false
-    /// 場所のバッジが数える所だけに絞っているか（「近くの城を地図で見る」・2026-12-22）。`withoutPhotos` と同じく
+    /// 場所のバッジが数える所だけに絞っているか（「近くの城を地図で見る」）。`withoutPhotos` と同じく
     /// 写真のピンは出さず、種類のチップとは同時に効かせない
     @Published private(set) var place: BadgePlace?
     /// 写真のピンを出さない絞り込みの間か
@@ -153,12 +142,8 @@ final class PhotoMapViewModel: ObservableObject {
     @Published private(set) var areaFrame: MapFraming.Frame?
 
     /// いま地図に見えている範囲。`onMapCameraChange` が届くたびに入れ替わる。
-    ///
-    /// **`@Published` にしない。** 地図を動かすたびに知らせを出すと、
-    /// 画面 → 描き直し → カメラの知らせ → 画面… と回り続ける。
-    /// 実機で**マップのタブを押すとアプリが固まった**（CI の UI テストが
-    /// 4分待って応答を得られず落ちた・run 37）。**見えている範囲は
-    /// 描画に要らない**——押したときに読めればよい。
+    /// 🔴 **`@Published` にしない。** 画面 → 描き直し → カメラの知らせ → 画面… と回り続け、アプリが固まる。
+    /// **見えている範囲は描画に要らない**——押したときに読めればよい
     private(set) var visibleFrame: MapFraming.Frame?
 
     /// 「このエリアを検索」を押せるか。**一度 false → true になるだけ**
@@ -176,9 +161,8 @@ final class PhotoMapViewModel: ObservableObject {
     @Published private(set) var pins: [MapPin] = [] { didSet { cachedPhotoFrame = nil } }
 
     /// 地図に**置く**写真の印（`MapPinClusters.layout`）。多すぎるときだけ近いピンを束ねる。
-    /// 札・枠・件数は今までどおり `pins` から（束はピンを選ばない）。
-    ///
-    /// **組み方が変わったときだけ入れ替える**（`officialPins` と同じ・run 37 の固まり方）
+    /// 札・枠・件数は `pins` から（束はピンを選ばない）。
+    /// **組み方が変わったときだけ入れ替える**（理由は `visibleFrame`）
     @Published private(set) var pinLayout = MapPinClusters.Layout()
 
     /// 撮影スポットの索引（`app/data/spots.json`）。**取れなければ空**
@@ -199,7 +183,7 @@ final class PhotoMapViewModel: ObservableObject {
     @Published private(set) var spotAliases: [String: [String]] = [:]
     /// 別名を取り終えたか（取れなかった回も立つ）。語への寄せの当たり外れはこれを待って決める
     @Published private(set) var aliasesSettled = false
-    /// 写真を撮影スポットに自動で結んだ表（`OfficialSpotService.fetchPhotoLinks`・2026-10-31 #425）。
+    /// 写真を撮影スポットに自動で結んだ表（`OfficialSpotService.fetchPhotoLinks`）。
     /// 「観光スポット」の行の枚数と「県ごと」の県の段が、`spotId` と同じに数える。取れなければ空（`spotId` だけ）。
     /// 索引と一緒に届ける（索引の「読み終えた」より前に入れ、数が後から変わらないようにする）
     @Published private(set) var photoLinks = SpotPhotoLinks.empty {
@@ -209,12 +193,10 @@ final class PhotoMapViewModel: ObservableObject {
     /// 表に映した `SpotLinkRevision` の値（同じ値では読み直さない）
     private var appliedLinkRevision = 0
 
-    /// 写真の詳細で外した・戻したあと（`SpotLinkRevision` が上がった）に表を読み直す。行の枚数と県の段が
-    /// サイトの作り直しを待たずにそろう。表は控えから返る（通信しない）。
+    /// 写真の詳細で外した・戻したあと（`SpotLinkRevision` が上がった）に表を読み直す。表は控えから返る（通信しない）。
     ///
-    /// 🔴 **「反映済み」は表を読み終えて入れてから記録する**（2026-10-31 見直しの指摘）。読む前に記録すると、
-    /// 読んでいる途中で取り消された回（画面を離れた）に古い表のまま「反映済み」になり、次に外す・戻すまで
-    /// 数がそろわなかった。待つ間に新しい回が入れていたら、古い回の答えで上書きしない
+    /// 🔴 **「反映済み」は表を読み終えて入れてから記録する**。先に記録すると、途中で取り消された回に古い表のまま「反映済み」になる。
+    /// 待つ間に新しい回が入れていたら、古い回の答えで上書きしない
     func refreshPhotoLinks(revision: Int, spots: OfficialSpotService) async {
         guard revision != appliedLinkRevision else { return }
         let links = await spots.fetchPhotoLinks()
@@ -224,12 +206,8 @@ final class PhotoMapViewModel: ObservableObject {
     }
     enum IndexState { case loading, ready, failed }
 
-    /// 地図に置く撮影スポットのピン。**寄せたときと、名前で絞ったときだけ**
-    /// （`OfficialPins.visible`）。
-    ///
-    /// **id の集まりが変わったときだけ入れ替える。** `update(visible:)` は
-    /// 地図が落ち着くたびに届くので、届くたびに入れ替えると
-    /// 描き直し → カメラの知らせ → … と回る（run 37 の固まり方）
+    /// 地図に置く撮影スポットのピン。**寄せたときと、名前で絞ったときだけ**（`OfficialPins.visible`）。
+    /// **id の集まりが変わったときだけ入れ替える**（理由は `visibleFrame`）
     @Published private(set) var officialPins: [OfficialPins.Pin] = [] { didSet { cachedSpotFrame = nil } }
 
     /// `officialPins` を何回入れ替えたか。**回り続けていないことを試験で
@@ -239,10 +217,7 @@ final class PhotoMapViewModel: ObservableObject {
     /// 索引の取得。**写真を待たせない**ために別の Task で走らせ、届いたら
     /// ピンだけ入れ替える（`load` は写真が届いた時点で戻る）
     private var indexTask: Task<Void, Never>?
-    /// 読み込みの回の番号。**新しい回が始まったら、古い回の答えは書かない**——
-    /// 「もう一度」を続けて押すと、遅れて返った古い回（失敗）が新しい回（成功）を
-    /// 上書きしていた（2026-10-02 のレビュー）
-    ///
+    /// 読み込みの回の番号。**新しい回が始まったら、古い回の答えは書かない**（遅れて返った失敗が成功を上書きする）。
     /// 画面からは読むだけ（一覧の詳細の `.task(id:)` に混ぜる——`SpotDetailNeeds.listTaskId`）
     private(set) var loadGeneration = 0
     /// 写真を読んでいる最中（「もう一度」を止める）
@@ -285,7 +260,7 @@ final class PhotoMapViewModel: ObservableObject {
         refreshCategoryEmpty()
     }
 
-    /// **種類で絞っていて、見えている範囲（範囲で絞っていればその枠）にその種類の写真が1枚も無いか**（2026-12-11）。
+    /// **種類で絞っていて、見えている範囲（範囲で絞っていればその枠）にその種類の写真が1枚も無いか**。
     /// 地図の上の帯「この辺りに「人物」の写真はありません」に使う。観光スポットのピンは残るので、黙ると
     /// 「写真が読めていない」のか「この辺りに無い」のか分からない。読めなかった回は言わない（失敗の帯が言う）。
     /// 変わったときだけ知らせる（地図が動くたびに描き直させない）
@@ -322,11 +297,9 @@ final class PhotoMapViewModel: ObservableObject {
     /// `pinLayout` を地図の動きで何回入れ替えたか。**回り続けていないことを試験で数えるためだけ**
     private(set) var pinLayoutUpdates = 0
 
-    /// 「このエリアを検索」中はその範囲の中だけ、そうでなければ見えている枠で数える（寄せたかの決め方は `OfficialPins.zoomedFrame`）。
+    /// 「このエリアを検索」中はその範囲の中だけ、そうでなければ見えている枠で数える（`OfficialPins.zoomedFrame`）。
     ///
-    /// 🔴 **2026-12-11 判断（札 #875 の案4・owner 決定）: 種類で絞っても観光スポットのピンは残す。**
-    /// 種類は写真の分類（風景・建築…）なので、絞るのは写真のピンだけ。前（2026-10-08〜）はピンごと隠し、
-    /// 「「風景」で絞っている間は、観光スポットを出しません」の帯をもう1段積んでいた。
+    /// 🔴 **種類で絞っても観光スポットのピンは残す**（種類は写真の分類なので、絞るのは写真のピンだけ）。
     /// 欄に種類の名前を打った回（`typedCategory`）も、語を名前に当てずにピンを残す（`textQuery`）
     private func refreshOfficialPins() {
         // 索引をそろえている間は置かない（主スレッドで全件をそろえ直さない）。そろったらここを通り直す
@@ -419,20 +392,15 @@ final class PhotoMapViewModel: ObservableObject {
     /// （`officialSpots` は知らせない値・地図の描き直しで回らないように、行が変わった回だけ上がる）
     @Published private(set) var listDetailsRevision = 0
 
-    /// 「リストで見る」の「観光スポット」「県ごと」に出す行（`needs`・`SpotDetailNeeds.mapSpotList` / `mapRegionList`）の詳細を読み、
-    /// 届いたら行を入れ替えて一覧を描き直させる（分けた置き場・2026-10-08）。
+    /// 「リストで見る」に出す行（`needs`）の詳細を読み、届いたら行を入れ替えて一覧を描き直させる。
+    /// 詳細の和が予算（`OfficialSpotService.detailPrefetchBudget`）を超えると、索引のあとは全区分を読まないため。
     ///
-    /// 詳細の和が予算（`OfficialSpotService.detailPrefetchBudget`）を超えると、索引のあとは全区分を読まない。
-    /// ピンだけ読んでいた回は、一覧の行が索引だけのまま（丸写真が無くカメラの印）になっていた。
-    /// 画面は `.task(id: SpotDetailNeeds.listTaskId(needs, generation: loadGeneration))` で呼ぶ——重ねたら鍵が空になって止まる。
+    /// 画面は `.task(id: SpotDetailNeeds.listTaskId(needs, generation: loadGeneration))` で呼ぶ。
+    /// **読み込みの回（`loadGeneration`）も鍵に入れる**——途中で読み直し（`load`）が始まるとこの回の答えは捨てるので、
+    /// `needs` だけの鍵だと走り直さず、行が索引だけのまま残る。
     ///
-    /// **読み込みの回（`loadGeneration`）も鍵に入れる**（2026-10-08 のレビュー）。読んでいる途中に読み直し（`load`）が
-    /// 始まると、下の見張りでこの回の答えは捨てる。索引は60秒の控えから同じ索引だけの行で返るので、`needs` だけの鍵は
-    /// 変わらず、`.task` が走り直さない——行がカメラの印のまま残っていた。回が変われば鍵も変わり、読み直す。
-    ///
-    /// **取れなかった区分は時間で叩き直さない。** 行は索引のまま残り、鍵も変わらないので回り続けない。
-    /// 直るのは、一覧が次の頁に進んで深さが上がったとき（鍵が変わる）・札を開き直したとき（`.task` が走り直す）・
-    /// 読み直し（`load`・回が変わる）のとき。区分の側も取れなかった区分を60秒は叩かない（`OfficialSpotService.shardRetryAt`）
+    /// **取れなかった区分は時間で叩き直さない。** 直るのは、鍵が変わったとき・札を開き直したとき・読み直しのとき
+    /// （`OfficialSpotService.shardRetryAt` も60秒は叩かない）
     func loadListDetails(_ needs: [OfficialSpot]) async {
         guard let service = spotService, !needs.isEmpty else { return }
         let generation = loadGeneration
@@ -538,10 +506,8 @@ final class PhotoMapViewModel: ObservableObject {
     }
 
     /// チップ。**押し直すと外れる**（`CategoryChoices.toggle` と同じ約束）
-    ///
-    /// 🔴 **押し直しは、いま効いている種類（`activeCategory`）と比べる**（2026-12-11 確かめ役の指摘）。欄に「人物」と
-    /// 打っている間は「人物」のチップが選んだ形で見えるので、押したら外す（欄の語も下ろす）。前はチップの選択だけと
-    /// 比べていて、押しても外れなかった。別の種類を押したら、欄の語は下ろしてそちらにする
+    /// 🔴 **押し直しは、いま効いている種類（`activeCategory`）と比べる**。欄に「人物」と打っている間は「人物」のチップが
+    /// 選んだ形で見えるので、押したら外す（欄の語も下ろす）。別の種類を押したら、欄の語は下ろしてそちらにする
     func select(category choice: String?) {
         let current = activeCategory
         // 種類を選んだら（「すべて」も）「写真がまだ無い所」は外す（同時には効かせない）
@@ -644,7 +610,7 @@ final class PhotoMapViewModel: ObservableObject {
     }
 
     /// 「リストで見る」のシートに出す絞り込みの行。**「観光スポット」の一覧では種類の行を出さない**——種類で絞れるのは写真だけで、
-    /// 観光スポットの行は種類で減らない（出すと絞れていると読める・2026-12-11 見直しの指摘）。語の行はどちらにも出す
+    /// 観光スポットの行は種類で減らない（出すと絞れていると読める）。語の行はどちらにも出す
     var listFilters: [ActiveFilter] {
         listMode == .spots ? activeFilters.filter { $0.kind != .category } : activeFilters
     }
@@ -667,8 +633,7 @@ final class PhotoMapViewModel: ObservableObject {
         L("「\(name)」で絞り込み中", "Filtered by “\(name)”")
     }
 
-    /// 地図を絞りの当たりへ寄せ直してよいか。**欄に種類の名前を打っただけでは寄せない**（2026-12-11 確かめ役の指摘:
-    /// 「街」と打って止まっただけで地図が勝手に動いた）。寄せるのは確定（return）でチップへ移ったとき。
+    /// 地図を絞りの当たりへ寄せ直してよいか。**欄に種類の名前を打っただけでは寄せない**。寄せるのは確定（return）でチップへ移ったとき。
     /// 範囲で絞っている間は動かさない（押した範囲がそのまま答え）
     var reframesOnFilterChange: Bool { areaFrame == nil && typedCategory == nil }
 
@@ -747,15 +712,11 @@ final class PhotoMapViewModel: ObservableObject {
 
     /// いまのピンに合わせた枠（無ければ nil＝地図の既定に任せる）。
     ///
-    /// **写真が当たらず、名前でスポットだけ当たった回はスポットの座標群で作る**
-    /// ——「たかや」と打って高屋神社のピンが出たのに、地図がパリに居たままに
-    /// しない。名前で絞っていないとき（寄せただけで出ているピン）には使わない
+    /// **写真が当たらず、名前でスポットだけ当たった回はスポットの座標群で作る**。
+    /// 名前で絞っていないとき（寄せただけで出ているピン）には使わない。
     ///
-    /// **覚えておく。** 画面は描き直すたびにこれを読み（`PhotoMapView.statusLine`）、塊の計算は
-    /// 写真の地点が世界に数百あると Debug で1回 60ms ほどかかる（run 206 で地図の画面が
-    /// 落ち着かなくなった回の調べ）。写真の枠は `pins` が、スポットの枠は `officialPins` が
-    /// 入れ替わったときだけ捨てる（`query` が変わると `refresh` が必ず `pins` を入れ直す）。
-    /// 分けて覚えるのは、地図を動かすたびに入れ替わる `officialPins` で写真の枠まで捨てないため
+    /// **覚えておく。** 画面は描き直すたびにこれを読み、塊の計算は重い。写真の枠は `pins` が、スポットの枠は `officialPins` が
+    /// 入れ替わったときだけ捨てる（分けないと、地図を動かすたびに写真の枠まで捨てる）
     var frame: MapFraming.Frame? {
         if let suggestedFrame { return suggestedFrame }
         if let photos = photoFrame { return photos }

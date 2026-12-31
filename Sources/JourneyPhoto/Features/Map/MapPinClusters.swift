@@ -1,6 +1,6 @@
 import Foundation
 
-/// 写真のピンを**多すぎるときだけ**近いものでまとめる（2026-10-02）。
+/// 写真のピンを**多すぎるときだけ**近いものでまとめる。
 ///
 /// ピンは撮影地（約1km に丸めた座標）ごとに1つで、上限が無かった。写真が増えると
 /// 日本全体の倍率で数百の `Annotation` が並び、それぞれが画像を読む。撮影スポットの
@@ -134,8 +134,7 @@ enum MapPinClusters {
     /// 枠として使えるか。🔴 **地図が幅0（`span` が 0）や数でない枠を知らせてこない保証は無い**
     /// （大きさが決まる前の1回目など。実機で見たわけではない）。そのまま「枠の中だけ置く」に
     /// 通すと、中心ぴったりのピンしか残らず**写真のピンが1本も出ない**（どの点も幅0の
-    /// 枠には入らない・NaN との比べは常に偽）。使えない枠は「まだ枠が無い」（nil）と同じ扱いにし、
-    /// 全部のピンを囲む枠で数える（2026-10-02 の回帰の調査で見つけた穴）
+    /// 枠には入らない・NaN との比べは常に偽）。使えない枠は「まだ枠が無い」（nil）と同じ扱いにし、全部のピンを囲む枠で数える
     static func usable(_ frame: MapFraming.Frame) -> MapFraming.Frame? {
         let values = [frame.latitude, frame.longitude, frame.latitudeSpan, frame.longitudeSpan]
         guard values.allSatisfy(\.isFinite), frame.latitudeSpan > 0, frame.longitudeSpan > 0 else { return nil }

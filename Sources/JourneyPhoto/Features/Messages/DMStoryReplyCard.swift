@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// ストーリーへの返信の引用札（2026-11-10・2026-11-11 案C）。2026-12-11（札 #875）に `DMConversationView` から分けた
+/// ストーリーへの返信の引用札。2026-12-11に `DMConversationView` から分けた
 /// （見た目と動きは変えていない）。押すとストーリーを開く（`onOpen` にストーリーの id）
 struct DMStoryReplyCard: View {
     let message: DMMessage
@@ -27,7 +27,7 @@ struct DMStoryReplyCard: View {
         }
     }
 
-    /// 2026-11-11 案C: 眉ラベル（黒地の上なので真鍮）の下に、写真を 104×138（角 14）で大きく。名前は写真の下（2026-12-28 owner「写真に字を重ねない」）。
+    /// 2026-11-11 案C: 眉ラベル（黒地の上なので真鍮）の下に、写真を 104×138（角 14）で大きく。名前は写真の下。
     /// 終わった・分からないは破線の枠（終わったときだけ「ストーリーは終了しました」）
     private func storyCardFace(_ message: DMMessage, state: DMStoryCardState) -> some View {
         let owner = message.mine ? peerName : L("あなた", "You")
@@ -61,7 +61,7 @@ struct DMStoryReplyCard: View {
         case .live(_, let image, _):
             ZStack {
                 if let image {
-                    // 原寸（1920px・縮めた版はサーバーに無い）を 104×138pt の札に。札の大きさまで縮めて読む（2026-12-13）
+                    // 原寸（1920px・縮めた版はサーバーに無い）を 104×138pt の札に。札の大きさまで縮めて読む
                     DownsampledRemoteImage(url: image, contentMode: .fill,
                                            assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
                                            appearAnimation: .easeOut(duration: 0.15))

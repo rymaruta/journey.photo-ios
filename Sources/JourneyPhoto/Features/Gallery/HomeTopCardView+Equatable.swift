@@ -1,16 +1,10 @@
 import SwiftUI
 
-/// ホームの上の札を、**ホーム（`GalleryView`）が描き直されただけでは描き直さない**（2026-11-28 判断・札 #594 の2回目）。
+/// ホームの上の札を、**ホーム（`GalleryView`）が描き直されただけでは描き直さない**。渡す写真の並びは毎回作り直す配列なので、
+/// SwiftUI の比べ方では中身が同じでも「違う」になる。
 ///
-/// **数（Mac run 1870・`testUsageSurveyProbe`）**: 写真の詳細を開いて戻る 3 回の段で、ホームの body（`body.home`）が 18 回、
-/// そのたびに上の札の body（`home.topCard.body`）も 18 回評価し直されていた。理由はすべて `chg.HomeTopCardView.@self`
-/// （親から渡された値が違う）で、引き金はホームの `_model` の変化（12 回）など、札に渡す値を変えないものだった。
-/// 札に渡す写真の並びは、ホームが毎回 `filter`・`dropped.visible` で作り直す新しい配列なので、SwiftUI の比べ方では
-/// 中身が同じでも「違う」になる。札の body は並びの計算の控え（`HomeTopCardMemo`）の鍵作りなどを毎回する。
-///
-/// 比べるのは、描く中身を変える値（`HomeTopCardViewInputs`）だけにする。`seasonShelf`（`@Binding`）は比べない——
-/// 札はこの口に**書くだけ**で読まず、書き先はいつもホームの同じ `@State`。
-/// 札自身の状態（`@State`・`@EnvironmentObject`・`@ObservedObject`）が変わったときは、今までどおり描き直す
+/// 比べるのは、描く中身を変える値（`HomeTopCardViewInputs`）だけ。`seasonShelf`（`@Binding`）は書くだけなので比べない。
+/// 札自身の状態が変わったときは、今までどおり描き直す
 extension HomeTopCardView: Equatable {
     nonisolated static func == (lhs: HomeTopCardView, rhs: HomeTopCardView) -> Bool {
         let same = lhs.drawnInputs == rhs.drawnInputs

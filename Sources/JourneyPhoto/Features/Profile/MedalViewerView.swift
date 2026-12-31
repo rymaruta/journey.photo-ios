@@ -4,7 +4,7 @@ import UIKit
 import SceneKit
 #endif
 
-/// メダルを手に取って回す（板 Md1New・Md2New・2026-12-22。前の版は板 Badge3D・2026-10-09）。全画面。
+/// メダルを手に取って回す（板 Md1New・Md2New。前の版は板 Badge3D）。全画面。
 ///
 /// SceneKit の円柱で硬貨を作る: 表＝メダルの絵、裏＝絞り羽根の絵に**持ち主の名前と受け取った日を重ねた絵**、
 /// 縁＝ギザの帯。払うと回り、表か裏の正面で止まる（`MedalSpin`）。勝手に回り続けず、止まっている間は描かない。
@@ -28,7 +28,7 @@ struct MedalViewerView: View {
     let ownerName: String
     /// 自分のメダルなら入れる。人のメダルは nil
     var own: Own?
-    /// 「行った県の地図を見る」（バッジ「都道府県」の詳細だけ・自分の棚だけ。札 #503）。nil なら出さない
+    /// 「行った県の地図を見る」（バッジ「都道府県」の詳細だけ・自分の棚だけ）。nil なら出さない
     var onShowMap: (() -> Void)?
 
     @EnvironmentObject private var environment: AppEnvironment
@@ -50,8 +50,7 @@ struct MedalViewerView: View {
     private var progress: BadgeProgress? { own?.progress ?? loadedProgress }
 
     var body: some View {
-        // 🔴 **組みは画面の大きさに固定し、閉じるとシェアは画面の角に重ねる**（2026-10-09 owner「メダル回す画面で
-        // 戻れない」）。初期ユーザーの後光（硬貨の 1.3 倍）が組みの幅に効いて、× が画面の外へ押し出されていた。
+        // 🔴 **組みは画面の大きさに固定し、閉じるとシェアは画面の角に重ねる**。初期ユーザーの後光（硬貨の 1.3 倍）が組みの幅に効いて、× が画面の外へ押し出されていた。
         // 後光は硬貨の背景に置く
         GeometryReader { geo in
             let size = MedalViewerLayout.make(width: Double(geo.size.width), height: Double(geo.size.height),
@@ -77,7 +76,7 @@ struct MedalViewerView: View {
         .statusBarHidden(true)
         .task {
             guard textures == nil else { return }
-            // 1024px の貼り絵2枚は画面の処理の外で描く（開く瞬間に止まらない・2026-12-13 軽量化・札 #899）
+            // 1024px の貼り絵2枚は画面の処理の外で描く（開く瞬間に止まらない）
             let badge = badge, ownerName = ownerName
             let made = await NameBadgeRaster.onRenderQueue {
                 MedalTextures.make(badge: badge, ownerName: ownerName)
@@ -144,7 +143,7 @@ struct MedalViewerView: View {
                         .font(JPFont.footnote)
                         .foregroundStyle(WebTheme.text2)
                 }
-                // 季節のメダルは名前が「秋 2026」だけで日付に見えるので、何のメダルかを1行添える（2026-12-21）
+                // 季節のメダルは名前が「秋 2026」だけで日付に見えるので、何のメダルかを1行添える
                 if let note = BadgeCatalog.seasonNote(badge.key) {
                     Text(note)
                         .font(JPFont.footnote)
@@ -199,22 +198,25 @@ struct MedalViewerView: View {
     }
 
     private var closeButton: some View {
-        MedalCornerButton(symbol: "xmark", corner: .topLeading, label: Labels.Common.close,
-                          identifier: "medalViewer.close") { dismiss() }
+        GlassCornerButton(corner: .topLeading) { dismiss() }
+            .padding(.leading, JPSpace.gutter)
+            .padding(.top, 8)
+            .accessibilityIdentifier("medalViewer.close")
     }
 
     private var shareButton: some View {
-        MedalCornerButton(symbol: "square.and.arrow.up", corner: .topTrailing, label: Labels.Common.share,
-                          identifier: "medalViewer.share") {
+        GlassCornerButton(symbol: "square.and.arrow.up", corner: .topTrailing, label: Labels.Common.share) {
             Task { sharing = await MedalShareItem.make(badge: badge, name: ownerName) }
         }
+        .padding(.trailing, JPSpace.gutter)
+        .padding(.top, 8)
+        .accessibilityIdentifier("medalViewer.share")
     }
 }
 
 // MARK: - 硬貨
 
-/// 手に取って回すものの形。硬貨（メダル）か、角の丸いカード（サポーター証・板 Badge3D）か、
-/// 旅のトランク（2026-10-17・角の丸い箱に持ち手）
+/// 手に取って回すものの形。硬貨（メダル）か、角の丸いカード（サポーター証・板 Badge3D）か、旅のトランク（角の丸い箱に持ち手）
 enum SpinShape: Equatable {
     case coin
     /// 横 ÷ 縦（サポーター証は 342:216）
@@ -239,10 +241,10 @@ struct SpinAim: Equatable {
     let pitch: Double
 }
 
-/// 旅のトランクの箱の、表と裏のほかの面の絵（板「旅のトランク」の TrunkFaces・2026-10-18）。
+/// 旅のトランクの箱の、表と裏のほかの面の絵（板「旅のトランク」の TrunkFaces）。
 /// 左右の側面（86×268）・上の面と底（360×86）・持ち手の面と付け根の金具。`TrunkTextures.box` が作る
 struct SpinBoxFaces {
-    /// 背面（後から描いて貼る。表を先に出すため・2026-10-18）
+    /// 背面（後から描いて貼る。表を先に出すため）
     let back: UIImage?
     let left: UIImage?
     let right: UIImage?
@@ -310,7 +312,7 @@ private struct MedalSceneView: UIViewRepresentable {
         view.scene = context.coordinator.scene
         view.pointOfView = context.coordinator.cameraNode
         // 角度は自前の表示の刻み（CADisplayLink）で書き換える。カードは描き直しを毎回させる。
-        // 硬貨と旅のトランクの箱は、角度・絵が変わったときだけ描く（`rendersContinuously(for:)`・2026-11-11 判断）
+        // 硬貨と旅のトランクの箱は、角度・絵が変わったときだけ描く（`rendersContinuously(for:)`）
         view.rendersContinuously = Self.rendersContinuously(for: shape)
         let pan = UIPanGestureRecognizer(target: context.coordinator,
                                          action: #selector(MedalCoinCoordinator.handlePan(_:)))
@@ -330,18 +332,18 @@ private struct MedalSceneView: UIViewRepresentable {
         }
         context.coordinator.reduceMotion = reduceMotion
         context.coordinator.lastFlips = flips
-        // 測る起動のときだけ時間を数える（`TrunkPerfMeter`・1 回目に開く間の止まりの内訳・2026-11-11）
+        // 測る起動のときだけ時間を数える（`TrunkPerfMeter`・1 回目に開く間の止まりの内訳）
         if let textures { TrunkPerfMeter.measure("SpinApply") { context.coordinator.apply(textures) } }
         if let box { TrunkPerfMeter.measure("SpinApplyBox") { context.coordinator.applyBox(box) } }
         context.coordinator.lastAimId = aim?.id
         context.coordinator.start()
-        // 旅のトランクの重さを測る起動（`-JPPreviewTrunkPerf YES`・Debug のみ）のときだけ、箱の 1 コマを数える（測るだけ・2026-11-11）
+        // 旅のトランクの重さを測る起動（`-JPPreviewTrunkPerf YES`・Debug のみ）のときだけ、箱の 1 コマを数える（測るだけ）
         if TrunkPerfMeter.shared.enabled, case .box = shape {
             let meter = TrunkSpinFrameMeter()
             meter.node = context.coordinator.spinNode
             context.coordinator.frameMeter = meter
             view.delegate = meter
-            // 測定専用の差し替え（`-JPPreviewTrunkDiag spinaa0|spinaa2`・Debug のみ・2026-11-11）。ふだんは 4x
+            // 測定専用の差し替え（`-JPPreviewTrunkDiag spinaa0|spinaa2`・Debug のみ）。ふだんは 4x
             let diag = PreviewSession.trunkDiag
             if diag.contains("spinaa0") { view.antialiasingMode = .none }
             if diag.contains("spinaa2") { view.antialiasingMode = .multisampling2X }
@@ -349,10 +351,8 @@ private struct MedalSceneView: UIViewRepresentable {
         return view
     }
 
-    /// 描き続けるか（2026-11-11 判断・run 997）: 旅のトランクの箱は、止まっている間も毎秒 60 コマ描き続け、アプリの CPU が
-    /// 16〜20% だった（動いている間だけ描くと 3.7%）。箱は角度（`applyAngles`）と絵が変わったときだけ描く——SceneKit は場面が
-    /// 変わると描き直す（run 997: 指で回す 12 秒で 547 コマ描いた）。2026-12-22 に硬貨も同じにした（勝手に回らなくなった）。
-    /// 測定専用の `-JPPreviewTrunkDiag spincont`（Debug のみ）で前の作り（描き続ける）に戻す
+    /// 描き続けるか。止まっている間も毎秒 60 コマ描くと CPU を使うので、角度（`applyAngles`）と絵が変わったときだけ描く。
+    /// 測定専用の `-JPPreviewTrunkDiag spincont`（Debug のみ）で描き続ける
     static func rendersContinuously(for shape: SpinShape) -> Bool {
         if shape == .coin { return false }
         guard case .box = shape else { return true }
@@ -365,7 +365,7 @@ private struct MedalSceneView: UIViewRepresentable {
         if let textures, !coordinator.hasTextures { TrunkPerfMeter.measure("SpinApply") { coordinator.apply(textures) } }
         if let box, !coordinator.hasBoxFaces {
             TrunkPerfMeter.measure("SpinApplyBox") { coordinator.applyBox(box) }
-            // 測る起動のときだけ: 箱の場面の中身（三角・貼り絵）と描く枠の画素（2026-11-11・測るだけ）
+            // 測る起動のときだけ: 箱の場面の中身（三角・貼り絵）と描く枠の画素（測るだけ）
             if TrunkPerfMeter.shared.enabled {
                 TrunkPerfMeter.shared.note("SpinScene", SceneStats.measure(coordinator.scene.rootNode).fields)
                 TrunkPerfMeter.shared.note("SpinView", String(format: "w=%.0f h=%.0f scale=%.0f aa=%d continuous=%d",
@@ -400,7 +400,7 @@ final class MedalCoinCoordinator: NSObject {
     private let back = SCNMaterial()
     private let edge = SCNMaterial()
     private let cap = SCNMaterial()
-    /// 旅のトランクの箱の面（左・右・上・底）と持ち手（2026-10-18・面ごとに絵を貼る）
+    /// 旅のトランクの箱の面（左・右・上・底）と持ち手（面ごとに絵を貼る）
     private let left = SCNMaterial()
     private let right = SCNMaterial()
     private let top = SCNMaterial()
@@ -455,7 +455,7 @@ final class MedalCoinCoordinator: NSObject {
 
     /// 置いたときの傾き（板: rotateX(-8deg)）
     private static let restingPitch: Float = -0.14
-    /// 箱の惰性を止める速さ（ラジアン/秒・2026-11-11）。60 コマ/秒で 1 コマ 0.00002 ラジアン＝見えない
+    /// 箱の惰性を止める速さ（ラジアン/秒）。60 コマ/秒で 1 コマ 0.00002 ラジアン＝見えない
     static let boxStopSpeed: Float = 0.001
     /// 箱を置いたときの傾き（板 TrunkSpin: rotateX(-16deg)。SceneKit では上の面が手前へ傾く向きが正）
     private static let boxRestingPitch: Float = 0.28
@@ -465,7 +465,7 @@ final class MedalCoinCoordinator: NSObject {
     private static let idleSpin: Float = 0.45
 
     /// 止まりきったあとに回る速さ。**トランクは勝手に回さず、-20° の斜めで止めて置く**
-    /// （2026-10-17・run 466: 回り続けると、開いて数秒で横を向き正面の絵が見えなかった）。払えば惰性で回る
+    /// （run 466: 回り続けると、開いて数秒で横を向き正面の絵が見えなかった）。払えば惰性で回る
     private var restingSpin: Float {
         if case .box = shape { return 0 }
         return Self.idleSpin
@@ -571,7 +571,7 @@ final class MedalCoinCoordinator: NSObject {
         scene.rootNode.addChildNode(coin)
     }
 
-    /// 旅のトランクの箱（板「旅のトランク」の TrunkSpin・TrunkFaces・2026-10-18）。
+    /// 旅のトランクの箱（板「旅のトランク」の TrunkSpin・TrunkFaces）。
     ///
     /// 板と同じく**6枚の面を角の丸い平面で組む**（表と裏は角 16・ほかの面は角 10。寸法は胴 360×268・
     /// 厚み 86）。押し出しの形（`SCNShape`）では側面が1つの材質で、面ごとの絵が貼れなかった。
@@ -653,7 +653,7 @@ final class MedalCoinCoordinator: NSObject {
         hasBoxFaces = faces.left != nil
     }
 
-    /// トランクの光（2026-10-17・run 466 の見比べ）: 正面の絵がトランクの画面（板 Main）と同じ明るさに見えるよう、
+    /// トランクの光（run 466 の見比べ）: 正面の絵がトランクの画面（板 Main）と同じ明るさに見えるよう、
     /// 正面の少し左上にキーライトを足し、環境光は弱いまま。表と裏は光らせず（金属の映り込みは付けない）、
     /// 絵そのものを少し自ら光らせて暗く沈まないようにする
     private func brightenForBox() {
@@ -669,8 +669,7 @@ final class MedalCoinCoordinator: NSObject {
         }
     }
 
-    /// トランクの持ち手（上の角が丸い U の字を、胴の上に立てる・2026-10-17）。
-    /// 形は `TrunkHandleMesh`（2026-10-19・穴の押し出しをやめた）
+    /// トランクの持ち手（上の角が丸い U の字を、胴の上に立てる）。形は `TrunkHandleMesh`（穴の押し出しをやめた）
     private func addHandle(aspect: Double, depth: Double, color: SpinRGB, stitched: Bool) {
         let width: CGFloat = 2.2
         let height = width / CGFloat(max(0.1, aspect))
@@ -679,8 +678,7 @@ final class MedalCoinCoordinator: NSObject {
         // 前後の厚みは、前の押し出しと同じ（厚みの比 × 0.25 × 胴の幅）
         let depthPoints = depth * 0.25 * TrunkLooks.bodyWidth
         let mesh = TrunkHandleMesh.make(depth: depthPoints, stitched: stitched)
-        // 持ち手は正面と同じ塗りの立体（2026-10-18）: 前と後ろの面に持ち手の絵（塗り・縫い目）、
-        // 壁は同じ色の暗い方。絵が届く前は1色。壁には絵を貼らない
+        // 持ち手は正面と同じ塗りの立体: 前と後ろの面に持ち手の絵（塗り・縫い目）、壁は同じ色の暗い方。絵が届く前は1色。壁には絵を貼らない
         let base = UIColor(red: CGFloat(color.r), green: CGFloat(color.g), blue: CGFloat(color.b), alpha: 1)
         for material in [handleCap, handleSide] {
             material.lightingModel = .blinn
@@ -773,10 +771,9 @@ final class MedalCoinCoordinator: NSObject {
     }
 
     private func addLightsAndCamera() {
-        // 光（2026-10-09 立体感の見直し）: 環境光は控えめにし（強いと凹凸の陰が消えてのっぺりする）、
-        // 左上手前の主な光・右の弱い補いの光・後ろ右の縁取りの光の3つで、回すと光と陰が面と縁を滑る
+        // 光: 環境光は控えめにし（強いと凹凸の陰が消えてのっぺりする）、左上手前の主な光・右の弱い補いの光・後ろ右の縁取りの光の3つで、回すと光と陰が面と縁を滑る
         //
-        // 2026-12-22 判断（owner「リアルすぎてちょっと気持ち悪い」）: 硬貨は環境光を主にし、向きで明暗が大きく変わらない
+        // 硬貨は環境光を主にし、向きで明暗が大きく変わらない
         // 落ち着いた絵にする。正面の明るさは前とほぼ同じ。カードと箱は前のまま
         let calm = shape == .coin
         let ambient = SCNNode()
@@ -811,7 +808,7 @@ final class MedalCoinCoordinator: NSObject {
         material.specular.contents = UIColor(white: 0.3, alpha: 1)
         material.shininess = 0.75
         if shape == .coin {
-            // 硬貨は絵の質感を主にし、光の点は弱く広く（2026-12-22）
+            // 硬貨は絵の質感を主にし、光の点は弱く広く
             material.specular.contents = UIColor(white: 0.12, alpha: 1)
             material.shininess = 0.3
         }
@@ -819,7 +816,7 @@ final class MedalCoinCoordinator: NSObject {
     }
 
     func apply(_ textures: MedalTextures.Faces) {
-        // 測る起動のときだけ: 正面の絵を貼る時間を、色（diffuse）と自ら光る分（emission）で分けて数える（2026-11-11・測るだけ）。
+        // 測る起動のときだけ: 正面の絵を貼る時間を、色（diffuse）と自ら光る分（emission）で分けて数える（測るだけ）。
         // run 1047: 塗るのは色を貼るときの 1 度だけ（emission は 0.1ms 以下）
         let frontImage = textures.front
         TrunkPerfMeter.measure("SpinFrontDiffuse") { front.diffuse.contents = frontImage }
@@ -990,7 +987,7 @@ final class MedalCoinCoordinator: NSObject {
             wake()
             return
         }
-        // 決め方はきっぷと同じ1つ（`SpinMotion`・2026-10-16）
+        // 決め方はきっぷと同じ1つ（`SpinMotion`）
         flipTarget = Float(SpinMotion.flipTarget(from: Double(yaw)))
         // 向きのボタンの寄せ・止めと取り合わない（裏返すが勝つ）
         aimTarget = nil
@@ -1066,7 +1063,7 @@ final class MedalCoinCoordinator: NSObject {
             }
             return
         }
-        // 止まっている箱（向きに着いた・惰性が止まった）は、表示の刻みも止める（毎コマ主スレッドを起こさない・2026-11-11 判断）。
+        // 止まっている箱（向きに着いた・惰性が止まった）は、表示の刻みも止める（毎コマ主スレッドを起こさない）。
         // 指で触る・向きのボタン・裏返すで `wake()` から再び動かす
         if isBox, aimTarget == nil, flipTarget == nil, aimHeld || velocity == 0, !PreviewSession.trunkDiag.contains("spinlink") {
             link.isPaused = true
@@ -1098,7 +1095,7 @@ final class MedalCoinCoordinator: NSObject {
             yaw += (target - yaw) * step
             if abs(target - yaw) < 0.002 { yaw = target; flipTarget = nil }
         } else {
-            // 止まりきった箱は角度を書き換えない（書き換えると SceneKit が毎コマ描き直す・2026-11-11 判断）
+            // 止まりきった箱は角度を書き換えない（書き換えると SceneKit が毎コマ描き直す）
             if isBox, velocity == 0 { return }
             yaw += velocity * dt
             // 速さは、ゆっくり回る速さ（減らす設定では 0）へ戻っていく
@@ -1122,11 +1119,11 @@ final class MedalCoinCoordinator: NSObject {
             }
             return
         }
-        // 箱は横に回してから画面の横の軸で傾ける（板 TrunkSpin と同じ順・`SpinMotion.boxOrientation`・#305）。
+        // 箱は横に回してから画面の横の軸で傾ける（板 TrunkSpin と同じ順・`SpinMotion.boxOrientation`）。
         // `eulerAngles` のままでは横に 90° を越えると傾きが裏返り、「上と背面」で底が見えていた
         let q = SpinMotion.boxOrientation(yaw: Double(yaw), pitch: Double(pitch))
         coin.orientation = SCNQuaternion(Float(q.x), Float(q.y), Float(q.z), Float(q.w))
-        // 測る起動のときだけ: 書いた向き（描いた向き `SpinDrawn` と比べ、止まり際まで描いたかを見る・2026-11-11）
+        // 測る起動のときだけ: 書いた向き（描いた向き `SpinDrawn` と比べ、止まり際まで描いたかを見る）
         if TrunkPerfMeter.shared.enabled { TrunkPerfMeter.shared.note("SpinApplied", TrunkSpinFrameMeter.text(coin.orientation)) }
     }
 }

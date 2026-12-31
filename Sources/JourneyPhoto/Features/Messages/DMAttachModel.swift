@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 会話の「＋」のトレイの状態（開いているか・開いている札・札ごとの読み込み・2026-12-11 札 #875）。
+/// 会話の「＋」のトレイの状態（開いているか・開いている札・札ごとの読み込み）。
 /// 会話の画面（`DMConversationView`）が大きくなりすぎたので、出し入れと読み込みをここに分けた。
 /// 送る処理は会話の控え（`DMThreadLog`）と同じ所に要るので、会話の画面に残す。
 ///
@@ -15,9 +15,8 @@ final class DMAttachModel: ObservableObject {
     @Published private(set) var spots: DMAttach.Load<DMAttach.Spot> = .loading
     /// 開き終えた回数。会話はこれが増えたら最後の通まで送る（トレイが出て縮み終えた高さで送る）。
     ///
-    /// 2026-12-11 判断（Mac run 2358 の 86m10 の絵、run 2372 の数: 開いたあと最後の通が y=744、トレイの上端が y=498）:
     /// 開くと同時に送ると、まだ縮む前の高さで送るので、縮んだ分だけ最後の通がトレイの下に隠れた。
-    /// 会話の高さの変わり目（`onGeometryChange`）で送る形も外れた（run 2372）。動きが終わってから送る
+    /// 会話の高さの変わり目（`onGeometryChange`）で送る形も外れた。動きが終わってから送る
     @Published private(set) var settledOpens = 0
     /// 送れる写真が無いときの訳（自分の写真が無い・全体に公開した写真が無い）
     @Published private(set) var photoEmpty: DMAttach.PhotoEmpty = .noPosts

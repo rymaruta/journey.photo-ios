@@ -40,7 +40,7 @@ extension View {
     }
 }
 
-/// **写真の格子のマスから写真の詳細を開くリンク**（2026-12-02 owner・`PhotoZoom`）。
+/// **写真の格子のマスから写真の詳細を開くリンク**（`PhotoZoom`）。
 ///
 /// `NavigationLink` の代わりに置く。マスを広がる動きの元にし、詳細へ元（`PhotoZoomSpace`）を渡す。
 /// 詳細の側の移り（閉じるときに戻るマス・動きを減らす設定・iOS 17）は `PhotoDetailView` が決める。

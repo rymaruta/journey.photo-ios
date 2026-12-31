@@ -1,7 +1,7 @@
 import Foundation
 import MapKit
 
-/// 「下見」の「地上から」に使う、Apple のマップの地上の写真を探す（2026-12-22）。
+/// 「下見」の「地上から」に使う、Apple のマップの地上の写真を探す。
 ///
 /// 無い・返らない・取り消された（画面を閉じた）ときは nil で、画面は切り替えを出さない
 enum SpotLookAround {

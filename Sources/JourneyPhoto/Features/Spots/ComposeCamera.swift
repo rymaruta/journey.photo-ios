@@ -1,4 +1,4 @@
-// 2026-11-25 判断（Swift 6）: AVFoundation の撮影の型（`AVCaptureSession` など）は Sendable と書かれていない。
+// AVFoundation の撮影の型（`AVCaptureSession` など）は Sendable と書かれていない。
 // 撮影の場は専用の列（`queue`）でだけ触る決まりで使っている。外の部品が対応するまで @preconcurrency で読む
 @preconcurrency import AVFoundation
 import AVKit
@@ -6,7 +6,7 @@ import ImageIO
 import SwiftUI
 import UIKit
 
-/// 「作例を重ねて撮る」のカメラ（AVFoundation・2026-10-09）。
+/// 「作例を重ねて撮る」のカメラ（AVFoundation）。
 ///
 /// 投稿のカメラ（`CameraPicker`）は OS の撮影画面（`UIImagePickerController`）で、上に作例を
 /// 重ねられない。ここは自前の撮影の場（`AVCaptureSession`）で、映像（`CameraPreview`）の上に
@@ -19,10 +19,10 @@ import UIKit
 /// - 撮った1枚はファイルの中身（HEIF・JPEG）のまま写真に足す（`save`・追加だけの許可
 ///   `NSPhotoLibraryAddUsageDescription`）。位置情報は付けない（撮影の場に位置を渡していない）
 ///
-/// - **構図の線・作例は写真に焼き込まない**（2026-10-10）。重ねは SwiftUI の上だけで、撮る1枚は
+/// - **構図の線・作例は写真に焼き込まない**。重ねは SwiftUI の上だけで、撮る1枚は
 ///   カメラの出力（`AVCapturePhotoOutput`）そのもの
 /// - 撮る向きは端末の向きに合わせる（`AVCaptureDevice.RotationCoordinator` の
-///   `videoRotationAngleForHorizonLevelCapture`・iOS 17〜・2026-10-10）
+///   `videoRotationAngleForHorizonLevelCapture`・iOS 17〜）
 ///
 /// **実機のカメラでは確かめていない**（Linux の模型でビルドを通しただけ・PR の注記）。
 @MainActor
@@ -31,7 +31,7 @@ final class ComposeCamera: ObservableObject {
     @Published private(set) var state: ComposeGuide.CameraState = .preparing
     /// 撮っている最中（シャッターを2度押せないように）
     @Published private(set) var isCapturing = false
-    /// 拡大の段（端末のレンズから・2026-10-16）。組み立てるまでは 1× だけ
+    /// 拡大の段（端末のレンズから）。組み立てるまでは 1× だけ
     @Published private(set) var zoomLevels = ComposeControls.zoomLevels(hasUltraWide: false, switchOver: [],
                                                                          minFactor: 1, maxFactor: 1)
     /// いまのカメラの倍率（`videoZoomFactor`）
@@ -56,14 +56,14 @@ final class ComposeCamera: ObservableObject {
     private var rotation: AVCaptureDevice.RotationCoordinator?
     /// 使っている後ろのカメラ（仮想カメラなら拡大でレンズが切り替わる）
     private var device: AVCaptureDevice?
-    /// 見張りの札。deinit（アクタに属さない）からも外すので、ロックの箱に置く（2026-11-25 Swift 6）
+    /// 見張りの札。deinit（アクタに属さない）からも外すので、ロックの箱に置く
     private let subjectObserverBox = Locked<NSObjectProtocol?>(nil)
     private var subjectObserver: NSObjectProtocol? {
         get { subjectObserverBox.value }
         set { subjectObserverBox.value = newValue }
     }
 
-    /// 後ろのカメラを選ぶ順（2026-10-16）。**仮想カメラ（三眼・二眼）を先に**——拡大の倍率だけで
+    /// 後ろのカメラを選ぶ順。**仮想カメラ（三眼・二眼）を先に**——拡大の倍率だけで
     /// 超広角・広角・望遠を OS が切り替える（標準のカメラ App と同じ）。無ければ広角1つ
     nonisolated static let backCameraTypes: [AVCaptureDevice.DeviceType] = [
         .builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera,
@@ -138,7 +138,7 @@ final class ComposeCamera: ObservableObject {
                     }
                     session.addInput(input)
                     session.addOutput(output)
-                    // 2026-10-16（確かめ役の指摘）: 流し始める**前に** 1× の倍率にしておく。三眼・二眼の広角は
+                    // 流し始める**前に** 1× の倍率にしておく。三眼・二眼の広角は
                     // 倍率 1 が超広角（0.5×）なので、後から合わせると開いた瞬間に 0.5× の映像が見える
                     if (try? device.lockForConfiguration()) != nil {
                         device.videoZoomFactor = CGFloat(Self.levels(for: device).factor(display: 1))
@@ -187,7 +187,7 @@ final class ComposeCamera: ObservableObject {
     }
 
     /// 写っているものが大きく変わったら、タップで合わせたピントを自動に戻す（固定していなければ）。
-    /// 2026-10-16（確かめ役の指摘）: 見張りは画面を閉じたとき（`stopObservingSubjectArea`）と、この係が
+    /// 見張りは画面を閉じたとき（`stopObservingSubjectArea`）と、この係が
     /// 消えるとき（deinit）に外す。開き直したら付け直す（`run`）
     private func startObservingSubjectArea() {
         guard subjectObserver == nil, let device else { return }
@@ -304,8 +304,7 @@ final class ComposeCamera: ObservableObject {
             queue.async {
                 // 電話やほかのアプリで映像が止まっている間は頼まない（頼むと例外で落ちることがある）
                 guard session.isRunning else { return delegate.finish(nil) }
-                // 2026-10-10 判断: 端末の向きで回す。以前は 90°（縦）決め打ちで、横に持って撮った写真が
-                // 横倒しのまま残る疑いがあった（画面は縦だけでも、写真は持った向きで残すのが標準のカメラと同じ）
+                // 端末の向きで回す。
                 if let connection = output.connection(with: .video), connection.isVideoRotationAngleSupported(angle) {
                     connection.videoRotationAngle = angle
                 }
@@ -372,7 +371,7 @@ final class PhotoShutter {
 
 /// 撮れた知らせの受け手（1枚ごとに1つ）。**1回だけ**返す
 ///
-/// 2026-11-25（Swift 6）: 作るのはメインアクタ、呼ばれるのは撮影の糸。受け取り先はロックの箱に置き、
+/// 作るのはメインアクタ、呼ばれるのは撮影の糸。受け取り先はロックの箱に置き、
 /// 1回だけ取り出す（取り出しと消すのを1つにまとめる）
 final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate, Sendable {
 
@@ -406,10 +405,7 @@ final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate, Senda
 }
 
 /// カメラの映像（`AVCaptureVideoPreviewLayer` を層にした UIView）。
-///
-/// 2026-10-10 判断: **撮れる範囲（3:4）の枠に、切らずに敷く**（`.resizeAspect`）。以前は映像の枠いっぱいに
-/// `.resizeAspectFill` で敷いていて、左右が約 45pt 切れ、三分割の線も作例も撮れる写真とずれていた
-/// （owner の決定: ファインダーを撮れる範囲に合わせる。上下は黒い地）
+/// **撮れる範囲（3:4）の枠に、切らずに敷く**（`.resizeAspect`。切ると、線も作例も撮れる写真とずれる）
 struct CameraPreview: UIViewRepresentable {
 
     let session: AVCaptureSession
@@ -427,11 +423,7 @@ struct CameraPreview: UIViewRepresentable {
     static let gravity: AVLayerVideoGravity = .resizeAspect
 
     /// 映像を出す部品（層の設定の前まで）。
-    ///
-    /// 2026-10-10 判断: **指を受けない**（`isUserInteractionEnabled = false`）。owner の報告
-    /// 「作例の1枚目しか重ねられない」（TestFlight 1.0.84）を受けて。映像は枠いっぱいの UIKit の部品で、
-    /// 指を受けると UIKit の当たり判定がこの部品を返し、枠に付けた左右の払い（SwiftUI の
-    /// `DragGesture`）まで届かないことがある。映像は押す物ではないので、指は外へ通す
+    /// **指を受けない**（`isUserInteractionEnabled = false`）。受けると、枠に付けた左右の払い（SwiftUI の `DragGesture`）まで届かないことがある
     static func preparedView() -> PreviewView {
         let view = PreviewView()
         view.backgroundColor = .black
@@ -446,7 +438,7 @@ struct CameraPreview: UIViewRepresentable {
     }
 }
 
-/// 音量ボタン（とカメラコントロール）で撮る（iOS 17.2〜・`AVCaptureEventInteraction`・2026-10-16）。
+/// 音量ボタン（とカメラコントロール）で撮る（iOS 17.2〜・`AVCaptureEventInteraction`）。
 ///
 /// 標準のカメラ App と同じく、この画面を開いている間は音量ボタンがシャッターになる（音量は変わらない）。
 /// 押し終えた（`.ended`）ときに1枚。構図のシートを開いている・映像が出ていないときは効かせない（`enabled`）。

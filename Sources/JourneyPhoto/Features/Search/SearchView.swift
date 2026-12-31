@@ -2,8 +2,7 @@ import SwiftUI
 
 /// 探す。写真（題・撮影地・タグ）と人の両方を1画面で。
 ///
-/// 2026-12-24 判断（札 #1059）: 約 2,500 行の1ファイルを、意味のまとまりごとに分けた（見た目と動きは変えない）。
-/// 状態と body の組み立て・読み込みの配線はこのファイル。ほかは同じ型の拡張:
+/// 約 2,500 行の1ファイルを、意味のまとまりごとに分けた（見た目と動きは変えない）。状態と body の組み立て・読み込みの配線はこのファイル。ほかは同じ型の拡張:
 /// - `SearchView+Input.swift`: 欄・候補・送る・文の読み取り
 /// - `SearchView+Chips.swift`: 種類・カテゴリ・タグ・季節と時間帯の札
 /// - `SearchView+Discovery.swift`: 最初の画面の段・場所の札・積む画面
@@ -15,22 +14,22 @@ import SwiftUI
 /// 状態が `private` でなくなった分、メンバーごとの初期化では外から状態まで渡せてしまうので、受け取る値だけの `init` を明示する
 struct SearchView: View {
 
-    // 起動直後の停止の切り分け（UI テストのときだけ・`PerfRecorder.event`・2026-11-07 札 #435 / #429）: 作られた時刻
+    // 起動直後の停止の切り分け（UI テストのときだけ・`PerfRecorder.event`）: 作られた時刻
     private let perfInit: Void = PerfRecorder.shared.event("SearchView.init")
 
     /// 見出しはどの画面でも同じ（`AppHeaderItems`）。未読の数と、
     /// お知らせを開く口は `RootView` が持っている
     var unread: Int = 0
     var onOpenNotifications: () -> Void = {}
-    /// 見出しの吹き出しの点（受信箱に未読の会話がある・2026-11-10 札 #505）
+    /// 見出しの吹き出しの点（受信箱に未読の会話がある）
     var messagesUnread = false
 
     @EnvironmentObject var environment: AppEnvironment
-    /// 電波があるか（無いときは上に帯・2026-11-12 第2章）
+    /// 電波があるか（無いときは上に帯）
     @EnvironmentObject var connectivity: Connectivity
     /// **「見せない」が変わったら控えを捨てるため**に見ている
     @EnvironmentObject private var hidden: ModerationStore
-    /// 最近の検索を人ごとに覚えるため（`RecentSearchesStore`・2026-11-14 判断）
+    /// 最近の検索を人ごとに覚えるため（`RecentSearchesStore`）
     @EnvironmentObject var auth: AuthStore
     /// タブの切り替え（「地図で見る」）。**`TabRouter.shared` を直に見る**（ほかの画面と同じ）
     /// ——`@EnvironmentObject` はどこからも配られておらず、開いた瞬間に落ちた（verify.sh の NG）
@@ -40,17 +39,17 @@ struct SearchView: View {
     /// 引き下げ・「もう一度」の読み直しの最中
     @State var isReloading = false
     @State var query = ""
-    /// 送った字（2026-11-20 判断・札 #662・`SearchSubmit`）。**結果と答えはこの字で出す。** 欄の字（`query`）を打っている間は
+    /// 送った字（`SearchSubmit`）。**結果と答えはこの字で出す。** 欄の字（`query`）を打っている間は
     /// 変えない（人を探すときだけ打つたびに追う）。送信のボタン、キーボードの「検索」、最近の語、タグのチップで入れ替わる
     @State var searched = ""
     /// 探す口に焦点があるか。**探すの札の上で見出しの「探す」を押したら、ここに字を打てるようにする**
-    /// （2026-10-21・見出しの3つをどのタブにも置いたので、探すの札では押しても何も起きなかった）
+    /// （見出しの3つをどのタブにも置いたので、探すの札では押しても何も起きなかった）
     @FocusState var fieldFocused: Bool
-    /// 候補を出しているか（札 #797・案A）。**欄を押したら出し、送った・キャンセルした・最近の言葉を押したら閉じる**。
+    /// 候補を出しているか（案A）。**欄を押したら出し、送った・キャンセルした・最近の言葉を押したら閉じる**。
     /// 焦点（`fieldFocused`）とは分ける——候補を流してキーボードが下りても、候補は残す（流して下の候補を見られる）。
     /// 候補から積んだ画面から戻ったときも候補のまま（打った字も残る）
     @State var suggesting = false
-    /// 前に探した言葉（新しい順に5つまで・端末の中だけ。2026-11-14 判断・`RecentSearchesStore`）
+    /// 前に探した言葉（新しい順に5つまで・端末の中だけ・`RecentSearchesStore`）
     @State var recentWords: [String] = []
     /// いまこの画面が出ているか。**詳細・人のページを上に積んでいる間は読み直さない**
     /// （`GalleryView` と同じ形）
@@ -60,18 +59,16 @@ struct SearchView: View {
     /// 人の結果から落とす「見せない」の写し。**前面が確定したときだけ取り直す**
     @State var dropped = ModerationSnapshot()
     /// 戻るスワイプ途中の `onAppear` で絞らないための印（`FrontConfirm`）
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
+    @State private var front = FrontGate()
     /// 撮影スポットの索引（`OfficialSpotService.fetchIndex` は一度取れば控える）。
-    /// 語で探したとき、写真とは別の節でガイドへ案内する（2026-09-30 のレビュー:
-    /// 「銀山温泉」で写真0件・ガイドは在るのに案内されない。Web の「さがす」と同じ直し）
+    /// 語で探したとき、写真とは別の節でガイドへ案内する（ガイドは在るのに案内されない。Web の「さがす」と同じ直し）
     @State var officialSpots: [OfficialSpot] = []
     /// 撮影スポットの別名（slug → 別名・`fetchAliases`）。取れなければ空で、名前と読みだけで当てる
     @State private var spotAliases: [String: [String]] = [:]
-    /// 撮影スポットの節の行の控え（`spotHits`・2026-11-13 札 #590）。参照の型なので、body の中で控えても描き直しは起きない
+    /// 撮影スポットの節の行の控え（`spotHits`）。参照の型なので、body の中で控えても描き直しは起きない
     @State var spotHitsMemo = SearchSpotHits()
     /// 字をそろえ終えた索引（`SearchSpotHits.prepare`）。当てる材料・別名が替わったら**主スレッドの外で**作り直す
-    /// （2026-11-13 判断・札 #590）。作り直している間は前のものを使う
+    /// 。作り直している間は前のものを使う
     @State var spotSearchIndex: OfficialSpotIndex.Prepared?
     /// 0件のときの「もしかして」（`SpotSuggest`・最高の案「新しい案」2）。語が変わったときだけ、主スレッドの外で作る
     @State var didYouMean = SpotSuggest.Found()
@@ -81,11 +78,11 @@ struct SearchView: View {
     @State private var spotMaterialGeneration = 0
     /// 撮影スポットの節を全部出しているか（語が変わったら畳む）
     @State var spotsExpandedFor: String? = nil
-    /// 観光スポットの索引の読み込みの段階（場所の札の件数の読み込み中・失敗・札 #524）
+    /// 観光スポットの索引の読み込みの段階（場所の札の件数の読み込み中・失敗）
     @State var spotIndexLoad = SpotPrefectureIndex.Load.loading
     /// 「もう一度」で読み直している最中
     @State var spotIndexRetrying = false
-    /// 県ごと・見どころごとの観光スポットの数（場所の札と季節の札・索引が変わったときだけ数える・札 #797）
+    /// 県ごと・見どころごとの観光スポットの数（場所の札と季節の札・索引が変わったときだけ数える）
     @State var placeCounts = SearchPlaceCounts()
     /// 打っている途中の候補の材料（索引が替わったときだけ、主スレッドの外で作る・`SearchSuggestions.Index`）
     @State var suggestIndex: SearchSuggestions.Index?
@@ -103,15 +100,13 @@ struct SearchView: View {
     @State private var placeCountGeneration = 0
     /// 探すから積む画面の箱（最初の画面の段と候補・`SearchDestination`・`PageBox`）
     @State var destination: PageBox<SearchDestination>?
-    /// 撮影スポットの側で当たるものがある時間帯（`ShootingTime.dayParts(photos: [], spots: officialSpots)`）。
-    /// 🔴 **索引が替わったときだけ数える**（2026-11-14 札 #590）。以前は body の中で、時間帯のチップ1つごとに
-    /// 全件（3,899 件）を見直していて、×で消した直後・打った直後の止まりの積みに出ていた（Mac の回 1235）
+    /// 撮影スポットの側で当たるものがある時間帯（`ShootingTime.dayParts(photos: [], spots: officialSpots)`）。🔴 **索引が替わったときだけ数える**。
     @State private var spotDayParts = Set<ShootingTime.DayPart>()
-    /// 今日の一問（2026-11-12 にホームの上の札から移した）。**取れた日だけ段を出す**（空き地を作らない）
+    /// 今日の一問。**取れた日だけ段を出す**（空き地を作らない）
     @State var quiz: DailyQuiz?
     /// 今日の一問に答えたか（札の2行目を変える）
     @State var quizAnswered = false
-    /// 文で探したときの読み取り（「京都 紅葉 夜」→ 字「京都」＋秋＋夜・札 #623・`SearchSentence`）。
+    /// 文で探したときの読み取り（「京都 紅葉 夜」→ 字「京都」＋秋＋夜・`SearchSentence`）。
     /// 欄の字を打ち替えたら捨てる（`SearchSentence.keepsReading`）
     @State var reading: SearchSentence.Reading?
     /// 文を読んでいる最中（「読み取っています」を出す）
@@ -119,9 +114,9 @@ struct SearchView: View {
     @State var readingTask: Task<Void, Never>?
     /// UI テストのときだけ: 0件の外し方の動きの記録（`PreviewSession.searchReadingProbe`・回 1383 の調べ）
     @State var relaxProbe = ""
-    /// 結果を下へ送ったか（明朝の「探す」を畳む・2026-11-16 判断 A10・`SearchHeader`）
+    /// 結果を下へ送ったか（明朝の「探す」を畳む・`SearchHeader`）
     @State private var scrolledDown = false
-    /// 段へ飛ぶチップの今の印（今見ている段・2026-12-04）と、送るたびの段の位置の控え（`SearchJumpTracker`）
+    /// 段へ飛ぶチップの今の印（今見ている段）と、送るたびの段の位置の控え（`SearchJumpTracker`）
     @State private var jumpSelected: SearchDiscovery.Jump?
     @State private var jumpTracker = SearchJumpTracker()
     @State private var jumpRequest: SearchJumpRequest?
@@ -130,7 +125,7 @@ struct SearchView: View {
     /// 読み上げの焦点を移す先の段（その段の見出しにだけ `jpHeadingFocus` を渡す）
     @State private var jumpFocusSection: SearchDiscovery.Section?
     @AccessibilityFocusState private var jumpHeadingFocused: Bool
-    // 2026-11-21 判断（札 #675）: AI に頼むは別の画面（`AskScreen`）。探すの欄は探すだけで、AI を呼ばない
+    // AI に頼むは別の画面（`AskScreen`）。探すの欄は探すだけで、AI を呼ばない
 
     /// 親（`RootView`）から渡すのは、未読の数・お知らせを開く口・受信箱の未読だけ
     init(unread: Int = 0, onOpenNotifications: @escaping () -> Void = {}, messagesUnread: Bool = false) {
@@ -140,13 +135,13 @@ struct SearchView: View {
     }
 
     var body: some View {
-        // 探すの重さの記録（UI テストのときだけ・2026-11-13 札 #590）: body の評価回数を、いまの語ごとに数える
+        // 探すの重さの記録（UI テストのときだけ）: body の評価回数を、いまの語ごとに数える
         let _ = PerfRecorder.shared.searchBody(query: query)
-        // 段ごとの評価回数と、なぜ評価し直したか（UI テストのときだけ・札 #594・地図の `body.map` と同じ形・2026-11-24）
+        // 段ごとの評価回数と、なぜ評価し直したか（UI テストのときだけ・地図の `body.map` と同じ形）
         let _ = PerfTimeline.shared.count("body.search")
         let _ = PerfChangeLog.note(Self.self)
         // 修飾子は元の並びのまま、まとまりごとの関数で順に重ねる
-        // 段の頭ごとに型の境目で切る（札 #1068・`viewTypeBoundary`）。修飾子や部品を足すときは近い段に入れて、
+        // 段の頭ごとに型の境目で切る（`viewTypeBoundary`）。修飾子や部品を足すときは近い段に入れて、
         // `ScreenTypeStackTests` の上限（24）を守る
         let page = pageLayout.viewTypeBoundary()
         let loading = withPhotoLoading(page).viewTypeBoundary()
@@ -161,7 +156,7 @@ struct SearchView: View {
             searchHeader.viewTypeBoundary()
             resultsScroller.viewTypeBoundary()
         }
-        // 2026-11-25 判断（人間工学の案 4）: 探すの欄を親指の届く下へ（iOS 26 の Apple のアプリと同じ所）。
+        // 探すの欄を親指の届く下へ（iOS 26 の Apple のアプリと同じ所）。
         // 打ち始めるとキーボードのすぐ上に乗る。曲の再生器が下にあれば、その上に積む（`SearchBottomField`）
         .safeAreaInset(edge: .bottom, spacing: 0) {
             SearchBottomField(content: searchField.viewTypeBoundary())
@@ -181,9 +176,9 @@ struct SearchView: View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
             // 電波が無いときの帯は `offlineBand`（`SearchView+Discovery.swift`）
             offlineBand
-            // v2（2026-10-14・Search の板）: 大見出し「探す」を明朝で置く。板は 30 だが字の段に無いので
+            // v2（Search の板）: 大見出し「探す」を明朝で置く。板は 30 だが字の段に無いので
             // いちばん近い Display の 32（`JPFont.photoTitle`・タグの写真の題と同じ段）
-            // 2026-11-16 判断（使い勝手の見直し A10）: **下へ送ったら・字を打ったら畳む**（`SearchHeader.showsTitle`）。
+            // **下へ送ったら・字を打ったら畳む**（`SearchHeader.showsTitle`）。
             // 最初の画面に見える中身を約 80pt 増やす。何も打たずに頭にいる間は今までどおり出す
             if SearchHeader.showsTitle(scrolledDown: scrolledDown, query: query, focused: suggesting) {
                 Text(Labels.Navigation.searchTab)
@@ -196,15 +191,14 @@ struct SearchView: View {
                     .padding(.horizontal, JPSpace.gutter)
                     .transition(.opacity)
             }
-            // 2026-11-25 判断（人間工学の案 4）: 探すの欄は下（下のタブのすぐ上・`SearchBottomField`）。ここには置かない
-            // 2026-11-16 判断（A10）: 範囲のチップ（すべて・写真・人・タグ・撮影地）は**字を打ってから**出す。
+            // 探すの欄は下（下のタブのすぐ上・`SearchBottomField`）。ここには置かない
+            // 範囲のチップ（すべて・写真・人・タグ・撮影地）は**字を打ってから**出す。
             // 打つ前に押しても効く中身が無い。選んでいる範囲があれば、外せるように残す（`SearchHeader.showsScopeChips`）
             if SearchHeader.showsScopeChips(query: query, scopeIsAll: model.scope == .all, focused: suggesting) {
                 scopeChips.viewTypeBoundary()
                     .transition(.opacity)
             }
-            // 2026-12-04 判断（owner 採用の案「探すのチップ」）: 最初の画面だけ、段へ飛ぶチップの1列。
-            // 送りの外に置くので、下へ流しても上に留まる（`SearchJumpChips`）
+            // 最初の画面だけ、段へ飛ぶチップの1列。送りの外に置くので、下へ流しても上に留まる（`SearchJumpChips`）
             // 読み込みの途中は5つ分の骨組み、読み終えて飛ぶ先が1つなら出さない（`SearchDiscovery.jumpRow`）
             switch SearchDiscovery.jumpRow(discovering: isDiscovering && !suggesting, loading: jumpsLoading,
                                            jumps: SearchDiscovery.jumps(in: discoverySections)) {
@@ -283,8 +277,7 @@ struct SearchView: View {
         .refreshable { await reloadAll() }
         // 候補を流したらキーボードを下ろす（候補の下の方を見られるように）
         .scrollDismissesKeyboard(.immediately)
-        // 2026-11-14 判断（点検「画面と手ざわり」）: **探すを開いたまま下の「探す」をもう一度押したら、
-        // 結果を頭へ戻して探す口に字を打てるようにする。** 詳細を積んでいた回は iOS が根へ戻すだけ
+        // **探すを開いたまま下の「探す」をもう一度押したら、結果を頭へ戻して探す口に字を打てるようにする。** 詳細を積んでいた回は iOS が根へ戻すだけ
         // （`TabRouter.searchRootOnScreen` を押した瞬間に見る）
         .tabRouterHooks { tabRouter in
             Color.clear.onChange(of: tabRouter.searchFocusRequests) { _, _ in
@@ -301,18 +294,17 @@ struct SearchView: View {
     /// 送りの中身。候補・発見の顔・結果のどれを出すかを決める
     @ViewBuilder
     private var scrollColumn: some View {
-        // 2026-11-21 判断（札 #675）: 頼みの形の字を打ったときは、結果（候補）のいちばん上に「✦ AI に頼む」の1行。
-        // 押すと AI の画面へ字を持って移る（押すまで AI は呼ばない）
+        // 頼みの形の字を打ったときは、結果（候補）のいちばん上に「✦ AI に頼む」の1行。押すと AI の画面へ字を持って移る（押すまで AI は呼ばない）
         if SearchSubmit.showsAskRow(text: query, scope: model.scope) {
             askRow.viewTypeBoundary()
         }
         if suggesting {
-            // 2026-12-02 判断（札 #797・案A）: **欄を押した後は、結果の代わりに候補**（`SearchSuggestionsView`）。
+            // **欄を押した後は、結果の代わりに候補**（`SearchSuggestionsView`）。
             // 欄が空なら 近く・場所・季節・最近見た所・最近の検索、打っている途中は段に分けた候補。
             // キーボードの「検索」・候補の「写真を見る」で送ると、今までの結果（写真・観光スポット・人）に戻る
             suggestionsPanel.viewTypeBoundary()
         } else {
-        // 文で探したら、どう読んだかを結果のいちばん上に（札 #623・押すと外れる）
+        // 文で探したら、どう読んだかを結果のいちばん上に（押すと外れる）
         if isReadingSentence || SearchSentence.showsReading(reading, query: searched, filter: model.timeFilter) {
             readingSection.viewTypeBoundary()
         }
@@ -332,7 +324,7 @@ struct SearchView: View {
                     .searchJumpAnchor(section)
             }
         } else {
-            // 🔴 **0件の文と「地図で撮影地を探す」はチップのすぐ下に**（2026-10-21・run 609 の 11b）。
+            // 🔴 **0件の文と「地図で撮影地を探す」はチップのすぐ下に**（run 609 の 11b）。
             // 結果の場所（絞り込みの段の下）に出すと、打っている間はキーボードの裏に隠れて
             // 「何も起きない」に見えた。0件の間は季節・時間帯のチップも畳む（選んでいれば外せるよう残す）
             let zeroHit = zeroHitOnTop
@@ -346,7 +338,7 @@ struct SearchView: View {
                 if Self.showsTimeChips(zeroHit: zeroHit, timeFilterEmpty: model.timeFilter.isEmpty) {
                     shootingTimeChips.viewTypeBoundary()
                 }
-                // 2026-11-16 判断（A10）: 0件の間は種類のチップも畳む（キーボードの上に「見つかりませんでした」と
+                // 0件の間は種類のチップも畳む（キーボードの上に「見つかりませんでした」と
                 // 「地図で撮影地を探す」だけを置く）。選んでいる種類があれば外せるよう残す
                 if Self.showsCategoryChips(zeroHit: zeroHit, categoryChosen: model.category != nil) {
                     categoryChips.viewTypeBoundary()
@@ -372,8 +364,7 @@ struct SearchView: View {
             }
         }
         // 限定公開の写真の画像が期限切れで割れたら、限定公開だけ取り直して新しい URL をもらう
-        // （2026-10-18・札 #294）。**この画面の写真のときだけ**・15秒に1回まで。
-        // **人は替わっていない**ので選択は外さない（回は進めない）。`force` なし＝全件の控えはそのまま
+        // 。**この画面の写真のときだけ**・15秒に1回まで。**人は替わっていない**ので選択は外さない（回は進めない）。`force` なし＝全件の控えはそのまま
         .task {
             var gate = SignedImageRefetchGate()
             for await url in SignedImageExpiry.signals() {
@@ -389,20 +380,20 @@ struct SearchView: View {
         content
         // 場所の札と季節の札の件数・時間帯の控えは、索引が変わったとき（届いた・詳細を重ねた）だけ数え直す
         .onChange(of: officialSpots) { old, spots in
-            // 書き換わった回数と時間を語ごとに数える（UI テストのときだけ・2026-11-14 札 #590）
+            // 書き換わった回数と時間を語ごとに数える（UI テストのときだけ）
             PerfRecorder.shared.searchSpotsChanged {
                 // 札の件数は主スレッドの外で数える（`placeCountGeneration` の task）
                 placeCountGeneration += 1
                 refreshRecentSpots(in: spots)
                 spotDayParts = ShootingTime.dayParts(photos: [], spots: spots)
-                // 当てる材料が替わったときだけ、語で当てる索引を作り直す（詳細を重ねただけでは作り直さない・札 #590）
+                // 当てる材料が替わったときだけ、語で当てる索引を作り直す（詳細を重ねただけでは作り直さない）
                 if !SearchSpotHits.sameMaterial(old, spots) { spotMaterialGeneration += 1 }
             }
         }
         .onChange(of: spotAliases) { _, _ in
             spotMaterialGeneration += 1
         }
-        // 場所の札と季節の札の件数（札 #797）。索引が替わったときだけ、主スレッドの外で数える
+        // 場所の札と季節の札の件数。索引が替わったときだけ、主スレッドの外で数える
         .task(id: placeCountGeneration) {
             let spots = officialSpots
             guard !spots.isEmpty else { return }
@@ -410,7 +401,7 @@ struct SearchView: View {
             guard !Task.isCancelled else { return }
             placeCounts = counted
         }
-        // 打っている途中の候補の材料（札 #797）。当てる材料が替わったときだけ、主スレッドの外で作る
+        // 打っている途中の候補の材料。当てる材料が替わったときだけ、主スレッドの外で作る
         .task(id: spotMaterialGeneration) {
             let spots = officialSpots
             guard !spots.isEmpty else { return }
@@ -438,9 +429,9 @@ struct SearchView: View {
             suggestions = suggestions?.withDetails(merged)
         }
         // 🔴 語で当てる相手の索引（字をそろえ終えたもの）は、**語があるときだけ**、当てる材料か別名が替わったときに
-        // **主スレッドの外で**作る（2026-11-13 判断・札 #590。Linux の Release で約 220ms、シミュレータでその約2倍。
+        // **主スレッドの外で**作る（Linux の Release で約 220ms、シミュレータでその約2倍。
         // body の中で作ると、索引・別名が届いた字で画面が止まる）。作り直している間は前の索引で当てる。
-        // 発見の表紙・季節の案内の詳細を重ねたとき・画面に戻ったときは、材料が同じなので作り直さない（確かめ役の指摘）
+        // 発見の表紙・季節の案内の詳細を重ねたとき・画面に戻ったときは、材料が同じなので作り直さない
         .task(id: SearchSpotHits.IndexNeed(generation: spotMaterialGeneration,
                                            needed: !searched.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)) {
             let need = SearchSpotHits.IndexNeed(generation: spotMaterialGeneration,
@@ -506,20 +497,10 @@ struct SearchView: View {
             }
         }
         .onAppear {
-            PerfRecorder.shared.event("search.onAppear")   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
-            switch front.appear() {
-            case .first:
-                applyFrontModeration(reloadIfNeeded: true)
-            case .returning:
-                // 🔴 **戻りは前面確定後に絞る**（2026-10-12）。スワイプ途中の onAppear で
-                // applyHidden すると押した元が消えて詳細が閉じる（#223 の LikedPhotos と同型）
-                frontSettle?.cancel()
-                frontSettle = Task {
-                    try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                    guard !Task.isCancelled, front.confirm() else { return }
-                    applyFrontModeration(reloadIfNeeded: true)
-                }
-            }
+            PerfRecorder.shared.event("search.onAppear")   // 起動直後の停止の切り分け（UI テストのときだけ）
+            // 🔴 **戻りは前面確定後に絞る**。スワイプ途中の onAppear で
+            // applyHidden すると押した元が消えて詳細が閉じる（#223 の LikedPhotos と同型）
+            front.appear { _ in applyFrontModeration(reloadIfNeeded: true) }
             // 🔴 詳細を開いている間に届いた別名は捨てている（`.task(id: query)` の注記）。
             // 同じ語のまま戻ると `.task(id:)` は走らないので、ここで取り直す
             if !searched.isEmpty, spotAliases.isEmpty {
@@ -530,8 +511,6 @@ struct SearchView: View {
             }
         }
         .onDisappear {
-            frontSettle?.cancel()
-            frontSettle = nil
             front.disappear()
             isOnScreen = false
             tabRouter.searchRootOnScreen = false
@@ -623,9 +602,7 @@ struct SearchView: View {
     var month: Int { Calendar.current.component(.month, from: Date()) }
 
     /// 撮影スポットの索引を読む**ただ1つの口**（最初の `.task`・段の「もう一度」・引き下げの `reloadAll`）。
-    /// 失敗を空と分けて覚える（場所の段が「読み込めませんでした」の帯を出し、札の件数を骨格のままにしない・札 #524・#797）。
-    /// 語の検索での使い方は前と同じ（取れなければ空で、節を出さないだけ）。
-    /// 2026-11-11（確かめ役の指摘）: 以前は引き下げが索引を別に読んでいて、取れても段が「読み込めませんでした」のままだった
+    /// 失敗を空と分けて覚える（場所の段が「読み込めませんでした」の帯を出し、札の件数を骨格のままにしない）。語の検索での使い方は前と同じ（取れなければ空で、節を出さないだけ）。
     private func loadSpotIndex(force: Bool) async {
         let service = environment.spots
         guard let result = await SpotPrefectureIndex.loaded({ try await service.fetchIndex(force: force) }) else { return }
@@ -644,17 +621,15 @@ struct SearchView: View {
     }
 
     /// 引き下げ・「もう一度」の読み直し。**重ねて走らせない**（続けて押すと古い回が
-    /// 新しい回を上書きした・2026-10-02 のレビュー）
+    /// 新しい回を上書きした）
     func reloadAll() async {
         guard !isReloading else { return }
         isReloading = true
         defer { isReloading = false }
         await model.reloadPhotos(environment: environment, force: true, hidden: hidden.snapshot)
         await model.search(searched, environment: environment)
-        // 撮影スポットの索引も、取れていなければ取り直す（`.task(id:)` は
-        // 語・絞り込みが変わらないと走らないので、引き下げても節が出ないままだった）。
-        // 発見の顔の「季節・時間帯から探す」も索引を使うので、語が無くても取る。force は付けない——取り損ねた回
-        // （圏外）は控えが無いので取り直し、404 の「無い」は60秒覚えたまま叩かない
+        // 撮影スポットの索引も、取れていなければ取り直す（`.task(id:)` は語・絞り込みが変わらないと走らない）。
+        // 発見の顔の段も索引を使うので、語が無くても取る。force は付けない——404 の「無い」は60秒覚えたまま叩かない
         if officialSpots.isEmpty {
             await loadSpotIndex(force: false)
         }

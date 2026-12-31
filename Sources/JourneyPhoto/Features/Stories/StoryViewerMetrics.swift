@@ -1,11 +1,8 @@
 import Foundation
 
-/// **ストーリーを見る画面の寸法と濃さ**（v2 の板 StoryViewer・Paused・Menu・Reply・Mine・
-/// DeleteConfirm・HighlightPlayer・2026-10-14）。
-///
-/// 画面（`StoryViewerView`）に 3・0.45・52 と数を直に書いていたものを、板の値の名前で持つ。
-/// **数だけで持つ**（SwiftUI に触らない）——Linux のテストで板の値・最小の大きさを見張る
-/// （`StoryV2DesignTests`）。色は `WebTheme` のもの（写真の上は白の透過だけ）。
+/// **ストーリーを見る画面の寸法と濃さ**。
+/// **数だけで持つ**（SwiftUI に触らない）——Linux のテスト（`StoryV2DesignTests`）で値・最小の大きさを見張る。
+/// 色は `WebTheme` のもの（写真の上は白の透過だけ）
 enum StoryViewerMetrics {
 
     // MARK: 進み線
@@ -102,7 +99,7 @@ enum StoryViewerMetrics {
     /// 写真の下の角（板 24・`JPRadius.xl`）。閲覧画面と、人を回る途中の隣の面（`StoryReelFace`）が使う
     static let photoRadius: CGFloat = JPRadius.xl
     /// 写真の下に残す黒い帯の高さ（足元の操作がここに乗る）。隣の面も同じ高さを空ける——
-    /// 回りきって本物の閲覧画面に差し替わった瞬間に写真の枠が跳ねない（2026-10-16 判断）
+    /// 回りきって本物の閲覧画面に差し替わった瞬間に写真の枠が跳ねない
     static let footerHeight: CGFloat = 60
 
     // MARK: 足元
@@ -121,7 +118,7 @@ enum StoryViewerMetrics {
     static let quickReplyFill = 0.14
     /// ♡（板 26）
     static let heartSize: CGFloat = 26
-    /// ♡ を押した瞬間に弾む大きさ（2026-10-22・押した手応え。ばねで 1 へ戻る）
+    /// ♡ を押した瞬間に弾む大きさ（押した手応え。ばねで 1 へ戻る）
     static let heartPopScale: CGFloat = 1.3
     /// 自分のストーリーの足元の丸（板 46・地は surface-2・縁は白 12%）
     static let ownCircle: CGFloat = 46

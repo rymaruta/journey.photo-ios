@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// サーバーの AI に初めて送る直前に1回だけ出す同意のシート（決まりは `AIServerConsent`・2026-11-22 判断）。
+/// サーバーの AI に初めて送る直前に1回だけ出す同意のシート（決まりは `AIServerConsent`）。
 ///
 /// 写真の無い画面なので、板（DesignSystem「黒塗りの真鍮」）どおり、通知の説明（`PushPrimerView`）と同じ形にそろえる:
 /// 地はシートの面（`WebTheme.sheet` #161617）、眉ラベルは真鍮、見出しは明朝、項目は本文 15 と 40 の角丸の箱の白い印、
@@ -50,14 +50,14 @@ struct AIServerConsentSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(alignment: .leading, spacing: JPSpace.m) {
-                    ForEach(copy.points, id: \.text) { point($0.symbol, $0.text) }
+                    ForEach(copy.points, id: \.text) { PrimerPoint(symbol: $0.symbol, text: $0.text) }
                 }
                 VStack(alignment: .leading, spacing: JPSpace.xxs) {
                     Text(copy.note)
                         .font(JPRowStyle.detailFont)
                         .foregroundStyle(JPRowStyle.detailColor)
                         .fixedSize(horizontal: false, vertical: true)
-                    // 第9条（第三者への提供と委託先）へ直接開く（2026-12-10 owner 了承）
+                    // 第9条（第三者への提供と委託先）へ直接開く
                     Link(destination: MoreInfo.privacyThirdParties.url) {
                         Text(AIServerConsentText.privacyLink)
                             .font(JPFont.footnote)
@@ -100,21 +100,6 @@ struct AIServerConsentSheet: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("\(copy.identifier).sheet")
     }
-
-    private func point(_ systemImage: String, _ text: String) -> some View {
-        HStack(alignment: .center, spacing: 14) {
-            Image(systemName: systemImage)
-                .font(.system(size: 18))
-                .foregroundStyle(WebTheme.foreground)
-                .frame(width: PushPrimerLayout.iconTile, height: PushPrimerLayout.iconTile)
-                .background(WebTheme.surface, in: RoundedRectangle(cornerRadius: JPRadius.field))
-                .accessibilityHidden(true)
-            Text(text)
-                .font(JPFont.body)
-                .foregroundStyle(WebTheme.text)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
 }
 
 /// 同意のシートの寸法
@@ -123,13 +108,13 @@ enum AIServerConsentLayout {
     static let cancelHitHeight: CGFloat = PushPrimerLayout.laterHeight
 }
 
-/// 同意のシートを、いちばん上に出ている画面の上に出して答えを待つ（2026-11-22 判断）。
+/// 同意のシートを、いちばん上に出ている画面の上に出して答えを待つ。
 ///
 /// サーバーへ送る道は、AI に頼むの全画面、旅行プランの頼みのシート、組み直しのシート、裏で作る旅行プラン（`TripAIJobs`）と
 /// 置き場がばらばらで、SwiftUI の `.sheet` を1か所に付けるとシートの上に出せない。UIKit でいちばん上の画面から出す
 /// （`PhotoLibrary.presentLimitedPicker` と同じ探し方）。
 ///
-/// **返事は必ず1回返す**（2026-11-22 確かめ役の指摘: 返らないと `AIServerConsent` の待ちが残り、AI の道が全部止まる）:
+/// **返事は必ず1回返す**（AI の道が全部止まる）:
 /// - ボタン（同意して続ける、やめる）、下へ払って閉じた（やめると同じ）
 /// - 下の画面ごとプログラムで閉じられた（払った知らせは来ない）→ 消えたときに見る（`ConsentHost.viewDidDisappear`・`gone`）
 /// - 出し損ねた（最前面が別のものを出している途中など）→ 出し終わりと 1 秒後に、出ていなければ「やめる」

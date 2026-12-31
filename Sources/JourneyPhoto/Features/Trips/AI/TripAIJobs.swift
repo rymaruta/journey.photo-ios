@@ -1,14 +1,13 @@
 import SwiftUI
 
-/// AI で作っている旅行プラン（札 #621・owner 2026-11-15「作ってる間に待たせるの良くないな」）。
+/// AI で作っている旅行プラン。
 ///
 /// - 押したらすぐ日程の画面（`TripAIBuildingView`）を開き、1日目から順にできた日を埋める
-/// - **画面を離れても作り続ける**（この入れ物はアプリが動いている間ずっとある）。できたら「旅行プラン」に保存し、
-///   まだ見ていない印（真鍮の点）を付け、アプリの上の帯で「金沢の旅ができました」と知らせる。通知の許可は求めない
-/// - 失敗・圏外・上限は、日程の画面の中と帯の両方で分かるようにする。やり直しは1回押すだけ（`retry`）
-/// - **作り始めた人の作業だけを、その人のまま保存する**（保存の前に `isCurrent` で今の人か確かめる・`WishlistSync` と同じ）。
+/// - **画面を離れても作り続ける**。できたら「旅行プラン」に保存し、まだ見ていない印を付け、アプリの上の帯で知らせる（通知の許可は求めない）
+/// - 失敗・圏外・上限は、日程の画面の中と帯の両方で分かるようにする（やり直しは `retry`）
+/// - **作り始めた人の作業だけを、その人のまま保存する**（保存の前に `isCurrent` で今の人か確かめる）。
 ///   ログアウトと退会では `signOut` で全部止め、帯・開く先・控え（`TripAINotes`）を空にする
-/// - 同じ頼みが動いていれば、新しく作らずその作業を開く（連打・戻ってもう一度押した回に二重に作らない）
+/// - 同じ頼みが動いていれば、新しく作らずその作業を開く（二重に作らない）
 /// - 「やめる」は保存に入る前まで。保存に入ってから止められた回は、作ったプランを消し、帯も点も出さない
 @MainActor
 final class TripAIJobs: ObservableObject {
@@ -184,7 +183,7 @@ final class TripAIJobs: ObservableObject {
         let offline = backend.offline() || TripAIFixture.mode == "offline"
         // 電波が無く端末の AI も使えないときは、日程を保存できないので作らない（行き止まりにせず、やり直しを1回で）
         if offline && !job.runner.onDevice { return fail(job, .offline) }
-        // 組めたあとの保存だけが失敗した回は、同じ日程の保存からやり直す（組み直すと日程が変わり、AI の回数も減る・2026-12-30）
+        // 組めたあとの保存だけが失敗した回は、同じ日程の保存からやり直す（組み直すと日程が変わり、AI の回数も減る）
         let built: TripAIResult?
         if let kept = job.result { built = kept } else { built = await backend.build(job.runner, job.ask, offline) }
         guard let result = built else {
@@ -310,8 +309,7 @@ struct TripAISaved: Equatable {
     let certain: Bool
 }
 
-/// 作る前の一覧と作ったあとの一覧から、作ったプランを選ぶ（確かめ役の指摘 2026-11-15）。
-/// 増えた中に同じ題が1つだけなら確か。同じ題が2つ以上（別の作業が同じ題で作った）か、同じ題が無いときは
+/// 作る前の一覧と作ったあとの一覧から、作ったプランを選ぶ。増えた中に同じ題が1つだけなら確か。同じ題が2つ以上（別の作業が同じ題で作った）か、同じ題が無いときは
 /// いちばん新しいものを採るが、確かとは言わない（「やめる」で消さない）
 enum TripAICreated {
     static func pick(in list: [TripPlan], before: Set<String>, title: String) -> TripAISaved? {

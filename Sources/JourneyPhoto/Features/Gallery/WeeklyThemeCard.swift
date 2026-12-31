@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// **今週のお題**（札 #537 案2・2026-11-11。前は「今日のテーマ」・モック1 の「今日のミッション」）。
+/// **今週のお題**（札 #537 案2）。
 ///
 /// **通信をしない。** お題は日付から決まり（`WeeklyTheme`）、参加したかどうかは自分の写真を見て決める。
 /// **みんなの参加**は公開の写真（今週お題のタグを付けて載せたもの）を横に並べる——数はその写真の数で、
@@ -15,12 +15,10 @@ struct WeeklyThemeCard: View {
     /// 外の余白を持たず、隣の札と背を揃えるため高さいっぱいに伸びる
     var inCarousel = false
 
-    /// 今週のお題。**札を作るときに1回だけ決める**（2026-12-14 軽量化・札 #899。前は body のたびに7回決めていた）。
-    /// 札は持ち物が変わらないので、body は作り直したときにしか走らない（前と同じ時に決め直す）
+    /// 今週のお題。**札を作るときに1回だけ決める**。札は持ち物が変わらないので、body は作り直したときにしか走らない（前と同じ時に決め直す）
     private let theme = WeeklyTheme.current()
 
     /// 札の中身（みんなの参加）の控え。今週のお題と公開の写真が同じなら前の答えを返す
-    /// （2026-12-14 軽量化・札 #899。前は body のたびに公開の写真を全部なめていた）
     @State private var contentMemo = DerivedMemo<WeeklyThemeCardContent.Key, WeeklyThemeCardContent>()
 
     /// 札に並べる参加の数の上限（幅 24 の写真。右の「参加する」と並んで1行に収める）
@@ -28,18 +26,18 @@ struct WeeklyThemeCard: View {
     /// 参加の写真の大きさ（板の 1 行 12pt の字より一段大きく、札の背に収まる）
     nonisolated static let participantSize: CGFloat = 24
     /// 参加の行の当たりを広げる量。上は題（押せない）へ、下は札の端まで。合わせて 12 ＋ 24 ＋ 8 ＝ 44
-    /// （「参加する」は右か、間 8 をおいた下にあるので重ならない・2026-12-28）
+    /// （「参加する」は右か、間 8 をおいた下にあるので重ならない）
     nonisolated static let participantTapTop: CGFloat = 12
     nonisolated static let participantTapBottom: CGFloat = 8
 
-    /// **v2（2026-10-14・Main の板の「TODAY'S THEME」の札）**: 隣の札（`HomeTopCardView`）と同じ
+    /// **v2（Main の板の「TODAY'S THEME」の札）**: 隣の札（`HomeTopCardView`）と同じ
     /// 地（#0E0E0F）・白 8% の縁・角 16。眉は真鍮＋消える線、題は明朝、説明は text-2。
     /// 「参加する」は**写真のある画面の主ボタン＝白**（CLAUDE.md・`JPPillStyle.main(onPhoto: true)` の塗りと字）。
     ///
-    /// **2026-12-28（板 HomeTopCards）: 背を隣の札（96）にそろえ、字の後ろの写真をやめた。** 左に 眉、題、一行、
+    /// **背を隣の札（96）にそろえ、字の後ろの写真をやめた。** 左に 眉、題、一行、
     /// 右の真ん中に「参加する」（見た目 36・当たり 44）。並ばないときは下（`TopCardSideRow`）
     ///
-    /// **#537 案2（2026-11-11）: 今週の参加があれば、説明の行を「みんなの参加」の行に替える**
+    /// **#537 案2: 今週の参加があれば、説明の行を「みんなの参加」の行に替える**
     /// （24 の写真を最大3枚、入らなければ1枚か0枚＋「今週 N件の投稿」）。参加が0件の週は説明のまま
     var body: some View {
         let now = Date()
@@ -189,7 +187,7 @@ struct WeeklyThemeCard: View {
 }
 
 /// 今週のお題の札の中身（みんなの参加）。描くたびに作らず、今週と公開の写真が同じなら
-/// 前の答えを使う（`WeeklyThemeCard.contentMemo`・2026-12-14 軽量化・札 #899）
+/// 前の答えを使う（`WeeklyThemeCard.contentMemo`）
 struct WeeklyThemeCardContent {
     /// 控えの鍵（今週のお題・今週の範囲・公開の写真）
     struct Key: Equatable {

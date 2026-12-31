@@ -6,7 +6,7 @@ import UIKit
 import FoundationNetworking
 #endif
 
-/// 作る画面の写真の上の曲の札（2026-10-28・`SongStickerStyle`）。
+/// 作る画面の写真の上の曲の札（`SongStickerStyle`）。
 ///
 /// 🔴 **焼き込みと同じ絵を置く**（`SongStickerPainter.image`）。SwiftUI で組み直すと字の幅や影の付き方が
 /// 少しずつ違い、投稿した写真と作る画面で札の位置・大きさがずれる。動く物だけ上に重ねる:
@@ -69,7 +69,7 @@ struct SongStickerView: View {
     }
 }
 
-/// 曲のジャケットを読む（2026-10-28・曲の札に描く）。**新しい通信先を足さない**——曲の `artwork`
+/// 曲のジャケットを読む（曲の札に描く）。**新しい通信先を足さない**——曲の `artwork`
 /// （サーバーが曲と一緒に返す画像・`SongSticker.artworkURL`・https だけ）を読むだけ。
 /// 読めないときは nil（札は ♪ の四角）。読んだ絵は覚えておく（投稿の焼き込みでも同じ絵を使う）
 enum SongArtwork {
@@ -79,7 +79,7 @@ enum SongArtwork {
         init(_ image: UIImage) { self.image = image }
     }
 
-    // 2026-11-25 判断（Swift 6）: NSCache は Sendable と書かれていないが、Apple の文書で複数のスレッドから使ってよい。中身の出し入れだけなので `nonisolated(unsafe)` にする
+    // NSCache は Sendable と書かれていないが、Apple の文書で複数のスレッドから使ってよい。中身の出し入れだけなので `nonisolated(unsafe)` にする
     nonisolated(unsafe) private static let cache: NSCache<NSString, Box> = {
         let cache = NSCache<NSString, Box>()
         cache.countLimit = 8

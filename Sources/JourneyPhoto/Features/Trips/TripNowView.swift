@@ -122,7 +122,7 @@ struct TripNowView: View {
                 postButton.viewTypeBoundary()
             }
         }
-        // 型の境目（下の並びと、下に続く修飾子を分ける。札 #1068・`viewTypeBoundary`）
+        // 型の境目（下の並びと、下に続く修飾子を分ける・`viewTypeBoundary`）
         .viewTypeBoundary()
         .navigationTitle(L("旅のいま", "Trip now"))
         .navigationBarTitleDisplayMode(.inline)
@@ -521,8 +521,7 @@ struct TripNowView: View {
         }
     }
 
-    /// 前後の行の丸とつなぐ縦の線（2026-12-23 判断、札 #1055。前は行の間の横の線だけで、順に回る形が見えなかった）。
-    /// 行の背景に上半分と下半分を分けて描く。大きな文字や2行の名前で行が伸びても途切れない。丸は黒い地なので線が透けない
+    /// 前後の行の丸とつなぐ縦の線。行の背景に上半分と下半分を分けて描く。大きな文字や2行の名前で行が伸びても途切れない。丸は黒い地なので線が透けない
     private func timeline(_ links: TripNow.Links) -> some View {
         VStack(spacing: 0) {
             lineColor(links.above)

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 人の一覧の「名前で探す」の欄（板 39: 高さ 44・角 12・surface-2 の地・白 8% の縁）。
 /// 表示名と @ユーザー名で絞る（`ListIdentity.filter`）。親しい友達と、メッセージの「新しいメッセージ」で使う
-/// （2026-11-10 判断: 親しい友達の画面の中にあったものを部品に出した。写しを作らない）
+/// （写しを作らない）
 struct PeopleSearchField: View {
 
     @Binding var query: String
@@ -38,7 +38,7 @@ struct PeopleSearchField: View {
         }
         .padding(.horizontal, 14)
         .frame(height: WebTheme.minTapTarget)
-        // v2: 入力欄の地は surface-2（#161617）・縁は白 8%（板 CloseFriends・Components 02）
+        // v2: 入力欄の地は surface-2・縁は白 8%（板 CloseFriends・Components 02）
         .background(WebTheme.sheet, in: RoundedRectangle(cornerRadius: JPRadius.field))
         .overlay(RoundedRectangle(cornerRadius: JPRadius.field).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
     }

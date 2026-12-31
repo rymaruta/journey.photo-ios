@@ -2,13 +2,8 @@ import SwiftUI
 import AVFoundation
 import UIKit
 
-/// ストーリーの中身。**写真とは限らない。**
-///
-/// Web 版は写真と動画の両方を受ける（`api-user/src/stories.ts` の
-/// `mediaType === "video"`・`StoriesBar` の `accept="image/*,video/mp4,…"`）。
-/// アプリは `isVideo` を復号していながらどこでも見ておらず、
-/// **誰かが Web から動画を上げると、アプリでは真っ黒のまま**だった
-/// （`RemoteImage` が mp4 を画像として読もうとして失敗する）。
+/// ストーリーの中身。**写真とは限らない**（Web は動画も上げられる・`api-user/src/stories.ts` の `mediaType === "video"`）。
+/// 動画を `RemoteImage` に渡すと真っ黒になる
 struct StoryMedia: View {
 
     let story: Story
@@ -16,8 +11,7 @@ struct StoryMedia: View {
     var isMuted = false
     /// 止める。長押し・メニュー・シートの間、動画も止まる
     var isPaused = false
-    /// 動画が鳴り終わった（写真には来ない。写真は閲覧画面の時計が送る）。
-    /// OS の知らせの受け手（別の糸）から渡して呼ぶので、メインアクタの `@Sendable`（2026-11-25 Swift 6）
+    /// 動画が鳴り終わった（写真には来ない。写真は閲覧画面の時計が送る）。OS の知らせの受け手（別の糸）から渡して呼ぶので、メインアクタの `@Sendable`
     var onEnded: (@MainActor @Sendable () -> Void)? = nil
     /// 写真の読み込みが片付いた（出た＝true・出せない＝false）。
     /// 動画には出どころが無いので呼ばない
@@ -75,7 +69,7 @@ private struct StoryVideo: View {
     @State private var failWatch: Task<Void, Never>?
 
     var body: some View {
-        // 2026-10-16 判断: **`VideoPlayer` をやめ、層（`AVPlayerLayer`）を `.resizeAspectFill` で敷く**
+        // **`VideoPlayer` をやめ、層（`AVPlayerLayer`）を `.resizeAspectFill` で敷く**
         // （`StoryVideoSurface`）。`VideoPlayer` は縦横比のまま収める（`.resizeAspect`）ので、
         // 縦長でない動画の上下・左右に黒い帯が出て、写真のように画面いっぱいにならなかった
         // （板 StoryViewer は `object-fit: cover`）。再生の操作盤も出ない（送る・止めるは閲覧画面の指で）
@@ -195,10 +189,8 @@ private struct StoryVideo: View {
             .onChange(of: isMuted) { _, muted in
                 player?.isMuted = muted
             }
-            // **左を押して頭から見直すときは、動画も 0 へ戻す。** 時計だけ戻して
-            // 動画は続きから鳴っていた
-            // **読めなかった動画は終わりを知らせ直す。** 見直しで閲覧画面は控えていた終わりを
-            // 捨てる。読めない動画は二度と終わりを知らせないので、そのままだと進まなかった
+            // **左を押して頭から見直すときは、動画も 0 へ戻す。**
+            // **読めなかった動画は終わりを知らせ直す**（見直しで閲覧画面は控えていた終わりを捨てるので、そのままだと進まない）
             .onChange(of: restartToken) { _, _ in
                 switch StoryPlayback.restartAction(mediaFailed: player?.currentItem?.status == .failed) {
                 case .reportEnd:
@@ -258,14 +250,10 @@ struct StoryVideoSurface: UIViewRepresentable {
     }
 }
 
-/// 次の動画の**先読み**（2026-10-16）。閲覧画面が次の動画の再生器を1つだけ作っておき、
-/// その動画を出すとき `StoryVideo` が受け取る——押してから読み始めると、動画の1本目の数秒が黒いまま待った。
+/// 次の動画の**先読み**。閲覧画面が次の動画の再生器を1つだけ作っておき、その動画を出すとき `StoryVideo` が受け取る。
 ///
-/// **重くしすぎない。** 持つのは1つだけ（次を頼むと前のは捨てる）・先に読む長さは
-/// `bufferSeconds` 秒まで・鳴らさない（作るだけで `play()` しない）。閉じたら捨てる（`clear`）
-///
-/// **メインアクタに置く**（2026-11-25 判断・Swift 6。`MusicPreviewPlayer` と同じ）。触るのは画面（`onAppear`・`.task`）からだけで、
-/// 前から常にメインスレッドで動いていた
+/// **重くしすぎない。** 持つのは1つだけ（次を頼むと前のは捨てる）・先に読む長さは `bufferSeconds` 秒まで・鳴らさない。
+/// 閉じたら捨てる（`clear`）
 @MainActor
 final class StoryVideoPreloader {
 
@@ -323,10 +311,8 @@ struct StoryThumb: View {
                 .background(WebTheme.surface, in: Circle())
                 .accessibilityLabel(L("動画のストーリー", "Video story"))
         } else {
-            // 🔴 **輪の大きさまで縮めて読む**（2026-10-31 判断・札 #429 アプリ 2）。写真は原寸（長い辺 1920px・
-            // 展開すると1枚 約 11MB）で、輪が並ぶと枚数ぶん原寸の画素を持っていた。縦横比を持たないので、
-            // 3:1 までの横長・縦長でも輪の写真（54pt）を覆える大きさで読む（`StoryThumbnailSize`）。
-            // 読み込み中の輪・失敗の記号・自動の1回の読み直し・0.15 秒の淡い出は `RemoteImage` と同じ
+            // 🔴 **輪の大きさまで縮めて読む**（原寸のまま展開すると1枚 約 11MB）。縦横比を持たないので、
+            // 3:1 までの横長・縦長でも輪の写真を覆える大きさで読む（`StoryThumbnailSize`）
             DownsampledRemoteImage(url: story.imageURL, contentMode: .fill,
                                    assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
                                    appearAnimation: .easeOut(duration: 0.15))
@@ -357,12 +343,11 @@ struct StoryPoster: View {
             }
             .accessibilityLabel(L("動画のストーリー", "Video story"))
         } else if !downsamples {
-            // `.fill` の絵は枠より大きい寸法を申告するので、透明な枠に重ねる（2026-10-31 までの形）
+            // `.fill` の絵は枠より大きい寸法を申告するので、透明な枠に重ねる
             Color.clear.overlay { RemoteImage(url: story.imageURL) }
                 .clipped()
         } else {
-            // `.fill` の絵は枠より大きい寸法を申告するので、透明な枠に重ねる。
-            // 枠の大きさまで縮めて読む（`StoryThumb` と同じ理由・2026-10-31 札 #429）
+            // `.fill` の絵は枠より大きい寸法を申告するので、透明な枠に重ねる。枠の大きさまで縮めて読む（`StoryThumb` と同じ理由）
             Color.clear.overlay {
                 DownsampledRemoteImage(url: story.imageURL, contentMode: .fill,
                                        assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
@@ -373,7 +358,7 @@ struct StoryPoster: View {
     }
 }
 
-/// ストーリーの輪・四角いサムネを縮めて読むときの見込み（2026-10-31 判断・札 #429 アプリ 2）。
+/// ストーリーの輪・四角いサムネを縮めて読むときの見込み（札 #429 アプリ 2）。
 ///
 /// ストーリーは縦横比を持たない（`Story` に寸法が無い）ので、**長い辺 ÷ 短い辺がこの比までの写真なら、
 /// 横長でも縦長でも枠を覆える**大きさで読む（`DownsampledImageSize.pixels(filling:assumedRatioLimit:)`）。

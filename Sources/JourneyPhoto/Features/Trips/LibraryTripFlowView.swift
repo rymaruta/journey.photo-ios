@@ -19,7 +19,7 @@ struct LibraryTripFlowView: View {
     /// 選んだ写真を整えたもの（読めたぶん・旅の並び）。渡してから閉じる
     let onDone: ([ImagePreparer.Prepared], LibraryTrip) -> Void
     /// 旅が見つからなかったときの「1枚ずつ投稿する」。呼び手に知らせてから閉じる（投稿の画面は閉じきってから
-    /// 呼び手が開く・2026-11-12）。無ければその一手を出さない
+    /// 呼び手が開く）。無ければその一手を出さない
     let onPostSingly: (() -> Void)?
 
     /// - Parameter preloaded: 棚が読んだ写真の要約（`DeviceTripShelfStore.shots`）。渡せばライブラリを読み直さない
@@ -48,10 +48,8 @@ struct LibraryTripFlowView: View {
                         }
                     })
                 } else {
-                    // 2026-11-25 判断（審査 5.1.1(iv) の差し戻し・札 #604）: まだ聞いていなければ、**開いたらすぐ iOS の
-                    // 許可の画面を出す**。前は自前の説明に「写真へのアクセスを許可」と「あとで」を置き、審査で
-                    // 「進むボタンを『許可』と呼ばない・あとで閉じて先送りさせない」と差し戻された。説明の文は
-                    // iOS の確認の後ろに残す（何に使うかは読める）。断られたら「設定を開く」だけを出す
+                    // まだ聞いていなければ、**開いたらすぐ iOS の許可の画面を出す**。**審査の決まり**: 自前の説明の「進む」ボタンを
+                    // 「許可」と呼ばない・「あとで」で先送りさせない。断られたら「設定を開く」だけを出す
                     LibraryTripIntroView(status: model.status)
                         .task {
                             if PhotoAccessAsk.asksOnAppear(model.status) { await model.requestAccess() }
@@ -63,7 +61,7 @@ struct LibraryTripFlowView: View {
                 if phase == .active { model.refreshStatus() }
             }
             .toolbar {
-                // 閉じるはほかのシートと同じ左上の「閉じる」（2026-11-13 owner 承認・#187。前は × の印）
+                // 閉じるはほかのシートと同じ左上の「閉じる」
                 ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
             }
         }
@@ -105,12 +103,8 @@ final class LibraryTripModel: ObservableObject {
         failedAt = [:]
     }
 
-    /// 端末の一冊が**もう引いた**地名と時間帯を、この流れの控えに写す。
-    ///
-    /// 🔴 **写さないと、同じ場所を Apple の地図にもう一度聞く**（2026-10-17）。棚は一冊につき1回と
-    /// 約束しているのに、「この旅の写真を投稿する」が流れの側で知らないので聞き直し、答えが返るまで
-    /// 日の切り方が目安のまま残る。時間帯が分かっているときだけ写す——地名だけ覚えると、
-    /// この流れは「もう知っている」と見なして時間帯を引きに行かなくなる。
+    /// 端末の一冊が**もう引いた**地名と時間帯を、この流れの控えに写す（写さないと Apple の地図にもう一度聞く）。
+    /// 🔴 時間帯が分かっているときだけ写す——地名だけ覚えると、「もう知っている」と見なして時間帯を引きに行かなくなる。
     /// 流れが先に覚えていた分は上書きしない
     func adoptDevicePlace(of trip: LibraryTrip, names shelfNames: [String: String], zones: [String: String]) {
         guard let center = trip.center else { return }
@@ -134,7 +128,7 @@ final class LibraryTripModel: ObservableObject {
 
     func requestAccess() async {
         status = await PhotoLibrary.requestAccess()
-        // 許したら、マイページの端末の写真の一冊も後ろで読み始める（2026-10-16）
+        // 許したら、マイページの端末の写真の一冊も後ろで読み始める
         DeviceTripShelfStore.shared.startIfAllowed()
     }
 
@@ -144,7 +138,7 @@ final class LibraryTripModel: ObservableObject {
     }
 
     /// ライブラリを読んで旅を探す。**一度だけ**（一覧へ戻るたびに読み直さない）
-    // 自分の投稿は旅を探すのと並べて読む（`async let`・別の仕事）ので @Sendable（2026-11-25 Swift 6）
+    // 自分の投稿は旅を探すのと並べて読む（`async let`・別の仕事）ので @Sendable
     func load(myPhotos: @escaping @Sendable () async -> [Photo]) async {
         guard !loaded, !isLoading, PhotoLibrary.canRead(status) else { return }
         isLoading = true
@@ -211,8 +205,7 @@ final class LibraryTripModel: ObservableObject {
             let place = await PhotoLibrary.place(near: coords)
             if let zone = place.timeZone {
                 Self.knownZones[key] = zone
-                // 撮った土地の時間帯が分かった: その旅の日を切り直す（2026-10-07 判断）。
-                // **分かっている時間帯を全部渡す**——旅の代表点の時間帯が日の代表点より先
+                // 撮った土地の時間帯が分かった: その旅の日を切り直す。**分かっている時間帯を全部渡す**——旅の代表点の時間帯が日の代表点より先
                 trips = LibraryTrips.applyingZones(trips, zones: Self.knownZones)
             }
             if let name = place.name {
@@ -229,8 +222,7 @@ final class LibraryTripModel: ObservableObject {
 /// 写真へのアクセスの説明（許可がまだ決まっていない・断られたとき）。
 /// **写真の無い画面**なので主ボタンは真鍮の塗りに墨。
 ///
-/// 2026-11-12 判断（案「投稿まわりのデザイン」04）: 上に真鍮の眉「端末の写真から」、説明の3点は 15 の text-2。
-/// 断られたときは、何が起きているかを危険の色の一言（13・丸に！）で言う（灰の注記にしない）
+/// 上に真鍮の眉「端末の写真から」、説明の3点は 15 の text-2。断られたときは、何が起きているかを危険の色の一言（13・丸に！）で言う（灰の注記にしない）
 struct LibraryTripIntroView: View {
 
     @Environment(\.openURL) private var openURL
@@ -250,7 +242,7 @@ struct LibraryTripIntroView: View {
                     .foregroundStyle(WebTheme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                // 2026-12-10 判断（長い説明の移し先）: 棚の札と同じ3点（`DeviceTripText`）を使い、細かい点はポリシーへ
+                // 棚の札と同じ3点（`DeviceTripText`）を使い、細かい点はポリシーへ
                 VStack(alignment: .leading, spacing: 18) {
                     point("iphone", DeviceTripText.introPrivacy)
                     point("location", DeviceTripText.introPlaceNames)
@@ -311,7 +303,7 @@ struct LibraryTripIntroView: View {
     }
 }
 
-/// 写真の許可をいつ尋ねるか（2026-11-25・審査 5.1.1(iv) の差し戻し・札 #604）。
+/// 写真の許可をいつ尋ねるか（審査 5.1.1(iv) の差し戻し）。
 ///
 /// 自前の説明の画面に「許可」「あとで」を置かない。**まだ聞いていなければ、画面が開いたらすぐ iOS の確認を出す**。
 /// 一度決まった（許した・一部だけ・断った）ら、もう尋ねない（断られたら設定のアプリへの案内だけ）

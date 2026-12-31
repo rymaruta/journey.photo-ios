@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 「長押しでほかの反応」の案内（板 P41StoryViewNew・2026-12-27）。**この端末で1回だけ**、♡ の上に数秒出す
+/// 「長押しでほかの反応」の案内（板 P41StoryViewNew）。**この端末で1回だけ**、♡ の上に数秒出す
 enum StoryReactionHint {
 
     static var text: String { L("長押しでほかの反応", "Hold for more reactions") }
