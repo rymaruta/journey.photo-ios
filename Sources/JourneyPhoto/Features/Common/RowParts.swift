@@ -15,8 +15,8 @@ struct RowChevron: View {
 
 extension View {
     /// 行の区切りの細い線
-    func hairline(_ edge: VerticalAlignment) -> some View {
-        overlay(alignment: Alignment(horizontal: .center, vertical: edge)) {
+    func hairline(_ edge: Alignment) -> some View {
+        overlay(alignment: edge) {
             Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
         }
     }

@@ -8,13 +8,23 @@ import SwiftUI
 struct ErrorBanner: View {
     var title: String?
     let message: String
+    var retry: (() -> Void)?
     /// 読み直している最中（「もう一度試す」を止める。続けて押すと古い答えが新しい答えを上書きする）
     var isBusy = false
     /// 「もう一度」をガラスの札にする（ストーリーの閲覧画面）
     var glassRetry = false
     /// 「もう一度試す」の道しるべ（UI テスト）。渡さなければ付けない
     var retryIdentifier: String?
-    var retry: (() -> Void)?
+
+    init(title: String? = nil, message: String, isBusy: Bool = false, glassRetry: Bool = false,
+         retryIdentifier: String? = nil, retry: (() -> Void)? = nil) {
+        self.title = title
+        self.message = message
+        self.isBusy = isBusy
+        self.glassRetry = glassRetry
+        self.retryIdentifier = retryIdentifier
+        self.retry = retry
+    }
 
     /// 説明が一文だけのときの、どうなっているかの決まった一文
     static var defaultMessage: String {
@@ -110,19 +120,32 @@ struct JPStateIcon: View {
 ///
 /// 並びは、画面に合う印（`icon`。狭い段の中だけ nil）→ 何が無いか（任意）→ どうすれば埋まるか → 押せる一手（任意）
 struct EmptyState: View {
-    var icon: String? = JPStateIcon.empty
+    var icon: String?
     var title: String?
     let message: String
     var actionTitle: String?
+    var action: (() -> Void)?
     /// 一手のボタンの道しるべ（UI テストが名指しで探す。ホームの `home.emptyAction`）。画面ごとに空の状態を書き直さず、この部品に名前だけ渡せるようにした
     var actionIdentifier: String?
     /// 一手のボタンの読み上げの補足（別のタブへ移るときなど）
     var actionHint: String?
     /// 一手のボタンの形（既定は真鍮の塗り。その画面の主な操作でないときは線の形を渡す）
     var actionLook: JPPillStyle = .main(onPhoto: false)
-    var action: (() -> Void)?
     /// 置いた側が `.disabled` にしたら、一手のボタンも薄くする（濃いまま押しても何も起きない、を作らない）
     @Environment(\.isEnabled) private var isEnabled
+
+    init(icon: String? = JPStateIcon.empty, title: String? = nil, message: String, actionTitle: String? = nil,
+         actionIdentifier: String? = nil, actionHint: String? = nil, actionLook: JPPillStyle = .main(onPhoto: false),
+         action: (() -> Void)? = nil) {
+        self.icon = icon
+        self.title = title
+        self.message = message
+        self.actionTitle = actionTitle
+        self.actionIdentifier = actionIdentifier
+        self.actionHint = actionHint
+        self.actionLook = actionLook
+        self.action = action
+    }
 
     var body: some View {
         StateLayout {

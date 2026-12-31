@@ -214,7 +214,10 @@ struct PassSettingsView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            RowChevron(font: .system(size: JPRowStyle.chevronSize, weight: .semibold), color: Color.white.opacity(JPRowStyle.chevronOpacity))
+            Image(systemName: "chevron.right")
+                .font(.system(size: JPRowStyle.chevronSize, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(JPRowStyle.chevronOpacity))
+                .accessibilityHidden(true)
         }
         // 設定の行と同じ端（左右 14・上下 13）。
         .padding(.horizontal, 14)
