@@ -1831,7 +1831,8 @@ struct PhotoDetailView: View {
         guard !preparingThreads, let url = target.detailImageURL,
               PhotoDetailRules.showsSocialCard(ownerId: PhotoOwnership.ownerId(of: target), me: auth.userId,
                                                shareable: CollectionScreen.isShareable(target)) else { return }
-        let link = PhotoLink.shortURL(photoId: target.id) ?? shareURL(for: current)
+        // 日常は一覧に無いので、8文字の短いリンクでは開けない。長い方にする
+        let link = (target.isDaily ? nil : PhotoLink.shortURL(photoId: target.id)) ?? shareURL(for: current)
         preparingThreads = true
         // 読んでいる間を見せる（メニューが閉じて数秒何も起きないと、押し直しを誘う）
         actionNotice = L("写真を読み込んでいます…", "Loading the photo…")
