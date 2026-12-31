@@ -717,6 +717,15 @@ enum PreviewSession {
         #endif
     }
 
+    /// その自分の写真のうち、いいねの付いた枚数。`-JPPreviewMyLikes 14`（Debug のみ・札「人気」を出す）
+    static var myLikedCount: Int {
+        #if DEBUG
+        return max(0, UserDefaults.standard.integer(forKey: "JPPreviewMyLikes"))
+        #else
+        return 0
+        #endif
+    }
+
     static var seedsDraftsSample: Bool {
         #if DEBUG
         guard userId != nil,

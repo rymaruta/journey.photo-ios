@@ -254,12 +254,12 @@ struct UserProfileView: View {
                 // **端末にしか無い札は出さない**（`ProfileTab.tabs`）
                 // 札の行と中身は横に払っても切り替わる（マイページと同じ部品・2026-10-24 判断）。
                 // **地図の札の中身では払いを受けない**——地図を横に動かす操作とぶつかる（札の行では受ける）
-                // 2026-10-28 判断: 投稿の中身を左へ払えば地図へ入る（指に付いてくる）。地図から出るのは札の行の払いか札を押す
-                // 2026-11-13（#187・案 B「絵と字」）: マイページと同じ札の行（2つに等しく割る・印の下に名前・高さ 56）。
+                // 2026-10-28 判断: 中身を左へ払えば隣の札へ、その先で地図へ入る（指に付いてくる）。地図から出るのは札の行の払いか札を押す
+                // 2026-11-13（#187・案 B「絵と字」）: マイページと同じ札の行（札の数で等しく割る・印の下に名前・高さ 56）。
                 // 札の行と中身は横の量の箱（`tabPager`）を分け合い、どちらで払っても中身と線が指に付いてくる
-                ProfileTabBar(tabs: ProfileTab.tabs(isMe: false), selection: $tab,
+                ProfileTabBar(tabs: tabs, selection: $tab,
                               iconColumns: true, follow: tabPager.drag)
-                    .modifier(ProfileTabSwipe(tabs: ProfileTab.tabs(isMe: false), selection: $tab,
+                    .modifier(ProfileTabSwipe(tabs: tabs, selection: $tab,
                                               follow: tabPager.drag,
                                               willShow: { next in tabPager.willShow?(next) },
                                               probeTag: "row", yieldsToHorizontalScrollers: false))
@@ -271,7 +271,7 @@ struct UserProfileView: View {
                     }
 
                 // 最低の高さは「見えている高さ − 札の行と間」（いちばん下まで送っても札の行が上端に残る）
-                ProfileTabPager(tabs: ProfileTab.tabs(isMe: false), selection: $tab,
+                ProfileTabPager(tabs: tabs, selection: $tab,
                                 minHeight: ProfileTabScroll.minPageHeight(viewport: scrollHeight, visibleTop: visibleTop,
                                                                           rowHeight: tabRowHeight, spacing: JPSpace.m),
                                 swipeBlocked: [.map],
@@ -353,6 +353,18 @@ struct UserProfileView: View {
 
     @State private var shownPhotosMemo = DerivedMemo<ShownPhotosKey, [Photo]>()
 
+    /// 札「人気」の中身（公開の写真だけ・`ProfilePopular`）。写真が変わったときだけ並べ直す
+    private var popular: ProfilePopular {
+        let photos = shownPhotos
+        return popularMemo.value(for: photos) { ProfilePopular(photos) }
+    }
+
+    @State private var popularMemo = DerivedMemo<[Photo], ProfilePopular>()
+
+    private var tabs: [ProfileTab] {
+        ProfileTab.tabs(isMe: false, showsPopular: popular.showsTab(open: tab))
+    }
+
     struct ShownPhotosKey: Equatable {
         let photos: [Photo]
         let dropped: ModerationSnapshot
@@ -432,6 +444,8 @@ struct UserProfileView: View {
             // 相手のページでも「どこで撮ったか」を出す（モック11 と同じ並び）
             // シートの中でブロック／通報して閉じたら、格子も絞り直す（`onAppear` は来ない）
             MyPhotosMap(photos: shownPhotos, isMine: false, onSheetDismiss: { dropped = hidden.snapshot })
+        case .photos where tab == .popular:
+            ProfilePopularGrid(photos: popular.photos, isMine: false, opened: $openedPhoto)
         case .photos:
             LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
                 ForEach(shownPhotos) { photo in
