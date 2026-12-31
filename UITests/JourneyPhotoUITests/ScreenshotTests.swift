@@ -14932,8 +14932,8 @@ final class ScreenshotTests: JPUITestCase {
         let nearby = app.buttons["photo.nearby"].firstMatch
         var swipes = 0
         while !(nearby.exists && nearby.isHittable), swipes < 8 {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.68))   // 下の「ひとことの候補」より上
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)))
             Thread.sleep(forTimeInterval: 0.8)
             swipes += 1
         }
