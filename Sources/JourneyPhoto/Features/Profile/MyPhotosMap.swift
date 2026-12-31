@@ -1,26 +1,17 @@
 import SwiftUI
 import MapKit
 
-/// プロフィールの「マップ」（モック11）。
-///
-/// **渡された写真だけの地図。** 全員の写真はマップのタブにある。
-/// ここは「この人がどこで撮ったか」を見る場所。
+/// **渡された写真だけの地図。** 写真の詳細の「地図で見る」（その写真と近くの写真）が使う。
 ///
 /// 初期表示は `MapFraming` に任せる——世界全体を出さない（指示書 9-2）。
 struct MyPhotosMap: View {
 
     let photos: [Photo]
-    /// 自分の写真の地図か。**空のときの言い方が変わる**（`emptyMessage`）
-    let isMine: Bool
     /// 開いた写真に個別ページが在るか（`PhotoDetailView.fromPublicFeed`）。
     /// **写真ごとに決める**——写真の詳細の「地図で見る」から来たとき、
     /// 個別ページの無い自分の写真に共有を出さず、近くの公開写真には出す
     /// （`NearbyPhotos.fromPublicFeed`）
     var fromPublicFeed: (Photo) -> Bool = { _ in true }
-    /// ピンの一覧のシートを閉じた。**下の画面が絞り直す合図**——シートを
-    /// 閉じても下の画面に `onAppear` は来ない
-    var onSheetDismiss: () -> Void = {}
-
     @EnvironmentObject private var hidden: ModerationStore
     @State private var camera: MapCameraPosition = .automatic
     @State private var selected: MapPin?
@@ -43,21 +34,15 @@ struct MyPhotosMap: View {
         pinMemo.value(for: PinKey(photos: photos, dropped: dropped)) { MapPin.group(dropped?.visible(photos) ?? photos) }
     }
 
-    /// 空の地図の案内。🔴 **「投稿するときに場所を入れると」は本人にだけ言う**——
-    /// 人のページで、見ている人を投稿した人として扱っていた。ほかは地図のタブ
-    /// （`PhotoMapView`）と同じ言い方
-    nonisolated static func emptyMessage(isMine: Bool) -> String {
-        isMine
-            ? L("撮影地の分かる写真がありません。投稿するときに場所を入れると、ここに並びます。",
-                "No photos with a place yet. Add a place when you post.")
-            : L("撮影地の分かる写真がありません", "No photos with a place yet")
+    nonisolated static var emptyMessage: String {
+        L("撮影地の分かる写真がありません", "No photos with a place yet")
     }
 
     var body: some View {
         Group {
             if pins.isEmpty {
                 // **「地図が空」と「撮影地を書いていない」を分ける**
-                EmptyState(icon: nil, message: Self.emptyMessage(isMine: isMine))
+                EmptyState(icon: nil, message: Self.emptyMessage)
             } else {
                 Map(position: $camera) {
                     ForEach(pins) { pin in
@@ -85,7 +70,6 @@ struct MyPhotosMap: View {
                 .onAppear { frame() }
                 .sheet(item: $selected, onDismiss: {
                     dropped = hidden.snapshot
-                    onSheetDismiss()
                 }) { pin in
                     NavigationStack {
                         VisiblePhotos(photos: pin.photos) { photos in

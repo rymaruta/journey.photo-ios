@@ -7721,30 +7721,6 @@ final class ScreenshotTests: JPUITestCase {
         book.expectShelf(step: "nav-back", after: "「戻る」")
     }
 
-    /// **ほかの人の一冊**（札 #859）: 見本 `others`（`states` の4冊を人の棚として開く）。表紙の下に持ち主の行、送る・ストーリーは出さない。
-    /// 終わりの所の前と次の一冊は公開している一冊だけ（自分だけの「京都」を出さない）
-    func testCapturesOthersTripBook() {
-        let app = launchTrunk(["-JPPreviewTripShelf", "others"])
-        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
-        guard openBook(app, titled: "金沢") else { return XCTFail("一冊を開けない") }
-        Thread.sleep(forTimeInterval: 2)
-        XCTAssertTrue(app.buttons["trips.owner"].firstMatch.exists, "ほかの人の一冊に持ち主の行が無い")
-        XCTAssertFalse(app.buttons["trips.share"].firstMatch.exists, "ほかの人の一冊に「この一冊を送る」が出た")
-        XCTAssertFalse(app.buttons["trips.story"].firstMatch.exists, "ほかの人の一冊に「ストーリーに」が出た")
-        shoot(app, "34m-ほかの人の一冊")
-        let back = app.buttons["trips.backToShelf"].firstMatch
-        var pushes = 0
-        while !(back.exists && back.isHittable), pushes < 12 {
-            app.swipeUp()
-            Thread.sleep(forTimeInterval: 0.8)
-            pushes += 1
-        }
-        guard back.exists else { return XCTFail("終わりの所の「棚に戻る」が無い") }
-        let neighbors = app.buttons.matching(identifier: "trips.neighbor").allElementsBoundByIndex.map(\.label)
-        XCTAssertFalse(neighbors.contains { $0.contains("京都") }, "人の一冊で、自分だけの一冊を前と次に出した: \(neighbors)")
-        shoot(app, "34n-ほかの人の一冊（終わりの所）")
-    }
-
     /// 棚で、読み上げの題に `titled` を含む背を押して一冊を開く（数字の段が出るまで待つ）。
     ///
     /// 2026-12-09（Mac run 2247）: 前は題で絞った問い合わせ（`matching(NSPredicate(label CONTAINS))`）の `isHittable` を待ち、
@@ -14437,23 +14413,6 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "123d-地図で囲む（見えている範囲を選んだ）")
         let clear = app.buttons["tripCreate.map.clear"].firstMatch
         XCTAssertGreaterThanOrEqual(clear.frame.height, 44, "「やり直す」が 44pt 未満")
-    }
-
-    /// **ほかの人の旅を同じ順で旅行プランに**（2026-12-22・板 Trv7New）。一冊の下の帯から日付の段が開く
-    func testCapturesTripRouteCopy() {
-        let app = launchTrunk(["-JPPreviewTripShelf", "others"])
-        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
-        guard openBook(app, titled: "金沢") else { return XCTFail("一冊を開けない") }
-        let copy = app.buttons["trips.copyRoute"].firstMatch
-        guard expect(copy.waitForExistence(timeout: 10) && copy.isHittable, "「同じ順で旅行プランにする」", app) else { return }
-        XCTAssertGreaterThanOrEqual(copy.frame.height, 44, "「同じ順で旅行プランにする」が 44pt 未満")
-        waitUntilStill(copy)
-        shoot(app, "124a-ほかの人の一冊（同じ順で旅行プランにする）")
-        copy.tap()
-        let toDraft = app.buttons["tripCreate.toDraft"].firstMatch
-        guard expect(toDraft.waitForExistence(timeout: 20), "写した旅の日付の段", app) else { return }
-        waitUntilStill(toDraft)
-        shoot(app, "124b-同じ順の旅行プラン（日付）")
     }
 
     /// **途中で寄れる所**（2026-12-22・板 Mr1New）。見本の金沢のプランで、金沢城公園と千里浜の間の行の「途中に〇か所」を押し、

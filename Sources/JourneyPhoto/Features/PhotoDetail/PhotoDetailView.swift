@@ -2475,7 +2475,7 @@ struct PhotoDetailView: View {
     /// 無い写真では節ごと出さない**——「0枚」の見出しを置かない。
     ///
     /// 拾うのは読み込み済みの公開写真だけ（`NearbyPhotos.around`・通信しない）。
-    /// 「地図で見る」はこの写真と近くの写真だけの地図（`MyPhotosMap` を流用）
+    /// 「地図で見る」はこの写真と近くの写真だけの地図（`MyPhotosMap`）
     @ViewBuilder
     private var nearbySection: some View {
         if !nearby.isEmpty {
@@ -3466,7 +3466,7 @@ struct PhotoDetailView: View {
 
 /// 「地図で見る」の行き先: この写真と近くの写真だけの地図。
 ///
-/// 地図の部品はプロフィールの「マップ」（`MyPhotosMap`）をそのまま使う
+/// 地図の部品は `MyPhotosMap`
 /// ——初期の枠取り（`MapFraming`）もピンを押したときの一覧も同じでよい
 private struct NearbyMapScreen: View {
     let opened: Photo
@@ -3480,7 +3480,7 @@ private struct NearbyMapScreen: View {
     var body: some View {
         ScrollView {
             // 近くの写真は他人のものも混ざる（「投稿するときに…」と言わない）
-            MyPhotosMap(photos: [opened] + nearby, isMine: false, fromPublicFeed: { photo in
+            MyPhotosMap(photos: [opened] + nearby, fromPublicFeed: { photo in
                 NearbyPhotos.fromPublicFeed(photo, openedId: opened.id,
                                             openedFromPublicFeed: openedFromPublicFeed)
             })

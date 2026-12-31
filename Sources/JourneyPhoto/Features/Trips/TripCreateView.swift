@@ -33,24 +33,17 @@ struct TripCreateView: View {
     /// - `notice`: 日付の段の頭に出す1行（行きたい場所が上限より多く、上限まで選んだとき・`WishlistTripStart.overflowNotice`）
     /// - `start`: はじめから選んでおく出発日（「2027-08-07」）。写真の詳細の「旅行プランに入れる」が、写真のいちばん多い月の
     ///   週末を渡す（`VisitMonths.suggestedStart`・2026-12-14）。暦はその月で開き、変えられる
-    /// - `route`: ほかの人の旅と同じ順で作る（`TripRouteCopy`・2026-12-22）。渡したら `initial` は使わず、日の分け方と順番を変えない
     /// - `draftOwner`: 「旅行プランを作る」をふつうに開いた人。渡すと、途中で閉じた続きから始め、選んだ物を端末に残す（`TripCreateDraftStore`）
     init(plans: TripPlansModel, initial: [TripDraft.Place] = [], startAtDates: Bool = false, notice: String? = nil,
-         start: String? = nil, route: TripRouteCopy.Route? = nil,
-         draftOwner: String? = nil, onSaved: @escaping (String) -> Void) {
+         start: String? = nil, draftOwner: String? = nil, onSaved: @escaping (String) -> Void) {
         self.plans = plans
         self.onSaved = onSaved
         self.draftOwner = draftOwner
-        let model: TripCreateModel
-        if let route {
-            model = TripCreateModel(route: route)
-        } else {
-            model = TripCreateModel(initial: initial)
-        }
-        if let notice { model.startNotice = notice }
+        let model = TripCreateModel(initial: initial)
+        model.startNotice = notice
         model.start = start
         _model = StateObject(wrappedValue: model)
-        _showDates = State(initialValue: startAtDates && model.count > 0)
+        _showDates = State(initialValue: startAtDates && !initial.isEmpty)
     }
 
     var body: some View {
@@ -208,8 +201,7 @@ struct TripCreateDatesStep: View {
                     .foregroundStyle(WebTheme.text3)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text(model.routeDayCount.map(TripRouteCopy.pickHint)
-                     ?? L("出発の日を押し、続けて帰着の日を押してください", "Tap the day you leave, then the day you return."))
+                Text(L("出発の日を押し、続けて帰着の日を押してください", "Tap the day you leave, then the day you return."))
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.text3)
             }
@@ -563,12 +555,11 @@ struct TripCreateDraftStep: View {
                         .accessibilityIdentifier("tripCreate.title")
                     // 並べた理由（入っていないものは「入っていません」）。細かい点は使い方へ（2026-12-10）
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(model.isRoute ? TripRouteCopy.explanation : TripDraft.explanation)
+                        Text(TripDraft.explanation)
                             .font(JPFont.caption)
                             .foregroundStyle(WebTheme.text3)
                             .fixedSize(horizontal: false, vertical: true)
-                        // 写した旅は近い順に並べ直さないので、並べ方の説明へは飛ばさない
-                        if !model.isRoute { MoreInfoLink(TripDraft.explanationMoreInfo) }
+                        MoreInfoLink(TripDraft.explanationMoreInfo)
                     }
                 }
 
@@ -580,7 +571,7 @@ struct TripCreateDraftStep: View {
                 }
 
                 ForEach(Array(days.enumerated()), id: \.offset) { di, day in
-                    daySection(di, day, in: days, start: dates.start, end: dates.end,
+                    daySection(di, day, start: dates.start, end: dates.end,
                                numbers: numbers.indices.contains(di) ? numbers[di] : [])
                 }
             }
@@ -620,8 +611,7 @@ struct TripCreateDraftStep: View {
         }
     }
 
-    private func daySection(_ di: Int, _ day: [TripDraft.Place], in days: [[TripDraft.Place]],
-                            start: String?, end: String?, numbers: [Int]) -> some View {
+    private func daySection(_ di: Int, _ day: [TripDraft.Place], start: String?, end: String?, numbers: [Int]) -> some View {
         let ymd = TripPlanText.dayDate(index: di, day: TripDay(), start: start, end: end)
         let spots = day.compactMap { place -> OfficialSpot? in
             guard case .spot(let id, _) = place.item else { return nil }
@@ -645,11 +635,10 @@ struct TripCreateDraftStep: View {
                         .foregroundStyle(WebTheme.text3)
                         .frame(maxWidth: .infinity, minHeight: JPHeight.row, alignment: .leading)
                 }
-                // 写した旅は同じ日に同じ場所が2度あることがある（間に別の場所をはさんだとき）ので、位置で見分ける
-                ForEach(Array(day.enumerated()), id: \.offset) { ii, place in
+                ForEach(Array(day.enumerated()), id: \.element.id) { ii, place in
                     if ii > 0 { Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline) }
                     row(place, number: numbers.indices.contains(ii) ? numbers[ii] : ii + 1) {
-                        model.remove(day: di, item: ii, from: days)
+                        model.remove(place.id)
                     }
                 }
             }

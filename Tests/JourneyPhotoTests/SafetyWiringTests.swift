@@ -120,18 +120,22 @@ final class SafetyWiringTests: XCTestCase {
         XCTAssertTrue(button.contains("DownsampledRemoteImage.removeAllMemory()"), "控えを空にしても縮めた絵が残る")
     }
 
-    /// 人のページは公開写真だけの口（`othersSummary`・`othersShelf`）を、ブロックの印つきで通す。
+    /// 人のページは公開写真だけの口（`othersSummary`）を、ブロックの印つきで通す。
     /// 写真の一覧（`model.photos`）から直に作らない
     func testUserProfileWiresPublicOnlyRecord() throws {
         let user = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         // 2026-10-28: 計算は控え（`OthersTravelMemo`）を通す。控えの中は同じ公開写真だけの口
         XCTAssertTrue(user.contains("travelMemo.othersSummary(shownPhotos, blocked: isBlocked)"))
-        XCTAssertTrue(user.contains("travelMemo.othersShelf(shownPhotos, blocked: isBlocked)"))
         let memo = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabPager.swift")
         XCTAssertTrue(memo.contains("ProfileTravelRecord.othersSummary(photos, blocked: blocked)"))
-        XCTAssertTrue(memo.contains("ProfileTravelRecord.othersShelf(photos, blocked: blocked)"))
         XCTAssertFalse(user.contains("TravelDistance.total(of: model.photos)"), "限定の写真まで数える")
-        XCTAssertFalse(user.contains("TripBook.shelfTrips(from: model.photos)"), "限定の写真まで束ねる")
+        // 🔴 旅の一冊、棚、地図、旅の記録の画面は本人だけのもの（2026-12-31 owner）。人のページから開けない
+        let code = AppSources.droppingCommentLines(user)
+        for part in ["TripBook", "TripShelf", "MyPhotosMap", "TravelRecordScreen", "TravelRecordSection", ".shelfTrips("] {
+            XCTAssertFalse(code.contains(part), "人のページが \(part) を使っている")
+        }
+        XCTAssertTrue(user.contains("TravelSummaryCard(summary: summary, isMine: false)"))
+        XCTAssertTrue(user.contains("if ProfileTab.tabs(isMe: false).count > 1 {"), "札が1つでも札の行を出す")
     }
 
     private func slice(_ text: String, from start: String, to end: String,
@@ -343,10 +347,9 @@ final class SafetyWiringTests: XCTestCase {
         XCTAssertFalse(view.contains("@ObservedObject private var deviceTrips"), "マイページ全体が端末の一冊を見張っている")
         XCTAssertTrue(view.contains("private struct MyPageTripsShelf: View {\n    @ObservedObject var deviceTrips: DeviceTripShelfStore"))
         XCTAssertTrue(view.contains("MyPageTripsShelf(deviceTrips: deviceTrips,"))
-        XCTAssertTrue(view.contains("PreviewSession.hidesDeviceTrips || PreviewSession.showsShelfAsOthers ? [] : store.books(posted: posted, isMine: true)"),
-                      "人の棚（見本）と旅が無いときの見本に端末の旅を出している")
+        XCTAssertTrue(view.contains("PreviewSession.hidesDeviceTrips ? [] : store.books(posted: posted, isMine: true)"),
+                      "旅が無いときの見本に端末の旅を出している")
         let preview = try AppSources.text("Sources/JourneyPhoto/Core/Auth/PreviewTripShelf.swift")
-        XCTAssertTrue(preview.contains("static var showsShelfAsOthers: Bool { tripShelfMode == \"others\" }"))
         XCTAssertTrue(preview.contains("#else\n        return nil"), "見本の切り替えが Release でも効く")
     }
 

@@ -10,7 +10,7 @@ import Foundation
 /// - 題も文も曲も無い縦長の写真が続くときだけ2枚を横に並べる。**2枚並びは続けて1段まで**（`slots`）
 /// - 上のバーの地と題は、表紙の字の塊が上に届く少し前から透明度だけで出す（`barOpacity`）
 /// - 送っている間は、上にいまの日の表示を出す。日の見出しが近い間と、終わりの所では出さない（`pillDay`）
-/// - 終わりの所の前と次の一冊は、棚の並び（撮った順）の前後。人の一冊では公開しているものだけ（`neighbors`）
+/// - 終わりの所の前と次の一冊は、棚の並び（撮った順）の前後（`neighbors`）
 enum TripBookReading {
 
     // MARK: - 表紙の題
@@ -436,14 +436,11 @@ enum TripBookReading {
             : L("同じ旅で撮った写真から、自動でまとまった一冊です", "Put together from photos of the same trip")
     }
 
-    /// 前と次の一冊。棚の本を**撮った順**（期間の始まりの古い順）に並べた前後。
-    /// **人の一冊では、公開している一冊だけ**（自分だけの一冊・端末の一冊は飛ばす）。今の一冊が無ければどちらも nil
-    static func neighbors(of id: String, in books: [TripBookshelf.Book],
-                          isMine: Bool) -> (previous: TripBookshelf.Book?, next: TripBookshelf.Book?) {
+    /// 前と次の一冊。棚の本を**撮った順**（期間の始まりの古い順）に並べた前後。今の一冊が無ければどちらも nil
+    static func neighbors(of id: String, in books: [TripBookshelf.Book]) -> (previous: TripBookshelf.Book?, next: TripBookshelf.Book?) {
         let shown = books
             // 旅行プランの白い本には開く一冊の頁が無い
             .filter { !$0.isPlan }
-            .filter { isMine || ($0.id == id) || (!$0.isPrivate && !$0.isDevice) }
             .sorted { a, b in a.start != b.start ? a.start < b.start : a.id < b.id }
         guard let index = shown.firstIndex(where: { $0.id == id }) else { return (nil, nil) }
         return (index > 0 ? shown[index - 1] : nil, index + 1 < shown.count ? shown[index + 1] : nil)
