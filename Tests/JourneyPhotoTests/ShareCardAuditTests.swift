@@ -135,6 +135,8 @@ final class ShareCardAuditTests: XCTestCase {
     }
 
     struct Measure {
+        /// 書き出した画像の大きさ
+        var size = CGSize.zero
         var box: CGRect?
         var unsafePixels = 0
         var unsafeBox: CGRect?
@@ -233,8 +235,10 @@ final class ShareCardAuditTests: XCTestCase {
         let decodeSeconds = lap()
         XCTAssertEqual(a.width, b.width); XCTAssertEqual(a.height, b.height)
         let width = a.width, height = a.height
-        let safe = ShareCardSafeArea.rect(ratio: ratio, width: CGFloat(width))
+        // 帯の型は横長の写真で画像が低くなるので、書き出した実際の大きさで安全域を決める
+        let safe = ShareCardSafeArea.rect(width: CGFloat(width), height: CGFloat(height), isStory: ratio == .story)
         var m = Measure()
+        m.size = CGSize(width: width, height: height)
         m.renderSeconds = renderSeconds
         m.decodeSeconds = decodeSeconds
         let diff = partDiff(a, b, safe: safe)
@@ -359,7 +363,7 @@ final class ShareCardAuditTests: XCTestCase {
                     count += 1
                     spent.render += m.renderSeconds; spent.decode += m.decodeSeconds
                     spent.diff += m.diffSeconds; spent.contrast += m.contrastSeconds
-                    let width: CGFloat = 1080, height = 1080 / CGFloat(ratio.rawValue)
+                    let width = m.size.width, height = m.size.height
                     let label = "\(style.rawValue) \(ratio) \(contentName) \(photoName)"
                     let edges = m.box.map { ShareCardSafeArea.edgeDistances(of: $0, width: width, height: height) } ?? []
                     let edgeText = edges.map(Self.percent).joined(separator: " ")
