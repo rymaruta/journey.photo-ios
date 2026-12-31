@@ -317,7 +317,6 @@ enum ProfileTabMotion {
 ///   中身（`ProfileTabPager`）に加え、マイページ・人のページの札の行も同じ箱（`tabPager.drag`）を渡す——
 ///   札の行の上で払っても中身と線が指に付いてくる（2026-11-13 #187 案 B。線は `ProfileTabColumnRow` が見張る）。
 ///   渡さない札の行（`ProfileTabSection` の字の札・フォロー一覧など）は、離したときに替わる
-///
 struct ProfileTabSwipe<Tab: PagedTab>: ViewModifier {
 
     let tabs: [Tab]

@@ -3467,7 +3467,6 @@ struct PhotoDetailView: View {
 /// 「地図で見る」の行き先: この写真と近くの写真だけの地図。
 ///
 /// 地図の部品は `MyPhotosMap`
-/// ——初期の枠取り（`MapFraming`）もピンを押したときの一覧も同じでよい
 private struct NearbyMapScreen: View {
     let opened: Photo
     let nearby: [Photo]
@@ -3479,7 +3478,6 @@ private struct NearbyMapScreen: View {
 
     var body: some View {
         ScrollView {
-            // 近くの写真は他人のものも混ざる（「投稿するときに…」と言わない）
             MyPhotosMap(photos: [opened] + nearby, fromPublicFeed: { photo in
                 NearbyPhotos.fromPublicFeed(photo, openedId: opened.id,
                                             openedFromPublicFeed: openedFromPublicFeed)

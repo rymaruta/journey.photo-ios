@@ -50,6 +50,7 @@ struct TripBookView: View {
     @StateObject private var dayWords = DayWordsModel()
     /// 書く、直すシートで開いている日
     @State private var editingWords: DayWordsEdit?
+
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {

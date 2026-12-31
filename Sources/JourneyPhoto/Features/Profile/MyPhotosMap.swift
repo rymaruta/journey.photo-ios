@@ -12,6 +12,7 @@ struct MyPhotosMap: View {
     /// 個別ページの無い自分の写真に共有を出さず、近くの公開写真には出す
     /// （`NearbyPhotos.fromPublicFeed`）
     var fromPublicFeed: (Photo) -> Bool = { _ in true }
+
     @EnvironmentObject private var hidden: ModerationStore
     @State private var camera: MapCameraPosition = .automatic
     @State private var selected: MapPin?
