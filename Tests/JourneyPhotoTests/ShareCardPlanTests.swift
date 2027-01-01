@@ -134,6 +134,11 @@ final class ShareCardPlanTests: XCTestCase {
                         XCTAssertGreaterThan(x, max(plan.name.map(\.maxX).max() ?? 0, plan.username?.maxX ?? 0), label)
                         XCTAssertLessThan(x, pin.minX, label)
                     }
+                    // 撮影情報の間の線も安全域の中（1px でも出ると、ストーリーの返信欄の帯に入る）
+                    if !plan.infoDividerXs.isEmpty {
+                        let safe = ShareCardSafeArea.rect(width: 1080, height: height, isStory: ratio == .story)
+                        XCTAssertLessThanOrEqual(plan.infoCenterY + ShareCardBandPlan.infoDividerHalf, safe.maxY, "撮影情報の線 \(label)")
+                    }
                     for (index, x) in plan.infoDividerXs.enumerated() {
                         XCTAssertGreaterThan(x, plan.info[index].line.maxX + 10, label)
                         XCTAssertLessThan(x, plan.info[index + 1].symbolRect.minX - 10, label)

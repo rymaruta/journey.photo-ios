@@ -71,7 +71,8 @@ struct ShareCardBandPlan {
     static let infoGap: ClosedRange<CGFloat> = 22...40
     /// 縮める途中で見る間
     static let infoPreferredGap: CGFloat = 28
-    static let infoDividerHalf: CGFloat = 16
+    /// 下の端は地図の下の端（安全域の線）まで。1px でも長いと、ストーリーの返信欄の帯に入る
+    static let infoDividerHalf: CGFloat = 15
     /// 字の下の線を行の中心から下げる量（字の大きさに対する倍率）
     static let infoBaseline: CGFloat = 0.36
 

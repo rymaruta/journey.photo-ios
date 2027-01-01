@@ -41,7 +41,8 @@ final class SignatureShareCardRendererTests: XCTestCase {
         let rendered = await SignatureShareCardRenderer.render(source, credit: credit)
         let data = try XCTUnwrap(rendered)
         let image = try XCTUnwrap(UIImage(data: data))
-        XCTAssertEqual(image.size, CGSize(width: 1080, height: 1350))
+        // 正方形の写真は切らずに、カードを低くする（見出し 152 + 写真 936 + 段 124 + 余白 72）
+        XCTAssertEqual(image.size, CGSize(width: 1080, height: 1284))
         // 共有JPEGの四隅は黒背景。真鍮フレームは画像境界から18px内側にあり、
         // 線幅3pxの中心が19.5pxなので、(19,19)は真鍮色になる。
         // (0,0)に金色を要求すると、意図した18pxの余白を不具合と誤判定する。
