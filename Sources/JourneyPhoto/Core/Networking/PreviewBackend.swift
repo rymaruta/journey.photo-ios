@@ -361,6 +361,16 @@ enum PreviewBackend {
             if let base { answer["count"] = base + (on ? 1 : 0) }
             return .json(answer)
 
+        // 写真を見た人の数（数は持ち主だけ。人の写真と無い写真は 404）
+        case ("POST", let p) where p.count == 4 && p[0] == "user" && p[1] == "photos" && p[3] == "view":
+            return Reply(status: 204, body: Data())
+        case ("GET", let p) where p.count == 4 && p[0] == "user" && p[1] == "photos" && p[3] == "views":
+            let rows = await publicFeed() + (StoreDemo.isOn ? StoreDemo.myFeed(now: now) : [])
+            guard rows.contains(where: { $0["id"] as? String == p[2] && $0["userId"] as? String == uid }) else {
+                return .json(["error": "写真が見つかりません"], status: 404)
+            }
+            return .json(["count": 128])
+
         // 保存
         case ("POST", let p) where p.count == 3 && p[0] == "photos" && p[2] == "save":
             store.with { $0.setSaved(p[1], true) }

@@ -15,6 +15,8 @@ final class AppEnvironment: ObservableObject {
     let profiles: ProfileService
     let uploads: UploadService
     let social: SocialService
+    /// 写真を見たことを1回だけ送る（2027-01-01）
+    let photoViews: PhotoViewRecorder
     /// 写真の保存（ブックマーク）。**いいねとは別の入れ物**
     let saves: SaveService
     /// 「行きたい場所」（`/user/spots`・本人だけ）。**写真の保存とは別の入れ物**
@@ -103,6 +105,7 @@ final class AppEnvironment: ObservableObject {
         // 見本の通信では本体も端末の中の答え手へ（`UploadService.app`・ふだんは背景の転送）
         self.uploads = UploadService.app(api: api)
         self.social = SocialService(api: api, followChanged: { await gallery.expireRestricted() })
+        self.photoViews = PhotoViewRecorder(social: social)
         self.saves = SaveService(api: api)
         self.savedSpots = SavedSpotService(api: api)
         self.dayWords = DayWordsService(api: api)

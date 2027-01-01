@@ -84,6 +84,7 @@ final class AccountLocalDataTests: XCTestCase {
                                       durationSec: 5, savedAt: "2026-09-27T00:00:00Z"))
             TripBookNames(defaults: defaults).set("宮城の2泊3日", groupId: "trip-A", for: id)
             OpenedTripBooks(defaults: defaults).mark("trip", for: id)
+            SentPhotoViews(defaults: defaults).mark("p", for: id)
             TripAIEntryMemory(defaults: defaults).update(for: id) { $0.cards = 2 }
             var visited = VisitedPrefectures()
             visited.add("東京都", day: "2026-11-08")
@@ -116,6 +117,7 @@ final class AccountLocalDataTests: XCTestCase {
             let drafts = StoryDraftStore(defaults: defaults, directory: dir); drafts.use(userId: id)
             XCTAssertEqual(drafts.draft != nil, present, "ストーリーの書きかけ: \(says)", file: file, line: line)
             XCTAssertEqual(!TripBookNames(defaults: defaults).all(for: id).isEmpty, present, "旅の一冊の名前: \(id)")
+            XCTAssertEqual(SentPhotoViews(defaults: defaults).contains("p", for: id), present, "見た写真の控え（\(id)）")
             XCTAssertEqual(!OpenedTripBooks(defaults: defaults).ids(for: id).isEmpty, present,
                            "札から開いた一冊: \(says)", file: file, line: line)
             XCTAssertEqual(TripAIEntryMemory(defaults: defaults).entry(for: id).cards != nil, present,

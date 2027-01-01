@@ -402,6 +402,7 @@ struct JourneyPhotoApp: App {
                         DraftPlaceOffer.shared.isToastShown = { [toasts] in toasts.current != nil }
                         DraftPlaceFinder.shared.userChanged(to: auth.userId)
                     }
+                    environment.photoViews.isOffline = { [connectivity] in connectivity.isOffline }
                     // ストーリーを裏で送る係。様子（送っています・載せました・送れませんでした）は知らせで出す（板 P41 案3）
                     StoryUploadCenter.shared.configure(
                         toasts: toasts,

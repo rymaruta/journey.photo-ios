@@ -111,6 +111,7 @@ final class ReviewPrivacyTests: XCTestCase {
             ("NSPrivacyCollectedDataTypeEmailsOrTextMessages", "Services/StoryService.swift", "/replies\""),
             ("NSPrivacyCollectedDataTypeDeviceID", "Services/PushService.swift", "\"/user/devices\""),
             ("NSPrivacyCollectedDataTypePurchaseHistory", "Services/PurchaseService.swift", "\"/user/purchases\""),
+            ("NSPrivacyCollectedDataTypeProductInteraction", "Services/SocialService.swift", "/view\""),
         ]
         let declared = try collected()
         for item in sends {
