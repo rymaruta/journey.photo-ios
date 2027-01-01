@@ -32,8 +32,10 @@ final class PhotoViewCountUITests: JPUITestCase {
         XCTAssertTrue(myPage.waitForExistence(timeout: 20), "タブが出ない")
         myPage.tap()
         let photo = app.buttons["mypage.photo"].firstMatch
-        XCTAssertTrue(photo.waitForExistence(timeout: 20), "投稿の格子が出ない")
-        for _ in 0..<15 where !photo.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 20), "マイページが出ない")
+        // 大きい字では格子が画面のずっと下にあり、送るまで作られない
+        for _ in 0..<15 where !(photo.waitForExistence(timeout: 1) && photo.isHittable) { app.swipeUp() }
+        XCTAssertTrue(photo.waitForExistence(timeout: 10), "投稿の格子が出ない")
         XCTAssertTrue(waitUntilStill(photo, hittable: true), "自分の写真を押せる所まで送れない")
         photo.tap()
         XCTAssertTrue(app.buttons["photo.like"].firstMatch.waitForExistence(timeout: 15), "写真の詳細が開かない")
@@ -65,6 +67,7 @@ final class PhotoViewCountUITests: JPUITestCase {
     func testCountAtLargeText() {
         let app = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         openMine(app)
+        for _ in 0..<5 where !count(app).waitForExistence(timeout: 2) { app.swipeUp() }
         XCTAssertTrue(count(app).waitForExistence(timeout: 10), "大きい字で見た人の数が出ない")
         shoot(app, "02v-写真の詳細（見た人の数、大きい字）")
     }
