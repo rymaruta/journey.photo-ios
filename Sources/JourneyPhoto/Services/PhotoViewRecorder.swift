@@ -21,19 +21,19 @@ final class PhotoViewRecorder {
         self.wait = wait
     }
 
-    /// 見始めたら呼ぶ。`watchSeconds` より前に離れたら（取り消されたら）送らない
+    /// 見始めたら呼ぶ（`viewerId` はログインしていなければ nil）。`watchSeconds` より前に離れたら（取り消されたら）送らない
     func watch(_ photo: Photo, viewerId: String?) async {
-        guard PhotoViews.counts(photo, viewerId: viewerId), let viewerId,
-              !sent.contains(photo.id, for: viewerId) else { return }
+        let viewer = viewerId ?? SentPhotoViews.guest
+        guard PhotoViews.counts(photo, viewerId: viewerId), !sent.contains(photo.id, for: viewer) else { return }
         do { try await wait(PhotoViews.watchSeconds) } catch { return }
-        let key = "\(viewerId)|\(photo.id)"
-        guard !Task.isCancelled, !isOffline(), !sent.contains(photo.id, for: viewerId),
+        let key = "\(viewer)|\(photo.id)"
+        guard !Task.isCancelled, !isOffline(), !sent.contains(photo.id, for: viewer),
               sending.insert(key).inserted else { return }
         // 送り始めたら、画面を離れても最後まで送る
         await Task { [social, sent] in
             do {
-                try await social.recordView(photoId: photo.id)
-                sent.mark(photo.id, for: viewerId)
+                try await social.recordView(photoId: photo.id, signedIn: viewerId != nil)
+                sent.mark(photo.id, for: viewer)
             } catch {}
         }.value
         sending.remove(key)

@@ -9,6 +9,8 @@ struct SentPhotoViews {
 
     private static let key = "journey-photo-sent-views"
     static let limit = 1000
+    /// ログインしていない人の控えの鍵
+    static let guest = "guest"
 
     private func key(for userId: String) -> String { "\(Self.key):\(userId)" }
 
