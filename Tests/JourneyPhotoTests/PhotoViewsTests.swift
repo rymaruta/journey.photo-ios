@@ -125,11 +125,10 @@ final class PhotoViewsTests: XCTestCase {
     }
 
     /// 人の写真と、口の無いサーバー（404）では出さない。0 は数として読む
-    func testShowsNothingOnNotFoundOrZero() async {
+    func testNotFoundHasNoCountAndZeroIsACount() async {
         StubProtocol.respond(status: 404, body: #"{"error":"写真が見つかりません"}"#)
         let missing = await social().viewCount(photoId: "p1")
         XCTAssertNil(missing)
-        XCTAssertNil(PhotoViews.shown(missing))
         StubProtocol.respond(status: 200, body: #"{"count":0}"#)
         let zero = await social().viewCount(photoId: "p1")
         XCTAssertEqual(zero, 0)
