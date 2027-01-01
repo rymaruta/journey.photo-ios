@@ -184,7 +184,9 @@ final class PostScreensDesign183Tests: XCTestCase {
     func testDraftCountIsPassed() async throws {
         let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         // 2026-11-18（案 B1）: 下の「投稿」は写真の一覧（選ぶシートの高さの跳ねは、シートごと無くなった）
-        XCTAssertTrue(root.contains(".fullScreenCover(isPresented: $showPostChoice, onDismiss: createFlowDismissed) {\n                CreateFlowView(flow: createFlow)"))
+        XCTAssertTrue(root.contains(".fullScreenCover(isPresented: $showPostChoice, onDismiss: createFlowDismissed) {\n                CreateFlowView(flow: flow)"))
+        // 覆いの外で読んだ値を渡す（中で読むと、初回だけ決める前の入口で開く）
+        XCTAssertTrue(root.contains("let flow = createFlow\n        return tabsBase"))
     }
 
     // MARK: - 03 下書きの一覧
