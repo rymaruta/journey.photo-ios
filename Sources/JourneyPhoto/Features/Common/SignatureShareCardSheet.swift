@@ -83,7 +83,7 @@ struct SignatureShareCardSheet: View {
     @State private var retryCount = 0
     @State private var avatarData: Data?
     @State private var avatarFetchAttempted = false
-    /// 型の小さな見本（自分の写真で作った 4:5・型の名前ごと）。開いたプレビューができてから、後ろで順に作る
+    /// 型の小さな見本（自分の写真で作った標準の比率・型の名前ごと）。開いたプレビューができてから、後ろで順に作る
     @State private var thumbnails: [String: UIImage] = [:]
 
     var body: some View {
@@ -162,7 +162,7 @@ struct SignatureShareCardSheet: View {
                 preparing = false
             }
             .task(id: showsDate) {
-                // 見本は 4:5・顔なしで。先に今のプレビューを作らせ（最大 3 秒待つ）、見本は後ろで1つずつ（144×180 に縮めて持つ）
+                // 見本は標準の比率・顔なしで。先に今のプレビューを作らせ（最大 3 秒待つ）、見本は後ろで1つずつ（144×180 に縮めて持つ）
                 for _ in 0..<30 where preparing {
                     try? await Task.sleep(nanoseconds: 100_000_000)
                 }
@@ -171,9 +171,9 @@ struct SignatureShareCardSheet: View {
                     // 見本は Vol. の番号なしで描く（番号のために一覧を読まない）
                     guard let data = await SignatureShareCardRenderer.render(photoData, credit: thumbnailCredit,
                                                                              ratio: .portrait, style: option),
-                          let image = UIImage(data: data)?.preparingThumbnail(of: ShareCardStyleTile.pixelSize)
+                          let image = UIImage(data: data)
                     else { continue }
-                    thumbnails[option.rawValue] = image
+                    thumbnails[option.rawValue] = image.preparingThumbnail(of: ShareCardStyleTile.thumbnailSize(of: image.size))
                 }
             }
             .sheet(isPresented: $showShare) {
@@ -217,7 +217,7 @@ struct SignatureShareCardSheet: View {
         VStack(spacing: 16) {
             if let header { header }
             if posted != nil { postedHeader.viewTypeBoundary() }
-            // 型は横に流れる小さな見本の並び。自分の写真で作った各型の 4:5 の見本に名前を添える（インスタのフィルターの並びと同じ形）。押す回数は前と同じ1回。既定は帯のまま
+            // 型は横に流れる小さな見本の並び。自分の写真で作った各型の見本に名前を添える（インスタのフィルターの並びと同じ形）。押す回数は前と同じ1回。既定は帯のまま
             ScrollViewReader { reader in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: JPSpace.xs) {
@@ -241,7 +241,7 @@ struct SignatureShareCardSheet: View {
             .accessibilityIdentifier("signatureShare.style")
 
             Picker(ShareCardWording.ratio, selection: $ratio) {
-                Text("4:5").tag(SignatureShareCardRenderer.Ratio.portrait)
+                Text(ShareCardWording.standardRatio).tag(SignatureShareCardRenderer.Ratio.portrait)
                 Text("9:16").tag(SignatureShareCardRenderer.Ratio.story)
                 Text("1:1").tag(SignatureShareCardRenderer.Ratio.square)
             }
@@ -426,6 +426,8 @@ enum ShareCardWording {
     static var preview: String { L("カードの見本", "Card preview") }
     static var style: String { L("カードの型", "Card style") }
     static var ratio: String { L("カードの比率", "Card ratio") }
+    /// 投稿の大きさ。帯の型は横長の写真で 4:5 より低くなるので、数では呼ばない
+    static var standardRatio: String { L("標準", "Standard") }
 }
 
 /// 共有画像の型の並びと名前（試験で見る）。名前は短く（1語）。
@@ -485,7 +487,7 @@ enum ShareCardDateChoice {
     static var label: String { L("日付", "Date") }
 }
 
-/// 共有画像の型の小さな見本。自分の写真で作った 4:5 の見本と名前。
+/// 共有画像の型の小さな見本。自分の写真で作った見本と名前。横長の写真の帯は 4:5 より低いので、切らずに黒の上へ置く。
 /// 選んだものは真鍮の輪とチェックと太字（色だけに頼らない・owner の好み「選んでいるものは真鍮」）。押せる所は 44 以上
 struct ShareCardStyleTile: View {
     let title: String
@@ -496,17 +498,22 @@ struct ShareCardStyleTile: View {
     /// 見本の大きさ（4:5）
     static let size = CGSize(width: 48, height: 60)
     /// 見本の画像を縮めて持つ画素の大きさ（3 倍の画面でも粗くならない）
-    static let pixelSize = CGSize(width: 144, height: 180)
+    nonisolated static let pixelSize = CGSize(width: 144, height: 180)
+    /// カードの縦横の比のまま `pixelSize` に収めた大きさ
+    nonisolated static func thumbnailSize(of card: CGSize) -> CGSize {
+        let scale = min(pixelSize.width / card.width, pixelSize.height / card.height)
+        return CGSize(width: (card.width * scale).rounded(), height: (card.height * scale).rounded())
+    }
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: 6) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 6).fill(WebTheme.card)
+                    RoundedRectangle(cornerRadius: 6).fill(image == nil ? WebTheme.card : Color.black)
                     if let image {
                         Image(uiImage: image)
                             .resizable()
-                            .scaledToFill()
+                            .scaledToFit()
                     }
                 }
                 .frame(width: Self.size.width, height: Self.size.height)

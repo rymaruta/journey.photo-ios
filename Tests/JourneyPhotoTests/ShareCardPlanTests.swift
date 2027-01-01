@@ -86,9 +86,9 @@ final class ShareCardPlanTests: XCTestCase {
     }
 
     /// 枠どうしが重ならない・字が安全域と左右の余白の中
-    static func check(_ boxes: [Box], left: CGFloat = 72, right: CGFloat = 1008, ratio: R.Ratio, _ label: String,
-                       line: UInt = #line) {
-        let safe = ShareCardSafeArea.rect(ratio: ratio)
+    static func check(_ boxes: [Box], left: CGFloat = 72, right: CGFloat = 1008, ratio: R.Ratio, height: CGFloat? = nil,
+                       _ label: String, line: UInt = #line) {
+        let safe = ShareCardSafeArea.rect(width: 1080, height: height ?? 1080 / CGFloat(ratio.rawValue), isStory: ratio == .story)
         for (index, a) in boxes.enumerated() {
             XCTAssertGreaterThanOrEqual(a.rect.minX, left - 2, "\(a.name) が左にはみ出す \(label) \(a.rect)", line: line)
             XCTAssertLessThanOrEqual(a.rect.maxX, right + 0.5, "\(a.name) が右にはみ出す \(label) \(a.rect)", line: line)
@@ -107,28 +107,31 @@ final class ShareCardPlanTests: XCTestCase {
     func testBandNeverOverlapsOrOverflows() {
         for (ratioName, ratio) in Self.ratios {
             for (contentName, credit) in Self.contents {
-                for (slotName, slot) in Self.slots {
-                    let plan = ShareCardBandPlan(credit: credit, ratio: ratio, map: slot, measure: Self.measure)
-                    let label = "帯 \(ratioName) \(contentName) \(slotName)"
-                    var inner = Self.boxes([plan.name] + [plan.username].compactMap { $0 } + plan.place + plan.info.map(\.line))
+                for (index, slot) in Self.slots.enumerated() {
+                    // 写真の形は段の中身に効かないので、組み合わせごとに順に替える（写真の枠の全部の組は `testBandKeepsTheWholePhoto`）
+                    let (shapeName, aspect) = Self.shapes[(index + contentName.count) % Self.shapes.count]
+                    let plan = ShareCardBandPlan(credit: credit, ratio: ratio, photoAspect: aspect, map: slot.1, measure: Self.measure)
+                    let height = plan.layout.height
+                    let label = "帯 \(ratioName) \(shapeName) \(contentName) \(slot.0)"
+                    var inner = Self.boxes(plan.name + [plan.username].compactMap { $0 } + plan.place + plan.info.map(\.line))
                         + plan.info.map { ($0.symbol, $0.symbolRect) } + [("アイコン", plan.avatar)]
                     if let marks = plan.marks {
                         inner.append(("印", CGRect(x: marks.x, y: marks.y, width: plan.marksWidth - 3, height: 27)))
                     }
                     if let pin = plan.pin { inner.append(("ピン", pin)) }
                     if let map = plan.map { inner.append(("地図", map)) }
-                    Self.check(inner, left: 104, right: 976, ratio: ratio, label)
+                    Self.check(inner, left: 96, right: 984, ratio: ratio, height: height, label)
                     for item in inner { XCTAssertTrue(plan.layout.bandRect.contains(item.rect), "\(item.name) が段の外 \(label)") }
-                    Self.check([("ロゴ", plan.markRect)] + Self.boxes([plan.wordmark, plan.address]), ratio: ratio, label)
+                    Self.check([("ロゴ", plan.markRect)] + Self.boxes([plan.wordmark, plan.address]), ratio: ratio, height: height, label)
                     // 一文は字の見える端が写真の端にそろう分だけ右へ出す
-                    XCTAssertEqual(plan.tagline.maxX, 1021, accuracy: 0.001, label)
+                    XCTAssertEqual(plan.tagline.maxX, 1020, accuracy: 0.001, label)
                     XCTAssertGreaterThan(plan.tagline.x, 540, label)
                     XCTAssertLessThan(plan.tagline.box.maxY, plan.address.box.maxY, label)
                     // 頭の1字は輪の中
                     XCTAssertTrue(plan.avatar.contains(plan.initial.box), label)
                     // 縦の線は名前の列とピンの間、撮影情報の線は字と記号の間
                     if let x = plan.rowDividerX, let pin = plan.pin {
-                        XCTAssertGreaterThan(x, max(plan.name.maxX, plan.username?.maxX ?? 0), label)
+                        XCTAssertGreaterThan(x, max(plan.name.map(\.maxX).max() ?? 0, plan.username?.maxX ?? 0), label)
                         XCTAssertLessThan(x, pin.minX, label)
                     }
                     for (index, x) in plan.infoDividerXs.enumerated() {
@@ -140,8 +143,8 @@ final class ShareCardPlanTests: XCTestCase {
                         XCTAssertLessThan(end.y, plan.infoCenterY - 20, label)
                         if let map = plan.map { XCTAssertEqual(end.x, map.minX - 28, accuracy: 0.001, label) }
                     }
-                    // 1行の撮影情報は 16 より小さくしない（1本にまとめた字だけ 15 まで）
-                    XCTAssertTrue(plan.info.allSatisfy { $0.line.size >= (plan.info.count > 1 ? 16 : 15) }, label)
+                    // 1行の撮影情報は 17 より小さくしない（1本にまとめた字だけ 15 まで）
+                    XCTAssertTrue(plan.info.allSatisfy { $0.line.size >= (plan.info.count > 1 ? 17 : 15) }, label)
                 }
             }
         }
@@ -205,8 +208,10 @@ final class ShareCardPlanTests: XCTestCase {
 
     func testPhotoFramesMatchTheTable() {
         func same(_ frame: [Int]) -> [[Int]] { [frame, frame, frame] }
-        Self.checkFrames("帯", [(.portrait, same([72, 176, 936, 834])), (.story, same([72, 464, 936, 812])), (.square, same([72, 176, 936, 564]))]) {
-            ratio, _ in L(ratio: ratio).photoRect
+        Self.checkFrames("帯", [(.portrait, [[72, 152, 936, 702], [72, 152, 936, 624], [196, 152, 687, 916]]),
+                       (.story, [[72, 544, 936, 702], [72, 583, 936, 624], [198, 440, 683, 910]]),
+                       (.square, [[72, 152, 936, 646], [72, 163, 936, 624], [297, 152, 485, 646]])]) {
+            L(ratio: $0, photoAspect: $1).photoRect
         }
         Self.checkFrames("プリント", [(.portrait, same([72, 72, 936, 968])), (.story, same([72, 72, 936, 1226])), (.square, same([72, 72, 936, 698]))]) {
             ratio, _ in ShareCardMap.PrintLayout(ratio: ratio).photoRect
@@ -225,60 +230,144 @@ final class ShareCardPlanTests: XCTestCase {
 
     // MARK: - 決めた寸法
 
+    private static func band(_ credit: R.Credit, ratio: R.Ratio = .portrait, aspect: CGFloat = 0.75,
+                             map: ShareCardBandPlan.MapSlot = .absent) -> ShareCardBandPlan {
+        ShareCardBandPlan(credit: credit, ratio: ratio, photoAspect: aspect, map: map, measure: measure)
+    }
+
+    /// 2026-12-31 owner「横も縦も対応」: どの写真も切らない（正方形に近い写真だけ 8% まで）。写真の形 × 3つの比 × 撮影情報の有無
+    func testBandKeepsTheWholePhoto() {
+        for (ratioName, ratio) in Self.ratios {
+            for (shapeName, aspect) in Self.shapes + [("2:3", 2.0 / 3), ("ほぼ正方形", 0.96), ("2:1", 2)] {
+                for hasInfo in [true, false] {
+                    let layout = L(ratio: ratio, hasShotInfo: hasInfo, photoAspect: aspect), photo = layout.photoRect
+                    let label = "\(ratioName) \(shapeName) 情報\(hasInfo) \(photo)"
+                    let shown = photo.width / photo.height
+                    XCTAssertLessThanOrEqual(1 - min(aspect / shown, shown / aspect), 0.0801, "写真が切れる \(label)")
+                    XCTAssertTrue(layout.photoArea.contains(photo), label)
+                    // 縦か横のどちらかは面いっぱい（1:1 と 9:16 の横長も、写真に合わせて段が上がる）
+                    XCTAssertTrue(photo.width == 936 || photo.height == layout.photoArea.height, label)
+                    XCTAssertEqual(photo.midX, 540, accuracy: 0.5, label)
+                    if ratio == .portrait {
+                        // フィードで端を切られない比（4:5 〜 1.91:1）
+                        XCTAssertGreaterThanOrEqual(1080 / layout.height, 0.8, label)
+                        XCTAssertLessThanOrEqual(1080 / layout.height, 1.91, label)
+                    }
+                    // 横長は、写真の真下に段が付く
+                    if (1.4...2).contains(aspect) { XCTAssertEqual(photo.maxY, layout.bandRect.minY, accuracy: 1, label) }
+                }
+            }
+        }
+        // 投稿の画像の高さ: 縦長は 4:5 のまま、横長は写真に合わせて低い
+        XCTAssertEqual([0.75, 1, 4.0 / 3, 1.5, 16.0 / 9].map { L(ratio: .portrait, photoAspect: $0).height }, [1350, 1350, 1136, 1058, 961])
+        XCTAssertEqual(L(ratio: .portrait, photoAspect: .nan).height, L(ratio: .portrait, photoAspect: 1).height)
+    }
+
+    /// 撮影情報の字は、写真の形や比で変わらない（ふつうの機材なら、地図があっても 19 以上）
+    func testBandInfoKeepsOneSize() {
+        for slot in Self.slots {
+            let sizes = Self.ratios.flatMap { ratio in
+                Self.shapes.map { Self.band(Self.credit(lens: "FE 24-105mm F4 G"), ratio: ratio.1, aspect: $0.1, map: slot.1).info[0].line.size }
+            }
+            XCTAssertEqual(Set(sizes).count, 1, slot.0)
+            XCTAssertGreaterThanOrEqual(sizes[0], 19, slot.0)
+        }
+    }
+
+    /// 長い名前は「…」で切らず、撮影地を 24 まで縮めて場所を空け、2行か3行に折る
+    func testBandFoldsLongNames() {
+        let names = ["写真と旅とコーヒーを愛する週末フォトグラファー", "Alexandra Montgomery-Whitfield", "Wolfeschlegelsteinhausenbergerdorff",
+                     "Alexandra Montgomery-Whitfield Photography"]
+        for name in names {
+            for location in ["宮城県（蔵王町）", "和歌山県（東牟婁郡那智勝浦町）"] {
+                // 印が3つ（名前の下に印の行が付く形）は、名前が1行に入らない和文で見る
+                for (early, pro) in [(false, ProMarkStyle.iris), (true, .iris), (false, .plate)] where !early || name == names[0] {
+                    let plan = Self.band(Self.credit(name: name, location: location, pro: pro, early: early), map: Self.slots[0].1)
+                    let label = "\(name) \(location) 印\(plan.marksWidth) \(plan.name.map(\.text))"
+                    XCTAssertTrue(plan.name.allSatisfy { !$0.truncated && $0.size >= 16 }, label)
+                    XCTAssertTrue((2...3).contains(plan.name.count), label)
+                    // 字を落とさない（折り目の空白だけ消える）
+                    XCTAssertEqual(plan.name.map(\.text).joined().filter { $0 != " " }, name.filter { $0 != " " }, label)
+                    XCTAssertTrue(plan.place.allSatisfy { !$0.truncated && $0.size >= 23 }, "\(label) \(plan.place.map(\.size))")
+                    // 名前と@名はアイコンの高さの中
+                    let block = (plan.name + [plan.username].compactMap { $0 }).map(\.box)
+                    XCTAssertGreaterThanOrEqual(block.map(\.minY).min() ?? 0, plan.avatar.minY - 1, label)
+                    XCTAssertLessThanOrEqual(block.map(\.maxY).max() ?? 9999, plan.avatar.maxY + 1, label)
+                }
+            }
+        }
+        // 折るのは語の切れ目
+        XCTAssertEqual(Self.band(Self.credit(name: names[0]), map: Self.slots[0].1).name.map(\.text),
+                       ["写真と旅とコーヒーを愛する", "週末フォトグラファー"])
+        XCTAssertEqual(Self.band(Self.credit(name: names[1]), map: Self.slots[0].1).name.first?.text, "Alexandra")
+        // ふつうの名前は1行のまま、撮影地も 30 のまま
+        let usual = Self.band(Self.credit(), map: Self.slots[0].1)
+        XCTAssertEqual(usual.name.map(\.text), ["なまえ"])
+        XCTAssertEqual(usual.name.first?.size, 26)
+    }
+
     func testBandNumbers() {
-        let plan = ShareCardBandPlan(credit: Self.credit(), ratio: .portrait, map: Self.slots[0].1, measure: Self.measure)
-        let top: CGFloat = 1010
-        XCTAssertEqual(plan.layout.photoBottom, top)
+        let plan = Self.band(Self.credit(), map: Self.slots[0].1)
+        let top: CGFloat = 1068
+        XCTAssertEqual(plan.layout.bandRect, CGRect(x: 72, y: top, width: 936, height: 210))
         XCTAssertEqual(plan.address.size, 22)
         XCTAssertEqual(plan.address.maxX, 1008, accuracy: 0.001)
-        // 段の内側の余白 32・アイコンの中心は上端+64
-        XCTAssertEqual(plan.avatar, CGRect(x: 104, y: top + 26, width: 76, height: 76))
+        // 段の内側の余白 24・アイコンの中心は上端+62
+        XCTAssertEqual(plan.avatar, CGRect(x: 96, y: top + 24, width: 76, height: 76))
         XCTAssertEqual(plan.initial.box.midX, plan.avatar.midX, accuracy: 0.001)
-        XCTAssertEqual(plan.name.x, 200)
+        XCTAssertEqual(plan.name.first?.x, 192)
         // 名前の列 165 → 縦の線は 12 右、ピンは線の 20 右、撮影地は線の 67 右
-        XCTAssertEqual(plan.rowDividerX, 377)
-        XCTAssertEqual(plan.pin?.minX, 397)
-        XCTAssertEqual(plan.place.first?.x, 444)
+        XCTAssertEqual(plan.rowDividerX, 369)
+        XCTAssertEqual(plan.pin?.minX, 389)
+        XCTAssertEqual(plan.place.first?.x, 436)
         XCTAssertEqual(plan.place.map(\.size), [30, 30])
         XCTAssertEqual(plan.place.map(\.text), ["宮城県", "（蔵王町）"])
         // 「（」は 0.42 倍だけ左へ。行の送りは 1.25 倍
-        XCTAssertEqual(plan.place[1].x, 444 - 30 * 0.42, accuracy: 0.001)
+        XCTAssertEqual(plan.place[1].x, 436 - 30 * 0.42, accuracy: 0.001)
         XCTAssertEqual(plan.place[1].baseline - plan.place[0].baseline, 37.5, accuracy: 0.001)
-        // 地図は段の +16 から高さ 236、右端 976、幅は形の幅（236 まで）
-        XCTAssertEqual(plan.map?.minY, top + 16)
-        XCTAssertEqual(plan.map?.height, 236)
-        XCTAssertEqual(plan.map?.maxX ?? 0, 976, accuracy: 0.001)
-        XCTAssertLessThanOrEqual(plan.map?.width ?? 999, 236)
-        XCTAssertGreaterThan(plan.map?.width ?? 0, 150)
-        // 撮影情報は1行・中心は段の下端の 42 上
-        XCTAssertEqual(plan.infoCenterY, top + 268 - 42)
+        // 地図は段の +24 から高さ 162、右端 984、幅は形の幅（200 まで）
+        XCTAssertEqual(plan.map?.minY, top + 24)
+        XCTAssertEqual(plan.map?.height, 162)
+        XCTAssertEqual(plan.map?.maxX ?? 0, 984, accuracy: 0.001)
+        XCTAssertLessThanOrEqual(plan.map?.width ?? 999, 200)
+        XCTAssertGreaterThan(plan.map?.width ?? 0, 120)
+        // 撮影情報は1行・中心は段の下端の 39 上
+        XCTAssertEqual(plan.infoCenterY, top + 210 - 39)
         XCTAssertEqual(plan.info.map(\.symbol), ["camera", "camera.aperture", "timer"])
         XCTAssertEqual(Set(plan.info.map(\.line.size)).count, 1)
-        XCTAssertEqual(plan.info[0].symbolRect.minX, 104)
+        XCTAssertEqual(plan.info[0].symbolRect.minX, 96)
         XCTAssertEqual(plan.info[0].line.x, plan.info[0].symbolRect.maxX + 8, accuracy: 0.001)
         XCTAssertEqual(plan.infoDividerXs.count, 2)
         // 細長い国は枠も細く、その分だけ撮影情報の行が伸びる
-        let chile = ShareCardBandPlan(credit: Self.credit(), ratio: .portrait, map: Self.slots[2].1, measure: Self.measure)
+        let chile = Self.band(Self.credit(), map: Self.slots[2].1)
         XCTAssertLessThan(chile.map?.width ?? 999, 120)
         XCTAssertGreaterThan(chile.separator?.x ?? 0, plan.separator?.x ?? 999)
 
-        // 撮影情報が無ければ段は 130、アイコンは段の真ん中、線も撮影情報も無い
-        let none = ShareCardBandPlan(credit: Self.contents[4].1, ratio: .portrait, map: .absent, measure: Self.measure)
-        XCTAssertEqual(none.layout.bandRect.height, 130)
-        XCTAssertEqual(none.layout.photoRect.height, 972)
+        // 撮影情報が無ければ段は 124、アイコンは段の真ん中、線も撮影情報も無い。地図の点も小さくなる
+        let none = Self.band(Self.contents[4].1, map: Self.slots[0].1)
+        XCTAssertEqual(none.layout.bandRect.height, 124)
+        XCTAssertEqual(none.layout.photoRect.height, 1002)
         XCTAssertEqual(none.avatar.midY, none.layout.bandRect.midY)
         XCTAssertNil(none.separator)
         XCTAssertTrue(none.info.isEmpty && none.infoDividerXs.isEmpty)
+        XCTAssertEqual(none.map?.height, 96)
+        XCTAssertEqual(ShareCardBandPlan.mapDot(height: 162).glow, 12)
+        XCTAssertEqual(ShareCardBandPlan.mapDot(height: 81).glow, 6)
         // 撮影地が無ければ縦の線も描かない
-        let nowhere = ShareCardBandPlan(credit: Self.credit(location: nil), ratio: .portrait, map: .absent, measure: Self.measure)
+        let nowhere = Self.band(Self.credit(location: nil))
         XCTAssertNil(nowhere.rowDividerX)
         XCTAssertNil(nowhere.pin)
         // 1つだけなら縦の線は無い。入りきらない長さなら記号1つと1本の字
-        XCTAssertTrue(ShareCardBandPlan(credit: Self.contents[5].1, ratio: .portrait, map: .absent, measure: Self.measure)
-            .infoDividerXs.isEmpty)
-        let long = ShareCardBandPlan(credit: Self.contents[2].1, ratio: .portrait, map: Self.slots[0].1, measure: Self.measure)
+        XCTAssertTrue(Self.band(Self.contents[5].1).infoDividerXs.isEmpty)
+        let long = Self.band(Self.contents[2].1, map: Self.slots[0].1)
         XCTAssertEqual(long.info.map(\.symbol), ["camera"])
         XCTAssertTrue(long.info[0].line.truncated && long.info[0].line.text.hasSuffix("…"))
+    }
+
+    /// 型の小さな見本は、カードの縦横の比のまま縮める（横長の写真の帯がつぶれない・切れない）
+    func testStyleThumbnailKeepsTheCardShape() {
+        XCTAssertEqual(ShareCardStyleTile.thumbnailSize(of: CGSize(width: 1080, height: 1350)), CGSize(width: 144, height: 180))
+        XCTAssertEqual(ShareCardStyleTile.thumbnailSize(of: CGSize(width: 1080, height: 1058)), CGSize(width: 144, height: 141))
     }
 
     func testPrintNumbers() {

@@ -15,7 +15,11 @@ struct ShareCardGalleryPreview: View {
         let style: SignatureShareCardRenderer.Style
         let ratio: SignatureShareCardRenderer.Ratio
         let content: Sample
-        var name: String { "\(style.rawValue)-\(ratioName)-\(content.rawValue)" }
+        /// 写真の幅 ÷ 高さ（見本の写真を切って使う）。nil は見本のまま
+        var aspect: CGFloat?
+        var name: String {
+            "\(style.rawValue)-\(ratioName)-\(content.rawValue)" + (aspect.map { $0 > 1 ? "-landscape" : "-portrait" } ?? "")
+        }
         var ratioName: String {
             switch ratio {
             case .portrait: return "4x5"
@@ -36,6 +40,9 @@ struct ShareCardGalleryPreview: View {
         ShareCardStyleChoice.order.filter { content != .nocoords || mapStyles.contains($0) }.flatMap { style in
             [SignatureShareCardRenderer.Ratio.portrait, .story, .square].map { Combo(style: style, ratio: $0, content: content) }
         }
+    } + [SignatureShareCardRenderer.Ratio.portrait, .story].flatMap { ratio in
+        // 帯は写真の形でカードの高さと写真の置き方が変わるので、縦長 3:4 と横長 3:2 も撮る
+        [CGFloat(0.75), 1.5].map { Combo(style: .band, ratio: ratio, content: .normal, aspect: $0) }
     }
 
     static func credit(_ content: Sample) -> SignatureShareCardRenderer.Credit {
@@ -66,7 +73,8 @@ struct ShareCardGalleryPreview: View {
     }
 
     static func render(_ combo: Combo) async -> Data? {
-        guard let photo = UIImage(named: PreviewUploadSample.assetName)?.jpegData(compressionQuality: 0.92) else { return nil }
+        guard let photo = combo.aspect.flatMap({ KoyomiGalleryPreview.photo(aspect: $0) })
+            ?? UIImage(named: PreviewUploadSample.assetName)?.jpegData(compressionQuality: 0.92) else { return nil }
         return await SignatureShareCardRenderer.render(photo, credit: credit(combo.content), ratio: combo.ratio, style: combo.style)
     }
 

@@ -153,7 +153,8 @@ enum SignatureShareCardRenderer {
         let outline = pin.flatMap { CountryOutline.outline(at: $0, place: (credit.placeLines + [credit.location ?? ""])
             .joined(separator: ", ")) }
         let slot: ShareCardBandPlan.MapSlot = pin == nil ? .absent : outline.map { .shape($0.bounds) } ?? .unknown
-        let plan = ShareCardBandPlan(credit: credit, ratio: ratio, map: slot, measure: measure)
+        let plan = ShareCardBandPlan(credit: credit, ratio: ratio, photoAspect: photo.size.width / photo.size.height,
+                                     map: slot, measure: measure)
         let layout = plan.layout
         let size = CGSize(width: L.width, height: layout.height)
         return canvas(size).jpegData(withCompressionQuality: 0.93) { context in
@@ -161,9 +162,10 @@ enum SignatureShareCardRenderer {
             // JPEG の画像境界をそのままカード境界とする（角丸で切り抜くと四隅に黒い余白が焼き込まれる）
             UIColor.black.setFill()
             cg.fill(CGRect(origin: .zero, size: size))
-            drawPhotoFill(photo, in: layout.photoRect, context: cg)
+            // 写真の左右の余りと下の段を、1枚の同じ黒にする
             surface.setFill()
-            cg.fill(layout.bandRect)
+            cg.fill(layout.photoArea.union(layout.bandRect))
+            drawPhotoFill(photo, in: layout.photoRect, context: cg)
 
             // 線（真鍮 45% の1種類）
             func rule(_ x0: CGFloat, _ y0: CGFloat, _ x1: CGFloat, _ y1: CGFloat) {
@@ -184,7 +186,7 @@ enum SignatureShareCardRenderer {
 
             // 撮影者
             drawAvatar(avatarData, in: plan.avatar, initial: plan.initial, context: cg)
-            draw(plan.name, color: .white)
+            for line in plan.name { draw(line, color: .white) }
             if let marks = plan.marks { drawNameMarks(credit, at: marks) }
             if let username = plan.username { draw(username, color: secondary) }
             // 撮影地
@@ -203,7 +205,7 @@ enum SignatureShareCardRenderer {
                 rule(x, plan.infoCenterY - ShareCardBandPlan.infoDividerHalf, x, plan.infoCenterY + ShareCardBandPlan.infoDividerHalf)
             }
 
-            // 真鍮の額縁（端から 12 内側・3px）。SNS 側で端が切り取られても線が消えにくい
+            // 真鍮の額縁（端から 18 内側・3px）。SNS 側で端が切り取られたり角を丸められたりしても欠けにくい
             let inset = L.frameInset + L.frameWidth / 2
             cg.setStrokeColor(brass.withAlphaComponent(0.9).cgColor)
             cg.setLineWidth(L.frameWidth)
@@ -399,27 +401,22 @@ enum SignatureShareCardRenderer {
                 // Subtle halo and crisp hairline keep small islands legible.
                 context.addPath(silhouette)
                 context.setStrokeColor(color.withAlphaComponent(0.22).cgColor)
-                context.setLineWidth(2.1)
+                context.setLineWidth(ShareCardBandPlan.mapHaloWidth)
                 context.strokePath()
                 context.addPath(silhouette)
                 context.setStrokeColor(color.withAlphaComponent(0.94).cgColor)
-                context.setLineWidth(0.95)
+                context.setLineWidth(ShareCardBandPlan.mapLineWidth)
                 context.strokePath()
             }
             // 点と光の輪は枠で切らない（形の幅に詰めた枠では、端の県の点が欠ける）
             context.restoreGState()
             let center = project([pin.longitude, pin.latitude])
-            // The point should glow gently rather than obscure nearby coastline. 2026-11-04 owner「地図の点もうちょい
-            // 大きくていい」: 点は半径 4・光の輪は半径 10。地図が黒い帯の中（200×146）になって縮尺が小さくなったので、
-            // 以前の 8/18 では県の塗りが点に隠れた。約50km に丸めた位置なので、輪を点より大きく取り「この辺り」と見せる
-            // 2026-11-05 owner「地図の点少し小さい」: 地図が 236×244 に広がって点が相対的に小さく見えたので、点は半径 4
-            // → 6、光の輪は半径 10 → 14
-            context.setFillColor(color.withAlphaComponent(0.22).cgColor)
-            context.fillEllipse(in: CGRect(x: center.x - 14, y: center.y - 14,
-                                           width: 28, height: 28))
-            context.setFillColor(color.withAlphaComponent(0.95).cgColor)
-            context.fillEllipse(in: CGRect(x: center.x - 6, y: center.y - 6,
-                                           width: 12, height: 12))
+            // 約50km に丸めた位置なので、輪を点より大きく取り「この辺り」と見せる
+            let radius = ShareCardBandPlan.mapDot(height: rect.height)
+            for (value, alpha) in [(radius.glow, 0.22), (radius.dot, 0.95)] {
+                context.setFillColor(color.withAlphaComponent(alpha).cgColor)
+                context.fillEllipse(in: CGRect(x: center.x - value, y: center.y - value, width: value * 2, height: value * 2))
+            }
         }
     }
 
