@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// 自分の写真の下の「目の印 128」（`PhotoViews`）。いいねとコメントの段のすぐ下に置く。
+/// 自分の写真の下の「目の印 128人が閲覧」（`PhotoViews`）。いいねとコメントの段のすぐ下に置く。
 ///
 /// 押せないので、上の段の白い印とは分けて、小さい灰色の字にする。
-/// **場所は先に取り、読めないときと 0 のときも詰めない**（読み終えたときに題が上下に動かない）
+/// **場所は先に取り、読めないときも詰めない**（読み終えたときに題が上下に動かない）
 struct PhotoViewCountLine: View {
     let photoId: String
 
@@ -11,16 +11,14 @@ struct PhotoViewCountLine: View {
     /// どの写真で読んだ数か（隣へ送った直後に、前の写真の数を出さない）
     @State private var loaded: (photoId: String, count: Int)?
 
-    private var count: Int? {
-        PhotoViews.shown(loaded?.photoId == photoId ? loaded?.count : nil)
-    }
+    private var count: Int? { loaded?.photoId == photoId ? loaded?.count : nil }
 
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "eye")
                 .font(.footnote)
-            Text(verbatim: (count ?? 0).formatted())
-                .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
+            Text(PhotoViews.label(count ?? 0))
+                .font(JPFont.footnote)
         }
         .foregroundStyle(WebTheme.text3)
         .opacity(count == nil ? 0 : 1)

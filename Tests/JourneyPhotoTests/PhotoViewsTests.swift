@@ -120,11 +120,11 @@ final class PhotoViewsTests: XCTestCase {
     func testReadsCount() async {
         StubProtocol.respond(status: 200, body: #"{"count":128}"#)
         let count = await social().viewCount(photoId: "p1")
-        XCTAssertEqual(PhotoViews.shown(count), 128)
+        XCTAssertEqual(count, 128)
         XCTAssertEqual(StubProtocol.requests, ["GET /user/photos/p1/views"])
     }
 
-    /// 人の写真と、口の無いサーバー（404）では出さない。0 も出さない
+    /// 人の写真と、口の無いサーバー（404）では出さない。0 は数として読む
     func testShowsNothingOnNotFoundOrZero() async {
         StubProtocol.respond(status: 404, body: #"{"error":"写真が見つかりません"}"#)
         let missing = await social().viewCount(photoId: "p1")
@@ -133,7 +133,6 @@ final class PhotoViewsTests: XCTestCase {
         StubProtocol.respond(status: 200, body: #"{"count":0}"#)
         let zero = await social().viewCount(photoId: "p1")
         XCTAssertEqual(zero, 0)
-        XCTAssertNil(PhotoViews.shown(zero))
     }
 
     func testLabelInBothLanguages() {
