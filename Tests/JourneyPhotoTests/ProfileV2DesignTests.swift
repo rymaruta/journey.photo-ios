@@ -11,11 +11,11 @@ final class ProfileV2DesignTests: XCTestCase {
 
     // MARK: - 物差し
 
-    /// 写真の格子（板 v2 MyPage・UserProfile の `.g3`: 3 列・すき間 2・縦長 4:5）と画面の端 16
+    /// 写真の格子のすき間、並べ替えの画面のマス（3 列・縦長 4:5）、画面の端 16
     func testProfileGridAndGutter() {
         XCTAssertEqual(ProfileV2.gridColumns, 3)
         XCTAssertEqual(ProfileV2.gridSpacing, 2, "v1 の 4 に戻っている")
-        XCTAssertEqual(ProfileV2.gridAspect, 0.8, accuracy: 0.0001, "板 v2 は縦長 4:5")
+        XCTAssertEqual(ProfileV2.gridAspect, 0.8, accuracy: 0.0001, "下書きの札と骨組みは縦長 4:5")
         XCTAssertEqual(ProfileV2.gutter, JPSpace.gutter)
         XCTAssertEqual(ProfileV2.gutter, 16, "v1 の 20 に戻っている")
         XCTAssertEqual(ProfileTabStyle.gap, 24, "区分の札の間は 24（#418 案A。v2 の 22 に戻っている）")

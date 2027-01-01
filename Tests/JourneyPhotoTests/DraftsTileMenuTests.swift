@@ -204,7 +204,7 @@ final class DraftsTileMenuTests: XCTestCase {
         XCTAssertTrue(tile.contains(".draftDialogs(confirmDelete:"), "消す前の確かめ・読めない写真の問いが一覧と違う")
 
         let mypage = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        XCTAssertTrue(mypage.contains("if draftCount > 0 { draftsTile }"), "0件のときの決まりを変えた")
+        XCTAssertTrue(mypage.contains("showsDrafts: draftCount > 0, bones:"), "0件のときの決まりを変えた")
         XCTAssertTrue(mypage.contains("MyPageDraftsTile(count: draftCount, entries: draftRecent,"))
         XCTAssertTrue(mypage.contains(".overlay(alignment: .bottom) { DraftUndoBar(deleter: draftDeleter"),
                       "マイページの下に「元に戻す」が無い")

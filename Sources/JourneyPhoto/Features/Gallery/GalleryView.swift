@@ -1431,7 +1431,7 @@ extension GalleryView {
             HomePlanEntryCard.typeSegments(), TopCardSideRow<AnyView, AnyView>.typeSegments(), WeeklyThemeCard.typeSegments(), HomeTripDraftCard.typeSegments(),
             HomeTodayStoryButton.typeSegments(), HomeFeedTile.typeSegments(), HomeTileLikeButton.typeSegments(),
             HomeSpotShelfView.typeSegments(), HomeSuggestedPeopleView.typeSegments(), HomeSignUpBenefitsView.typeSegments(),
-            HomeListBones.typeSegments(), PhotoTile.typeSegments(), RemoteImage.typeSegments(), ImageRetryButton.typeSegments(), JPLoadingState.typeSegments(),
+            HomeListBones.typeSegments(), PhotoTile.typeSegments(), PhotoEvenGrid<AnyView, AnyView>.typeSegments(), RemoteImage.typeSegments(), ImageRetryButton.typeSegments(), JPLoadingState.typeSegments(),
         ]
         return own + parts.flatMap { $0 }
     }

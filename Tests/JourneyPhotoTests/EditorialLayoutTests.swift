@@ -145,6 +145,70 @@ final class EditorialLayoutTests: XCTestCase {
         }
     }
 
+    // MARK: - 小さめの格子（マイページ、保存、グループのアルバム など）
+
+    private let densities: [EditorialLayout.Density] = [.regular, .compact]
+
+    /// 🔴 どの写真も1回ずつ、もとの順で、切らずに出る。画面に収まり、どれも押せる大きさ（いちばん狭い iPhone の幅 375）
+    func testEvenRowsKeepOrderShapeAndTapSize() throws {
+        for ratios in mixes() {
+            let input = try photos(ratios)
+            for density in densities {
+                for lead in [nil, 0.8] {
+                    let rows = EditorialLayout.evenRows(input, lead: lead, density: density)
+                    XCTAssertEqual(rows.flatMap(\.photos).map(\.id), input.map(\.id), "\(ratios)")
+                    XCTAssertEqual(Set(rows.map(\.id)).count, rows.count)
+                    XCTAssertEqual(rows.filter(\.hasLead).count, lead == nil ? 0 : 1)
+                    for row in rows {
+                        let frames = PhotoRowLayout.frames(shape: row.shape, width: 375, gap: 2)
+                        XCTAssertLessThanOrEqual(frames.count, density.perRow)
+                        XCTAssertLessThanOrEqual(Double(try XCTUnwrap(frames.last).maxX), 375.001)
+                        if row.hasLead { XCTAssertGreaterThanOrEqual(Double(frames[0].width), 90, "下書きの字が入らない \(ratios)") }
+                        for frame in frames {
+                            XCTAssertGreaterThanOrEqual(Double(min(frame.width, frame.height)), 44, "\(density) \(ratios)")
+                            XCTAssertLessThanOrEqual(Double(frame.height), 375 * 0.65)
+                        }
+                        for (photo, frame) in zip(row.photos, frames.dropFirst(row.hasLead ? 1 : 0)) {
+                            XCTAssertEqual(Double(frame.width / frame.height), photo.aspectRatio ?? 1, accuracy: 0.001, "切れている \(ratios)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// 縦長は3枚、横長は2枚で1段。余った1枚は段の高さのまま左に寄せる。骨組みの 4:5 は3枚ずつ
+    func testEvenRowsPacking() throws {
+        func counts(_ ratios: [Double?], lead: Double? = nil) throws -> [Int] {
+            EditorialLayout.evenRows(try photos(ratios), lead: lead).map(\.photos.count)
+        }
+        XCTAssertEqual(try counts(Array(repeating: 0.75, count: 7)), [3, 3, 1])
+        XCTAssertEqual(try counts(Array(repeating: 1.5, count: 5)), [2, 2, 1])
+        XCTAssertEqual(try counts(Array(repeating: 0.8, count: 8), lead: 0.8), [2, 3, 3])
+        XCTAssertEqual(try counts([], lead: 0.8), [0], "写真が無くても下書きの札は出る")
+        let last = try XCTUnwrap(EditorialLayout.evenRows(try photos([0.75, 0.75, 0.75, 0.75])).last)
+        XCTAssertFalse(last.isLarge)
+        XCTAssertLessThanOrEqual(last.shape.height(width: 390, gap: 2), 178)
+        // 端末の写真は比に上下の限りが無い。糸のように細い1枚でも、画面より高い段にしない
+        let thread = EditorialLayout.pickRows(["a"], ratios: ["a": 0.01])[0]
+        XCTAssertLessThanOrEqual(thread.shape.height(width: 390, gap: 4), 390 * 1.25)
+        let panorama = EditorialLayout.evenRows(try photos([3, 0.75]))
+        XCTAssertEqual(panorama.map(\.isLarge), [true, false], "幅いっぱいの横長だけ大きい絵で読む")
+    }
+
+    /// 🔴 人のページの日常は続きを読み足す。読み足しても、前の段は変わらない
+    func testEvenRowsStayWhenMoreArrive() throws {
+        for ratios in mixes() {
+            let input = try photos(ratios)
+            let all = EditorialLayout.evenRows(input)
+            for count in 1..<max(input.count, 2) where count <= input.count {
+                let before = EditorialLayout.evenRows(Array(input.prefix(count)))
+                XCTAssertEqual(Array(before.dropLast()), Array(all.prefix(before.count - 1)))
+                XCTAssertEqual(before.last?.id, all[before.count - 1].id)
+            }
+        }
+    }
+
     // MARK: - ホーム
 
     /// 横長ばかりなら 大 → 2枚 → 大 → 2枚

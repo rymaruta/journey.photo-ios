@@ -349,27 +349,23 @@ struct GroupAlbumTab: View {
         }
     }
 
-    /// 3 列・縦長 4:5・すき間 4・角なし（板の写真の格子）。押すと写真の詳細（保存の道は今の写真の詳細の決まりのまま）。
+    /// すき間 4・角なし、写真は切らない（`PhotoEvenGrid`）。押すと写真の詳細（保存の道は今の写真の詳細の決まりのまま）。
     /// 見ていた写真は `GroupAlbumModel.scrolledId` に覚え、札を替えて戻ってもそこから見せる（見えない格子を組んだまま置かない）
     private func grid(_ photos: [Photo]) -> some View {
         ScrollView {
             shareCard
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: WebTheme.gridSpacing), count: 3),
-                      spacing: WebTheme.gridSpacing) {
-                ForEach(photos) { photo in
-                    PhotoZoomLink(photo: photo) {
-                        // 公開の一覧から来たのではない（個別ページが無いかもしれない・`InviteView` と同じ）
-                        PhotoDetailView(photo: photo, fromPublicFeed: false, context: photos)
-                    } label: {
-                        PhotoFrame(photo: photo, aspect: 4.0 / 5.0, corner: 0)
-                            .background(WebTheme.card)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(PhotoSpoken.label(photo))
-                    .id(photo.id)
-                    .onAppear {
-                        if photo.id == photos.last?.id { Task { await model.loadMore(groupId, groups: environment.groups) } }
-                    }
+            PhotoEvenGrid(photos: photos, gap: WebTheme.gridSpacing) { photo, large in
+                PhotoZoomLink(photo: photo) {
+                    // 公開の一覧から来たのではない（個別ページが無いかもしれない・`InviteView` と同じ）
+                    PhotoDetailView(photo: photo, fromPublicFeed: false, context: photos)
+                } label: {
+                    PhotoTile(photo: photo, style: .flush, large: large)
+                        .background(WebTheme.card)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(PhotoSpoken.label(photo))
+                .onAppear {
+                    if photo.id == photos.last?.id { Task { await model.loadMore(groupId, groups: environment.groups) } }
                 }
             }
             .scrollTargetLayout()

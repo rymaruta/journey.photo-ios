@@ -479,20 +479,17 @@ struct TheirTrunkView: View {
                 .accessibilityIdentifier("trunk.their.map")
             }
         } else {
-            LazyVGrid(columns: Self.columns, spacing: 4) {
-                ForEach(Array(matched.prefix(3).enumerated()), id: \.element.id) { i, photo in
-                    NavigationLink { PhotoDetailView(photo: photo, context: matched) } label: {
-                        Color.clear
-                            .frame(height: 112)
-                            .overlay { RemoteImage(url: photo.gridImageURL, alignment: photo.gridAlignment) }
-                            .background(TrunkStyle.line)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                            .contentShape(RoundedRectangle(cornerRadius: 6))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(TheirTrunkText.photoAccessibility(place: place, index: i, title: photo.displayTitle))
-                    .accessibilityIdentifier("trunk.their.photo")
+            let shown = Array(matched.prefix(3))
+            PhotoEvenGrid(photos: shown, gap: 4) { photo, large in
+                NavigationLink { PhotoDetailView(photo: photo, context: matched) } label: {
+                    PhotoTile(photo: photo, style: .flush, large: large)
+                        .background(TrunkStyle.line)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(TheirTrunkText.photoAccessibility(place: place, index: shown.firstIndex(of: photo) ?? 0,
+                                                                      title: photo.displayTitle))
+                .accessibilityIdentifier("trunk.their.photo")
             }
         }
     }

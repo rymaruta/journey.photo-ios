@@ -139,7 +139,7 @@ final class ScreenTypeStackTests: XCTestCase {
                          "Gallery/HomeSuggestedPeopleView": ["HomeSuggestedPeopleView"], "Gallery/HomeTodayStoryButton": ["HomeTodayStoryButton"],
                          "Gallery/HomeTopCardView": ["HomeTopCardView"], "Gallery/HomeTripDraftCard": ["HomeTripDraftCard"],
                          "Gallery/TopCardFace": ["TopCardFace"], "Gallery/TopCardSideRow": ["TopCardSideRow"], "Gallery/WeeklyThemeCard": ["WeeklyThemeCard"],
-                         "Stories/StoriesRow": ["StoriesRow"], "Common/ErrorBanner": ["JPLoadingState", "JPStateBand"], "Common/PhotoGrid": ["PhotoTile"],
+                         "Stories/StoriesRow": ["StoriesRow"], "Common/ErrorBanner": ["JPLoadingState", "JPStateBand"], "Common/PhotoGrid": ["PhotoTile"], "Common/PhotoRow": ["PhotoEvenGrid"],
                          "Common/RemoteImage": ["RemoteImage"], "Common/DownsampledRemoteImage": ["ImageRetryButton"],
                          "Auth/VerificationCodeField": ["VerificationCodeField"],
                          // 写真の編集（2026-12-29 に部品をファイルごとに分けた）

@@ -71,7 +71,6 @@ struct UserProfileView: View {
     @State private var openedPhoto: PageBox<ZoomedPhotoPage>?
 
     /// 板 v2 UserProfile: 3列・隙間 2pt・縦長 4:5・角なし（マイページと同じ `ProfileV2`）
-    private let columns = ProfileV2.gridItems
 
     /// ログインしていて、自分以外で、ブロック中でないページか
     /// （フォロー・一覧の丸・ハイライト・ブロックはこの時だけ。`ProfileLine.canAct`）。
@@ -470,24 +469,22 @@ struct UserProfileView: View {
     /// 写真の格子（「投稿」と「日常」で同じ）。日常は下まで送ると続きを読む
     private func photoGrid(_ photos: [Photo]) -> some View {
         VStack(spacing: JPSpace.xs) {
-            LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
-                ForEach(photos) { photo in
-                    PhotoZoomButton(photo: photo) { space in
-                        // 日常は、作り置きの頁が無い（公開の一覧の写真ではない）
-                        ZoomedPhotoPage(photo: photo, fromPublicFeed: !photo.isDaily, context: photos, space: space).open(in: $openedPhoto)
-                    } label: {
-                        PhotoFrame(photo: photo, aspect: ProfileV2.gridAspect, corner: 0)
-                            .background(WebTheme.card)
-                    }
-                    .buttonStyle(.plain)
-                    // 読み上げ: 「場所の写真。撮った人 さん。日付。」（案8・札 #800。前は名前が空だった）
-                    .accessibilityLabel(PhotoSpoken.label(photo))
-                    // 写真を開いて閉じる試験が人のページの写真を見分ける目印（`testPhotoZoomReturnsToGridCell`）
-                    .accessibilityIdentifier("profile.photo")
-                    // 最後のマスが出たら続きを読む（読めなかった回は、下の「もう一度」に任せる）
-                    .onAppear {
-                        if photo.id == photos.last?.id, photo.isDaily, !daily.moreFailed { Task { await daily.loadMore() } }
-                    }
+            PhotoEvenGrid(photos: photos) { photo, large in
+                PhotoZoomButton(photo: photo) { space in
+                    // 日常は、作り置きの頁が無い（公開の一覧の写真ではない）
+                    ZoomedPhotoPage(photo: photo, fromPublicFeed: !photo.isDaily, context: photos, space: space).open(in: $openedPhoto)
+                } label: {
+                    PhotoTile(photo: photo, style: .flush, large: large)
+                        .background(WebTheme.card)
+                }
+                .buttonStyle(.plain)
+                // 読み上げ: 「場所の写真。撮った人 さん。日付。」（案8・札 #800。前は名前が空だった）
+                .accessibilityLabel(PhotoSpoken.label(photo))
+                // 写真を開いて閉じる試験が人のページの写真を見分ける目印（`testPhotoZoomReturnsToGridCell`）
+                .accessibilityIdentifier("profile.photo")
+                // 最後のマスが出たら続きを読む（読めなかった回は、下の「もう一度」に任せる）
+                .onAppear {
+                    if photo.id == photos.last?.id, photo.isDaily, !daily.moreFailed { Task { await daily.loadMore() } }
                 }
             }
             // 押したマスから写真の詳細が広がる（`PhotoZoom`）

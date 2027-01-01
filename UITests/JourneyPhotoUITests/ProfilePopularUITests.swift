@@ -48,7 +48,8 @@ final class ProfilePopularUITests: JPUITestCase {
         }
         shoot(app, "14r-マイページ（人気の札）")
 
-        XCTAssertGreaterThan(cells.element(boundBy: 0).frame.width, cells.element(boundBy: 1).frame.width * 1.9, "1枚目が大きくない")
+        let sizes = (0..<3).map { cells.element(boundBy: $0).frame }.map { $0.width * $0.height }
+        XCTAssertGreaterThan(sizes[0], max(sizes[1], sizes[2]) * 1.2, "1枚目が大きくない")
         let second = cells.element(boundBy: 1)
         while !second.isHittable, app.buttons["mypage.edit"].firstMatch.isHittable { app.swipeUp() }
         XCTAssertTrue(waitUntilStill(second, hittable: true), "2番目の写真を押せる所まで送れない")

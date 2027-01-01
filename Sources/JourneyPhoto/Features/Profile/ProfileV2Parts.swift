@@ -10,9 +10,9 @@ enum ProfileV2 {
 
     /// 写真の格子のすき間（板 v2 の `.g3`: gap 2）。v1 は 4 だった
     nonisolated static let gridSpacing: CGFloat = 2
-    /// 写真の格子の縦横比（板 v2 の `.g3 a`: aspect-ratio 4/5・縦長）。v1 は正方形
+    /// 下書きの札、骨組み、並べ替えのマスの縦横比（写真は自分の形のまま・`PhotoEvenGrid`）
     nonisolated static let gridAspect: CGFloat = 4.0 / 5.0
-    /// 写真の格子の列（板 v2: 3 列）
+    /// 並べ替えの画面の列
     nonisolated static let gridColumns = 3
 
     /// 画面の左右の端（v1 は 20。v2 は全画面 16＝`JPSpace.gutter`）
@@ -30,11 +30,6 @@ enum ProfileV2 {
     }
 
     // 下線の札の値は `ProfileTabStyle`（2026-10-30 owner 採用 #418 で札の間を 22 → 24 に）
-
-    /// 写真の格子の列
-    static var gridItems: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: gridSpacing), count: gridColumns)
-    }
 }
 
 /// 数の札（板 v2 の `.st`: 数字が上・12pt の text-3 の名前が下）。並びには `ProfileStatCell` で置く。
