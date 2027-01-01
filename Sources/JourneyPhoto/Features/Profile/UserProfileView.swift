@@ -70,8 +70,6 @@ struct UserProfileView: View {
     /// 格子で押した写真
     @State private var openedPhoto: PageBox<ZoomedPhotoPage>?
 
-    /// 板 v2 UserProfile: 3列・隙間 2pt・縦長 4:5・角なし（マイページと同じ `ProfileV2`）
-
     /// ログインしていて、自分以外で、ブロック中でないページか
     /// （フォロー・一覧の丸・ハイライト・ブロックはこの時だけ。`ProfileLine.canAct`）。
     /// ブロックはこの画面でも起きるので、`hidden` の中身を毎回見る

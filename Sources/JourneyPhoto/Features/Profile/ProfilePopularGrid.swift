@@ -16,7 +16,7 @@ struct ProfilePopularGrid: View {
                     ZoomedPhotoPage(photo: photo, fromPublicFeed: !isMine, context: photos, space: space)
                         .open(in: $opened)
                 } label: {
-                    PhotoTile(photo: photo, style: .flush, large: photo.id == photos.first?.id)
+                    PhotoTile(photo: photo, style: .flush, large: Self.isLarge(photo, in: photos))
                         .background(WebTheme.card)
                 }
                 .buttonStyle(.plain)
@@ -25,6 +25,11 @@ struct ProfilePopularGrid: View {
             }
         }
         .photoZoomScope(photos)
+    }
+
+    /// 大きい絵で読むか。1枚目と、段の幅いっぱい近くまで広がる横長（小さい絵では粗く見える）
+    nonisolated static func isLarge(_ photo: Photo, in photos: [Photo]) -> Bool {
+        photo.id == photos.first?.id || (photo.aspectRatio ?? 1) >= EditorialLayout.listTargetSum
     }
 }
 

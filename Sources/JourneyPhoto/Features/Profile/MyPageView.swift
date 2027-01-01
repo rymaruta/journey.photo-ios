@@ -90,7 +90,6 @@ struct MyPageView: View {
     /// 中身が時計の下に入ったか（`ScrolledUnderClock`）
     @State private var scrolledUnderClock = false
 
-    /// 板 v2 MyPage: 3列・隙間 2pt・縦長 4:5・角なし（`ProfileV2`）
     private let perfInitEnd: Void = PerfRecorder.shared.event("MyPageView.init<")
 
     /// 中身（いちばん内側の段。段の頭は型の境目で切る・`ScreenTypeStackTests`）
@@ -994,9 +993,6 @@ struct MyPageView: View {
                               reloadFailed: model.reloadError != nil)
     }
 
-    /// 投稿の格子の骨組みの形（下書きの札と合わせて3段）
-    private static let postBones = PhotoBones.photos(Array(repeating: (4, 5), count: 9))
-
     /// 投稿の格子の骨組みの1枚（場所は初めから取り、灰は 0.3 秒たってから）。読み上げは「読み込み中」1つ
     private func postBone(_ photo: Photo) -> some View {
         Rectangle()
@@ -1004,7 +1000,7 @@ struct MyPageView: View {
             .revealsLate()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(L("読み込み中", "Loading"))
-            .accessibilityHidden(photo.id != Self.postBones.first?.id)
+            .accessibilityHidden(photo.id != PhotoBones.grid.first?.id)
     }
 
     /// 札ごとの中身。**`tab` ではなく渡された札で分ける**——選んでいない札も持ち続ける（`ProfileTabPager`）
@@ -1056,7 +1052,7 @@ struct MyPageView: View {
     /// 自分の写真の格子（「投稿」と「日常」で同じ）
     private func photoGrid(_ photos: [Photo], tab: ProfileTab, showsDrafts: Bool = false, bones: Bool = false) -> some View {
         let multiple = tabMemo.multiPhotoIds(photos, tab: tab)
-        return PhotoEvenGrid(photos: bones ? Array(Self.postBones.dropLast(showsDrafts ? 1 : 0)) : photos,
+        return PhotoEvenGrid(photos: bones ? Array(PhotoBones.grid.dropLast(showsDrafts ? 1 : 0)) : photos,
                              leadAspect: showsDrafts ? ProfileV2.gridAspect : nil) {
             draftsTile
         } cell: { photo, large in

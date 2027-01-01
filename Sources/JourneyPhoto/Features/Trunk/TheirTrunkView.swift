@@ -451,16 +451,12 @@ struct TheirTrunkView: View {
         }
     }
 
-    private static let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 3)
-
     @ViewBuilder
     private func photoGrid(place: String, matched: [Photo]) -> some View {
         if !photosReady {
             // 読み込み中は3枚ぶんの骨格（「無い」と言わない）
-            LazyVGrid(columns: Self.columns, spacing: 4) {
-                ForEach(0..<3, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: 6).fill(TrunkStyle.line).frame(height: 112)
-                }
+            PhotoEvenGrid(photos: Array(PhotoBones.grid.prefix(3)), gap: 4) { _, _ in
+                RoundedRectangle(cornerRadius: 6).fill(TrunkStyle.line)
             }
             .accessibilityHidden(true)
         } else if matched.isEmpty {

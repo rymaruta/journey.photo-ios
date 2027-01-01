@@ -125,6 +125,9 @@ final class StoryRowGuess: ObservableObject {
 
 /// 骨組みに並べる、中身の無い写真（段の数と形を決めるだけ）
 enum PhotoBones {
+    /// 小さめの格子（`PhotoEvenGrid`）の3段。写真に替わっても段の高さが大きくは変わらない
+    static let grid = photos(Array(repeating: (4, 5), count: 9))
+
     static func photos(_ sizes: [(width: Int, height: Int)]) -> [Photo] {
         sizes.enumerated().compactMap { i, size in
             let json = "{\"id\":\"bone-\(i)\",\"src\":\"\",\"width\":\(size.width),\"height\":\(size.height)}"

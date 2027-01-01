@@ -125,6 +125,13 @@ final class ProfilePopularTests: XCTestCase {
         XCTAssertEqual(PopularGridLayout.frames(ratios: [1, 1, 1], width: 0), [.zero, .zero, .zero])
     }
 
+    /// 大きい絵で読むのは、1枚目と、段の幅いっぱい近くまで広がる横長
+    func testWidePhotosUseTheLargeImage() throws {
+        let sizes = [(1500, 2000), (1500, 2000), (4000, 1000), (1500, 1000)]
+        let all = try sizes.enumerated().map { try photo("p\($0)", extra: ["width": $1.0, "height": $1.1]) } + [try photo("none")]
+        XCTAssertEqual(all.map { ProfilePopularGrid.isLarge($0, in: all) }, [true, false, true, false, false])
+    }
+
     /// 幅 320 の4つの札は、どれも44以上
     func testFourTabsFitTheNarrowestPhone() {
         let mine = ProfileTab.tabs(isMe: true, showsDaily: true, showsPopular: true)

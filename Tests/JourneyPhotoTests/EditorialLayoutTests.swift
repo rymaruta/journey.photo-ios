@@ -196,6 +196,15 @@ final class EditorialLayoutTests: XCTestCase {
         XCTAssertEqual(panorama.map(\.isLarge), [true, false], "幅いっぱいの横長だけ大きい絵で読む")
     }
 
+    /// 骨組みは、縦長の写真が並んだときとほぼ同じ高さ（写真に替わったとき、下が大きく動かない）
+    func testGridBonesMatchTallPhotos() throws {
+        func height(_ photos: [Photo]) -> Double {
+            EditorialLayout.evenRows(photos).reduce(0) { $0 + $1.shape.height(width: 390, gap: 2) }
+        }
+        XCTAssertEqual(EditorialLayout.evenRows(PhotoBones.grid).map(\.photos.count), [3, 3, 3])
+        XCTAssertEqual(height(PhotoBones.grid), height(try photos(Array(repeating: 0.75, count: 9))), accuracy: 40)
+    }
+
     /// 🔴 人のページの日常は続きを読み足す。読み足しても、前の段は変わらない
     func testEvenRowsStayWhenMoreArrive() throws {
         for ratios in mixes() {
