@@ -8300,6 +8300,50 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "98b-中身と確率")
     }
 
+    /// **中身と確率**: 上はガラスの中の20個と確率、下へ送ると種類ごとの部品の絵。印の意味と確率が上に残り、押した部品を大きく見る。
+    /// 残り10点の見本で、いまの確率も撮る
+    func testCapturesTrunkOdds() {
+        let app = openTrunkOdds(["-JPPreviewTrunkHome", "last"])
+        XCTAssertTrue(app.staticTexts["trunk.odds.now"].firstMatch.waitForExistence(timeout: 5), "残り10点なのに、いまの確率が無い")
+        shoot(app, "98b2-中身と確率（残り10点）")
+        let strip = app.descendants(matching: .any)["trunk.odds.strip"].firstMatch
+        let part = app.buttons["trunk.odds.part.lock.2"].firstMatch
+        for _ in 0..<8 where !(part.exists && part.isHittable) { app.swipeUp() }
+        guard part.exists, part.isHittable else { return XCTFail("錠前「菊」まで送れない") }
+        XCTAssertGreaterThanOrEqual(min(part.frame.width, part.frame.height), 44, "部品の当たりが 44pt 未満")
+        XCTAssertTrue(strip.exists && strip.isHittable, "下へ送ると、印の意味と確率が上に残らない")
+        shoot(app, "98b3-中身と確率（部品の絵）")
+        part.tap()
+        XCTAssertTrue(app.staticTexts["trunk.odds.sheet"].firstMatch.waitForExistence(timeout: 5), "押した部品が大きく出ない")
+        let close = app.buttons["trunk.odds.sheet.close"].firstMatch
+        assertSheetTap(close, "trunk.odds.sheet.close", width: true)
+        shoot(app, "98b4-中身と確率（部品を大きく見る）")
+        close.tap()
+        XCTAssertTrue(part.waitForExistence(timeout: 5) && !close.exists, "閉じても一覧に戻らない")
+    }
+
+    /// 中身と確率の、いちばん大きい字
+    func testCapturesTrunkOddsLargeText() {
+        let app = openTrunkOdds(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        shoot(app, "98b5-中身と確率（いちばん大きい字）")
+        let part = app.buttons["trunk.odds.part.handle.2"].firstMatch
+        for _ in 0..<12 where !(part.exists && part.isHittable) { app.swipeUp() }
+        XCTAssertTrue(part.exists && part.isHittable, "2点目の部品まで送れない")
+        XCTAssertLessThanOrEqual(part.frame.maxX, app.frame.maxX, "部品が画面からはみ出す")
+        shoot(app, "98b6-中身と確率（いちばん大きい字の部品の絵）")
+    }
+
+    /// トランク、カプセルの機械、中身と確率の順に開く
+    private func openTrunkOdds(_ extra: [String]) -> XCUIApplication {
+        let app = launchTrunk(["-JPPreviewTrunk", "YES"] + extra)
+        XCTAssertTrue(openTrunk(app) && openTrunkRow(app, "trunk.gacha.open"), "カプセルの機械を開けない")
+        let odds = app.buttons["trunk.gacha.odds"].firstMatch
+        XCTAssertTrue(odds.waitForExistence(timeout: 10), "「中身と確率」が無い")
+        odds.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["trunk.odds.perPart"].firstMatch.waitForExistence(timeout: 10), "確率の札が無い")
+        return app
+    }
+
     /// **開けた部品をトランクに付ける**: 出たカプセルを押して開け、「トランクに付ける」で部品が下のトランクへ飛び、
     /// 「付けました」のあと自分で機械へ戻る（押す回数は、回す、開ける、付けるの3回）
     func testCapturesTrunkGachaEquip() {

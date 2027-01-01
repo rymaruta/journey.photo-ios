@@ -465,15 +465,17 @@ final class TrunkPartsTests: XCTestCase {
 
     /// 🔴 説明の文（機械の「中身と確率」・AI のヘルプ）は、硬貨が戻ることと残りが少ないときの決まりを言い、かけらを言わない
     func testHelpTextSaysCoinsReturn() {
-        XCTAssertEqual(TrunkGachaText.oddsNote,
-                       "硬貨は公開の投稿1件につき1枚（1日3枚まで）。お金では買えません。持っている部品が出たときは、硬貨が戻ります。"
-                       + "残りが12点以下になると、持っていない部品だけが出ます。")
+        XCTAssertEqual(TrunkOdds.rules, [
+            "同じめずらしさの部品は、どれも同じ確率です。",
+            "持っている部品が出たときは、硬貨が戻ります。",
+            "残りが12点以下になると、持っていない部品だけが出ます。そのときは、1点あたりの確率も変わります。",
+            "硬貨は公開の投稿1件につき1枚（1日3枚まで）。お金では買えません。",
+        ])
         XCTAssertEqual(TrunkGachaText.lastPartsMissingOnly, 12, "サーバーの LAST_PARTS_MISSING_ONLY と食い違う")
-        XCTAssertTrue(TrunkGachaText.oddsNote.contains("\(TrunkGachaText.lastPartsMissingOnly)点以下"))
         let help = AskHelpPages.all.first { $0.slug == "trunk" }
         XCTAssertEqual(help?.lines.last, "持っている部品が出たときは、使った硬貨が戻ります。残りが12点以下になると、持っていない部品だけが出ます。")
         XCTAssertFalse(help?.keywords.contains("かけら") ?? true)
-        for line in (help?.lines ?? []) + [TrunkGachaText.oddsNote] { XCTAssertFalse(line.contains("かけら"), line) }
+        for line in (help?.lines ?? []) + TrunkOdds.rules { XCTAssertFalse(line.contains("かけら"), line) }
     }
 
     /// 🔴 持っている部品が出た画面: どの部品も、右に戻った硬貨と重ならず、舞台（390）の中に収まる

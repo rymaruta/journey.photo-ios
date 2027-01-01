@@ -68,9 +68,10 @@ enum TrunkGachaArt {
             .glow(130, 252, 112, 30, "C9A66B 0 .3, C9A66B 1 0")
     }
 
-    static func glass(_ outer: GraphicsContext) {
+    /// `floor` は底の暗さ（透きとおったカプセルを入れる「中身と確率」では薄くする）
+    static func glass(_ outer: GraphicsContext, floor: Double = 0.5) {
         let c = outer.clipped(globe), all = box(0, 0, 260, 260, 0)
-        c.fill(all, .lin(0, 150, 0, 250, "000000 0 0, 000000 1 .5"))
+        c.fill(all, .lin(0, 150, 0, 250, "000000 0 0, 000000 1 \(floor)"))
         c.fill(all, .lin(0, 205, 0, 246, "C9A66B 0 0, C9A66B 1 .26"))
         c.fill(all, .rad(130, 130, 130, "000000 .78 0, 000000 .93 .42, 000000 .975 .2, FFFFFF .98 .1, FFFFFF 1 .16"))
         // 左上の窓の照りと、縁に沿った細い光、右下へ抜けた弱い光
@@ -114,7 +115,7 @@ enum TrunkGachaArt {
         c.glow(147.7, -7.2, 2.2, 1.4, "FFFFFF 0 .75, FFFFFF 1 .75", turn: -34)
     }
 
-    private static func collar(_ c: GraphicsContext) {
+    static func collar(_ c: GraphicsContext) {
         c.fill(box(50, 248, 200, 8, 0), .lin(0, 248, 0, 256, "000000 0 0, 000000 1 .6"))
         bead(c, 47, 252, 206, 7)
         c.fill(box(52, 258, 196, 9, 0), .lin(52, 0, 248, 0, turned))
@@ -162,7 +163,7 @@ enum TrunkGachaArt {
         let c = outer.moved(60, 324), plate = box(0, 0, 64, 84, 8)
         c.fill(box(1.5, 3, 64, 85, 8), .hex(0, 0.45))
         c.fill(box(-0.6, -0.6, 65.2, 85.6, 8.5), .hex(0, 0.6))
-        c.fill(plate, .lin(0, 0, 51.2, 84, "E3C78D 0, D2B078 .3, BE9A5E .65, 9A7842 1"))
+        c.fill(plate, .lin(0, 0, 51.2, 84, sheet))
         c.clipped(plate).fill("M0 30L42 0H58L0 46Z", .hex(0xFFFFFF, 0.1))
         c.line(box(0.7, 0.7, 62.6, 82.6, 7.4), .lin(0, 0, 64, 84, bevel), 1.4)
         c.line(box(4.5, 4.5, 55, 75, 4.5), .hex(0x2B1E0C, 0.38), 0.7)
@@ -176,7 +177,9 @@ enum TrunkGachaArt {
         for (x, y, turn) in [(9.5, 9.5, 30.0), (54.5, 9.5, -20), (9.5, 74.5, 80), (54.5, 74.5, 12)] { screw(c, x, y, 2.1, turn) }
     }
 
-    private static let bevel = "FFF2CF 0 .95, FFF2CF .3 .35, 3A290F .62 .35, 3A290F 1 .8"
+    /// 真鍮の板（入れ口、名札）と、その縁の光
+    static let sheet = "E3C78D 0, D2B078 .3, BE9A5E .65, 9A7842 1"
+    static let bevel = "FFF2CF 0 .95, FFF2CF .3 .35, 3A290F .62 .35, 3A290F 1 .8"
 
     /// 口の中を落ちる、横を向いた硬貨（口の形で切る）
     static func sinkingCoin(_ outer: GraphicsContext, depth: Double) {

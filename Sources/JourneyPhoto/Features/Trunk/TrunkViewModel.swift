@@ -211,6 +211,10 @@ final class TrunkViewModel: ObservableObject {
         case "complete":
             return TrunkSample.state(isPro: isPro, empty: empty, coins: coins ?? 3)
                 .copy(pocket: [], parts: TrunkPartCatalog.all.map(\.id))
+        // 残り10点（ふつう 4、めずらしい 5、とてもめずらしい 1）: 「中身と確率」にいまの確率が出る
+        case "last":
+            return TrunkSample.state(isPro: isPro, empty: empty, coins: coins)
+                .copy(parts: TrunkPartCatalog.all.enumerated().filter { $0.offset % 11 != 4 }.map(\.element.id))
         // かけら 7 つを硬貨 2 枚に替えた知らせ
         case "converted":
             return TrunkSample.state(isPro: isPro, empty: empty, coins: coins)

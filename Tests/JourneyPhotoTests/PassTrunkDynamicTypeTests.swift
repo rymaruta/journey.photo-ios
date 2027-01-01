@@ -43,6 +43,7 @@ final class PassTrunkDynamicTypeTests: XCTestCase {
         "Trunk/LabelArrivedView.swift",
         "Trunk/TheirTrunkView.swift",
         "Trunk/TrunkGachaArt.swift",
+        "Trunk/TrunkGachaOddsView.swift",
         "Trunk/TrunkGachaOpenView.swift",
         "Trunk/TrunkGachaView.swift",
         "Trunk/TrunkInsideView.swift",

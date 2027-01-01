@@ -554,10 +554,10 @@ enum PreviewSession {
 
     /// トランクの最初の画面の状態。`coins` 手持ち0で硬貨あり、`none` どちらも0、`first` まだ何も届いていない、
     /// `loading` 読み込み中のまま、`offline` 圏外で前に読んだトランク、`complete` 部品が全部そろった、
-    /// `converted` かけらを硬貨に替えた知らせ
+    /// `converted` かけらを硬貨に替えた知らせ、`last` 部品が残り10点
     static var trunkHome: String? {
         guard trunkSample != nil, let raw = text("JPPreviewTrunkHome")?.lowercased(),
-              ["coins", "none", "first", "loading", "offline", "complete", "converted"].contains(raw) else { return nil }
+              ["coins", "none", "first", "loading", "offline", "complete", "converted", "last"].contains(raw) else { return nil }
         return raw
     }
 
