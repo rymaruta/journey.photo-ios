@@ -1600,7 +1600,9 @@ struct RootView: View {
 
     /// 投稿の選択（下の「投稿」）と、構図を重ねて撮る（作例なし）
     private var tabsWithPostChoice: some View {
-        tabsBase
+        // **覆いの外で読む**: 中だけで読むと、決めた直後に開いた回が、決める前の入口（いつも旅から始まる）で開く
+        let flow = createFlow
+        return tabsBase
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
             // 今日のテーマの「参加する」から来たときのタグ。**投稿画面を閉じたら忘れる**（次の投稿に引きずらない）
             .onChange(of: showPhotoUpload) { _, shown in
@@ -1624,7 +1626,7 @@ struct RootView: View {
             // 2026-11-18 判断（案 B1・owner 採用）: 下の「投稿」は**すぐ写真の一覧**（前の選ぶシート #187 はやめた）。
             // 一覧・欄・作る画面を1つの画面いっぱいの覆いで出す（下の「投稿 | ストーリー」で入れ替える）
             .fullScreenCover(isPresented: $showPostChoice, onDismiss: createFlowDismissed) {
-                CreateFlowView(flow: createFlow)
+                CreateFlowView(flow: flow)
             }
             // 構図を重ねて撮る（作例なし）。「投稿」で撮った1枚を受け、**閉じきってから**投稿画面を開く
             .composeGuidePresenter(composeLauncher, spotName: nil,
@@ -1777,8 +1779,8 @@ struct RootView: View {
     }
 
     /// 投稿の入口を開く（下の「投稿」・空の画面の一手）。開くたびに状態を作り直す
-    private func openCreateFlow(_ mode: CreateFlowRules.Mode) {
-        createFlow = CreateFlow(mode: mode)
+    private func openCreateFlow(_ mode: CreateFlowRules.Mode, startsDaily: Bool = false) {
+        createFlow = CreateFlow(mode: mode, startsDaily: startsDaily)
         showPostChoice = true
     }
 
@@ -1795,10 +1797,10 @@ struct RootView: View {
     /// 投稿の選択で選ばれたもの
     private func choosePost(_ kind: PostEntry) {
         switch kind {
-        case .photo:
+        case .photo, .daily:
             // 2026-11-18（案 B1）: 写真を投稿は**写真の一覧から**
             pendingTripPhotos = []
-            openCreateFlow(.post)
+            openCreateFlow(.post, startsDaily: kind == .daily)
         case .story: openCreateFlow(.story)
         case .trip:
             pendingTripPhotos = []

@@ -344,8 +344,12 @@ final class CreateFlow: ObservableObject {
     /// 写真を投稿した・ストーリーを作り始めた（閉じたあとにマイページ・ホームを読み直す）
     var used = false
 
-    init(mode: CreateFlowRules.Mode = .post) {
+    /// 投稿を「日常」で始めるか（マイページの空の「日常」から来た）
+    let startsDaily: Bool
+
+    init(mode: CreateFlowRules.Mode = .post, startsDaily: Bool = false) {
         self.mode = mode
+        self.startsDaily = startsDaily
     }
 
     /// 入口を選んだ（画面は呼び手が閉じる）
@@ -444,7 +448,7 @@ struct CreateFlowView: View {
             case .post:
                 NavigationStack {
                     // 上がった写真をマイページ・ホームに先に並べる（`TabRouter.notePosted`・下の「投稿」から開いたとき）
-                    UploadView(onSaved: { TabRouter.shared.notePosted($0) })
+                    UploadView(startsDaily: flow.startsDaily, onSaved: { TabRouter.shared.notePosted($0) })
                 }
                 .transition(.move(edge: .leading).combined(with: .opacity))
             case .story:

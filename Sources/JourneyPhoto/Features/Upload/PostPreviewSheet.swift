@@ -224,8 +224,8 @@ struct PostPreviewSheet: View {
         let previewIds = Set(photos.map(\.id))
         return ScrollView {
             VStack(spacing: 0) {
-                let trips = (mine ?? []).contains { !$0.isDaily }
-                let showsDaily = model.isDaily ? trips : trips && (mine ?? []).contains(where: \.isDaily)
+                // 自分のページの「日常」の札は、写真が無くても出る（`ProfileShelves.alwaysShowsDaily`）
+                let showsDaily = model.isDaily || DailyAvailability.shared.isAvailable
                 ProfileTabBar(tabs: ProfileTab.tabs(isMe: true, showsDaily: showsDaily, showsPopular: showsPopular),
                               selection: .constant(model.isDaily && showsDaily ? .daily : .posts), iconColumns: true)
                 PhotoEvenGrid(photos: grid) { photo, large in

@@ -1,7 +1,8 @@
 import Foundation
 
 /// プロフィールの札（2026-12-31 owner）。自分のページは 投稿 / 日常 / 人気 / 本棚、人のページは 投稿 / 日常 / 人気。
-/// 日常と人気は、中身がある人だけ。本棚（旅の一冊と旅した場所の地図）は自分にだけ見える。
+/// 自分の「日常」は写真が無くてもいつも出す（2027-01-01 owner「日常が見えない」。無いと、機能があることに気づけない）。
+/// 人のページの日常と、人気は、中身がある人だけ。本棚（旅の一冊と旅した場所の地図）は自分にだけ見える。
 /// 保存した写真と行きたい場所は札に置かず、右上のしおりの画面（`SavedScreen`）
 enum ProfileTab: String, CaseIterable, Identifiable {
     case posts
@@ -30,13 +31,15 @@ enum ProfileTab: String, CaseIterable, Identifiable {
 }
 
 /// 「投稿」と「日常」の札に並べる写真（マイページと人のページで同じ）。
-/// 「日常」の札は旅と日常の両方がある人だけ。日常だけの人は、「投稿」にそのまま並べる（中身の無い札を出さない）
+/// 人のページの「日常」の札は旅と日常の両方がある人だけ。日常だけの人は、「投稿」にそのまま並べる（中身の無い札を出さない）
 struct ProfileShelves: Equatable {
     let trips: [Photo]
     let daily: [Photo]
+    /// 「日常」の札をいつも出すか（自分のページで、サーバーに日常の口がある）
+    var alwaysShowsDaily = false
 
-    var showsDaily: Bool { !trips.isEmpty && !daily.isEmpty }
-    var posts: [Photo] { trips.isEmpty ? daily : trips }
+    var showsDaily: Bool { alwaysShowsDaily || (!trips.isEmpty && !daily.isEmpty) }
+    var posts: [Photo] { trips.isEmpty && !showsDaily ? daily : trips }
     /// 「日常」の札の中身（札を出さない人は空）
     var dailyTab: [Photo] { showsDaily ? daily : [] }
 }

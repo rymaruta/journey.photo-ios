@@ -218,6 +218,15 @@ final class DailyPhotosTests: XCTestCase {
         XCTAssertFalse(only.showsDaily)
         XCTAssertEqual(only.posts, [daily])
         XCTAssertFalse(ProfileShelves(trips: [trip], daily: []).showsDaily)
+        // 自分のページは、日常が0枚でも札を出す。日常だけでも「投稿」と混ぜない
+        for shelves in [ProfileShelves(trips: [trip], daily: [], alwaysShowsDaily: true),
+                        ProfileShelves(trips: [], daily: [], alwaysShowsDaily: true)] {
+            XCTAssertTrue(shelves.showsDaily)
+            XCTAssertTrue(shelves.dailyTab.isEmpty)
+        }
+        let mine = ProfileShelves(trips: [], daily: [daily], alwaysShowsDaily: true)
+        XCTAssertEqual(mine.dailyTab, [daily])
+        XCTAssertTrue(mine.posts.isEmpty, "同じ写真が2つの札に並ぶ")
         XCTAssertEqual(ProfileTab.tabs(isMe: true, showsDaily: true, showsPopular: true), [.posts, .daily, .popular, .trips])
         XCTAssertEqual(ProfileTab.tabs(isMe: false, showsDaily: true), [.posts, .daily])
     }
