@@ -47,10 +47,9 @@ final class PhotoViewCountUITests: JPUITestCase {
         let others = app.buttons.matching(identifier: "feed.photo")
             .matching(NSPredicate(format: "NOT (label BEGINSWITH %@)", "自分の写真")).firstMatch
         XCTAssertTrue(others.waitForExistence(timeout: 25), "ホームに人の写真が出ない")
-        // 勢いの付かない短い引きで送る（払うと、探している写真を通り過ぎ続ける）
+        // ゆっくり送る（勢いよく払うと、探している写真を通り過ぎ続ける）
         for _ in 0..<15 where !others.isHittable {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
+            app.swipeUp(velocity: .slow)
             waitUntilStill(others, timeout: 1, stablePolls: 2, hittable: true)
         }
         XCTAssertTrue(waitUntilStill(others, hittable: true), "人の写真を押せる所まで送れない")
