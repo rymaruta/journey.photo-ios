@@ -399,6 +399,7 @@ struct PhotoViewerView: View {
             // なので（`thumbnailStrip`）、1枚の写真でも必ずある題・撮影情報の段で見る（run 1182: 1枚の写真で帯を待って落ちた）
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("viewer.caption")
+            .recordsPhotoView(photo)
         }
     }
 

@@ -289,6 +289,17 @@ struct SocialService {
         try await api.authorized(.get, "/users/\(PathID.segment(userId))/followers", as: FollowList.self)
     }
 
+    /// 写真を見たことを送る（204・`PhotoViewRecorder`）。見られない写真でも自分の写真でも、答えは同じ
+    func recordView(photoId: String) async throws {
+        try await api.authorizedVoid(.post, "/user/photos/\(PathID.segment(photoId))/view")
+    }
+
+    private struct ViewCount: Decodable { let count: Int }
+    /// 自分の写真を見た人の数（持ち主だけ）。**読めなければ nil**（人の写真と、口の無いサーバーは 404）
+    func viewCount(photoId: String) async -> Int? {
+        try? await api.authorized(.get, "/user/photos/\(PathID.segment(photoId))/views", as: ViewCount.self).count
+    }
+
     /// 自分の写真にいいねした人（新しい順・50人ずつ・持ち主だけ・2026-12-19 案5・`api-user/src/likers.ts`）。
     /// 他人の写真・無い写真は 404
     func photoLikers(photoId: String, offset: Int = 0) async throws -> FollowList {

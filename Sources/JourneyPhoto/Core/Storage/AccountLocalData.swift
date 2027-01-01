@@ -98,6 +98,8 @@ enum AccountLocalData {
         // グループの「同じ日に撮ったあなたの写真」の札を閉じた日
         GroupPhotoShareStore(defaults: defaults).removeData(for: userId)
         OpenedTripBooks(defaults: defaults).removeData(for: userId)
+        // 見たことを送り終えた写真
+        SentPhotoViews(defaults: defaults).removeData(for: userId)
         // 旅の一冊に付けた名前
         TripBookNames(defaults: defaults).removeData(for: userId)
         // ホームの上の札に出さない旅・消すのを待っている旅行プラン

@@ -1145,6 +1145,7 @@ struct PhotoDetailView: View {
     /// 新しいコメント2件を**説明のすぐ下**へ（`CommentPreview`）、作者の行に「メッセージ」（`AuthorMessageButton`）
     ///
     ///     いいね・コメント ／ ページの点 ／ 保存・共有   ← 写真のすぐ下（点は複数枚の場合のみ）
+    ///     見た人の数（自分の写真だけ）
     ///     題（明朝） ／ 1/3枚（複数枚の場合のみ）
     ///     撮影地 ／ 観光スポット
     ///     ［公開範囲の印・カテゴリ］ 説明     ← 題の近く
@@ -1200,6 +1201,7 @@ struct PhotoDetailView: View {
         // **`screenBody` の鎖に足さない**: 足すと Xcode の型検査が時間内に終わらずビルドが落ちた（2026-11-16 Mac run 1418）
         .onChange(of: isFollowing) { _, _ in Task { await runAfterSignIn() } }
         .onChange(of: followLookupFailed) { _, _ in Task { await runAfterSignIn() } }
+        .recordsPhotoView(current)
     }
 
     /// 題のかたまり: 題と右端の「1/3枚」 → 撮影地と観光スポットの行。**写真の下の黒地**なので影は付けない。
@@ -2476,6 +2478,8 @@ struct PhotoDetailView: View {
             .padding(.horizontal, -6)
             // 「いいねしてくれた人」（案5）。**`screenBody` の鎖に足さない**（型検査が時間内に終わらなくなる）
             .sheet(isPresented: $showLikers) { PhotoLikersSheet(photoId: current.id) }
+            // 見た人の数は持ち主だけに（2027-01-01 owner）
+            if isMine, !postPreview { PhotoViewCountLine(photoId: current.id) }
             // 2026-12-11（札 #875）: 段が写真のすぐ下に来たので、段の下の区切り線は引かない（案の模型どおり。
             // 写真と題の間に段があり、線で切ると題が段から離れて見える）。区切りは下のコメント2件の上の線
             // **いま押した操作の知らせを先に出す。** 前に出た `model.errorMessage`

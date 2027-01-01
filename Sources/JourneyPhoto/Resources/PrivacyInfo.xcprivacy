@@ -123,6 +123,9 @@
           （photo-gallery `api-user/src/tripAi.ts` の `aiuse#<利用者>#<年月>`）。本人と結びつくので Linked を true にした
           （1つの種類で1つでも結びつけば true）。書いた文はサーバーに残さない（読んで答えるだけ・Bedrock の記録もしていない）ので、
           「その他のユーザーコンテンツ」の申告は増やさない
+          2027-01-01: ログイン中の人が開いた写真（`POST /user/photos/{id}/view`・`PhotoViewRecorder`）。持ち主に見た人の数だけを
+          見せるために、利用者ごとに1回だけ数える。だれが見たかは、持ち主にもほかの人にも返さない。
+          アプリの中の写真を見た記録なので、アプリの外の「閲覧履歴」ではなくこの種類に入る
         -->
         <dict>
             <key>NSPrivacyCollectedDataType</key>
