@@ -81,24 +81,55 @@ final class ProfilePopularTests: XCTestCase {
         XCTAssertEqual(memo.popular.computeCount, 2)
     }
 
-    /// 1枚目だけ縦横2マス。どのマスも同じ縦横比で、重ならず、12枚で右下まで埋まる（幅 320 でも押せる大きさ）
-    func testFirstPhotoIsTwiceAsLarge() {
-        for width in [CGFloat(320), 390, 440] {
-            let frames = PopularGridLayout.frames(count: ProfilePopular.limit, width: width)
-            let gap = ProfileV2.gridSpacing
-            XCTAssertEqual(frames[0].width, frames[1].width * 2 + gap, accuracy: 0.01)
-            for (index, frame) in frames.enumerated() {
-                XCTAssertEqual(frame.width / frame.height, ProfileV2.gridAspect, accuracy: 0.001, "\(index)枚目の縦横比が違う")
-                XCTAssertGreaterThanOrEqual(frame.width, WebTheme.minTapTarget)
-                XCTAssertTrue(frame.minX >= 0 && frame.maxX <= width + 0.01, "\(index)枚目が画面の外に出る")
-                for other in frames[(index + 1)...] {
-                    XCTAssertFalse(frame.insetBy(dx: 0.01, dy: 0.01).intersects(other), "マスが重なる")
+    /// 🔴 どの写真も切らず、重ならず、画面に収まる。1枚目がいちばん大きい。右の2枚は1枚目と上下の端がそろう
+    func testNothingIsCroppedAndTheFirstIsTheLargest() {
+        let shapes = [0.2, 0.5625, 0.75, 1, 1.5, 1.78, 3, 5]
+        for width in [CGFloat(375), 440] {
+            for first in shapes {
+                for second in shapes {
+                    for third in shapes {
+                        let ratios = [first, second, third, 0.75, 1.5, 0.75, 1, 5, 0.2]
+                        let frames = PopularGridLayout.frames(ratios: ratios, width: width)
+                        XCTAssertEqual(frames.count, ratios.count)
+                        for (index, frame) in frames.enumerated() {
+                            XCTAssertEqual(Double(frame.width / frame.height), ratios[index], accuracy: 0.001, "\(index)枚目が切れている")
+                            XCTAssertGreaterThanOrEqual(min(frame.width, frame.height), WebTheme.minTapTarget, "\(index)枚目 \(ratios)")
+                            XCTAssertTrue(frame.minX >= 0 && frame.maxX <= width + 0.01, "\(index)枚目が画面の外に出る")
+                            for other in frames[(index + 1)...] {
+                                XCTAssertFalse(frame.insetBy(dx: 0.01, dy: 0.01).intersects(other), "マスが重なる \(ratios)")
+                            }
+                        }
+                        if frames[1].minX > 0, frames[1].minY == 0 {
+                            XCTAssertEqual(frames[2].maxY, frames[0].maxY, accuracy: 0.01, "右の2枚の下端がそろわない")
+                            XCTAssertEqual(frames[2].maxX, width, accuracy: 0.01)
+                            for frame in frames[1...2] {
+                                XCTAssertGreaterThan(frames[0].width * frames[0].height, frame.width * frame.height)
+                            }
+                        }
+                    }
                 }
             }
-            XCTAssertEqual(frames[2].maxY, frames[0].maxY, accuracy: 0.01, "大きい1枚と右の2枚の下端がそろわない")
-            XCTAssertEqual(frames[3].minY, frames[0].maxY + gap, accuracy: 0.01)
-            XCTAssertEqual(frames[11].maxX, width, accuracy: 0.01)
         }
+    }
+
+    /// 同じ形の写真なら、1枚目は縦横とも2倍（2026-12-31 owner の決めた形）。3枚に足りない回も並ぶ
+    func testFirstPhotoIsTwiceAsLarge() {
+        for ratio in [0.75, 1, 1.5] {
+            let frames = PopularGridLayout.frames(ratios: Array(repeating: ratio, count: 12), width: 390)
+            XCTAssertEqual(frames[0].width / frames[1].width, 2, accuracy: 0.05)
+            XCTAssertEqual(frames[1].minY, 0)
+        }
+        for count in 0...2 {
+            XCTAssertEqual(PopularGridLayout.frames(ratios: Array(repeating: 0.75, count: count), width: 390).count, count)
+        }
+        XCTAssertEqual(PopularGridLayout.frames(ratios: [1, 1, 1], width: 0), [.zero, .zero, .zero])
+    }
+
+    /// 大きい絵で読むのは、1枚目と、段の幅いっぱい近くまで広がる横長
+    func testWidePhotosUseTheLargeImage() throws {
+        let sizes = [(1500, 2000), (1500, 2000), (4000, 1000), (1500, 1000)]
+        let all = try sizes.enumerated().map { try photo("p\($0)", extra: ["width": $1.0, "height": $1.1]) } + [try photo("none")]
+        XCTAssertEqual(all.map { ProfilePopularGrid.isLarge($0, in: all) }, [true, false, true, false, false])
     }
 
     /// 幅 320 の4つの札は、どれも44以上

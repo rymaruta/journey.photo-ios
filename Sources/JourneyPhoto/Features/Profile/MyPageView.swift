@@ -90,8 +90,6 @@ struct MyPageView: View {
     /// 中身が時計の下に入ったか（`ScrolledUnderClock`）
     @State private var scrolledUnderClock = false
 
-    /// 板 v2 MyPage: 3列・隙間 2pt・縦長 4:5・角なし（`ProfileV2`）
-    private let columns = ProfileV2.gridItems
     private let perfInitEnd: Void = PerfRecorder.shared.event("MyPageView.init<")
 
     /// 中身（いちばん内側の段。段の頭は型の境目で切る・`ScreenTypeStackTests`）
@@ -995,17 +993,14 @@ struct MyPageView: View {
                               reloadFailed: model.reloadError != nil)
     }
 
-    /// 投稿の格子の骨組み（場所は初めから取り、灰は 0.3 秒たってから）。読み上げは「読み込み中」1つ
-    private var postBones: some View {
-        ForEach(0..<(draftCount > 0 ? 8 : 9), id: \.self) { cell in
-            Rectangle()
-                .fill(WebTheme.surface4)
-                .aspectRatio(ProfileV2.gridAspect, contentMode: .fit)
-                .revealsLate()
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(L("読み込み中", "Loading"))
-                .accessibilityHidden(cell > 0)
-        }
+    /// 投稿の格子の骨組みの1枚（場所は初めから取り、灰は 0.3 秒たってから）。読み上げは「読み込み中」1つ
+    private func postBone(_ photo: Photo) -> some View {
+        Rectangle()
+            .fill(WebTheme.surface4)
+            .revealsLate()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L("読み込み中", "Loading"))
+            .accessibilityHidden(photo.id != PhotoBones.grid.first?.id)
     }
 
     /// 札ごとの中身。**`tab` ではなく渡された札で分ける**——選んでいない札も持ち続ける（`ProfileTabPager`）
@@ -1024,7 +1019,7 @@ struct MyPageView: View {
             // **写真の有無とは無関係に、ここで空の理由まで言う**
             tripsArea
         } else if tab == .daily {
-            LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) { photoCells(shelves.dailyTab, tab: .daily) }
+            photoGrid(shelves.dailyTab, tab: .daily)
                 // 押したマスから写真の詳細が広がる（`PhotoZoom`）
                 .photoZoomScope(shelves.dailyTab)
                 .viewTypeBoundary()
@@ -1040,49 +1035,56 @@ struct MyPageView: View {
             // 2026-10-16: 次の一手を1つ（「写真を投稿」・下の「投稿」と同じ道 `TabRouter.openPost`）
             // 写真は0枚でも、端末の下書きがあれば入口を出す（#400）
             if draftCount > 0 {
-                LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) { draftsTile }
+                photoGrid([], tab: .posts, showsDrafts: true).viewTypeBoundary()
             }
             MyPageEmptyPosts(deviceTrips: deviceTrips, onPost: { tabRouter.openPost(.photo) },
                              onShowTrips: { self.tab = .trips })
         } else {
-            LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
-                // 写真の並びの先頭に「下書き」の札（インスタのプロフィールと同じ置き方・2026-10-29・#400）
-                if draftCount > 0 { draftsTile }
-                // はじめの読み込み: 下書きの札は残したまま、続きのマスに骨組み（あとから写真が現れても形が変わらない）
-                if postsState == .bones { postBones }
-                photoCells(shelves.posts, tab: .posts)
-            }
+            // 写真の並びの先頭に「下書き」の札（インスタのプロフィールと同じ置き方・2026-10-29・#400）。
+            // はじめの読み込みでも札は残し、続きのマスに骨組みを置く
+            photoGrid(shelves.posts, tab: .posts, showsDrafts: draftCount > 0, bones: postsState == .bones)
             // 押したマスから写真の詳細が広がる（`PhotoZoom`）
             .photoZoomScope(shelves.posts)
             .viewTypeBoundary()
         }
     }
 
-    /// 自分の写真のマス（「投稿」と「日常」で同じ）
-    private func photoCells(_ photos: [Photo], tab: ProfileTab) -> some View {
+    /// 自分の写真の格子（「投稿」と「日常」で同じ）
+    private func photoGrid(_ photos: [Photo], tab: ProfileTab, showsDrafts: Bool = false, bones: Bool = false) -> some View {
         let multiple = tabMemo.multiPhotoIds(photos, tab: tab)
-        return ForEach(photos) { photo in
-            PhotoZoomButton(photo: photo) { space in
-                ZoomedPhotoPage(photo: photo, fromPublicFeed: false, context: photos, space: space)
-                    .open(in: $openedPhoto)
-            } label: {
-                gridCell(photo, multiple: multiple.contains(photo.id))
+        return PhotoEvenGrid(photos: bones ? Array(PhotoBones.grid.dropLast(showsDrafts ? 1 : 0)) : photos,
+                             leadAspect: showsDrafts ? ProfileV2.gridAspect : nil) {
+            draftsTile
+        } cell: { photo, large in
+            if bones {
+                postBone(photo)
+            } else {
+                photoCell(photo, in: photos, multiple: multiple.contains(photo.id), large: large)
             }
-            .buttonStyle(.plain)
-            // 撮影の試験が自分の写真を開く目印（`ScreenshotTests`）
-            .accessibilityIdentifier("mypage.photo")
-            // 何の写真か（題）を名前に、印（ピン・下書き・複数枚）を値にして読む。
-            // 名前だけ差し替えると中の印が読まれなくなる
-            .accessibilityLabel(PhotoSpoken.label(photo, showsAuthor: false))
-            .accessibilityValue(ProfileLine.gridState(
-                pinned: model.isPinned(photo.id),
-                draft: photo.published == false,
-                multiple: multiple.contains(photo.id)))
-            // **長押しで、旅と日常の入れ替え、ピン留め、並べ替え**。一覧の見た目は変えず、操作だけ足す
-            .contextMenu {
-                MyPagePhotoMenu(photo: photo, shelf: photos, pinned: model.pinnedIds, multiple: multiple.contains(photo.id)) {
-                    choose($0, for: photo, in: photos)
-                }
+        }
+    }
+
+    private func photoCell(_ photo: Photo, in photos: [Photo], multiple: Bool, large: Bool) -> some View {
+        PhotoZoomButton(photo: photo) { space in
+            ZoomedPhotoPage(photo: photo, fromPublicFeed: false, context: photos, space: space)
+                .open(in: $openedPhoto)
+        } label: {
+            MyPageGridCell(photo: photo, multiple: multiple, pinned: model.isPinned(photo.id), large: large)
+        }
+        .buttonStyle(.plain)
+        // 撮影の試験が自分の写真を開く目印（`ScreenshotTests`）
+        .accessibilityIdentifier("mypage.photo")
+        // 何の写真か（題）を名前に、印（ピン・下書き・複数枚）を値にして読む。
+        // 名前だけ差し替えると中の印が読まれなくなる
+        .accessibilityLabel(PhotoSpoken.label(photo, showsAuthor: false))
+        .accessibilityValue(ProfileLine.gridState(
+            pinned: model.isPinned(photo.id),
+            draft: photo.published == false,
+            multiple: multiple))
+        // **長押しで、旅と日常の入れ替え、ピン留め、並べ替え**。一覧の見た目は変えず、操作だけ足す
+        .contextMenu {
+            MyPagePhotoMenu(photo: photo, shelf: photos, pinned: model.pinnedIds, multiple: multiple) {
+                choose($0, for: photo, in: photos)
             }
         }
     }
@@ -1162,10 +1164,6 @@ struct MyPageView: View {
         draftRecent = shown.recent
     }
 
-    private func gridCell(_ photo: Photo, multiple: Bool) -> some View {
-        MyPageGridCell(photo: photo, multiple: multiple, pinned: model.isPinned(photo.id))
-    }
-
     /// 型の境目で切った段と部品の、具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る。値も `body` も作らない）
     static func typeSegments() -> [(name: String, type: Any.Type)] {
         typealias V = MyPageView
@@ -1194,7 +1192,9 @@ struct MyPageView: View {
             ("qrLink", D.type { (v: V) in v.qrLink() }),
             ("editLink", D.type { (v: V) in v.editLink() }),
             ("profileSetupNotice", D.type { (v: V, p: UserProfile) in v.profileSetupNotice(p) }),
-            ("photoCells", D.type { (v: V, a: [Photo]) in v.photoCells(a, tab: .posts) }),
+            ("photoGrid", D.type { (v: V, a: [Photo]) in v.photoGrid(a, tab: .posts) }),
+            ("photoCell", D.type { (v: V, p: Photo) in v.photoCell(p, in: [], multiple: false, large: false) }),
+            ("gridCell", MyPageGridCell.Body.self),
             ("tabContent", D.type { (v: V, t: ProfileTab) in v.tabContent(t) }),
         ]
     }
@@ -1284,7 +1284,7 @@ struct OwnPhotosRefetch: ViewModifier {
 /// **非公開の写真は一目で分かるようにする**
 /// ——公開したつもりの写真が出ていない、がいちばん困る。
 ///
-/// v2（板 MyPage・2026-10-14）: 縦長 4:5。ピン留めと複数枚は右上の白い印（影つき・写真の上は白だけ）、
+/// 大きさは置く側が決める（写真の形のマスに置くので切れない）。ピン留めと複数枚は右上の白い印（影つき・写真の上は白だけ）、
 /// 非公開は写真を 55% に沈めて、同じ並びに鍵の印（2026-12-28 owner「写真に字を重ねない」。前は左下に「非公開」の字の札）。
 /// **印は読み上げない**（格子の1枚の値として「非公開」と読む）
 struct MyPageGridCell: View {
@@ -1294,16 +1294,18 @@ struct MyPageGridCell: View {
     let multiple: Bool
     /// 先頭にピン留めしているか（右上のピンの印）
     var pinned = false
+    /// 1枚で幅いっぱいか（大きい絵で読む）
+    var large = false
 
     var body: some View {
-        PhotoFrame(photo: photo, aspect: ProfileV2.gridAspect, corner: 0)
+        PhotoTile(photo: photo, style: .flush, large: large)
             .opacity(photo.published == false ? 0.55 : 1)
             .background(WebTheme.card)
             .overlay(alignment: .topTrailing) {
-                HStack(spacing: JPSpace.xxs) {
-                    ForEach(Self.marks(isPrivate: photo.published == false, pinned: pinned, multiple: multiple), id: \.self) {
-                        Image(systemName: $0)
-                    }
+                // 細い縦長の写真では、印を縦に積む（隣の写真へはみ出さない）
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: JPSpace.xxs) { marks }
+                    VStack(spacing: JPSpace.xxs) { marks }
                 }
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Color.white)
@@ -1311,6 +1313,12 @@ struct MyPageGridCell: View {
                 .padding(6)
                 .accessibilityHidden(true)
             }
+    }
+
+    private var marks: some View {
+        ForEach(Self.marks(isPrivate: photo.published == false, pinned: pinned, multiple: multiple), id: \.self) {
+            Image(systemName: $0)
+        }
     }
 
     /// 右上に並べる印（左から 鍵＝非公開、ピン、複数枚）

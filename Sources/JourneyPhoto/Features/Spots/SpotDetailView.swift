@@ -509,27 +509,23 @@ struct SpotDetailView: View {
     }
 }
 
-/// 撮影地の写真の格子（3 列・すき間 2・角なし・正方形）。押すと写真の詳細（前後は `context`）
+/// 撮影地の写真の格子（すき間 2・角なし。写真は切らない）。押すと写真の詳細（前後は `context`）
 struct SpotPhotoGrid: View {
-    /// 撮影地の頁に並べる枚数（3 列 × 3 行）
+    /// 撮影地の頁に並べる枚数
     nonisolated static let previewCount = 9
 
     let photos: [Photo]
     var context: [Photo]?
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 3)
-
     var body: some View {
-        LazyVGrid(columns: columns, spacing: 2) {
-            ForEach(photos) { photo in
-                PhotoZoomLink(photo: photo) {
-                    PhotoDetailView(photo: photo, context: context ?? photos)
-                } label: {
-                    PhotoFrame(photo: photo, aspect: 1, corner: 0)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(PhotoSpoken.label(photo))
+        PhotoEvenGrid(photos: photos) { photo, large in
+            PhotoZoomLink(photo: photo) {
+                PhotoDetailView(photo: photo, context: context ?? photos)
+            } label: {
+                PhotoTile(photo: photo, style: .flush, large: large)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(PhotoSpoken.label(photo))
         }
         // 押したマスから写真の詳細が広がる（`PhotoZoom`）
         .photoZoomScope(photos)

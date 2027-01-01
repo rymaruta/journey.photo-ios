@@ -47,6 +47,67 @@ struct PhotoRowLayout: Layout {
     }
 }
 
+/// 小さめの写真の格子（マイページ、人のページ、保存、アルバム など）。**写真を切らずに高さをそろえ、並べた順に左から右へ**
+/// （`EditorialLayout.evenRows`・2026-12-31 owner「縦長の写真は縦長で一覧に出す」）。画面に入る段だけを作り、
+/// 段の計算は写真が変わったときだけ
+struct PhotoEvenGrid<Lead: View, Cell: View>: View {
+
+    let photos: [Photo]
+    let gap: CGFloat
+    let density: EditorialLayout.Density
+    /// 先頭の札（下書き）の縦横比。nil なら置かない
+    let leadAspect: CGFloat?
+    let lead: () -> Lead
+    /// 1枚ぶん。大きさは段が決める（`PhotoTile` を置く）。2つめは、1枚で幅いっぱいか
+    let cell: (Photo, Bool) -> Cell
+
+    init(photos: [Photo], gap: CGFloat = ProfileV2.gridSpacing, density: EditorialLayout.Density = .regular,
+         leadAspect: CGFloat?, @ViewBuilder lead: @escaping () -> Lead, @ViewBuilder cell: @escaping (Photo, Bool) -> Cell) {
+        self.photos = photos
+        self.gap = gap
+        self.density = density
+        self.leadAspect = leadAspect
+        self.lead = lead
+        self.cell = cell
+    }
+
+    @State private var memo = DerivedMemo<Key, [EditorialLayout.EvenRow]>()
+
+    struct Key: Equatable {
+        let photos: [Photo]
+        let leadAspect: CGFloat?
+    }
+
+    private var rows: [EditorialLayout.EvenRow] {
+        memo.value(for: Key(photos: photos, leadAspect: leadAspect)) {
+            EditorialLayout.evenRows(photos, lead: leadAspect.map { Double($0) }, density: density)
+        }
+    }
+
+    var body: some View {
+        LazyVStack(spacing: gap) {
+            ForEach(rows) { row in
+                PhotoRowLayout(shape: row.shape, gap: gap) {
+                    if row.hasLead { lead().viewTypeBoundary() }
+                    ForEach(row.photos) { cell($0, row.isLarge).viewTypeBoundary() }
+                }
+            }
+        }
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        [("PhotoEvenGrid.body", Self.Body.self)]
+    }
+}
+
+extension PhotoEvenGrid where Lead == EmptyView {
+    init(photos: [Photo], gap: CGFloat = ProfileV2.gridSpacing, density: EditorialLayout.Density = .regular,
+         @ViewBuilder cell: @escaping (Photo, Bool) -> Cell) {
+        self.init(photos: photos, gap: gap, density: density, leadAspect: nil, lead: { EmptyView() }, cell: cell)
+    }
+}
+
 /// 段の写真のすぐ下に、写真と同じ幅で一言を並べる（写真には重ねない）
 struct PhotoCaptionLayout: Layout {
 

@@ -98,18 +98,14 @@ extension SearchView {
                     }
                     .buttonStyle(.plain)
                 }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: WebTheme.gridSpacing),
-                                         count: 3),
-                          spacing: WebTheme.gridSpacing) {
-                    ForEach(photos) { photo in
-                        PhotoZoomLink(photo: photo) {
-                            PhotoDetailView(photo: photo, context: model.seasonalAll)
-                        } label: {
-                            PhotoFrame(photo: photo, aspect: 1, corner: 0)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(PhotoSpoken.label(photo))
+                PhotoEvenGrid(photos: photos, gap: WebTheme.gridSpacing) { photo, large in
+                    PhotoZoomLink(photo: photo) {
+                        PhotoDetailView(photo: photo, context: model.seasonalAll)
+                    } label: {
+                        PhotoTile(photo: photo, style: .flush, large: large)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(PhotoSpoken.label(photo))
                 }
                 // 押したマスから写真の詳細が広がる（`PhotoZoom`）
                 .photoZoomScope(photos)

@@ -144,6 +144,50 @@ enum ShareCardText {
         return Fitted(size: size, lines: cut, truncated: true)
     }
 
+    /// 1行に入らない名前を `count` 行に折る（行の幅がいちばんそろう所。同じなら後ろの方）。入らなければ nil。
+    /// 折るのは空白と字の種類の変わり目（ひらがなの前を除く）。`naturalOnly` でなければ語の途中でも折るが、
+    /// 空白のある名前の英字の語は割らない
+    static func fold(_ text: String, into count: Int, maxWidth: CGFloat, size: CGFloat, naturalOnly: Bool,
+                     measure: (String, CGFloat) -> CGFloat) -> [String]? {
+        guard count > 1, measure(text, size) <= maxWidth * CGFloat(count) else { return nil }
+        let characters = Array(text)
+        let hasSpace = characters.contains(where: \.isWhitespace)
+        // 折ってよい所と、そこで折る損（語の途中は大きく損）
+        let breaks: [(index: Int, cost: CGFloat)] = characters.indices.dropFirst().compactMap { index in
+            let before = characters[index - 1], after = characters[index]
+            if before.isWhitespace || after.isWhitespace { return (index, 0) }
+            if script(before) != script(after), script(after) != .hiragana { return (index, 0) }
+            if naturalOnly || (hasSpace && script(before) == .other && script(after) == .other) { return nil }
+            return (index, 300)
+        }
+        var best: (lines: [String], cost: CGFloat)?
+        func visit(_ start: Int, _ lines: [String], _ widths: [CGFloat], _ cost: CGFloat) {
+            let isLast = lines.count == count - 1
+            for (end, extra) in isLast ? [(characters.count, 0)] : breaks where end > start {
+                let line = trimmed(String(characters[start..<end]))
+                let width = measure(line, size)
+                if width > maxWidth { break }
+                if line.isEmpty { continue }
+                let all = widths + [width]
+                guard isLast else { visit(end, lines + [line], all, cost + extra); continue }
+                let total = (all.max() ?? 0) - (all.min() ?? 0) + cost
+                if total <= best?.cost ?? .infinity { best = (lines + [line], total) }
+            }
+        }
+        visit(0, [], [], 0)
+        return best?.lines
+    }
+
+    private enum Script { case katakana, kanji, hiragana, other }
+    private static func script(_ character: Character) -> Script {
+        switch character.unicodeScalars.first?.value ?? 0 {
+        case 0x30A0...0x30FF: return .katakana
+        case 0x4E00...0x9FFF, 0x3005: return .kanji
+        case 0x3040...0x309F: return .hiragana
+        default: return .other
+        }
+    }
+
     static func truncate(_ line: String, maxWidth: CGFloat, size: CGFloat,
                          measure: (String, CGFloat) -> CGFloat) -> String {
         guard measure(line, size) > maxWidth else { return line }

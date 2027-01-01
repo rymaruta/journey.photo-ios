@@ -367,21 +367,16 @@ struct AskThreadView: View {
         let shown = ids.compactMap { engine.photosById[$0] }
         return VStack(alignment: .leading, spacing: JPSpace.xs) {
             JPEyebrowLine(L("みんなの写真", "Photos from everyone"))
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 3), spacing: 3) {
-                ForEach(shown) { photo in
-                    NavigationLink {
-                        PhotoDetailView(photo: photo, context: shown)
-                    } label: {
-                        DownsampledRemoteImage(grid: photo)
-                            .frame(minWidth: 0, maxWidth: .infinity)
-                            .aspectRatio(1, contentMode: .fill)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L("写真の詳細を開く: ", "Open photo: ") + (photo.title?.resolved() ?? ""))
-                    .accessibilityIdentifier("search.ask.photo")
+            PhotoEvenGrid(photos: shown, gap: 3) { photo, large in
+                NavigationLink {
+                    PhotoDetailView(photo: photo, context: shown)
+                } label: {
+                    PhotoTile(photo: photo, style: .flush, large: large)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("写真の詳細を開く: ", "Open photo: ") + (photo.title?.resolved() ?? ""))
+                .accessibilityIdentifier("search.ask.photo")
             }
         }
     }

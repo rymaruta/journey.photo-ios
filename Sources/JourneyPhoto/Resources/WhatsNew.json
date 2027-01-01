@@ -2,6 +2,24 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。大きく変わった版だけ足す（目安は月に数項目・2026-12-30 owner）。不具合の直し、言葉や並びの細かい変更は書かない。書かない版では印も出ない。1つの版に6項目まで。version はその項目が初めて入る版（MARKETING_VERSION）、date は出す日。新しい版を上に。設定から開く履歴は、同じ月の版を1つにまとめて出す。たまってきたら古い項目を減らす（WhatsNewTests が全部で30項目を超えると落ちる）。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前で、版の中で重ねない。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.7.17",
+      "date": "2027-01-01",
+      "items": [
+        {
+          "symbol": "rectangle.split.3x1",
+          "title": {
+            "ja": "写真を切らずに並べる",
+            "en": "Photos shown uncropped"
+          },
+          "detail": {
+            "ja": "マイページや保存の一覧で、縦長の写真も横長の写真も、端まで見えるようになりました。",
+            "en": "On My Page and in Saved, tall and wide photos now show in full, edge to edge."
+          },
+          "destination": "mypage"
+        }
+      ]
+    },
+    {
       "version": "1.7.14",
       "date": "2026-12-31",
       "items": [

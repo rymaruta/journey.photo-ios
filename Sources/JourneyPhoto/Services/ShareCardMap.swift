@@ -45,10 +45,12 @@ enum ShareCardMap {
     // MARK: - 枠の寸法
 
     /// 帯の型の寸法。字と記号の置き場は `ShareCardBandPlan`（描画とテストが同じ数を使う）。決まり:
-    /// - 外の余白 72。写真と下の段の左右の端はここにそろえる。額縁は 12 内側に 3px
+    /// - **写真を切らない（2026-12-31 owner「横も縦も対応」）。** 横長は写真に合わせてカードを低くし、縦長は写真を全部入れて
+    ///   左右を段と同じ黒にする。8% までの切れで枠いっぱいに届くとき（正方形に近い写真）だけ、枠いっぱいに広げる
+    /// - 9:16 と 1:1 は画像の大きさを変えず、同じ中身を縦の真ん中に置く
+    /// - 外の余白 72。写真の面と下の段の左右の端はここにそろえる。額縁は 18 内側に 3px
     /// - 2026-11-04 owner「フェードする境界線いらない」: 写真は下の段の開始位置できれいに終わり、写真の上には何も重ねない
     /// - 区切り線・縦線は 2px・真鍮 45% の1種類
-    /// - 段の中身は段の端から 32 内側に置く
     struct Layout {
         static let width: CGFloat = 1080
         /// カードの上の隅に小さく入れる Web の住所（owner「WEB版をもっと認知してもらいたい」）。Instagram の投稿は
@@ -56,72 +58,85 @@ enum ShareCardMap {
         static let siteAddress = "journey-photo.com"
         /// 見出しの右の一文
         static let tagline = "旅の一瞬を、誰かの次の旅へ。"
-        static let taglineFontSize: CGFloat = 25
+        static let taglineFontSize: CGFloat = 24
         static let siteAddressFontSize: CGFloat = 22
         static let taglineAddressGap: CGFloat = 4
         /// 一文を右へ出す量。末尾の「。」の右の空きの分で、字の見える端が写真の端にそろう
-        static let taglineOverhang: CGFloat = 13
+        static let taglineOverhang: CGFloat = 12
         /// 写真と下の段の左右の余白（外の余白）。
         /// 2026-11-14（owner「文字などがギリギリの端すぎて SNS で見にくい、みたいなことないように」）: 60 → 72
         static let margin: CGFloat = ShareCardMap.newStyleMargin
         static var contentLeft: CGFloat { margin }
         static var contentRight: CGFloat { width - margin }
-        /// 上の帯（ロゴと一文）の高さ。写真はこの下から始まる。
-        /// 2026-11-14: 124 → 176（字の塊を安全域 6% の中に入れ、額縁の内側と写真の上端までの空きを上下ともそろえる）
-        static let header: CGFloat = 176
+        /// 上の帯（ロゴと一文）の高さ。写真はこの下から始まる
+        static let header: CGFloat = 152
+        /// ロゴのマーク（45 角）と字（39）の縦の中心。これより上げると一文が安全域（6%）の外に出る
+        static let headerCenter: CGFloat = 96
         /// 見出しの字の塊（一文と住所の2行・約 60）の高さの半分。上端 = 見出しの中心 − これ
         static let headerTextHalfHeight: CGFloat = 30
-        /// 9:16 で見出しを下げる量。ストーリーの上の帯（`ShareCardSafeArea`）の約 4 下に字の上端が来る
-        static let storyShift: CGFloat = 288
-        /// 9:16 の下の段の中身の下端（ストーリーの下の帯 20% の 4 上）
-        static var storyTextBottom: CGFloat {
-            ShareCardSafeArea.rect(ratio: .story).maxY.rounded(.down) - 4
-        }
-        /// ロゴのマーク（45 角）と字（39）の縦の中心
-        static var headerCenter: CGFloat { (frameInset + frameWidth + header) / 2 }
         static let headerMarkSize: CGFloat = 45
         static let headerWordmarkSize: CGFloat = 39
         /// 額縁（画像の端から内側へ）
-        static let frameInset: CGFloat = 12
+        static let frameInset: CGFloat = 18
         static let frameWidth: CGFloat = 3
         /// 区切り線・縦線（1種類）
         static let lineWidth: CGFloat = 2
         static let lineAlpha: CGFloat = 0.45
 
-        /// 下の段の、中身のある高さ（撮影情報があるとき・無いとき）。
+        /// 下の段の高さ（撮影情報があるとき・無いとき）。
         /// 2026-11-13（owner 承認）: 撮影情報が1つも無ければ、その行の分だけ段を縮めて写真を伸ばす
-        static let bandHeight: CGFloat = 268
-        static let bandHeightWithoutInfo: CGFloat = 130
-        /// 9:16 の下の段の中身の下に残す余白
-        static let storyBandPad: CGFloat = 12
+        static let bandHeight: CGFloat = 210
+        static let bandHeightWithoutInfo: CGFloat = 124
+        /// いちばん低いカード（フィードが受ける、いちばん横長の 1.91:1）
+        static let minimumHeight: CGFloat = 566
 
+        /// 画像の高さ
         let height: CGFloat
         /// 撮影情報（カメラ・レンズ・撮影値）が1つでもあるか。無いときは撮影情報の行と区切り線を描かない
         let hasShotInfo: Bool
-        /// 下の空き（段の下端から上へ）。9:16 だけ。中身がストーリーの下の帯（20%）の上に来る分
-        let bottomInset: CGFloat
-        /// 9:16 で見出しと写真を下げる量
+        /// 中身（見出し・写真・段）を画像の真ん中へ下げる量。中身の高さの画像なら 0
         let topShift: CGFloat
+        /// 見出しと段の間の面。写真が埋めない所は段と同じ黒
+        let photoArea: CGRect
+        /// 写真を置く所
+        let photoRect: CGRect
 
-        init(ratio: SignatureShareCardRenderer.Ratio, hasShotInfo: Bool = true) {
-            height = Layout.width / CGFloat(ratio.rawValue)
+        /// - photoAspect: 写真の幅 ÷ 高さ
+        init(ratio: SignatureShareCardRenderer.Ratio, hasShotInfo: Bool = true, photoAspect: CGFloat) {
             self.hasShotInfo = hasShotInfo
-            bottomInset = ratio == .story ? height - Layout.margin - Layout.storyBandPad - Layout.storyTextBottom : 0
-            topShift = ratio == .story ? Layout.storyShift : 0
+            let aspect = photoAspect.isFinite && photoAspect > 0 ? photoAspect : 1
+            let full = Layout.width / CGFloat(ratio.rawValue)
+            let areaWidth = Layout.width - Layout.margin * 2
+            let rest = Layout.header + Self.contentHeight(hasShotInfo) + Layout.margin
+            // 真ん中に置いても、段のいちばん下の部品（地図）が安全域を出ない高さまで
+            let lowest = ShareCardSafeArea.rect(ratio: ratio).maxY + Layout.margin + Self.mapPadding(hasShotInfo)
+            let tallest = min(full, (lowest * 2 - full).rounded(.down))
+            let card = min(tallest, max(Layout.minimumHeight, (rest + areaWidth / aspect).rounded()))
+            height = ratio == .portrait ? card : full
+            topShift = ((height - card) / 2).rounded(.down)
+            photoArea = CGRect(x: Layout.margin, y: Layout.header + topShift, width: areaWidth, height: card - rest)
+            photoRect = Self.place(aspect: aspect, in: photoArea)
         }
 
-        /// 下の段の、中身のある高さ
-        var contentHeight: CGFloat { hasShotInfo ? Layout.bandHeight : Layout.bandHeightWithoutInfo }
+        /// 写真の置き場。切れる量が 8% 以下（雑誌の型と同じ数）なら `area` いっぱい、超えるなら切らずに全体を真ん中へ
+        static func place(aspect: CGFloat, in area: CGRect) -> CGRect {
+            let areaAspect = area.width / area.height
+            guard 1 - min(aspect / areaAspect, areaAspect / aspect) > MagazineCard.fullBleedMaxCrop else { return area }
+            let width = min(area.width, (area.height * aspect).rounded())
+            let height = min(area.height, (area.width / aspect).rounded())
+            return CGRect(x: area.minX + ((area.width - width) / 2).rounded(.down),
+                          y: area.minY + ((area.height - height) / 2).rounded(.down), width: width, height: height)
+        }
+
+        static func contentHeight(_ hasShotInfo: Bool) -> CGFloat { hasShotInfo ? bandHeight : bandHeightWithoutInfo }
+        /// 段の上下の端から地図まで
+        static func mapPadding(_ hasShotInfo: Bool) -> CGFloat { hasShotInfo ? 24 : 14 }
+
         /// 見出し（ロゴ・一文・住所）の縦の中心
         var headerCenterY: CGFloat { Layout.headerCenter + topShift }
-        var photoBottom: CGFloat { height - Layout.margin - bottomInset - contentHeight }
-        var photoRect: CGRect {
-            CGRect(x: Layout.margin, y: Layout.header + topShift,
-                   width: Layout.width - Layout.margin * 2, height: photoBottom - Layout.header - topShift)
-        }
+        /// 下の段
         var bandRect: CGRect {
-            CGRect(x: Layout.margin, y: photoBottom,
-                   width: Layout.width - Layout.margin * 2, height: height - Layout.margin - photoBottom)
+            CGRect(x: photoArea.minX, y: photoArea.maxY, width: photoArea.width, height: Self.contentHeight(hasShotInfo))
         }
     }
 

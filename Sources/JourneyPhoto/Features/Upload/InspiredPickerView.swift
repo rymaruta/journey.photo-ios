@@ -40,9 +40,6 @@ struct InspiredPickerView: View {
     /// 読み込み中（骨格を出す）。もう一度試すときにも立てる
     @State private var loading = true
 
-    /// 格子は隙間 4・角なし・端から端まで（DesignSystem 02b・2026-11-12 判断で角 6 をやめた）
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: WebTheme.gridSpacing), count: 3)
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -127,21 +124,15 @@ struct InspiredPickerView: View {
             .padding(.horizontal, JPSpace.m)
             .frame(maxWidth: .infinity)
         } else {
-            LazyVGrid(columns: columns, spacing: WebTheme.gridSpacing) {
-                ForEach(candidates(shelf)) { photo in
-                    tile(photo)
-                }
+            PhotoEvenGrid(photos: candidates(shelf), gap: WebTheme.gridSpacing) { photo, large in
+                tile(photo, large: large)
             }
         }
     }
 
     /// 読み込み中の骨格（surface-4 の角なしのマス・2026-11-12 判断。回る印から替えた）
     private var skeleton: some View {
-        LazyVGrid(columns: columns, spacing: WebTheme.gridSpacing) {
-            ForEach(0..<9, id: \.self) { _ in
-                WebTheme.surface4.aspectRatio(1, contentMode: .fit)
-            }
-        }
+        PhotoEvenGrid(photos: PhotoBones.grid, gap: WebTheme.gridSpacing) { _, _ in WebTheme.surface4 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L("読み込み中", "Loading"))
         .accessibilityIdentifier("inspiredPicker.loading")
@@ -197,16 +188,13 @@ struct InspiredPickerView: View {
         }
     }
 
-    private func tile(_ photo: Photo) -> some View {
+    private func tile(_ photo: Photo, large: Bool) -> some View {
         let selected = photo.id == selectedId
         return Button {
             onPick(InspiredBy.Pick(photo: photo))
             dismiss()
         } label: {
-            Color.clear
-                .aspectRatio(1, contentMode: .fit)
-                .overlay { RemoteImage(url: photo.pinImageURL) }
-                .clipped()
+            PhotoTile(photo: photo, style: .flush, large: large)
                 // 選んでいる1枚: 写真の上なので白（板: 写真の上は白だけ）。印の形（白い丸に墨のチェック＋白 2pt の縁）で言う
                 .overlay {
                     if selected {
@@ -227,7 +215,6 @@ struct InspiredPickerView: View {
                             .accessibilityHidden(true)
                     }
                 }
-                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(pickLabel(photo))

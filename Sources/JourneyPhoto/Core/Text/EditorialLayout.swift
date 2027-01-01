@@ -91,7 +91,7 @@ enum EditorialLayout {
             rest = rest.dropFirst()
         }
         while !rest.isEmpty {
-            let picked = Array(rest.prefix(listCount(rest.prefix(listMaxPerRow).map(pairedRatio))))
+            let picked = Array(rest.prefix(listCount(rest.prefix(listMaxPerRow).map(pairedRatio)[...], .regular, maxSum: listMaxSum)))
             rest = rest.dropFirst(picked.count)
             rows.append(row(picked, minAspect: picked.count == 1 ? listSoloMinAspect : minAspect))
         }
@@ -99,10 +99,10 @@ enum EditorialLayout {
     }
 
     /// 一覧の次の段に入れる枚数（`ratios` は残りの写真の比・先頭から）。1枚は必ず入れる
-    private static func listCount(_ ratios: [Double]) -> Int {
+    private static func listCount(_ ratios: ArraySlice<Double>, _ density: Density, maxSum: Double) -> Int {
         var count = min(1, ratios.count)
-        while count < min(listMaxPerRow, ratios.count), ratios.prefix(count).reduce(0, +) < listTargetSum,
-              fits(Array(ratios.prefix(count + 1)), maxSum: listMaxSum, minShare: listMinShare) {
+        while count < min(density.perRow, ratios.count), ratios.prefix(count).reduce(0, +) < density.stopSum,
+              fits(Array(ratios.prefix(count + 1)), maxSum: maxSum, minShare: listMinShare) {
             count += 1
         }
         return count
@@ -111,17 +111,68 @@ enum EditorialLayout {
     /// 載せる写真を選ぶ画面の組み: 一覧と同じ詰め方で、大きな1枚は置かない。1枚だけの段も背を抑えて左に寄せる
     /// （何十枚もある旅で、下の場所まで長く送らせない）。比の分からない写真は正方形の枠
     static func pickRows(_ ids: [String], ratios: [String: Double]) -> [PickRow] {
-        var rows: [PickRow] = []
         var rest = ids[...]
-        while !rest.isEmpty {
-            let next = rest.prefix(listMaxPerRow).map { ratios[$0].flatMap { $0 > 0 ? $0 : nil } ?? 1 }
-            let count = max(listCount(next), 1)
-            let row = Array(next.prefix(count))
-            rows.append(PickRow(ids: Array(rest.prefix(count)),
-                                shape: Shape(ratios: row, aspect: max(row.reduce(0, +), listTargetSum))))
-            rest = rest.dropFirst(count)
+        return evenShapes(ids.map { ratios[$0].flatMap { $0 > 0 ? $0 : nil } ?? 1 }, .regular).map { shape in
+            defer { rest = rest.dropFirst(shape.ratios.count) }
+            return PickRow(ids: Array(rest.prefix(shape.ratios.count)), shape: shape)
         }
-        return rows
+    }
+
+    // MARK: - 小さめの格子（マイページ、保存、グループのアルバム など）
+
+    /// 1段の詰め方
+    struct Density: Equatable {
+        /// 1段の枚数の上限
+        let perRow: Int
+        /// 比の合計がここまで来たら次の段へ
+        let stopSum: Double
+        let maxSum: Double
+        /// 満ちない段も、比の合計がこれだけある段と同じ高さに抑える（左に寄せる）
+        let fillSum: Double
+
+        static let regular = Density(perRow: listMaxPerRow, stopSum: listTargetSum, maxSum: listMaxSum, fillSum: listTargetSum)
+        /// 小さい並び（1段に4枚まで）
+        static let compact = Density(perRow: 4, stopSum: 6, maxSum: 8, fillSum: 3)
+    }
+
+    /// 小さめの格子の1段。先頭の段には、写真でない札（下書き）を1つ置ける
+    struct EvenRow: Identifiable, Equatable {
+        let photos: [Photo]
+        let shape: Shape
+        let hasLead: Bool
+
+        var id: String { hasLead ? "lead" : photos.first?.id ?? "" }
+        /// 1枚で幅いっぱいの横長か（大きい絵で読む）
+        var isLarge: Bool { photos.count == 1 && !hasLead && shape.ratios[0] == shape.aspect }
+    }
+
+    /// 小さめの格子の組み: **並べた順に左から右へ。1段の高さをそろえ、大きな1枚は置かない**（2026-12-31）。
+    /// 比の分からない写真は正方形の枠
+    /// - Parameter lead: 先頭の札の縦横比
+    static func evenRows(_ photos: [Photo], lead: Double? = nil, density: Density = .regular) -> [EvenRow] {
+        var rest = photos[...]
+        let shapes = evenShapes((lead.map { [$0] } ?? []) + photos.map(pairedRatio), density, firstMaxSum: lead.map { _ in leadMaxSum })
+        return shapes.enumerated().map { index, shape in
+            let hasLead = lead != nil && index == 0
+            let count = shape.ratios.count - (hasLead ? 1 : 0)
+            defer { rest = rest.dropFirst(count) }
+            return EvenRow(photos: Array(rest.prefix(count)), shape: shape, hasLead: hasLead)
+        }
+    }
+
+    /// 比の並びを、順番のまま段に分ける。細長い1枚だけの段は、押せる幅が残る所まで背を高くする
+    static func evenShapes(_ ratios: [Double], _ density: Density, firstMaxSum: Double? = nil) -> [Shape] {
+        var shapes: [Shape] = []
+        var rest = ratios[...]
+        while !rest.isEmpty {
+            let maxSum = shapes.isEmpty ? firstMaxSum ?? density.maxSum : density.maxSum
+            let row = Array(rest.prefix(listCount(rest.prefix(density.perRow), density, maxSum: maxSum)))
+            rest = rest.dropFirst(row.count)
+            let sum = row.reduce(0, +)
+            let slim = max((row.min() ?? 1) / listMinShare, minAspect)
+            shapes.append(Shape(ratios: row, aspect: max(sum, min(density.fillSum, slim))))
+        }
+        return shapes
     }
 
     /// `expected` を一覧の組みで並べた高さに、下を帯の分だけ空けて収まる写真（空いた所に状態の帯を置く）
@@ -155,6 +206,8 @@ enum EditorialLayout {
     static let listMaxPerRow = 3
     static let listMaxSum = 4.4
     static let listMinShare = 0.12
+    /// 下書きの札がある段の比の合計の上限（札の字と件数が入る幅を残す）
+    static let leadMaxSum = 3.2
     /// 一覧で1枚だけの段の高さは、幅の 0.8 倍まで（横長と正方形は幅いっぱい）
     static let listSoloMinAspect = 1.25
     /// 状態の帯を置く高さ（段の幅を1とした割合）

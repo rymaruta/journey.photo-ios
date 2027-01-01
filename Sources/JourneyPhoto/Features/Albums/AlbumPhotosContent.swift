@@ -103,21 +103,20 @@ struct AlbumPhotosContent: View {
     }
 
     private var grid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: ProfileV2.gridSpacing), count: 4),
-                  spacing: ProfileV2.gridSpacing) {
-            ForEach(Array(photos.enumerated()), id: \.element.id) { index, photo in
-                cell(photo, index: index)
-            }
+        // 読み上げの「何枚目か」（1枚ごとに並びを数え直さない）
+        let numbers = Dictionary(photos.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return PhotoEvenGrid(photos: photos, density: .compact) { photo, large in
+            cell(photo, index: numbers[photo.id] ?? 0, large: large)
         }
         .clipShape(RoundedRectangle(cornerRadius: JPRadius.field))
     }
 
-    private func cell(_ photo: Photo, index: Int) -> some View {
+    private func cell(_ photo: Photo, index: Int, large: Bool) -> some View {
         NavigationLink {
             // **公開の一覧から来たのではない**（個別ページは無いかもしれない）
             PhotoDetailView(photo: photo, fromPublicFeed: false, context: photos)
         } label: {
-            PhotoFrame(photo: photo, corner: 0)
+            PhotoTile(photo: photo, style: .flush, large: large)
                 .background(WebTheme.card)
         }
         .buttonStyle(.plain)

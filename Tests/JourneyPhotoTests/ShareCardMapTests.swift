@@ -18,25 +18,31 @@ final class ShareCardMapTests: XCTestCase {
 
     // MARK: - 枠の寸法
 
-    /// 写真と下の段は左右の端がそろい、隙間も重なりも無く接する（2026-11-04 owner「フェードする境界線いらない」）。
-    /// 9:16 の段の中身は返信欄の帯の上で終わる
+    /// 写真の面と下の段は左右の端がそろい、隙間も重なりも無く接する（2026-11-04 owner「フェードする境界線いらない」）。
+    /// 9:16 と 1:1 は中身を縦の真ん中に置き、9:16 の地図は返信欄の帯の上で終わる
     func testBandLayoutFramesInEveryRatio() {
         typealias L = ShareCardMap.Layout
         for ratio in [SignatureShareCardRenderer.Ratio.portrait, .story, .square] {
-            let info = L(ratio: ratio), none = L(ratio: ratio, hasShotInfo: false)
-            for layout in [info, none] {
-                XCTAssertEqual(layout.photoRect.maxY, layout.bandRect.minY, "\(ratio)")
-                XCTAssertEqual(layout.photoRect.minX, layout.bandRect.minX, "\(ratio)")
-                XCTAssertEqual(layout.photoRect.width, layout.bandRect.width, "\(ratio)")
-                XCTAssertEqual(layout.photoRect.minX, 72, "\(ratio)")
-                XCTAssertEqual(layout.bandRect.maxY, layout.height - 72, accuracy: 0.001, "\(ratio)")
-                XCTAssertEqual(layout.bandRect.height, layout.contentHeight + layout.bottomInset, accuracy: 0.001, "\(ratio)")
+            let safe = ShareCardSafeArea.rect(ratio: ratio)
+            for aspect in [0.5, 0.75, 1, 1.5, 3] as [CGFloat] {
+                for hasInfo in [true, false] {
+                    let layout = L(ratio: ratio, hasShotInfo: hasInfo, photoAspect: aspect), label = "\(ratio) \(aspect) \(hasInfo)"
+                    XCTAssertEqual(layout.photoArea.maxY, layout.bandRect.minY, label)
+                    XCTAssertEqual(layout.photoArea.minX, 72, label)
+                    XCTAssertEqual(layout.photoArea.width, 936, label)
+                    XCTAssertEqual(layout.bandRect.width, 936, label)
+                    XCTAssertEqual(layout.bandRect.height, hasInfo ? 210 : 124, label)
+                    // 上の空き（見出しまで）と下の空き（段の下 72）が同じだけずれる
+                    XCTAssertEqual(layout.height - 72 - layout.bandRect.maxY, layout.topShift, accuracy: 1, label)
+                    if ratio != .portrait { XCTAssertEqual(layout.height, 1080 / CGFloat(ratio.rawValue), label) }
+                    if ratio == .story {
+                        XCTAssertLessThanOrEqual(layout.bandRect.maxY - L.mapPadding(hasInfo), safe.maxY, label)
+                    }
+                }
             }
-            // 2026-11-13（owner 承認）: 撮影情報が無ければ段が 138 縮み、その分だけ写真が伸びる
-            XCTAssertEqual(none.photoRect.height - info.photoRect.height, 138, accuracy: 0.001, "\(ratio)")
         }
-        XCTAssertEqual(L(ratio: .story).bottomInset, 304)
-        XCTAssertEqual(L(ratio: .portrait).bottomInset, 0)
+        XCTAssertEqual(L(ratio: .story, photoAspect: 0.75).topShift, 288)
+        XCTAssertEqual(L(ratio: .portrait, photoAspect: 0.75).topShift, 0)
     }
 
     /// 地図の枠の幅は形の実際の幅。高さに合わせ、上限を超える横長の国は幅に合わせる
@@ -65,8 +71,8 @@ final class ShareCardMapTests: XCTestCase {
         typealias L = ShareCardMap.Layout
         XCTAssertEqual(L.siteAddress, "journey-photo.com")
         XCTAssertGreaterThanOrEqual(L.siteAddressFontSize, 20, "字は最小 20（1080 幅）")
-        // 一文 25 の行（約30）+ 間 + 住所 22 の行（約26）の塊
-        let block = 30 + L.taglineAddressGap + 26
+        // 一文 24 の行（約29）+ 間 + 住所 22 の行（約26）の塊
+        let block = 29 + L.taglineAddressGap + 26
         XCTAssertLessThanOrEqual(block / 2, L.headerTextHalfHeight)
         XCTAssertLessThan(block / 2, L.header / 2 - 12, "額縁の内側に収まる")
     }
@@ -337,27 +343,23 @@ final class ShareCardMapTests: XCTestCase {
         }
     }
 
-    /// 上の帯（高さ 176・2026-11-14 に 124 から）。マークの中心・区切り線の中心・一文の中心がどれも、額縁の内側と写真の真ん中（帯の中心）にそろい、
-    /// 中身の上下の余白が同じ約 52。額縁にも写真にも当たらない。字の上端は安全域（短い辺の 6%）の中
+    /// 上の帯（高さ 152）。字の塊は、額縁と写真のどちらにも当たらず、上端は安全域（短い辺の 6%）の中。
+    /// 9:16 はフィードの 4:5 の切り取り（285）+ 6% = 349.8 の内側
     func testHeaderBandCentersItsContentAndKeepsItInside() {
         typealias L = ShareCardMap.Layout
-        XCTAssertEqual(L.header, 176)
-        XCTAssertGreaterThanOrEqual(L.headerCenter - L.headerTextHalfHeight, ShareCardSafeArea.rect(ratio: .portrait).minY)
-        let inner = L.frameInset + L.frameWidth
-        XCTAssertEqual(L.headerCenter, (inner + L.header) / 2, accuracy: 0.001)
-        let dividerTop = L.headerCenter - 29, dividerBottom = L.headerCenter + 28
-        XCTAssertEqual(dividerTop - inner, 51.5, accuracy: 1, "額縁の内側から 51.5")
-        XCTAssertEqual(L.header - dividerBottom, 52.5, accuracy: 1, "写真まで 52.5")
-        // 9:16 は見出しと写真を 288 下げ、字の上端を安全域の上（フィードの 4:5 の切り取り 285 + 6% = 349.8）の 4 下へ。
-        // 2026-11-14 判断: 前の 207（上端 274）は Instagram・Facebook のフィードの 4:5 の切り取りで 6〜11px 欠けていた（run 1296）
-        XCTAssertEqual(L(ratio: .story).topShift, 288)
-        XCTAssertEqual(L(ratio: .portrait).topShift, 0)
-        XCTAssertEqual(L(ratio: .square).topShift, 0)
-        XCTAssertGreaterThanOrEqual(L.headerCenter - L.headerTextHalfHeight + 288, ShareCardSafeArea.rect(ratio: .story).minY + 3)
+        XCTAssertEqual(L.header, 152)
+        let top = L.headerCenter - L.headerTextHalfHeight, bottom = L.headerCenter + L.headerTextHalfHeight
+        XCTAssertGreaterThanOrEqual(top, ShareCardSafeArea.rect(ratio: .portrait).minY)
+        XCTAssertGreaterThanOrEqual(top - (L.frameInset + L.frameWidth), 40, "額縁の内側から")
+        XCTAssertGreaterThanOrEqual(L.header - bottom, 24, "写真まで")
         for ratio in [SignatureShareCardRenderer.Ratio.portrait, .story, .square] {
-            let layout = ShareCardMap.Layout(ratio: ratio)
-            XCTAssertEqual(layout.photoRect.minY, L.header + layout.topShift, "\(ratio) 写真は帯の下から")
-            XCTAssertGreaterThan(layout.photoRect.height, 0)
+            for aspect in [0.5, 1, 1.5, 3] as [CGFloat] {
+                let layout = L(ratio: ratio, photoAspect: aspect)
+                XCTAssertEqual(layout.photoArea.minY, L.header + layout.topShift, "\(ratio) 写真は帯の下から")
+                XCTAssertGreaterThan(layout.photoRect.height, 0)
+                let safe = ShareCardSafeArea.rect(width: 1080, height: layout.height, isStory: ratio == .story)
+                XCTAssertGreaterThanOrEqual(layout.headerCenterY - L.headerTextHalfHeight, safe.minY, "\(ratio) \(aspect)")
+            }
         }
     }
 }

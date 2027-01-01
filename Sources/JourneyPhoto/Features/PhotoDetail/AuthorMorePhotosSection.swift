@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 写真の詳細の下の段に並べる、写真の格子（4列・すき間 2・外の角 `JPRadius.field`）。
+/// 写真の詳細の下の段に並べる、写真の格子（1段に4枚まで・すき間 2・外の角 `JPRadius.field`。写真は切らない）。
 /// 「この近くで撮られた写真」と「〇〇さんの写真」（案1）で同じ形にする（2026-12-19 に近くの写真から切り出した）
 struct DetailPhotoGrid: View {
     let photos: [Photo]
@@ -10,31 +10,16 @@ struct DetailPhotoGrid: View {
     let identifier: String
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PhotoDetailView.nearbyGap),
-                                 count: PhotoDetailView.nearbyColumns),
-                  spacing: PhotoDetailView.nearbyGap) {
-            ForEach(photos) { item in
-                NavigationLink {
-                    PhotoDetailView(photo: item, context: context)
-                } label: {
-                    Color.clear
-                        .aspectRatio(1, contentMode: .fit)
-                        .overlay {
-                            // 縮めて展開した絵を控える部品（2026-12-13・近くの写真の格子）
-                            DownsampledRemoteImage(url: item.gridImageURL, contentMode: .fill,
-                                                   aspectRatio: item.aspectRatio.map { CGFloat($0) },
-                                                   alignment: item.gridAlignment,
-                                                   assumedRatioLimit: PhotoFrame.assumedRatioLimit,
-                                                   appearAnimation: .easeOut(duration: 0.15))
-                        }
-                        .clipped()
-                        .contentShape(Rectangle())
-                        .accessibilityLabel(item.accessibilityText)
-                }
-                .buttonStyle(.plain)
-                // UI テストの目印（積んだ次の詳細は広がらない・`testPhotoZoomReturnsToGridCell`）
-                .accessibilityIdentifier(identifier)
+        PhotoEvenGrid(photos: photos, density: .compact) { item, large in
+            NavigationLink {
+                PhotoDetailView(photo: item, context: context)
+            } label: {
+                PhotoTile(photo: item, style: .flush, large: large)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(item.accessibilityText)
+            // UI テストの目印（積んだ次の詳細は広がらない・`testPhotoZoomReturnsToGridCell`）
+            .accessibilityIdentifier(identifier)
         }
         .clipShape(RoundedRectangle(cornerRadius: JPRadius.field))
     }

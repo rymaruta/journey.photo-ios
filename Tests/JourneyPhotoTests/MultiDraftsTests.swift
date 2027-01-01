@@ -411,7 +411,7 @@ final class MultiDraftsTests: XCTestCase {
     /// マイページの非公開の写真に「下書き」の札が無いこと（印は鍵・`ProfileV2DesignTests.testGridMarks`）、画面写真の試験があること
     func testEntryPointsAreWired() async throws {
         let mypage = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        XCTAssertTrue(mypage.contains("if draftCount > 0 { draftsTile }"), "マイページの格子の先頭に下書きの札が無い")
+        XCTAssertTrue(mypage.contains("showsDrafts: draftCount > 0, bones:"), "マイページの格子の先頭に下書きの札が無い")
         XCTAssertFalse(mypage.contains("""
                     Text(L("下書き", "Draft"))
                         .font(JPFont.caption.weight(.semibold))

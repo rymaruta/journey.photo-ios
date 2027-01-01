@@ -79,9 +79,9 @@ struct TrunkGachaView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
-                    TrunkGachaOddsView()
+                    TrunkGachaOddsView(odds: TrunkOdds(owned: model.state?.ownedParts ?? []))
                 } label: {
-                    Text(L("中身と確率", "Odds"))
+                    Text(TrunkOdds.title)
                         .font(.subheadline)
                         .underline()
                         .foregroundStyle(WebTheme.accent)
@@ -663,103 +663,6 @@ struct TrunkRarityMark: View {
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
-    }
-}
-
-// MARK: - 中身と確率
-
-/// 中身と確率（モック GachaOdds.dc.html）。**確率は必ず出す**（段の確率と、1点あたりの確率）
-struct TrunkGachaOddsView: View {
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(eyebrow: L("出る確率", "Odds"))
-                    .jpEyebrow()
-                    .foregroundStyle(WebTheme.accent)
-                    .padding(.top, 12)
-                VStack(spacing: 0) {
-                    ForEach(Array(TrunkPartRarity.allCases.enumerated()), id: \.offset) { i, rarity in
-                        HStack {
-                            HStack(spacing: 10) {
-                                TrunkRarityMark(rarity: rarity)
-                                Text(rarity.name)
-                                    .font(.subheadline)
-                                    .foregroundStyle(WebTheme.text)
-                            }
-                            Spacer()
-                            Text("\(rarity.percent)%")
-                                .font(JPFont.mono(15, medium: true, relativeTo: .subheadline))
-                                .foregroundStyle(WebTheme.text)
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 52)
-                        .overlay(alignment: .bottom) {
-                            if i < TrunkPartRarity.allCases.count - 1 { TrunkStyle.line.frame(height: 1) }
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-                .trunkCard(radius: 14)
-                .padding(.top, 8)
-                // 1点あたり（段の確率 ÷ 段の点数）
-                Text(L("同じ段の中は、どの部品も同じ確率です。1点あたり: ",
-                       "Within a tier every part is equally likely. Per part: ")
-                     + TrunkPartRarity.allCases.map { "\($0.name) \(TrunkGachaText.percentText(TrunkGachaText.perPart($0)))" }
-                        .joined(separator: "\u{2002}"))
-                    .font(JPFont.footnote)
-                    .foregroundStyle(TrunkStyle.faint)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
-                    .padding(.top, 8)
-                    .accessibilityIdentifier("trunk.odds.perPart")
-                Text(eyebrow: L("入っている部品\u{2002}9種類\u{2002}108点", "Inside\u{2002}9 kinds\u{2002}108 parts"))
-                    .jpEyebrow()
-                    .foregroundStyle(WebTheme.accent)
-                    .padding(.top, 24)
-                VStack(spacing: 0) {
-                    ForEach(Array(TrunkPartKind.allCases.enumerated()), id: \.offset) { i, kind in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(kind.title)
-                                    .font(.subheadline)
-                                    .foregroundStyle(WebTheme.text)
-                                Text(kind.examples)
-                                    .font(JPFont.footnote)
-                                    .foregroundStyle(TrunkStyle.faint)
-                            }
-                            Spacer()
-                            Text(L("\(TrunkPartKind.perKind)点", "\(TrunkPartKind.perKind)"))
-                                .font(JPFont.mono(13))
-                                .foregroundStyle(TrunkStyle.muted)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 6)
-                        .frame(minHeight: 48)
-                        .overlay(alignment: .bottom) {
-                            if i < TrunkPartKind.allCases.count - 1 { TrunkStyle.line.frame(height: 1) }
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-                .trunkCard(radius: 14)
-                .padding(.top, 8)
-                Text(TrunkGachaText.oddsNote)
-                    .font(JPFont.footnote)
-                    .foregroundStyle(TrunkStyle.faint)
-                    .lineSpacing(5)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
-                    .padding(.top, 16)
-                    .padding(.bottom, 32)
-            }
-            .padding(.horizontal, 20)
-        }
-        .webScreen()
-        .navigationTitle(L("中身と確率", "Odds"))
-        .navigationBarTitleDisplayMode(.inline)
-        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("trunk.odds")
     }
 }
 

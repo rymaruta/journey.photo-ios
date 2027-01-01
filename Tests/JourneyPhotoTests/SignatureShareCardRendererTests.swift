@@ -20,8 +20,8 @@ final class SignatureShareCardRendererTests: XCTestCase {
         let result = await SignatureShareCardRenderer.render(source, credit: credit)
         let data = try XCTUnwrap(result)
         let image = try XCTUnwrap(UIImage(data: data))
-        XCTAssertEqual(image.size.width, 1080)
-        XCTAssertEqual(image.size.height, 1350)
+        // 4:3 の写真は切らないので、カードは 4:5 より低い
+        XCTAssertEqual(image.size, CGSize(width: 1080, height: 1136))
         // JPEGの画素を書き直しており、元のGPS/EXIFを受け渡さない。
         let imageSource = CGImageSourceCreateWithData(data as CFData, nil)
         let properties = imageSource.flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [String: Any] }
@@ -41,16 +41,17 @@ final class SignatureShareCardRendererTests: XCTestCase {
         let rendered = await SignatureShareCardRenderer.render(source, credit: credit)
         let data = try XCTUnwrap(rendered)
         let image = try XCTUnwrap(UIImage(data: data))
-        XCTAssertEqual(image.size, CGSize(width: 1080, height: 1350))
-        // 共有JPEGの四隅は黒背景。真鍮フレームは画像境界から12px内側にあり（2026-11-04 地図8）、
-        // 線幅3pxの中心が13.5pxなので、(13,13)は真鍮色になる。
-        // (0,0)に金色を要求すると、意図した12pxの余白を不具合と誤判定する。
+        // 正方形の写真は切らずに、カードを低くする（見出し 152 + 写真 936 + 段 124 + 余白 72）
+        XCTAssertEqual(image.size, CGSize(width: 1080, height: 1284))
+        // 共有JPEGの四隅は黒背景。真鍮フレームは画像境界から18px内側にあり、
+        // 線幅3pxの中心が19.5pxなので、(19,19)は真鍮色になる。
+        // (0,0)に金色を要求すると、意図した18pxの余白を不具合と誤判定する。
         let bitmap = try XCTUnwrap(image.cgImage)
         func pixel(at x: Int, _ y: Int) throws -> [UInt8] { try RGBAPixels.pixel(bitmap, x, y) }
         let corner = try pixel(at: 0, 0)
         XCTAssertLessThan(Int(corner[0]), 30, "画像の四隅は黒い背景で統一する")
-        let frame = try pixel(at: 13, 13)
-        XCTAssertGreaterThan(Int(frame[0]), 60, "12px内側の真鍮フレームが描かれていない")
+        let frame = try pixel(at: 19, 19)
+        XCTAssertGreaterThan(Int(frame[0]), 60, "18px内側の真鍮フレームが描かれていない")
     }
 
     func testSquareCardRenders() async throws {
@@ -96,7 +97,8 @@ final class SignatureShareCardRendererTests: XCTestCase {
             aperture: nil, iso: nil, verified: false, proStyle: nil,
             early: false, badge: nil)
         for (ratio, height) in [
-            (SignatureShareCardRenderer.Ratio.portrait, CGFloat(1350)),
+            // 152 + 936 ÷ (1800/650) + 段 124（撮影情報なし）+ 72
+            (SignatureShareCardRenderer.Ratio.portrait, CGFloat(686)),
             (.story, CGFloat(1920)),
             (.square, CGFloat(1080))
         ] {
@@ -132,7 +134,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
     typealias R = SignatureShareCardRenderer
 
     private func bandPlan(_ credit: R.Credit, map: ShareCardBandPlan.MapSlot = .unknown) -> ShareCardBandPlan {
-        ShareCardBandPlan(credit: credit, ratio: .portrait, map: map, measure: R.measure)
+        ShareCardBandPlan(credit: credit, ratio: .portrait, photoAspect: 0.8, map: map, measure: R.measure)
     }
 
     /// 本物の書体で: ふつうの長さの機材と撮影値は1行に全部入り、とても長い機材だけ1本の字にまとめる
@@ -144,7 +146,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
         let japan = ShareCardBandPlan.MapSlot.shape(.init(west: 129.4, east: 145.8, south: 31.0, north: 45.5))
         let usual = bandPlan(credit("SONY ILCE-7M4", "FE 24-105mm F4 G OSS"), map: japan)
         XCTAssertEqual(usual.info.map(\.line.text), ["SONY ILCE-7M4", "FE 24-105mm F4 G OSS", "f/8  1/250s  ISO100"])
-        XCTAssertTrue(usual.info.allSatisfy { !$0.line.truncated && $0.line.size >= 16 })
+        XCTAssertTrue(usual.info.allSatisfy { !$0.line.truncated && $0.line.size >= 17 })
         // 端ぴったりに置く形なので、足し算の丸めの分（1/1000 画素）だけ許す
         XCTAssertLessThanOrEqual(usual.info.last?.line.maxX ?? 9999, (usual.map?.minX ?? 0) - 28 + 0.001)
         let long = bandPlan(credit("Hasselblad X2D II 100C Medium Format Camera", "Hasselblad XCD 35-100E f/2.8-4 Zoom Lens"))
@@ -224,12 +226,13 @@ final class SignatureShareCardRendererTests: XCTestCase {
         let japan = try XCTUnwrap(ShareCardMap.loadShapes(resource: "country-outlines")
             .first(where: { $0.n == "Japan" }))
         let focused = try XCTUnwrap(ShareCardMap.focus(japan, latitude: pin.latitude, longitude: pin.longitude))
-        let mapHeight = ShareCardMap.Layout.bandHeight - ShareCardBandPlan.mapPadding * 2
+        let layout = ShareCardMap.Layout(ratio: .portrait, photoAspect: 1.5)
+        let mapPadding = ShareCardMap.Layout.mapPadding(true), mapHeight = layout.bandRect.height - mapPadding * 2
         let mapWidth = ShareCardMap.mapWidth(focused.bounds, maxWidth: ShareCardBandPlan.mapMaxWidth, height: mapHeight)
         let projection = ShareCardMap.Projection(bounds: focused.bounds, rect: CGRect(
             x: ShareCardBandPlan.right - mapWidth,
-            y: ShareCardMap.Layout(ratio: .portrait).photoBottom + ShareCardBandPlan.mapPadding, width: mapWidth, height: mapHeight))
-        // 山梨県の中で、ピンの点から最も離れた所（点の半径 6 の外・光の輪の半径 14 の内側）。
+            y: layout.bandRect.minY + mapPadding, width: mapWidth, height: mapHeight))
+        // 山梨県の中で、ピンの点から最も離れた所（点の半径 5 の外・光の輪の半径 12 の内側）。
         // 2026-11-04: 地図が黒い帯の中（200×146）になり縮尺が小さくなったので、固定の座標でなく、
         // 山梨県の輪の中の点を 0.05° 刻みで探し、ピンからの距離が最大の点を選ぶ
         let yamanashi = try XCTUnwrap(ShareCardMap.loadShapes(resource: "japan-prefectures")
@@ -240,13 +243,18 @@ final class SignatureShareCardRendererTests: XCTestCase {
         for latStep in 0..<30 {
             for lonStep in 0..<30 {
                 let lon = 138.1 + Double(lonStep) * 0.05, lat = 35.2 + Double(latStep) * 0.05
-                guard yamanashi.r.contains(where: { ShareCardMap.ringContains($0, longitude: lon, latitude: lat) }) else { continue }
+                // 県の端の画素は塗りが薄まるので、周り（約1画素）も県の中の点だけ
+                let around: [(Double, Double)] = [(0, 0), (-0.08, 0), (0.08, 0), (0, -0.08), (0, 0.08)]
+                let isInside = around.allSatisfy { step in
+                    yamanashi.r.contains { ShareCardMap.ringContains($0, longitude: lon + step.0, latitude: lat + step.1) }
+                }
+                guard isInside else { continue }
                 let candidate = projection.point(longitude: lon, latitude: lat)
                 let distance = hypot(candidate.x - pinPoint.x, candidate.y - pinPoint.y)
-                if distance > foundDistance, distance <= 13.5 { found = candidate; foundDistance = distance }
+                if distance > foundDistance, distance <= 11.5 { found = candidate; foundDistance = distance }
             }
         }
-        XCTAssertGreaterThanOrEqual(foundDistance, 6.6, "山梨県の中に、点（半径 6）の外の所が無い（地図の縮尺を確かめる）")
+        XCTAssertGreaterThanOrEqual(foundDistance, 5.5, "山梨県の中に、点（半径 5）の外の所が無い（地図の縮尺を確かめる）")
         let probe = try XCTUnwrap(found)
         func red(_ image: CGImage) throws -> Int {
             try Int(RGBAPixels.pixel(image, Int(probe.x), Int(probe.y))[0])
@@ -299,7 +307,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
             exposure: "1/125s", aperture: "f/4", iso: 200,
             verified: true, proStyle: .plate, early: true, badge: nil)
         for (ratio, height) in [
-            (SignatureShareCardRenderer.Ratio.portrait, CGFloat(1350)),
+            (SignatureShareCardRenderer.Ratio.portrait, CGFloat(1058)),
             (.square, CGFloat(1080)), (.story, CGFloat(1920))
         ] {
             let rendered = await SignatureShareCardRenderer.render(source, credit: credit, ratio: ratio)
@@ -513,11 +521,12 @@ final class SignatureShareCardRendererTests: XCTestCase {
 
         let empty = try await renderCard(
             grayPhoto(), credit: credit(camera: nil, lens: " ", exposure: nil), ratio: .portrait, style: .band)
-        let none = L(ratio: .portrait, hasShotInfo: false)
-        XCTAssertEqual(none.photoBottom, 1148)
-        // 段があった所（1010 → 1148）は写真（暗い灰色・赤 ≈ 85）で埋まる。黒い段（赤 14）が残っていれば最小が閾値を下回る
-        let formerBand = CGRect(x: 76, y: plan.layout.photoBottom + 2, width: 928,
-                                height: none.photoBottom - plan.layout.photoBottom - 6)
+        let none = L(ratio: .portrait, hasShotInfo: false, photoAspect: 0.8)
+        XCTAssertEqual(none.photoArea.maxY, 1154)
+        // 段があった所（1068 → 1154）は写真（暗い灰色・赤 ≈ 85）で埋まる。黒い段（赤 14）が残っていれば最小が閾値を下回る
+        let formerTop = plan.layout.photoArea.maxY + 2
+        let formerBand = CGRect(x: none.photoRect.minX + 4, y: formerTop, width: none.photoRect.width - 8,
+                                height: none.photoArea.maxY - formerTop - 4)
         XCTAssertGreaterThan(try minRed(empty, in: formerBand), threshold, "撮影情報が無いのに写真の下に黒い段が残った")
         // アイコンの下から段の下端までに線が無い
         let belowRow = CGRect(x: 72, y: none.bandRect.midY + 42, width: 936, height: 20)

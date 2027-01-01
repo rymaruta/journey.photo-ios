@@ -367,6 +367,8 @@ public struct UnevenRoundedRectangle: View, Shape {
                 bottomTrailingRadius: Double = 0, topTrailingRadius: Double = 0) {}
     /// 縁を描く（本物は `Shape.stroke`）
     @MainActor public func stroke<S: ShapeStyle>(_ style: S, lineWidth: Double) -> UnevenRoundedRectangle { self }
+    /// 内側に縁を引く（本物は `InsettableShape.strokeBorder`）
+    @MainActor public func strokeBorder<S: ShapeStyle>(_ style: S, lineWidth: Double) -> UnevenRoundedRectangle { self }
     @MainActor public func stroke<S: ShapeStyle>(_ style: S, style strokeStyle: StrokeStyle) -> UnevenRoundedRectangle { self }
     public var body: Never { fatalError("模型") }
 }

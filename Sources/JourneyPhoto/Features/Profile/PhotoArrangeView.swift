@@ -155,7 +155,7 @@ struct PhotoArrangeView: View {
     }
 }
 
-/// 格子の1枚。マイページと同じ見た目に、読み上げの「前へ」「後ろへ」「いちばん前へ」を足す
+/// 格子の1枚。マスは同じ大きさのまま（動かしている間に並びが組み変わらない）、写真は切らずにマスの中へ収める。読み上げの「前へ」「後ろへ」「いちばん前へ」を足す
 private struct ArrangeCell: View {
     let photo: Photo
     let multiple: Bool
@@ -163,7 +163,12 @@ private struct ArrangeCell: View {
     let onMove: (@escaping (Int) -> Int) -> Void
 
     var body: some View {
-        MyPageGridCell(photo: photo, multiple: multiple)
+        Color.clear
+            .overlay {
+                MyPageGridCell(photo: photo, multiple: multiple)
+                    .aspectRatio(CGFloat(photo.aspectRatio ?? 1), contentMode: .fit)
+            }
+            .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(PhotoSpoken.label(photo, showsAuthor: false))
             .accessibilityValue(ProfileLine.gridState(pinned: false, draft: photo.published == false, multiple: multiple))
@@ -295,7 +300,7 @@ private struct ArrangeGrid: UIViewRepresentable {
     }
 }
 
-/// マイページと同じ格子（`ProfileV2`）。動かしている写真は少し大きく見せる
+/// 同じ大きさのマスの格子（`ProfileV2`）。動かしている写真は少し大きく見せる
 private final class ArrangeLayout: UICollectionViewFlowLayout {
 
     override func prepare() {
