@@ -44,7 +44,9 @@ private struct PhotoViewRecording: ViewModifier {
     @EnvironmentObject private var auth: AuthStore
 
     func body(content: Content) -> some View {
-        content.task(id: "\(auth.userId ?? "")|\(photo.id)") {
+        content.task(id: "\(auth.state)|\(photo.id)") {
+            // ログインしているか分かるまでは送らない（会員を、ログインしていない人としてもう1人数えない）
+            guard !auth.isResolving, !auth.isSignedOutUncertain else { return }
             await environment.photoViews.watch(photo, viewerId: auth.userId)
         }
     }

@@ -290,8 +290,11 @@ struct SocialService {
     }
 
     /// 写真を見たことを送る（204・`PhotoViewRecorder`）。見られない写真でも自分の写真でも、答えは同じ
-    func recordView(photoId: String) async throws {
-        try await api.authorizedVoid(.post, "/user/photos/\(PathID.segment(photoId))/view")
+    /// ログインしていない人は認証なしの口（公開の写真だけ。だれが見たかは送らない）
+    func recordView(photoId: String, signedIn: Bool) async throws {
+        let id = try PathID.segment(photoId)
+        guard signedIn else { return try await api.anonymousVoid(.post, "/photos/\(id)/view") }
+        try await api.authorizedVoid(.post, "/user/photos/\(id)/view")
     }
 
     private struct ViewCount: Decodable { let count: Int }

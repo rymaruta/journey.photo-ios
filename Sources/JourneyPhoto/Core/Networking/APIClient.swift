@@ -148,6 +148,11 @@ actor APIClient {
         return try decode(data)
     }
 
+    /// 認証なしで叩いて、応答の中身は捨てる。
+    func anonymousVoid(_ method: Method, _ path: String) async throws {
+        _ = try await send(method, path, query: [:], body: nil, authorized: false)
+    }
+
     // MARK: - 実装
 
     private func send(

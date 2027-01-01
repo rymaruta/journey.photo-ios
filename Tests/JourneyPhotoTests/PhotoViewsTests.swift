@@ -58,11 +58,20 @@ final class PhotoViewsTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requestCount, 1)
     }
 
-    /// 本人、ログインしていない人、圏外では送らない
-    func testDoesNotSendForOwnerSignedOutOrOffline() async throws {
+    /// ログインしていない人も、認証なしの口へ1回だけ送る。だれかを示す物は付けない。ログインした人とは別に覚える
+    func testSendsOnceWithoutIdentityWhenSignedOut() async throws {
+        try await recorder().watch(photo("p1"), viewerId: nil)
+        XCTAssertNil(StubProtocol.lastRequest?.value(forHTTPHeaderField: "Authorization"))
+        try await recorder().watch(photo("p1"), viewerId: nil)
+        XCTAssertEqual(StubProtocol.requests, ["POST /photos/p1/view"])
+        try await recorder().watch(photo("p1"), viewerId: "me")
+        XCTAssertEqual(StubProtocol.requests, ["POST /photos/p1/view", "POST /user/photos/p1/view"])
+    }
+
+    /// 本人と、圏外では送らない
+    func testDoesNotSendForOwnerOrOffline() async throws {
         let recorder = recorder()
         try await recorder.watch(photo("p1", owner: "me"), viewerId: "me")
-        try await recorder.watch(photo("p1"), viewerId: nil)
         recorder.isOffline = { true }
         try await recorder.watch(photo("p1"), viewerId: "me")
         XCTAssertEqual(StubProtocol.requestCount, 0)
