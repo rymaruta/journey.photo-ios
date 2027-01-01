@@ -64,6 +64,9 @@ final class DailyUITests: JPUITestCase {
         XCTAssertTrue(post.waitForExistence(timeout: 10), "0枚のときの次の一手が出ない")
         shoot(app, "14d-日常（0枚）")
         post.tap()
+        XCTAssertTrue(app.buttons["upload.thumb.0"].firstMatch.waitForExistence(timeout: 25), "投稿の画面（見本の1枚）が開かない")
+        let daily = app.buttons["upload.kind.daily"].firstMatch
+        XCTAssertTrue(daily.waitForExistence(timeout: 10) && daily.isSelected, "「日常」が選ばれていない")
         XCTAssertTrue(app.descendants(matching: .any)["upload.dailyCaption"].firstMatch.waitForExistence(timeout: 20), "「日常」を選んだ投稿が始まらない")
     }
 
