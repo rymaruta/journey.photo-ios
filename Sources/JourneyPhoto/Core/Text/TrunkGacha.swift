@@ -126,14 +126,6 @@ enum TrunkGachaText {
         L("手持ちの硬貨\(max(0, n))枚", "\(Plural.count(max(0, n), "coin")) on hand")
     }
 
-    /// 「中身と確率」の下の説明（2026-11-29 判断（札 #763）: 硬貨が戻ることと、残りが少ないときの決まり）
-    static var oddsNote: String {
-        L("硬貨は公開の投稿1件につき1枚（1日3枚まで）。お金では買えません。持っている部品が出たときは、硬貨が戻ります。"
-          + "残りが12点以下になると、持っていない部品だけが出ます。",
-          "You get one coin per public post (up to 3 a day). Coins can\u{2019}t be bought. If a part you already have comes out, "
-          + "your coin is returned. When 12 or fewer parts are left, only parts you don\u{2019}t have come out.")
-    }
-
     /// 持っていない部品だけが出るようになる残りの数（サーバーの `LAST_PARTS_MISSING_ONLY`）
     static let lastPartsMissingOnly = 12
 

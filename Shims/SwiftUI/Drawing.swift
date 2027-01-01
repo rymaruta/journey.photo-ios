@@ -4,6 +4,8 @@
 
 /// 楕円のグラデーション（枠いっぱいの楕円に沿う・本物と同じ）
 public struct EllipticalGradient: View, ShapeStyle {
+    nonisolated public init(gradient: Gradient, center: UnitPoint = .center,
+                startRadiusFraction: CGFloat = 0, endRadiusFraction: CGFloat = 0.5) {}
     nonisolated public init(stops: [Gradient.Stop], center: UnitPoint = .center,
                 startRadiusFraction: CGFloat = 0, endRadiusFraction: CGFloat = 0.5) {}
     nonisolated public init(colors: [Color], center: UnitPoint = .center,
