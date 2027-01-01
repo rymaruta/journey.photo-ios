@@ -153,6 +153,7 @@ struct UploadView: View {
          resuming: UploadViewModel? = nil,
          initialAlbum: Album? = nil,
          initialGroupId: String? = nil,
+         startsDaily: Bool = false,
          onSaved: ((Photo) -> Void)? = nil,
          onSubmitFinished: (([Photo]) -> Void)? = nil) {
         self.resumeJournal = resumeJournal
@@ -184,6 +185,7 @@ struct UploadView: View {
             // グループの「写真を足す」から来た: 行き先のアルバムを決めて開く（2026-12-11・札 #875 の 6）
             if let initialAlbum { model.preset(album: initialAlbum, groupId: initialGroupId) }
             model.onSubmitFinished = onSubmitFinished
+            if startsDaily { model.chooseKind(daily: true) }
             return model
         }())
     }

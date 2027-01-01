@@ -8,6 +8,8 @@ import Foundation
 enum PostEntry {
     /// 写真を投稿（一覧を投稿で開く）
     case photo
+    /// 日常の写真を投稿（同じ一覧で、「日常」を選んだ状態から始める）
+    case daily
     /// ストーリー（一覧をストーリーで開く）
     case story
     /// カメラで撮って、その1枚で投稿へ（`CameraPicker`・撮った1枚は構図を重ねて撮ったあとと同じ道）

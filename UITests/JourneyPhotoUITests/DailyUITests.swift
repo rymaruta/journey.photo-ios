@@ -10,12 +10,12 @@ final class DailyUITests: JPUITestCase {
         continueAfterFailure = false
     }
 
-    private func launch(daily: Bool = true, tab: Int, _ extra: [String] = []) -> XCUIApplication {
+    private func launch(daily: Bool = true, count: Int = 5, tab: Int, _ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0", "-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
         app.launchArguments += ["-JPStoreDemo", "YES", "-JPPreviewDisplayName", "わたしの旅", "-JPPreviewMyPhotos", "20"]
         app.launchArguments += ["-foundingGift.done.\(Self.userId)", "YES"]
-        if daily { app.launchArguments += ["-JPPreviewMyDaily", "5"] }
+        if daily { app.launchArguments += ["-JPPreviewMyDaily", "\(count)"] }
         app.launchArguments += extra
         app.launch()
         let agree = app.buttons["legal.agree"].firstMatch
@@ -52,6 +52,19 @@ final class DailyUITests: JPUITestCase {
         XCTAssertTrue(waitUntilGone(photo), "旅に移した写真が「日常」に残る")
         undo.tap()
         XCTAssertTrue(photo.waitForExistence(timeout: 10), "元に戻したのに「日常」に戻らない")
+    }
+
+    /// 日常が0枚でも、自分のページには「日常」の札がある。押すと次の一手が出て、「日常」を選んだ投稿が始まる
+    func testEmptyDailyTabStartsADailyPost() {
+        let app = launch(count: 0, tab: 4, ["-JPPreviewUploadSample", "YES"])
+        let tab = app.buttons["profile.tab.daily"].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 20), "日常が0枚だと「日常」の札が出ない")
+        tab.tap()
+        let post = app.buttons["mypage.emptyDaily"].firstMatch
+        XCTAssertTrue(post.waitForExistence(timeout: 10), "0枚のときの次の一手が出ない")
+        shoot(app, "14d-日常（0枚）")
+        post.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["upload.dailyCaption"].firstMatch.waitForExistence(timeout: 20), "「日常」を選んだ投稿が始まらない")
     }
 
     /// 「日常」の札で長押しから並べ替えを開くと、日常の5枚だけが並ぶ（旅の写真が混ざらない）

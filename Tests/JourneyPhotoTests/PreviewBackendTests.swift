@@ -10,6 +10,10 @@ final class PreviewBackendTests: XCTestCase {
 
     private let uid = "user-1"
 
+    /// 通信の行き先を自分で用意する（ほかの試験が残した設定に頼ると、単独で流したときに落ちる）
+    override func setUp() async throws { AppConfig.testOverrides = TestConfig.staging }
+    override func tearDown() async throws { AppConfig.testOverrides = nil }
+
     private func reply(_ method: String, _ route: [String], body: Any? = nil,
                        store: PreviewBackend.Store, publicLikes: Int? = 5) async -> PreviewBackend.Reply {
         let data = body.flatMap { try? JSONSerialization.data(withJSONObject: $0) }

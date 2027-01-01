@@ -1777,8 +1777,8 @@ struct RootView: View {
     }
 
     /// 投稿の入口を開く（下の「投稿」・空の画面の一手）。開くたびに状態を作り直す
-    private func openCreateFlow(_ mode: CreateFlowRules.Mode) {
-        createFlow = CreateFlow(mode: mode)
+    private func openCreateFlow(_ mode: CreateFlowRules.Mode, startsDaily: Bool = false) {
+        createFlow = CreateFlow(mode: mode, startsDaily: startsDaily)
         showPostChoice = true
     }
 
@@ -1795,10 +1795,10 @@ struct RootView: View {
     /// 投稿の選択で選ばれたもの
     private func choosePost(_ kind: PostEntry) {
         switch kind {
-        case .photo:
+        case .photo, .daily:
             // 2026-11-18（案 B1）: 写真を投稿は**写真の一覧から**
             pendingTripPhotos = []
-            openCreateFlow(.post)
+            openCreateFlow(.post, startsDaily: kind == .daily)
         case .story: openCreateFlow(.story)
         case .trip:
             pendingTripPhotos = []

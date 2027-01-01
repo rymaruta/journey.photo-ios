@@ -19,6 +19,8 @@ struct MyPageView: View {
     @State private var tab: ProfileTab = .posts
     /// 「見る」で日常を頼まれたが、まだ札が無い（写真を読み終えたら開く）
     @State private var wantsDaily = false
+    /// 日常の口がサーバーに在るか（在れば「日常」の札をいつも出す）
+    @ObservedObject private var dailyAvailability = DailyAvailability.shared
     /// 札の中身の計算の控え（保持した札の分まで描き直しのたびに計算しない・2026-10-24）
     @State private var tabMemo = MyPageTabMemo()
     /// 札の行の上端（スクロールの見えている枠から）と高さ。替えたとき頭から見せるか・最低の高さに使う
@@ -859,7 +861,7 @@ struct MyPageView: View {
     }
 
     /// 「投稿」と「日常」の札に並べる写真
-    private var shelves: ProfileShelves { ProfileShelves(trips: model.photos, daily: model.daily) }
+    private var shelves: ProfileShelves { ProfileShelves(trips: model.photos, daily: model.daily, alwaysShowsDaily: dailyAvailability.isAvailable) }
 
     /// 区分の札。`stuck` は上に留まった姿（地を黒 100%・下の線を白 12%・2026-10-30 owner 採用 #418）
     /// 2026-11-13 owner 承認（#187・案 B「絵と字」）: 幅を札の数で等しく割り、印の下に名前・高さ 56。
@@ -988,8 +990,10 @@ struct MyPageView: View {
         }
     }
 
-    private var postsState: ProfileSections.Posts {
-        ProfileSections.posts(isEmpty: shelves.posts.isEmpty, isLoading: model.isLoading, hasLoaded: model.hasLoadedPhotos,
+    private var postsState: ProfileSections.Posts { photosState(isEmpty: shelves.posts.isEmpty) }
+
+    private func photosState(isEmpty: Bool) -> ProfileSections.Posts {
+        ProfileSections.posts(isEmpty: isEmpty, isLoading: model.isLoading, hasLoaded: model.hasLoadedPhotos,
                               reloadFailed: model.reloadError != nil)
     }
 
@@ -1019,10 +1023,16 @@ struct MyPageView: View {
             // **写真の有無とは無関係に、ここで空の理由まで言う**
             tripsArea
         } else if tab == .daily {
-            photoGrid(shelves.dailyTab, tab: .daily)
-                // 押したマスから写真の詳細が広がる（`PhotoZoom`）
-                .photoZoomScope(shelves.dailyTab)
-                .viewTypeBoundary()
+            let state = photosState(isEmpty: shelves.dailyTab.isEmpty)
+            if state == .empty {
+                EmptyState(title: MyPageEmpty.dailyTitle, message: MyPageEmpty.dailyMessage, actionTitle: MyPageEmpty.dailyPostTitle,
+                           actionIdentifier: "mypage.emptyDaily") { tabRouter.openPost(.daily) }
+            } else {
+                photoGrid(shelves.dailyTab, tab: .daily, bones: state == .bones)
+                    // 押したマスから写真の詳細が広がる（`PhotoZoom`）
+                    .photoZoomScope(shelves.dailyTab)
+                    .viewTypeBoundary()
+            }
         } else if tab == .popular {
             ProfilePopularGrid(photos: popular.photos, isMine: true, opened: $openedPhoto)
         } else if postsState == .empty {
@@ -1134,7 +1144,7 @@ struct MyPageView: View {
             if tabs.contains(.daily) {
                 tab = .daily
             } else {
-                // 日常だけの人は「投稿」に並ぶ。旅もある人は、写真を読み終えたら「日常」へ
+                // 日常の札がまだ無い（口が在るか分かる前）。写真を読み終えて札が出たら「日常」へ
                 tab = .posts
                 wantsDaily = !model.hasLoadedPhotos || !model.photos.isEmpty
             }
@@ -1825,6 +1835,13 @@ enum MyPageEmpty {
     static var postsMessage: String {
         L("最初の1枚を投稿すると、ここに並びます。", "Post your first photo and it shows up here.")
     }
+    /// 日常0枚の見出し、本文、次の一手
+    static var dailyTitle: String { L("日常の写真はまだありません", "No everyday photos yet") }
+    static var dailyMessage: String {
+        L("ふだんの写真を、旅と分けてここに並べられます。場所は付きません。",
+          "Keep everyday photos here, apart from your trips. No location is added.")
+    }
+    static var dailyPostTitle: String { L("日常の写真を投稿する", "Post an everyday photo") }
     /// 保存0枚の見出しと本文
     static var savedTitle: String { L("保存した写真はまだありません", "No saved photos yet") }
     static var savedMessage: String {
